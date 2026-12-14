@@ -1,0 +1,28 @@
+# Dependencies, build outputs and caches
+node_modules/
+dist/
+.vite/
+.npm/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+*.log
+
+# Local settings and secrets
+.env
+.env.*
+!.env.example
+*.local
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Editable art sources and autosaves. Track runtime GLBs and textures.
+*.blend
+*.blend[0-9]*
+*.blend@
+*.psd
+*.spp
+*.kra

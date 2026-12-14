@@ -1,0 +1,183 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Group, PerspectiveCamera, Vector3 } from 'three'
+import { manualAction, driverFrame, marker } from '../src/flex/visual/manualAction.ts'
+import { deckHands } from '../src/flex/visual/deckHands.ts'
+import { manualSequence } from '../src/manualSequence.ts'
+
+const point = new Vector3(0.232, -0.055, 0.083)
+function setup() {
+  const state = { paused: false, changed: 0, station: null, door: 0, enabled: true, releases: 0 }
+  const manual = manualAction(
+    (t) => (state.door = t),
+    () => point.clone(),
+    () => state.changed++,
+  )
+  const guide = {
+    observe(station) {
+      state.station = station
+      return 5
+    },
+    finish() {
+      state.station = null
+    },
+  }
+  const sequence = manualSequence(
+    manual,
+    guide,
+    () => {},
+    () => {},
+    () => state.enabled,
+    () => state.paused,
+  )
+  manual.release = () => state.releases++
+  function settle() {
+    for (let i = 0; i < 3; i++) sequence.held(20)
+  }
+  return { manual, state, sequence, settle }
+}
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+test('Front window follows the actual elapsed sweep, stops while paused and reverses without a jump', () => {
+  const { manual: m, state } = setup()
+  m.setDoor(true, true)
+  m.tick(0, false)
+  m.tick(90, false)
+  assert.ok(m.busy && state.door > 0 && state.door < 1)
+  const p = state.door
+  m.tick(150, true)
+  assert.equal(state.door, p)
+  assert.deepEqual(
+    m.grips.map((g) => g.side),
+    [-1, 1],
+  )
+  assert.ok(m.grips.every((g) => g.weight > 0 && g.weight < 1))
+  assert.ok(Math.abs(m.grips[0].point.distanceTo(m.grips[1].point) - 0.188) < 1e-7)
+  m.setDoor(false, true)
+  m.tick(154, false)
+  assert.equal(state.door, p)
+  for (let i = 1; i < 6; i++) m.tick(154 + 100 * i, false)
+  assert.equal(m.busy, false)
+  assert.equal(m.grips.length, 0)
+  assert.equal(state.door, 0)
+})
+test('Point selection works on the active projected target and rejects clicks while paused or behind the eye', () => {
+  const { manual: m, state, sequence, settle } = setup()
+  const camera = new PerspectiveCamera(55, 1.8, 0.01, 10)
+  camera.position.set(0.46, 0.67, 0.91)
+  camera.lookAt(point)
+  const frame = { marker: marker('place', point), grips: [] }
+  sequence.begin(false)
+  sequence.show(frame, 'deckLeft')
+  assert.equal(m.prompt, undefined)
+  settle()
+  assert.equal(m.prompt.kind, 'open')
+  assert.equal(m.hit(0, 0, camera), true)
+  assert.equal(m.hit(0.7, 0, camera), false)
+  camera.rotateY(Math.PI)
+  assert.equal(m.hit(0, 0, camera), false)
+  state.paused = true
+  assert.equal(m.activate(), false)
+  assert.equal(m.prompt.kind, 'open')
+  state.paused = false
+  assert.equal(m.activate(), true)
+  assert.equal(m.activate(), false)
+  for (let t = 0; t < 1810; t += 100) m.tick(t, false)
+  settle()
+  assert.equal(m.prompt.kind, 'place')
+  assert.equal(m.activate(), true)
+  sequence.show(frame, 'deckLeft')
+  settle()
+  assert.equal(m.prompt, undefined)
+  assert.equal(sequence.held(10), false)
+  sequence.finish()
+})
+test('Borrow a single driver from the bench, return it once, and ignore an aborted late callback', async () => {
+  const { manual: m, state, sequence: s, settle } = setup()
+  const tool = new Group()
+  tool.scale.setScalar(0.001)
+  tool.position.set(0.12, 0.13, 0.5)
+  tool.rotation.x = Math.PI / 2
+  const cue = marker('loosen', tool.position)
+  const f = driverFrame(tool, (5 * Math.PI) / 2, 1, cue)
+  assert.ok(f.grips[0].point.distanceTo(new Vector3(0.12, 0.13, 0.633)) < 1e-7)
+  assert.ok(f.grips[0].axis.distanceTo(new Vector3(0, 0, 1)) < 1e-7)
+  assert.ok(Math.abs(f.grips[0].twist) < 0.64)
+  let signal, complete
+  m.borrow = (sig) =>
+    new Promise((resolve) => {
+      signal = sig
+      complete = resolve
+    })
+  m.setDoor(true)
+  s.begin(false)
+  s.show(f, 'deckLeft')
+  await flush()
+  assert.ok(m.borrowing && s.held(20))
+  assert.equal(m.prompt, undefined)
+  s.skip()
+  assert.ok(signal.aborted)
+  complete()
+  await flush()
+  settle()
+  assert.ok(!m.prompt && !m.borrowing)
+  s.finish()
+  assert.equal(state.releases, 0)
+  s.begin(false)
+  s.show(f, 'deckLeft')
+  await flush()
+  complete()
+  await flush()
+  settle()
+  assert.equal(m.prompt.kind, 'loosen')
+  assert.ok(m.activate())
+  tool.visible = true
+  s.show(f, 'deckLeft')
+  assert.equal(tool.visible, false)
+  assert.ok(m.driverPose.point.distanceTo(tool.position) < 1e-7)
+  assert.ok(m.driverPose.rotation.angleTo(tool.quaternion) < 1e-6)
+  s.show({ ...f, marker: marker('tighten', tool.position) }, 'deckLeft')
+  settle()
+  assert.equal(m.prompt.kind, 'tighten')
+  assert.ok(!m.borrowing)
+  s.finish()
+  s.finish()
+  assert.equal(state.releases, 1)
+  assert.ok(!m.driverPose && !m.prompt)
+})
+test('A missing drawer cannot stall the animation. Automatic or reduced-motion playback has no gates.', async () => {
+  const { manual: m, state, sequence: s, settle } = setup()
+  m.setDoor(true)
+  const frame = { marker: marker('tighten', point), grips: [] }
+  m.borrow = async () => {
+    throw Error('unavailable')
+  }
+  s.begin(false)
+  s.show(frame, 'instrument')
+  await flush()
+  settle()
+  assert.equal(m.prompt.kind, 'tighten')
+  s.finish()
+  for (const reduce of [true, false]) {
+    state.enabled = reduce
+    s.begin(reduce)
+    s.show(frame, 'instrument')
+    assert.ok(!m.prompt && !m.borrowing && !s.held(100))
+    s.finish()
+  }
+})
+test('Both palms follow the moving module in world space even on the opposite side of the deck', () => {
+  const module = new Group()
+  const base = new Group()
+  module.add(base)
+  const hands = deckHands(module, new Group(), undefined, 'temperature', [], [], [])
+  const pose = { leg: 0, motion: 'seat', progress: 0.53 }
+  const one = hands(pose, false)
+  assert.equal(one.grips.length, 2)
+  assert.ok(Math.abs(one.grips[0].point.distanceTo(one.grips[1].point) - 0.2235) < 1e-7)
+  module.position.set(0.41, 0.066, 0.111)
+  base.rotation.y = Math.PI
+  const other = hands(pose, true)
+  assert.equal(other.marker.kind, 'remove')
+  assert.ok(other.marker.point.distanceTo(new Vector3(0.38825, 0.081, 0.154)) < 1e-7)
+  assert.ok(other.grips[0].point.x < other.grips[1].point.x)
+})

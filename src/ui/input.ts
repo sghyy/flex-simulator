@@ -1,0 +1,852 @@
+import {
+  project,
+  transact,
+  saveSnapshot,
+  restoreSnapshot,
+  type Snapshot,
+  type StockCommand,
+} from '../bench/stock'
+import type { Bench } from '../world/bench'
+import type { Tray } from './benchTypes'
+import type { PerspectiveCamera } from 'three'
+import { benchCamera, type viewController } from '../world/camera'
+import type { buildMachine } from '../flex/visual/machine'
+import {
+  change,
+  type Change,
+  presets,
+  options,
+  primary,
+  reservedBy,
+  parentOf,
+  destination,
+} from '../flex/runtime/assembly'
+import type { Command, Menu, makeHud } from './hud'
+import type { OperatorGuide } from '../world/installationCamera'
+import type { Handwork } from '../world/handwork'
+import type { OperatorHands } from '../world/operatorHands'
+import type { MouseLook } from './mouseLook'
+import { t } from '../i18n'
+import { sceneMessage, outOfReach, screenReady, screenBlocked, screenAdjust } from './sceneText'
+
+type Machine = ReturnType<typeof buildMachine>
+type View = ReturnType<typeof viewController>
+type Hud = ReturnType<typeof makeHud>
+
+export function commands(
+  s: Menu,
+  machine: Machine,
+  view: View,
+  update: () => void,
+  select: (environment: Menu['environment']) => Promise<void>,
+  shadow: () => void,
+  allowSettings: boolean,
+  bench: Bench,
+  guide: OperatorGuide,
+  mouse: MouseLook,
+  captureOnImmersion: () => boolean,
+  handwork: () => Handwork | undefined,
+): Command {
+  const hint = document.getElementById('hint')!
+  let timer: number
+  function announce(message: string) {
+    clearTimeout(timer)
+    s.message = message
+    hint.textContent = sceneMessage(message)
+    timer = window.setTimeout(() => {
+      s.message = ''
+      update()
+    }, 2300)
+    update()
+  }
+  let ticket = 0
+  function cancel() {
+    if (s.busy) {
+      ticket++
+      machine.cancel()
+    }
+    s.tray = null
+    s.pending = undefined
+    s.group = undefined
+    s.page = 0
+    s.moving = s.busy = false
+    s.message = ''
+  }
+  const history: Snapshot[] = []
+  const future: Snapshot[] = []
+  const storage = 'flex-simulator.10.1.0.layout'
+  const remember = (arr: Snapshot[], state: Snapshot) => {
+    arr.push(state)
+    if (arr.length > 32) arr.shift()
+  }
+  function snapshot(): Snapshot {
+    return { state: s.state, stock: s.stock }
+  }
+  async function apply(command: Change | 'undo' | 'redo' | StockCommand, guided = false) {
+    if (s.busy || s.switching || (s.installation && !guided)) return
+    if (
+      !guided &&
+      s.environment === 'lab' &&
+      typeof command !== 'string' &&
+      ['set', 'move', 'preset', 'install', 'replace', 'restore', 'sample'].includes(command.kind)
+    )
+      return
+    const id = ++ticket
+    let prepared: Awaited<ReturnType<Bench['prepare']>> | undefined
+    try {
+      const previous = snapshot()
+      let result: Snapshot | undefined
+      if (command === 'undo' || command === 'redo') result = (command === 'undo' ? history : future).at(-1)
+      else if (command.kind === 'restore') result = restoreSnapshot(command.value)
+      else if (
+        command.kind === 'set' ||
+        command.kind === 'move' ||
+        command.kind === 'preset' ||
+        command.kind === 'install' ||
+        command.kind === 'replace'
+      )
+        result = { ...previous, state: change(s.state, command) }
+      else result = transact(previous, s.environment, command)
+      if (!result || (result.state === previous.state && result.stock === previous.stock)) return
+      const next = result.state
+      s.busy = true
+      update()
+      prepared = await bench.prepare(result, s.environment)
+      if (id !== ticket) return
+      if (next !== previous.state && !(await machine.apply(next))) return
+      prepared.commit()
+      prepared = undefined
+      s.stock = result.stock
+      if (command === 'undo') {
+        history.pop()
+        remember(future, previous)
+      } else {
+        remember(history, previous)
+        if (command === 'redo') future.pop()
+        else future.length = 0
+      }
+      s.state = next
+      machine.screen.refreshDeck()
+      machine.screen.refreshInstruments()
+      s.canUndo = !!history.length
+      s.canRedo = !!future.length
+      let message = '配置已更新'
+      if (typeof command === 'string') message = command === 'undo' ? '已撤销' : '已重做'
+      else if (command.kind === 'move') {
+        s.selected = primary(command.to, previous.state[command.from]!.part)
+        message = '已移动到所选空位'
+      } else if (command.kind === 'preset') {
+        s.selected = s.selected ? 'left' : null
+        message = command.name === 'empty' ? '已恢复空载' : '已载入' + presets[command.name]
+      } else if (command.kind === 'set' && !guided) {
+        s.selected = command.part
+          ? primary(command.slot, command.part)
+          : (parentOf(command.slot) ?? command.slot)
+        if (!command.part) message = '部件已移除'
+      } else if (command.kind === 'restore') message = '已恢复保存的配置'
+      else if (command.kind !== 'install' && command.kind !== 'set' && command.kind !== 'replace')
+        message = {
+          sample: '已载入工作台示例',
+          supply: '已放到工作台',
+          take: '已从工作台装入',
+          retrieve: '已从甲板取回',
+          return: '已退回部件库',
+          first: '已调整交接顺序',
+        }[command.kind]
+      if (s.selected) {
+        while (parentOf(s.selected) && !options(s.selected, next).length) s.selected = parentOf(s.selected)!
+        s.selected = reservedBy(next, s.selected) ?? s.selected
+      }
+      cancel()
+      shadow()
+      if (!guided) announce(message)
+      return true
+    } catch (e) {
+      if (id !== ticket) return
+      s.busy = false
+      announce(e instanceof Error ? e.message : '配置未更新，请重试')
+    } finally {
+      prepared?.discard()
+    }
+  }
+  function file(action: 'save' | 'load' | 'export' | 'import') {
+    if (s.busy || s.switching || s.environment !== 'show') return
+    try {
+      if (action === 'save') {
+        localStorage.setItem(storage, saveSnapshot(snapshot()))
+        announce('已保存到此浏览器')
+        return
+      }
+      if (action === 'load') {
+        const value = localStorage.getItem(storage)
+        if (!value) {
+          announce('此浏览器尚无保存的配置')
+          return
+        }
+        void apply({ kind: 'restore', value })
+        return
+      }
+      if (action === 'export') {
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(new Blob([saveSnapshot(snapshot())], { type: 'application/json' }))
+        a.download = 'Flex-10.1.0.json'
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+        return
+      }
+      const input = document.createElement('input')
+      input.type = 'file'
+      input.accept = '.json'
+      input.onchange = async () => {
+        const f = input.files?.[0]
+        if (!f) return
+        if (f.size > 65536) {
+          announce('配置文件过大')
+          return
+        }
+        try {
+          await apply({ kind: 'restore', value: await f.text() })
+        } catch {
+          announce('无法读取配置文件')
+        }
+      }
+      input.click()
+    } catch {
+      announce('本地存储不可用，请使用导入或导出')
+    }
+  }
+  function tray(value: Tray | null) {
+    if (s.switching) return
+    cancel()
+    s.selected = null
+    s.settingsPage = null
+    s.hidden = false
+    s.tray = value
+    s.message = ''
+    update()
+  }
+  const zones = { show: false, lab: false }
+  return {
+    announce,
+    capture: mouse.capture,
+    immersive: () => void mouse.immersive(captureOnImmersion()),
+    commitInstallation: async (command) => (await apply(command, true)) === true,
+    file,
+    tray,
+    stockChange(action) {
+      void apply(action)
+    },
+    spot(spot) {
+      const row = project(s.stock, s.environment).placed.find((p) => p.spot.id === spot)
+      tray(row ? { mode: 'item', spot, id: row.entry.item.id } : { mode: 'library', spot })
+    },
+    settings(page = 'general') {
+      if (!allowSettings) return
+      s.tray = null
+      s.settingsPage = s.settingsPage && (page === 'general' || s.settingsPage === page) ? null : page
+      if (s.settingsPage) s.hidden = false
+      update()
+    },
+    history(which) {
+      void apply(which)
+    },
+    browse(group, page) {
+      s.group = group
+      s.page = page
+      s.pending = undefined
+      s.message = ''
+      update()
+    },
+    async environment(id, focusScreen = false) {
+      if (s.switching || s.busy || id === s.environment) return
+      if (s.installation || machine.screen.instrumentStep) {
+        announce(t('请先完成或退出安装向导', 'Finish or exit the wizard first'))
+        return
+      }
+      view.halt()
+      s.switching = true
+      s.message = ''
+      update()
+      let prepared: Awaited<ReturnType<Bench['prepare']>> | undefined
+      try {
+        prepared = await bench.prepare(snapshot(), id)
+        await select(id)
+        prepared.commit()
+        prepared = undefined
+        zones[s.environment] = s.zones
+        cancel()
+        s.selected = null
+        s.zones = zones[id]
+        machine.screen.setShowroom(id === 'show')
+        s.index = view.enter(id, s.index)
+        s.environment = id
+        if (focusScreen && id === 'lab') {
+          update()
+          if (!view.transitioning && guide.approach() === 'far') announce(outOfReach)
+        }
+        shadow()
+        if (id === 'lab' && s.index < 3 && !s.hidden)
+          announce(
+            matchMedia('(pointer: coarse)').matches
+              ? t('左侧摇杆走动 · 滑动转头 · 轻点操作', 'Stick to walk · Drag to look · Tap to use')
+              : t('WASD 移动 · V 鼠标漫游 · 4 看屏', 'WASD to walk · V for mouse look · 4 for screen'),
+          )
+      } catch (e) {
+        console.error(e)
+        announce('环境加载失败，已保留原场景，请重试')
+      } finally {
+        prepared?.discard()
+        s.switching = false
+        update()
+      }
+    },
+    inspect() {
+      if (!s.selected) return
+      s.zones = false
+      view.inspect(...machine.inspect(s.selected, s.state))
+      s.index = -1
+      update()
+    },
+    zones() {
+      s.zones = !s.zones
+      update()
+    },
+    camera(i) {
+      if (s.switching || s.installation || s.wizard || handwork()?.busy) return
+      if (i === 3 && s.environment === 'lab' && handwork()?.allowGlass() === false) return
+      if (i >= benchCamera) mouse.release()
+      if (s.settingsPage === 'workbench') s.settingsPage = null
+      mouse.focus(i === 3 && s.index !== 3)
+      view.halt()
+      s.tray = null
+      if (i === 3 && s.environment === 'lab' && s.index === 3 && !s.installation) {
+        s.index = view.returnToOperator()
+        update()
+        return
+      }
+      s.zones = i === benchCamera
+      if (i === 3 && s.environment === 'lab') {
+        update()
+        if (!view.transitioning) {
+          const result = guide.approach()
+          if (result === 'far' || result === 'blocked') {
+            mouse.focus(false)
+            announce(result === 'far' ? outOfReach : screenBlocked)
+          } else if (result) announce(result === 'adjust' ? screenAdjust : screenReady)
+        }
+        return
+      }
+      s.index = i
+      view.set(i)
+      update()
+    },
+    config(slot) {
+      if (s.switching || (slot && s.environment !== 'show')) return
+      s.settingsPage = null
+      if (slot && s.moving && s.selected) {
+        void apply({ kind: 'move', from: s.selected, to: destination(s.state, s.selected, slot) ?? slot })
+        return
+      }
+      cancel()
+      s.selected = slot ? (reservedBy(s.state, slot) ?? slot) : null
+      s.hidden = false
+      update()
+    },
+    door() {
+      handwork()?.door()
+    },
+    preset(name) {
+      if (s.environment !== 'show') return
+      void apply({ kind: 'preset', name })
+    },
+    stage(part) {
+      if (!s.selected || s.busy) return
+      s.pending = part === s.state[s.selected]?.part ? undefined : part
+      s.message = ''
+      update()
+    },
+    move() {
+      s.moving = true
+      s.message = ''
+      update()
+    },
+    accept() {
+      if (s.pending === undefined || !s.selected) return
+      void apply({ kind: 'set', slot: s.selected, part: s.pending })
+    },
+    cancel() {
+      cancel()
+      update()
+    },
+    hide() {
+      s.settingsPage = null
+      cancel()
+      s.hidden = !s.hidden
+      s.selected = null
+      update()
+    },
+  }
+}
+
+export function listen(
+  canvas: HTMLCanvasElement,
+  camera: PerspectiveCamera,
+  machine: Machine,
+  hud: Hud,
+  actions: Command,
+  s: Menu,
+  bench: Bench,
+  view: View,
+  guide: OperatorGuide,
+  mouse: MouseLook,
+  update: () => void,
+  mouseSetting: () => 'capture' | 'drag',
+  hands: OperatorHands,
+  work: Handwork,
+) {
+  hud.walking.bind(view.stick)
+  const spot = (e: MouseEvent) =>
+    s.installation ||
+    s.hidden ||
+    s.selected ||
+    s.settingsPage ||
+    s.index !== benchCamera ||
+    s.busy ||
+    s.switching
+      ? undefined
+      : bench.pick(
+          s.environment,
+          (2 * e.clientX) / canvas.clientWidth - 1,
+          1 - (2 * e.clientY) / canvas.clientHeight,
+          camera,
+          s.stock,
+          s.zones,
+        )
+  const pick = (event: MouseEvent) =>
+    machine.pick(
+      (2 * event.clientX) / canvas.clientWidth - 1,
+      1 - (2 * event.clientY) / canvas.clientHeight,
+      camera,
+      s.environment === 'show' || s.tray?.mode === 'item',
+    )
+  const portAt = (e: MouseEvent) =>
+    s.installation?.pick(
+      (2 * e.clientX) / canvas.clientWidth - 1,
+      1 - (2 * e.clientY) / canvas.clientHeight,
+    )
+  const objectAt = (e: MouseEvent) =>
+    work.hit((2 * e.clientX) / canvas.clientWidth - 1, 1 - (2 * e.clientY) / canvas.clientHeight)
+  const glassActive = () =>
+    s.environment === 'lab' &&
+    !s.tray &&
+    !s.switching &&
+    !view.transitioning &&
+    (!s.installation || ('instrument' in s.installation && s.installation.phase === 'waiting'))
+  function glass(hit: ReturnType<typeof pick>) {
+    if (!hit?.screen || !glassActive() || !work.allowGlass()) return
+    hud.walking.reset()
+    view.halt()
+    // A move consumes this click. Never deliver its old screen coordinates
+    // after walking closer, even if the host has reduced motion enabled.
+    const result = guide.approach(false, hit)
+    if (result === 'far' || result === 'blocked') {
+      actions.announce(result === 'far' ? outOfReach : screenBlocked)
+      return
+    }
+    mouse.focus(true)
+    if (mouse.owns()) update()
+    if (result) {
+      actions.announce(result === 'adjust' ? screenAdjust : screenReady)
+      return
+    }
+    const tap = () => {
+      if (!glassActive()) return
+      hud.cues.clearScreen()
+      machine.screen.tap(hit.x, hit.y)
+      update()
+    }
+    if (mouse.owns()) hands.tap(hit.x, hit.y, tap, () => actions.announce(screenBlocked))
+    else tap()
+  }
+  let press: {
+    id: number
+    x: number
+    y: number
+    prev: number
+    drag: boolean
+    button?: string
+    port?: number
+    screen: boolean
+    scroll: boolean
+    travelling: boolean
+    mouse: boolean
+  } | null = null
+  document.addEventListener('mousemove', (e) => {
+    if (work.inspecting && mouse.owns()) {
+      work.rotate(e.movementX, e.movementY)
+      return
+    }
+    const pt = s.cursor
+    if (!mouse.owns() || !pt || (!e.movementX && !e.movementY)) return
+    if (Math.hypot(e.movementX, e.movementY) > Math.max(390, canvas.clientWidth * 0.63)) return
+    pt.x = Math.max(0, Math.min(canvas.clientWidth - 1, pt.x + e.movementX))
+    pt.y = Math.max(0, Math.min(canvas.clientHeight - 1, pt.y + e.movementY))
+    hud.setHover(hud.hit(pt.x, pt.y)?.title ?? '')
+    hud.movePointer()
+  })
+  document.addEventListener('pointerlockchange', () => {
+    press = null
+    hud.setHover('')
+  })
+  function resume() {
+    if (s.wizard || s.installation) return
+    mouse.focus(false)
+    hud.cues.clearScreen()
+    hud.setHover('')
+    update()
+  }
+  function capturedPress(button: number) {
+    if (hands.pending) return
+    if (button === 2) {
+      if (work.inspecting) return work.inspect()
+      if (s.settingsPage) actions.settings()
+      else if (s.cursor) resume()
+      return
+    }
+    if (button !== 0) return
+    const { x, y } = s.cursor ?? { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }
+    const control = hud.hit(x, y)
+    if (control) return control.act()
+    if (work.inspecting) return work.inspect()
+    if (s.settingsPage || view.transitioning) return
+    const nx = (2 * x) / canvas.clientWidth - 1,
+      ny = 1 - (2 * y) / canvas.clientHeight
+    const port = s.installation?.pick(nx, ny)
+    if (port) return s.installation?.choose(port)
+    const obj = work.hit(nx, ny)
+    if (obj) return work.activate(obj)
+    if (!glassActive()) return
+    const hit = machine.pick(nx, ny, camera, false)
+    if (hit?.screen) glass(hit)
+    else if (machine.blockedDisplay(nx, ny, camera)) actions.announce(screenBlocked)
+    else if (s.cursor) resume()
+  }
+  canvas.addEventListener('contextmenu', (e) => {
+    if (mouse.owns()) e.preventDefault()
+  })
+  const block = (event: Event) => {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  canvas.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (mouse.owns()) {
+        block(e)
+        capturedPress(e.button)
+        return
+      }
+      if (s.switching) return block(e)
+      if (press) {
+        press.drag = true
+        return
+      }
+      if (e.button !== 0) {
+        if (hud.hit(e.clientX, e.clientY)) block(e)
+        return
+      }
+      const button = hud.hit(e.clientX, e.clientY)?.title
+      const port = button === undefined && !view.transitioning ? portAt(e) : undefined
+      const screen = button === undefined && glassActive() && !!pick(e)?.screen
+      // While the device is distant, a drag starting on its glass still
+      // turns the camera. At reading distance the list owns the gesture.
+      const scroll = screen && (e.pointerType !== 'touch' || guide.reach().readable)
+      press = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        prev: e.clientY,
+        drag: false,
+        button,
+        screen,
+        scroll,
+        travelling: view.transitioning,
+        mouse: e.pointerType === 'mouse',
+        port,
+      }
+      if (scroll || port || button !== undefined) {
+        block(e)
+        canvas.setPointerCapture(e.pointerId)
+      }
+    },
+    true,
+  )
+  canvas.addEventListener(
+    'pointermove',
+    (e) => {
+      if (mouse.owns()) return
+      if (!press) {
+        const item = hud.hit(e.clientX, e.clientY)
+        hud.setHover(item?.title ?? '')
+        canvas.style.cursor = item?.title
+          ? 'pointer'
+          : item
+            ? 'default'
+            : portAt(e) || objectAt(e) || spot(e) || (glassActive() && pick(e)?.screen)
+              ? 'pointer'
+              : s.installation || s.wizard
+                ? 'default'
+                : 'grab'
+        return
+      }
+      if (e.pointerId !== press.id) return
+      const p = press
+      if (Math.hypot(p.x - e.clientX, p.y - e.clientY) > 5) p.drag = true
+      if (work.inspecting && p.drag && p.button === undefined) {
+        work.rotate(e.clientX - p.x, e.clientY - p.y)
+        p.x = e.clientX
+        p.y = e.clientY
+        block(e)
+        return
+      }
+      if (p.scroll && p.drag && glassActive()) {
+        const r = guide.reach()
+        if (r.readable) machine.screen.scroll(((p.prev - e.clientY) * 600) / Math.max(1, r.height))
+      }
+      p.prev = e.clientY
+      if (p.scroll || p.port || p.button !== undefined) block(e)
+    },
+    true,
+  )
+  canvas.addEventListener(
+    'pointerup',
+    (e) => {
+      if (press?.id !== e.pointerId) return
+      const p = press
+      press = null
+      if (p.scroll || p.port || p.button !== undefined) block(e)
+      if (p.drag || s.switching) return
+      const item = hud.hit(e.clientX, e.clientY)
+      if (p.button !== undefined) {
+        if (item?.title === p.button) item.act()
+        return
+      }
+      if (item) return
+      if (p.travelling && s.environment === 'lab') return
+      if (p.port) {
+        if (!view.transitioning && p.port === portAt(e)) s.installation?.choose(p.port)
+        return
+      }
+      if (work.inspecting) return work.inspect()
+      const obj = objectAt(e)
+      if (obj) return work.activate(obj)
+      if (p.screen) return glass(pick(e))
+      if (
+        glassActive() &&
+        !s.settingsPage &&
+        s.index < benchCamera &&
+        machine.blockedDisplay(
+          (2 * e.clientX) / canvas.clientWidth - 1,
+          1 - (2 * e.clientY) / canvas.clientHeight,
+          camera,
+        )
+      )
+        return actions.announce(screenBlocked)
+      if (s.installation || s.wizard) return
+      // The exposed touchscreen stays interactive beside Settings. Keep assembly picks suspended.
+      if (s.settingsPage && !p.screen) return
+      const place = spot(e)
+      if (place) {
+        actions.spot(place)
+        return
+      }
+      const target = pick(e)
+      if (s.tray) {
+        if (s.tray.mode === 'item' && target?.slot) {
+          let slot = target.slot
+          while (s.state[slot]) slot += '+'
+          const row = s.stock.find((e) => e.item.id === s.tray?.id)
+          if (row && !reservedBy(s.state, slot) && options(slot, s.state).includes(row.item.part))
+            actions.tray({ ...s.tray, target: slot })
+        } else actions.tray(null)
+        return
+      }
+      if (target?.screen) {
+        if (s.environment === 'show' && s.index !== 3) actions.camera(3)
+      } else if (!s.settingsPage && s.environment === 'show' && target?.slot) actions.config(target.slot)
+      else if (!p.mouse && s.environment === 'lab' && s.index === 3) actions.camera(3)
+      else if (s.hidden) actions.hide()
+      else if (p.mouse && mouse.allowed() && mouseSetting() === 'capture' && !view.transitioning)
+        mouse.capture()
+    },
+    true,
+  )
+  function clearPress(e: PointerEvent) {
+    if (press?.id === e.pointerId) press = null
+  }
+  canvas.addEventListener('pointercancel', clearPress, true)
+  canvas.addEventListener('lostpointercapture', clearPress, true)
+  canvas.addEventListener('pointerleave', () => hud.setHover(''))
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (mouse.owns()) {
+        block(e)
+        const pt = s.cursor
+        if (!glassActive() || s.settingsPage || !pt || hud.hit(pt.x, pt.y)) return
+        if (
+          machine.pick(
+            (2 * pt.x) / canvas.clientWidth - 1,
+            1 - (2 * pt.y) / canvas.clientHeight,
+            camera,
+            false,
+          )?.screen &&
+          guide.reach().readable
+        )
+          machine.screen.scroll(e.deltaY * (e.deltaMode === 1 ? 18 : 1))
+      } else if (hud.hit(e.clientX, e.clientY)) {
+        block(e)
+        if (s.selected) hud.wheel(e.deltaY)
+      } else if (s.environment === 'lab') {
+        block(e)
+        if (!mouse.owns() && glassActive() && !s.wizard && pick(e)?.screen && guide.reach().readable)
+          machine.screen.scroll(e.deltaY * (e.deltaMode === 1 ? 18 : 1))
+      }
+    },
+    { capture: true, passive: false },
+  )
+  const walkKey = (e: KeyboardEvent) => (e.key === 'Shift' ? e.code || 'shift' : e.key.toLowerCase())
+  window.addEventListener('keyup', (e) => view.walk(walkKey(e), false))
+  window.addEventListener('keydown', (e) => {
+    if (s.switching) return
+    if (
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      s.environment === 'lab' &&
+      !s.settingsPage &&
+      !s.tray &&
+      !s.installation &&
+      !s.wizard
+    ) {
+      const k = e.key.toLowerCase()
+      if (k === 'k' && work.carrying) {
+        if (!e.repeat) work.inspect()
+        return
+      }
+      if (k === 't') {
+        if (!e.repeat) work.help()
+        return
+      }
+      if (k === 'escape' && work.inspecting) {
+        work.inspect()
+        return
+      }
+      if (k === 'escape' && !mouse.owns() && work.cancel()) return
+    }
+    if (e.key === 'Escape' && (mouse.owns() || mouse.justReleased())) {
+      mouse.release()
+      return
+    }
+    if (e.key === 'Escape' && document.fullscreenElement) return
+    if (!e.altKey && !e.ctrlKey && !e.metaKey && s.environment === 'lab') {
+      if (e.key.toLowerCase() === 'v') {
+        if (!e.repeat) mouse.capture()
+        return
+      }
+      if (e.key === 'Tab' && mouse.owns()) {
+        e.preventDefault()
+        if (!s.installation && !s.wizard && !e.repeat)
+          actions.settings(s.settingsPage ? 'general' : 'camera')
+        return
+      }
+      if (!s.settingsPage && !s.installation && !s.wizard && s.cursor && /^[wasd]$/i.test(e.key)) resume()
+    }
+    if (
+      s.environment === 'lab' &&
+      !s.wizard &&
+      !s.tray &&
+      !s.settingsPage &&
+      !s.installation &&
+      !s.busy &&
+      !e.repeat &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      view.walk(walkKey(e), true)
+    ) {
+      e.preventDefault()
+      return
+    }
+    if (s.installation) {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
+      const session = s.installation
+      if (e.key === 'Escape') session.cancel()
+      else if (e.key === ' ' && e.target === canvas) {
+        e.preventDefault()
+        session.pause()
+      } else if (e.key.toLowerCase() === 's') session.skip()
+      return
+    }
+    if (s.wizard) {
+      if (e.key === 'Escape' && !e.repeat) {
+        machine.screen.exitInstrumentWizard()
+        update()
+      }
+      return
+    }
+    if (
+      !s.settingsPage &&
+      (s.selected || s.index === benchCamera) &&
+      (e.ctrlKey || e.metaKey) &&
+      e.key.toLowerCase() === 'z'
+    ) {
+      e.preventDefault()
+      actions.history(e.shiftKey ? 'redo' : 'undo')
+      return
+    }
+    if (e.metaKey || e.altKey || e.ctrlKey || e.repeat) return
+    const key = e.key.toLowerCase()
+    if (
+      key === 'escape' &&
+      s.environment === 'lab' &&
+      !s.tray &&
+      !s.settingsPage &&
+      !s.selected &&
+      (machine.screen.exitInstrumentWizard() || machine.screen.dismissDeckDialog())
+    )
+      return
+    if (
+      key === 'k' &&
+      s.environment === 'lab' &&
+      !s.settingsPage &&
+      !s.tray &&
+      s.index < 3 &&
+      !view.transitioning &&
+      !s.cursor
+    )
+      hands.inspect()
+    else if (key === '5') actions.settings('workbench')
+    else if (key === 'g') actions.settings('graphics')
+    else if (s.settingsPage && key === 'escape') actions.settings()
+    else if (key === 'i' || (key === 'w' && s.environment === 'show')) {
+      if (s.index !== benchCamera) actions.camera(benchCamera)
+      actions.tray(s.tray ? null : { mode: 'list' })
+    } else if (key === 'b') actions.zones()
+    else if (/^[1-6]$/.test(key)) actions.camera(+key - 1)
+    else if (key === 'e') actions.environment(s.environment === 'show' ? 'lab' : 'show')
+    else if (key === 'm') actions.preset('full')
+    else if (key === 'f') actions.inspect()
+    else if (key === 'o' || (key === 'd' && s.environment === 'show')) actions.door()
+    else if (key === 'h') actions.hide()
+    else if (key === 'c' && s.environment === 'show') actions.config(s.selected ? null : 'left')
+    else if (key === 'escape') {
+      if (s.moving || s.pending !== undefined || s.busy) actions.cancel()
+      else if (s.tray) actions.tray(null)
+      else if (s.selected) actions.config(null)
+      else if (s.hidden) actions.hide()
+      else if (s.environment === 'lab' && s.index === 3) actions.camera(3)
+      else if (s.environment === 'show') actions.camera(0)
+    }
+  })
+}

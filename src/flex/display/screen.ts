@@ -1,0 +1,569 @@
+import baseline from '../baseline.json'
+import { createDeckEditor } from './deckEditor'
+import { createInstrumentFlow, type InstrumentFlow } from './instrumentFlow'
+import { paintInstrumentWizard } from './instrumentWizard'
+import type { InstrumentControls, InstrumentMount } from '../runtime/instruments'
+import { loadDisplayFonts } from './displayFonts'
+import { emptyArt, icon, type Glyph } from './art'
+import type { DeckControls } from './deck'
+import { instrumentLabel, languages, messages, type DisplayLanguage, type Message } from './messages'
+
+const W = 1024
+const H = 600
+const HEADER = 124
+const NAME = 'Opentrons Flex'
+const { robotSoftwareVersion } = baseline
+
+// Device colors and logical dimensions follow the reference version in baseline.json.
+const INK = '#16212d'
+const MUTED = '#4a4c4e'
+const GREY = '#737578'
+const PANEL = '#cbcccc'
+const GREEN = '#8afbab'
+const PURPLE = '#9e39a8'
+const BLUE = '#006cfa'
+const LIGHT_BLUE = '#bfdcfd'
+const WHITE = '#ffffff'
+
+const tabs = [NAME, 'Protocols', 'Instruments', 'Settings'] as const
+type Tab = (typeof tabs)[number]
+type Mount = 'Left' | 'Right' | 'Extension'
+const mountIds: Record<Mount, InstrumentMount> = { Left: 'left', Right: 'right', Extension: 'extension' }
+type View = Tab | 'Version' | 'Language' | 'Deck' | Mount
+function isMount(view: View): view is Mount {
+  return view === 'Left' || view === 'Right' || view === 'Extension'
+}
+type Overlay = 'More' | 'restart' | 'shutdown'
+type Hit = { x: number; y: number; w: number; h: number } & (
+  | { run: () => void }
+  | { language: DisplayLanguage }
+)
+type Row = {
+  label: Message
+  icon: Glyph
+  info?: 'name' | 'version' | 'language' | 'disconnected' | 'filesHint'
+  target?: View
+}
+
+const settings: Row[] = [
+  { label: 'network', icon: 'network', info: 'disconnected' },
+  { label: 'robot', icon: 'robot', info: 'name' },
+  { label: 'version', icon: 'version', info: 'version', target: 'Version' },
+  { label: 'language', icon: 'globe', info: 'language', target: 'Language' },
+  { label: 'files', icon: 'folder', info: 'filesHint' },
+  { label: 'lights', icon: 'lamp' },
+  { label: 'updates', icon: 'update' },
+  { label: 'sleep', icon: 'sleep' },
+  { label: 'brightness', icon: 'brightness' },
+  { label: 'camera', icon: 'camera' },
+  { label: 'devices', icon: 'devices' },
+  { label: 'privacy', icon: 'privacy' },
+]
+const menu: { icon: Glyph; label: Message; dialog?: Overlay }[] = [
+  { icon: 'home', label: 'home' },
+  { icon: 'restart', label: 'restart', dialog: 'restart' },
+  { icon: 'power', label: 'shutdown', dialog: 'shutdown' },
+  { icon: 'deck', label: 'deck' },
+  { icon: 'lamp', label: 'lightsOff' },
+]
+
+const rowHeight = (row: Row) => (row.info ? 114 : 88)
+const scrollMax = settings.reduce((total, row) => total + rowHeight(row) + 8, HEADER + 32) - H
+
+/** Paint once per visible state change. The scene owns UV mapping and texture uploads. */
+export function createScreen(onChange: () => void) {
+  const canvas = document.createElement('canvas')
+  canvas.width = W
+  canvas.height = H
+  const context = canvas.getContext('2d', { alpha: false })
+  if (!context) throw new Error('Canvas 2D is unavailable')
+  const ctx = context
+  const hits: Hit[] = []
+  let showroom = false
+  let view: View = NAME
+  let overlay: Overlay | null = null
+  let offset = 0
+  let language: DisplayLanguage = 'en-US'
+  let copy = messages[language]
+  let selectLanguage = setLanguage
+  let instruments: Record<Mount, string | null> = { Left: null, Right: null, Extension: null }
+  let wizard: InstrumentFlow | undefined
+  let previousInstrument: string | null = null
+  let instrumentControls: InstrumentControls | undefined
+  let instrumentMenu = false
+  let controls: DeckControls | undefined
+  let fromDeck: Tab = NAME
+  const editor = createDeckEditor(ctx)
+  let lastDeckTap = { x: 0, y: 0, time: -Infinity }
+  let installing = false
+  void loadDisplayFonts().then(() => {
+    if (view === 'Deck' || wizard?.current) refresh()
+  })
+
+  function setLanguage(next: DisplayLanguage) {
+    if (language === next || !Object.hasOwn(messages, next)) return
+    language = next
+    copy = messages[language]
+    refresh()
+  }
+
+  function label(
+    value: string,
+    x: number,
+    y: number,
+    size = 28,
+    color = INK,
+    weight = 600,
+    align: CanvasTextAlign = 'left',
+    maxWidth = W,
+  ) {
+    ctx.font =
+      weight +
+      ' ' +
+      size +
+      'px "Segoe UI", Arial, "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif'
+    ctx.textBaseline = 'middle'
+    ctx.textAlign = align
+    ctx.fillStyle = color
+    let text = value
+    if (ctx.measureText(value).width > maxWidth) {
+      while (text && ctx.measureText(text + '…').width > maxWidth) text = text.slice(0, -1)
+      text += '…'
+    }
+    ctx.fillText(text, x, y)
+  }
+
+  function box(x: number, y: number, w: number, h: number, fill: string, radius = 12, run?: () => void) {
+    ctx.fillStyle = fill
+    ctx.beginPath()
+    ctx.roundRect(x, y, w, h, radius)
+    ctx.fill()
+    if (run) hits.push({ x, y, w, h, run })
+  }
+
+  function show(target: View) {
+    instrumentMenu = false
+    if (tabs.includes(target as Tab)) offset = 0
+    view = target
+    overlay = null
+  }
+
+  function navigation(selected: View = view) {
+    let x = 40
+    for (const tab of tabs) {
+      // Use the English tab widths for both locales, retaining the same touch targets.
+      ctx.font = '600 32px "Segoe UI", Arial, sans-serif'
+      const width = ctx.measureText(tab).width
+      label(
+        tab === NAME ? NAME : copy[tab],
+        x + width / 2,
+        56,
+        32,
+        selected === tab ? INK : GREY,
+        600,
+        'center',
+      )
+      if (selected === tab) box(x + width / 2 - 20, 85, 40, 5, PURPLE, 2)
+      hits.push({ x: x - 14, y: 12, w: width + 28, h: 98, run: () => show(tab) })
+      x += width + 32
+    }
+    hits.push({
+      x: 905,
+      y: 0,
+      w: 119,
+      h: HEADER,
+      run: () => {
+        overlay = 'More'
+      },
+    })
+    for (const y of [44, 62, 80]) box(954, y - 5, 10, 10, MUTED, 5)
+  }
+
+  function subHeader(title: string, destination: Tab) {
+    icon(ctx, 'back', 64, 62, 48, INK)
+    label(title, 104, 62, 38, INK, 700, 'left', 875)
+    hits.push({
+      x: 0,
+      y: 0,
+      w: 104,
+      h: HEADER,
+      run: () => {
+        view = destination
+      },
+    })
+  }
+
+  function emptyPage(protocols: boolean) {
+    box(40, HEADER, 944, 436, PANEL)
+    emptyArt(ctx, 370, 210)
+    label(protocols ? copy.emptyProtocols : copy.recent, 512, 413, 32, INK, 700, 'center')
+    const caption = protocols ? copy.protocolsHint : copy.recentHint
+    label(caption, 512, 460, 28, MUTED, 400, 'center')
+    if (protocols) {
+      box(688, 504, 296, 76, GREY, 38)
+      icon(ctx, 'plus', 732, 542, 34, WHITE)
+      label(copy.quickTransfer, 768, 542, 26, WHITE)
+    }
+  }
+
+  function hasCombinedMount() {
+    return /96[- ]channel/i.test(instruments.Left ?? '')
+  }
+
+  function mounts() {
+    const both = hasCombinedMount()
+    const slots: Mount[] = both ? ['Left', 'Extension'] : ['Left', 'Right', 'Extension']
+    const nameX = both && language === 'zh-CN' ? 376 : 338
+    slots.forEach((slot, index) => {
+      const name = instruments[slot]
+      const y = HEADER + 104 * index
+      const open = name
+        ? () => show(slot)
+        : wizard
+          ? () => {
+              // The title of a combined detach/attach procedure remains stable
+              // even after the original instrument disappears from the dashboard.
+              previousInstrument = slot === 'Left' ? instruments.Right : instruments.Left
+              wizard?.begin(mountIds[slot], 'attach')
+            }
+          : undefined
+      box(40, y, 944, 96, name ? GREEN : PANEL, 12, open)
+      const title = both && slot === 'Left' ? copy.both : copy[slot]
+      label(title, 64, y + 48, both ? 25 : 28)
+      label(instrumentLabel(name, language), nameX, y + 48, 28, MUTED, 400, 'left', 902 - nameX)
+      icon(ctx, 'next', 936, y + 48, 42, open ? INK : GREY)
+    })
+  }
+
+  function instrumentDetail(slot: Mount) {
+    const mount = mountIds[slot]
+    const id = instrumentControls?.assembly()[mount]?.id
+    const zh = language === 'zh-CN'
+    subHeader(instrumentLabel(instruments[slot], language), 'Instruments')
+    if (slot !== 'Extension') {
+      for (const x of [940, 956, 972]) box(x - 5, 57, 10, 10, MUTED, 5)
+      hits.push({
+        x: 905,
+        y: 0,
+        w: 119,
+        h: HEADER,
+        run: () => {
+          instrumentMenu = true
+        },
+      })
+    }
+    const rows = [
+      [zh ? '上次校准' : 'Last calibrated', zh ? '无校准数据' : 'No calibration data'],
+      [zh ? '序列号' : 'Serial number', id ? 'SIM-' + id.slice(0, 8).toUpperCase() : '—'],
+    ]
+    rows.forEach(([name, value], i) => {
+      const y = HEADER + i * 76
+      box(40, y, 944, 68, PANEL, 12)
+      label(name, 64, y + 34, 28)
+      label(value, 960, y + 34, 28, MUTED, 400, 'right', 580)
+    })
+    box(40, 484, 468, 76, LIGHT_BLUE, 38, wizard ? () => wizard?.begin(mount, 'detach') : undefined)
+    label(zh ? '卸载' : 'Detach', 274, 522, 28, wizard ? INK : GREY, 600, 'center')
+    box(
+      516,
+      484,
+      468,
+      76,
+      wizard ? BLUE : GREY,
+      38,
+      wizard ? () => wizard?.begin(mount, 'calibrate') : undefined,
+    )
+    label(zh ? '校准' : 'Calibrate', 750, 522, 28, WHITE, 600, 'center')
+    if (instrumentMenu) {
+      hits.length = 0
+      box(0, 0, W, H, 'rgba(11,19,34,.45)', 0, () => {
+        instrumentMenu = false
+      })
+      box(536, 40, 448, 112, WHITE, 16)
+      label(zh ? '退吸头' : 'Drop tips', 584, 96, 28, GREY)
+    }
+  }
+
+  function settingsList() {
+    const info = {
+      name: NAME,
+      version: 'v' + robotSoftwareVersion,
+      language: languages.find((item) => item.id === language)!.name,
+      disconnected: copy.disconnected,
+      filesHint: copy.filesHint,
+    }
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, HEADER, W, H - HEADER)
+    ctx.clip()
+    let y = HEADER - offset
+    for (const row of settings) {
+      const h = rowHeight(row)
+      const { target } = row
+      if (y + h > HEADER && y < H) {
+        const color = target ? INK : MUTED
+        box(40, y, 944, h, PANEL, 16)
+        icon(ctx, row.icon, 88, y + h / 2, 42, color)
+        label(copy[row.label], 136, y + (row.info ? 38 : h / 2), 28, color)
+        if (row.info) label(info[row.info], 136, y + 76, 28, MUTED, 400)
+        icon(ctx, 'next', 936, y + h / 2, 44, target ? INK : GREY)
+        if (target) {
+          const top = Math.max(HEADER, y)
+          hits.push({ x: 40, y: top, w: 944, h: y + h - top, run: () => show(target) })
+        }
+      }
+      y += h + 8
+    }
+    ctx.restore()
+    const track = H - HEADER
+    const thumb = (track * track) / (track + scrollMax)
+    box(W - 12, HEADER + (offset * (track - thumb)) / scrollMax, 8, thumb, '#b7b8b9', 4)
+  }
+
+  function languagePicker() {
+    subHeader(copy.language, 'Settings')
+    const height = 84
+    languages.forEach(({ id, name }, i) => {
+      const y = HEADER + 16 + i * (height + 8)
+      const selected = id === language
+      box(40, y, 944, height, selected ? BLUE : LIGHT_BLUE, 16)
+      label(name, 64, y + height / 2, 28, selected ? WHITE : INK)
+      hits.push({ x: 40, y, w: 944, h: height, language: id })
+    })
+  }
+
+  function detail(title: string, value: string, parent: Tab, name: string, y: number) {
+    subHeader(title, parent)
+    box(40, y, 944, 70, PANEL, 8)
+    label(name, 64, y + 35, 28)
+    label(value, 960, y + 35, 28, INK, 400, 'right', 610)
+  }
+
+  function popup(active: Overlay) {
+    // Discard underlying targets entirely, including controls behind disabled rows.
+    hits.length = 0
+    box(0, 0, W, H, 'rgba(11,19,34,.45)', 0)
+    if (active === 'More') {
+      box(515, 38, 469, 524, WHITE, 16)
+      menu.forEach((item, i) => {
+        const y = 50 + i * 100
+        const { dialog } = item
+        const opensDeck = item.label === 'deck' && controls
+        const color = dialog || opensDeck ? INK : GREY
+        icon(ctx, item.icon, 570, y + 50, 40, color)
+        label(copy[item.label], 614, y + 50, 28, color)
+        if (i !== 0) box(540, y, 419, 1, '#dedede', 0)
+        if (opensDeck)
+          hits.push({
+            x: 515,
+            y,
+            w: 469,
+            h: 100,
+            run: () => {
+              fromDeck = view as Tab
+              editor.close()
+              show('Deck')
+            },
+          })
+        else if (dialog)
+          hits.push({
+            x: 515,
+            y,
+            w: 469,
+            h: 100,
+            run: () => {
+              overlay = dialog
+            },
+          })
+      })
+      hits.push({
+        x: 0,
+        y: 0,
+        w: 515,
+        h: H,
+        run: () => {
+          overlay = null
+        },
+      })
+      hits.push({
+        x: 515,
+        y: 0,
+        w: W - 515,
+        h: 38,
+        run: () => {
+          overlay = null
+        },
+      })
+      hits.push({
+        x: 515,
+        y: 562,
+        w: W - 515,
+        h: H - 562,
+        run: () => {
+          overlay = null
+        },
+      })
+      hits.push({
+        x: 984,
+        y: 38,
+        w: W - 984,
+        h: 524,
+        run: () => {
+          overlay = null
+        },
+      })
+      return
+    }
+    // Only cancellation is available. No device command is issued in this preview.
+    box(152, 175, 720, 250, WHITE, 16)
+    label(active === 'restart' ? copy.confirmRestart : copy.confirmShutdown, 192, 245, 38, INK, 700)
+    box(192, 305, 312, 80, '#e9e9e9', 40, () => {
+      overlay = null
+    })
+    label(copy.cancel, 348, 345, 28, INK, 600, 'center')
+    box(520, 305, 312, 80, PANEL, 40)
+    label(copy[active], 676, 345, 28, GREY, 600, 'center')
+  }
+
+  function paint() {
+    hits.length = 0
+    ctx.fillStyle = WHITE
+    ctx.fillRect(0, 0, W, H)
+    if (showroom) {
+      // A live summary uses the real display texture without navigating the operator's page.
+      navigation('Instruments')
+      mounts()
+      hits.length = 0
+      return
+    }
+    if (wizard?.current) {
+      hits.push(
+        ...paintInstrumentWizard(ctx, wizard, language, instrumentLabel(previousInstrument, language)),
+      )
+    } else if (view === 'Deck' && controls) {
+      hits.push(...editor.paint(controls, language, () => show(fromDeck), installing))
+    } else if (view === 'Language') {
+      languagePicker()
+    } else if (view === 'Version') {
+      detail(copy.version, robotSoftwareVersion, 'Settings', copy.currentVersion, 192)
+      label(
+        copy.releaseNotes + ' https://github.com/Opentrons/opentrons/releases',
+        40,
+        141,
+        24,
+        INK,
+        400,
+        'left',
+        944,
+      )
+    } else if (isMount(view)) {
+      instrumentDetail(view)
+    } else {
+      navigation()
+      if (view === 'Settings') settingsList()
+      else if (view === 'Instruments') mounts()
+      else emptyPage(view === 'Protocols')
+    }
+    if (overlay) popup(overlay)
+  }
+
+  function refresh() {
+    paint()
+    onChange()
+  }
+
+  paint()
+  return {
+    canvas,
+    setShowroom(active: boolean) {
+      if (showroom === active) return
+      showroom = active
+      instrumentMenu = false
+      editor.close()
+      overlay = null
+      if (isMount(view)) show('Instruments')
+      refresh()
+    },
+    get language() {
+      return language
+    },
+    setLanguage,
+    bindInstruments(actions: InstrumentControls) {
+      instrumentControls = actions
+      wizard = createInstrumentFlow(actions, refresh, () => show('Instruments'))
+      if (view === 'Instruments' || isMount(view)) refresh()
+    },
+    refreshInstruments() {
+      if (wizard && !wizard.checkSetup()) return
+      if (wizard?.current || view === 'Instruments' || isMount(view)) refresh()
+    },
+    exitInstrumentWizard() {
+      return wizard?.requestExit() ?? false
+    },
+    get instrumentStep() {
+      return wizard?.step ?? null
+    },
+    bindDeck(actions: DeckControls) {
+      controls = actions
+      if (overlay === 'More' || view === 'Deck') refresh()
+    },
+    refreshDeck() {
+      if (view === 'Deck') refresh()
+    },
+    dismissDeckDialog() {
+      if (view !== 'Deck' || !editor.close()) return false
+      refresh()
+      return true
+    },
+    setInstalling(active: boolean) {
+      installing = active
+      editor.close()
+      if (view === 'Deck') refresh()
+    },
+    onLanguageChange(fn: (next: DisplayLanguage) => void) {
+      selectLanguage = fn
+    },
+    tap(x: number, y: number) {
+      if (showroom || x < 0 || x >= W || y < 0 || y >= H) return
+      const hit = hits.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+      if (hit) {
+        // A tap commits an explicit preference even when the selected language
+        // already matches the simulator. Only setLanguage repaints the screen.
+        if ('language' in hit) return selectLanguage(hit.language)
+        if (view === 'Deck') {
+          const time = performance.now()
+          // A repeated tap on a low slot or list item can land directly on
+          // a newly opened confirmation. It must not submit the change.
+          if (
+            editor.confirming() &&
+            time - lastDeckTap.time < 350 &&
+            Math.hypot(x - lastDeckTap.x, y - lastDeckTap.y) < 16
+          )
+            return
+          lastDeckTap = { x, y, time }
+        }
+        hit.run()
+        refresh()
+      }
+    },
+    scroll(deltaY: number) {
+      if (showroom || overlay || !Number.isFinite(deltaY)) return
+      if (view === 'Deck') {
+        if (editor.scroll(deltaY)) refresh()
+        return
+      }
+      if (view !== 'Settings') return
+      const next = Math.max(0, Math.min(offset + deltaY, scrollMax))
+      if (next === offset) return
+      offset = next
+      refresh()
+    },
+    setInstruments(left: string | null, right: string | null, extension: string | null = null) {
+      if (left === instruments.Left && right === instruments.Right && extension === instruments.Extension)
+        return
+      instruments = { Left: left, Right: right, Extension: extension }
+      if (isMount(view) && !instruments[view] && !wizard?.current) show('Instruments')
+      if (showroom || view === 'Instruments' || isMount(view)) refresh()
+    },
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "name": "flex-simulator",
+  "version": "0.5.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "build:review": "tsc --noEmit && vite build --mode review",
+    "build:offline": "npm run build:review && node scripts/bundle-offline.mjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test:showroom": "node tests/showroom-cards-browser.mjs",
+    "test:prewarm": "node tests/prewarm-browser.mjs",
+    "test:manual": "node tests/manual-browser.mjs",
+    "test:drawer": "node tests/tool-drawer-browser.mjs",
+    "test:handwork": "node tests/handwork-browser.mjs",
+    "test:body": "node tests/body-browser.mjs",
+    "test:cues": "node tests/interaction-cue-browser.mjs",
+    "test:presence-settings": "node tests/presence-settings-browser.mjs",
+    "test:mobile": "node tests/mobile-browser.mjs",
+    "test:roaming": "node tests/roaming-browser.mjs",
+    "test:modes": "node tests/modes-browser.mjs",
+    "test:wiring": "node tests/wiring-browser.mjs",
+    "test:bench": "node tests/bench-browser.mjs",
+    "test:install": "node tests/install-browser.mjs",
+    "test:modules": "node tests/modules-browser.mjs",
+    "test:exchange": "node tests/exchange-browser.mjs",
+    "test:instruments": "node tests/instrument-display-browser.mjs && node tests/instruments-browser.mjs",
+    "test:display": "node tests/deck-editor-browser.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "test:graphics": "node tests/graphics-browser.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0",
+    "playwright-core": "^1.56.0"
+  }
+}

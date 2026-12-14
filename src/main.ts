@@ -1,0 +1,579 @@
+import { createBench } from './world/bench'
+import { restoreSnapshot, sample } from './bench/stock'
+import { createPreferences, type resolveGeneral } from './settings'
+import { browserLocale, locale, setLocale, t, type Locale } from './i18n'
+import { frameGate } from './graphics/timing'
+import type { Effective, Profile } from './graphics/settings'
+import { depthPass } from './world/depth'
+import { createShowroomThumbnails } from './ui/showroomThumbnails'
+import { makeHud, type Menu } from './ui/hud'
+import { operatorGuide } from './world/installationCamera'
+import { operatorHands } from './world/operatorHands'
+import { mouseLook } from './ui/mouseLook'
+import { commands, listen } from './ui/input'
+import * as T from 'three'
+import { handwork, type Handwork } from './world/handwork'
+import { makeStudio } from './world/studio'
+import { benchCamera, viewController } from './world/camera'
+import { change } from './flex/runtime/assembly'
+import { buildMachine } from './flex/visual/machine'
+import { connectInstallation } from './installation'
+
+const canvas = document.querySelector<HTMLCanvasElement>('#scene')!
+const loading = document.querySelector<HTMLDivElement>('#load')!
+const status = document.querySelector<HTMLDivElement>('#status')!
+const bar = document.querySelector('progress')!
+function localizePage(language: Locale, enabled: boolean) {
+  setLocale(language)
+  document.documentElement.lang = language
+  document.title = t('Flex Simulator · 三维模拟器', 'Flex Simulator · 3D simulator')
+  bar.ariaLabel = t('场景准备进度', 'Scene loading progress')
+  document.getElementById('actions')!.ariaLabel = t('场景操作', 'Scene controls')
+  document.getElementById('retry')!.textContent = t('重新加载', 'Reload')
+  const shortcut = enabled ? t('G 图形设置，', 'G for graphics, ') : ''
+  canvas.ariaLabel = t(
+    'Flex 三维预览。展厅拖动旋转，C 配置。实验室 WASD 移动，Shift 快走，K 查看双手，V 接管鼠标，Esc 释放，4 看屏或返回。数字 1 至 4 切换设备机位，5 工作台分区图，6 查看台前，I 打开工作台清单，B 切换分区标记，E 切换展厅和实验室，' +
+      shortcut +
+      'O 开合舱门，H 隐藏工具，Esc 返回。',
+    'Flex 3D view. Showroom: drag to orbit, C for setup. Lab: WASD to walk, Shift to walk faster, T to find tools, K to view hands or inspect a held tool, V for mouse look, Esc for cursor, 4 for screen or return. Press 1 to 4 for cameras, 5 for the workbench map, 6 for the front view, I for inventory, B for zone markings, E to switch modes, ' +
+      shortcut +
+      'O for the door, H to hide controls, Esc to return.',
+  )
+}
+localizePage(browserLocale(navigator.language), false)
+function fail(error: unknown) {
+  console.error(error)
+  const fallback = t(
+    '加载失败。请检查 WebGL 2 和模型文件。',
+    'Loading failed. Check WebGL 2 and the local assets.',
+  )
+  status.textContent =
+    error instanceof Error &&
+    (document.documentElement.lang === 'zh-CN' || !/[\u4e00-\u9fff]/.test(error.message))
+      ? error.message
+      : fallback
+  loading.hidden = false
+  loading.classList.remove('done')
+  bar.hidden = true
+  document.querySelector<HTMLButtonElement>('#retry')!.hidden = false
+}
+
+async function start() {
+  const context = canvas.getContext('webgl2', { alpha: false, antialias: true })
+  if (!context)
+    throw new Error(
+      t(
+        '当前浏览器未提供 WebGL 2，请检查硬件加速设置。',
+        'WebGL 2 is unavailable. Check hardware acceleration.',
+      ),
+    )
+  const renderer = new T.WebGLRenderer({ canvas, context, alpha: false, antialias: true })
+  renderer.toneMapping = T.ACESFilmicToneMapping
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
+  renderer.shadowMap.needsUpdate = true
+  renderer.autoClear = false
+  const camera = new T.PerspectiveCamera(32, 1, 0.007, 18)
+  camera.layers.enable(1)
+  const scene = new T.Scene()
+  const pass = depthPass(renderer)
+  renderer.info.autoReset = false
+  let ready = false,
+    scheduled = false,
+    dirty = true,
+    frames = 0
+  function invalidate() {
+    dirty = true
+    schedule()
+  }
+  function schedule() {
+    if (!ready || scheduled || document.hidden) return
+    scheduled = true
+    requestAnimationFrame(frame)
+  }
+  let work: Handwork | undefined
+  const view = viewController(camera, canvas, invalidate, () => menu.state.B1?.part === 'cycler')
+  let moved = false,
+    lastMotion = 0,
+    lastReadout = 0,
+    motionCount = 0,
+    elapsed = 0
+  let limit = 0
+  const permit = frameGate()
+  view.controls.addEventListener('change', () => {
+    moved = true
+  })
+  function frame(t: number) {
+    scheduled = false
+    if (!ready || document.hidden) return
+    if (!permit(t, limit)) {
+      schedule()
+      return
+    }
+    if (menu.wizard !== !!machine.screen.instrumentStep) update()
+    work?.resetCamera()
+    installation.tick(t)
+    graphics.setInstalling(!!menu.installation)
+    if (view.animate(t)) invalidate()
+    work?.tick(t)
+    hands.tick(t, menu.environment === 'lab' && !menu.switching && menu.index < benchCamera)
+    work?.renderDriver()
+    renderer.info.reset()
+    const focus = camera.position.distanceTo(view.controls.target)
+    // More depth precision at normal viewing distances separates coplanar
+    // transfers from their carriers. Retain the close limit inside the case.
+    const near = T.MathUtils.clamp((focus - 0.97) * 0.16, 0.007, 0.16)
+    if (near !== camera.near) {
+      camera.near = near
+      camera.updateProjectionMatrix()
+    }
+    pass.render(scene, camera, dirty, focus)
+    dirty = false
+    if (moved && !menu.busy && !menu.switching) {
+      const gap = t - lastMotion
+      const metrics = graphics.metrics
+      if (lastMotion && gap > 0 && gap < 500) {
+        motionCount++
+        elapsed += gap
+        if (motionCount >= 5) {
+          metrics.fps = Math.round((1000 * motionCount) / elapsed)
+          metrics.ms = +(elapsed / motionCount).toFixed(1)
+          motionCount = elapsed = 0
+        }
+        // Use the very next scheduled browser callback to measure draw
+        // pressure. Slow wheel events alone must not select a lower tier.
+        requestAnimationFrame((end) => {
+          if (ready && !document.hidden && !menu.busy && !menu.switching) graphics.sample(end - t)
+        })
+      } else {
+        elapsed = motionCount = 0
+      }
+      lastMotion = t
+    }
+    if (renderer.info.render.triangles > 10) {
+      graphics.metrics.draws = renderer.info.render.calls
+      graphics.metrics.triangles = renderer.info.render.triangles
+    }
+    if (moved && menu.tray?.mode === 'item') hud.update(menu)
+    if (menu.settingsPage === 'graphics' && (lastReadout === 0 || (moved && t - lastReadout > 320))) {
+      lastReadout = t
+      hud.update(menu)
+    }
+    moved = false
+    hud.render()
+    frames++
+  }
+  function viewport() {
+    return { width: canvas.clientWidth, height: canvas.clientHeight, dpr: window.devicePixelRatio || 1 }
+  }
+  function capabilities() {
+    const gl = renderer.getContext()
+    const maxSize = Math.min(
+      renderer.capabilities.maxTextureSize,
+      gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
+      ...gl.getParameter(gl.MAX_VIEWPORT_DIMS),
+    )
+    const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+    return {
+      ...pass.caps,
+      nativeSamples: Number(gl.getParameter(gl.SAMPLES)) || 0,
+      maxSize,
+      maxAnisotropy: Math.max(1, renderer.capabilities.getMaxAnisotropy()),
+      limited:
+        (memory !== undefined && memory <= 4) ||
+        (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4),
+    }
+  }
+  function applyQuality(q: Effective) {
+    const { width, height } = viewport()
+    limit = q.fps
+    if (bench.setPeripherals(q.peripherals)) renderer.shadowMap.needsUpdate = true
+    pass.configure(q)
+    studio.configure(q)
+    machine.configureFinish(q)
+    if (!width || !height) return
+    lastReadout = 0
+    if (
+      renderer.getPixelRatio() !== q.pixelRatio ||
+      canvas.width !== Math.floor(width * q.pixelRatio) ||
+      canvas.height !== Math.floor(height * q.pixelRatio)
+    ) {
+      renderer.setDrawingBufferSize(width, height, q.pixelRatio)
+      renderer.setViewport(0, 0, width, height)
+    }
+    hud.update(menu)
+    invalidate()
+  }
+  function resize() {
+    if (!canvas.clientWidth || !canvas.clientHeight) return
+    frameView()
+    graphics.resize(viewport())
+    if (ready) guide.reframe()
+  }
+  const studio = makeStudio(scene, renderer)
+  const machine = buildMachine(invalidate, async (candidate) => {
+    if (ready) await pass.prepare(scene, camera, candidate)
+  })
+  scene.add(machine.root)
+  const bench = createBench(scene, renderer, machine)
+  const menu: Menu = {
+    settingsPage: null,
+    captured: false,
+    wizard: false,
+    page: 0,
+    canUndo: false,
+    canRedo: false,
+    stock: [],
+    tray: null,
+    state: change({}, { kind: 'preset', name: 'showcase' }),
+    index: 0,
+    environment: 'show',
+    switching: false,
+    selected: null,
+    moving: false,
+    open: false,
+    pending: undefined,
+    hidden: false,
+    zones: false,
+    message: '',
+    busy: false,
+  }
+  let last: string | null = null
+  function frameView() {
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight
+    camera.aspect = w / h
+    const panel = menu.selected || menu.settingsPage || menu.tray
+    if (panel && w >= 780) camera.setViewOffset(w, h, 206, 0, w, h)
+    else camera.clearViewOffset()
+    view.fit(
+      (w - (menu.environment === 'show' && panel && w >= 780 ? 412 : 0)) / h,
+      menu.environment === 'show',
+    )
+  }
+  let previousEnvironment = menu.environment,
+    previous = menu.index,
+    settingsVisible = !!(menu.settingsPage || menu.tray)
+  function update() {
+    graphics.setLaboratory(menu.environment === 'lab')
+    menu.wizard = !!machine.screen.instrumentStep
+    view.lock(menu.wizard || !!menu.installation)
+    work?.modeChanged()
+    mouse.sync()
+    view.aimEnabled(!work?.busy && !menu.cursor && !menu.settingsPage && !menu.tray && !menu.switching)
+    if (menu.settingsPage || menu.tray || menu.installation || menu.switching) view.halt()
+    if (studio.setPlan(menu.zones, locale())) invalidate()
+    if (studio.setFocus(menu.tray?.spot ?? null)) invalidate()
+    if (
+      previous !== menu.index ||
+      previousEnvironment !== menu.environment ||
+      settingsVisible !== !!(menu.settingsPage || menu.tray)
+    ) {
+      if (previous === 3 && menu.index !== 3) hud.cues.clearScreen()
+      previousEnvironment = menu.environment
+      settingsVisible = !!(menu.settingsPage || menu.tray)
+      previous = menu.index
+      frameView()
+      invalidate()
+    }
+    const highlight = menu.tray?.target ?? menu.selected
+    if (last !== highlight) {
+      last = highlight
+      machine.highlight(last ?? undefined)
+      frameView()
+    }
+    hud.update(menu)
+  }
+  const mode = import.meta.env.VITE_GRAPHICS_PROFILE
+  const profile: Profile =
+    mode === 'managed' || mode === 'desktop' || mode === 'web' || mode === 'developer'
+      ? mode
+      : import.meta.env.DEV || import.meta.env.MODE === 'review'
+        ? 'developer'
+        : 'web'
+  let bodyVisible = true,
+    armSwing = true
+  function applyGeneral(g: ReturnType<typeof resolveGeneral>) {
+    bodyVisible = g.bodyVisible
+    armSwing = g.armSwing
+    localizePage(g.language, graphics.platform.panel)
+    machine.screen.setLanguage(g.deviceLanguage)
+    view.orbit(g.orbitDampingMs, g.orbitRotation, g.orbitZoom)
+    view.roaming(g.eyeHeight, g.headBob, g.lookSpeed, g.walkSpeed)
+    if (ready) update()
+  }
+  const preferences = createPreferences(
+    profile,
+    capabilities(),
+    viewport(),
+    applyQuality,
+    applyGeneral,
+    navigator.language,
+  )
+  const { graphics } = preferences
+  const startup = preferences.getEffectiveSettings().general
+  const reviewBench =
+    import.meta.env.MODE === 'review' && document.documentElement.dataset.review === 'workbench'
+  const reviewModules =
+    import.meta.env.MODE === 'review' && document.documentElement.dataset.review === 'modules'
+  const reviewWalk =
+    import.meta.env.MODE === 'review' && document.documentElement.dataset.review === 'first-person'
+  const reviewModes =
+    reviewWalk || (import.meta.env.MODE === 'review' && document.documentElement.dataset.review === 'modes')
+  if (reviewModules || reviewModes) {
+    // Only the private offline review includes a named starter layout.
+    // Use the same validation as file import and leave saved sessions alone.
+    const key = location.hash.slice(1) || 'initial'
+    const layout = document.getElementById('review-layout-' + key)?.textContent
+    if (layout) Object.assign(menu, restoreSnapshot(layout))
+    else if (!reviewModes) menu.state = change({}, { kind: 'preset', name: 'empty' })
+  }
+  if (reviewBench) {
+    // A private review may bundle named, ordinary assembly files. Keep the
+    // same validation as file import and do not touch the user's saved slot.
+    const key = location.hash.slice(1) || 'initial'
+    const layout = document.getElementById('review-layout-' + key)?.textContent
+    Object.assign(menu, layout ? restoreSnapshot(layout) : sample())
+    menu.zones = true
+  }
+  menu.environment = previousEnvironment =
+    reviewBench || reviewModules
+      ? 'lab'
+      : reviewModes
+        ? location.hash === '#lab' || (reviewWalk && !location.hash)
+          ? 'lab'
+          : 'show'
+        : startup.environment
+  menu.index = previous = reviewBench ? benchCamera : reviewModules ? 3 : reviewModes ? 0 : startup.camera
+  applyGeneral(startup)
+  machine.screen.onLanguageChange((language) => preferences.setDeviceLanguage(language))
+  function syncReceptacle() {
+    studio.setChute(/chute/i.test(menu.state.D3?.part ?? ''))
+  }
+  const hands = operatorHands(camera, machine.screenPoint, invalidate, () => ({
+    visible: bodyVisible,
+    swing: armSwing,
+    eyeY: view.eyeHeight,
+    fast: view.fast,
+    open: machine.manual.openness > 0.05,
+    bin: /chute/i.test(menu.state.D3?.part ?? ''),
+    guided: view.locked,
+    menuOpen: !!menu.settingsPage || !!menu.tray,
+    allowTouch: menu.captured && !!menu.cursor && !menu.settingsPage && !menu.tray,
+  }))
+  const guide = operatorGuide(camera, canvas, machine, view, menu, update, hands)
+  const mouse = mouseLook(canvas, menu, update, (message) => actions.announce(message))
+  const actions = commands(
+    menu,
+    machine,
+    view,
+    update,
+    studio.select,
+    () => {
+      syncReceptacle()
+      renderer.shadowMap.needsUpdate = true
+      invalidate()
+    },
+    graphics.platform.panel,
+    bench,
+    guide,
+    mouse,
+    () => preferences.getEffectiveSettings().general.mouseLook === 'capture',
+    () => work,
+  )
+  const thumbnail = createShowroomThumbnails(renderer, machine.showroomPiece, bench.thumbnail)
+  const hud = makeHud(
+    renderer,
+    actions,
+    schedule,
+    preferences,
+    thumbnail,
+    (slot) => {
+      camera.updateMatrixWorld()
+      return machine.inspect(slot, menu.state)[0].project(camera)
+    },
+    { camera, machine, guide, view },
+  )
+  work = handwork({
+    scene,
+    camera,
+    studio,
+    machine,
+    hands,
+    view,
+    hud,
+    menu,
+    mouse,
+    guide,
+    actions,
+    preferences,
+    invalidate,
+    update,
+    shadow() {
+      renderer.shadowMap.needsUpdate = true
+      invalidate()
+    },
+  })
+  const installation = connectInstallation(
+    scene,
+    camera,
+    guide,
+    machine,
+    bench,
+    menu,
+    actions,
+    () => graphics.getEffectiveSettings().peripherals,
+    update,
+    invalidate,
+    () => {
+      renderer.shadowMap.needsUpdate = true
+      invalidate()
+    },
+    () => preferences.getEffectiveSettings().general.manualActions,
+  )
+  view.controls.addEventListener('start', () => {
+    if (menu.environment === 'lab' && !menu.installation && menu.index >= 0 && menu.index < benchCamera) {
+      menu.index = -1
+      update()
+    }
+  })
+  performance.mark('flex:load')
+  status.textContent = t('正在加载 Flex 机身和环境光照', 'Loading Flex and lighting')
+  await Promise.all([
+    studio.select(menu.environment).catch(async (error) => {
+      if (menu.environment === 'show') throw error
+      // A missing optional room must not make a saved startup choice a boot loop.
+      await studio.select('show')
+      menu.environment = 'show'
+      preferences.report('startupFallback')
+    }),
+    machine.init((e) => {
+      if (!bar.hidden && e.lengthComputable && e.total > 0 && e.loaded <= e.total) {
+        bar.max = e.total
+        bar.value = e.loaded
+      }
+      if (bar.hidden) return
+      status.textContent =
+        e.total > 0 && e.loaded === e.total
+          ? t('正在准备材质与光照', 'Preparing materials and lights')
+          : t('正在加载机身 · ', 'Loading Flex · ') + (e.loaded / 1e6).toFixed(1) + ' MB'
+    }),
+  ])
+  graphics.setLaboratory(menu.environment === 'lab')
+  machine.screen.setShowroom(menu.environment === 'show')
+  menu.index = view.enter(menu.environment, menu.index, menu.index)
+  resize()
+  if (menu.environment === 'lab' && menu.index === 3) guide.approach(true)
+  bar.removeAttribute('value')
+  status.textContent = t('正在准备工具和甲板', 'Preparing the deck and instruments')
+  const readyBench = await bench.prepare(menu, menu.environment)
+  await machine.apply(menu.state)
+  readyBench.commit()
+  syncReceptacle()
+  studio.setPlan(menu.zones, locale())
+  performance.mark('flex:assembled')
+  status.textContent = t('正在准备画面', 'Preparing the scene')
+  await pass.prepare(scene, camera)
+  await hands.prepare((candidate) => pass.warm(scene, camera, candidate))
+  scene.add(hands.root)
+  const limited = !!graphics.getCapabilities().limited
+  // Share the room promise with the first switch. A slow or unavailable
+  // alternate room must not hold up the selected mode or block a retry.
+  if (!limited) {
+    void studio
+      .preload(menu.environment === 'lab' ? 'show' : 'lab')
+      .catch((error) => console.warn('Alternate room deferred', error))
+  }
+  const warmup = await machine.prewarm(
+    (candidate) => pass.warm(scene, camera, candidate),
+    (done, total) => {
+      bar.max = total
+      bar.value = done
+      status.textContent =
+        t('正在预热可配置硬件', 'Preparing configurable hardware') + ' · ' + done + ' / ' + total
+    },
+    limited,
+  )
+  bar.removeAttribute('value')
+  status.textContent = t('正在准备画面', 'Preparing the scene')
+  resize()
+  ready = true
+  frame(performance.now())
+  performance.mark('flex:submitted')
+  window.addEventListener('resize', resize)
+  document.addEventListener('visibilitychange', invalidate)
+  listen(
+    canvas,
+    camera,
+    machine,
+    hud,
+    actions,
+    menu,
+    bench,
+    view,
+    guide,
+    mouse,
+    update,
+    () => preferences.getEffectiveSettings().general.mouseLook,
+    hands,
+    work,
+  )
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault()
+    ready = false
+    fail(new Error(t('图形环境暂时不可用，正在等待恢复。', 'Graphics interrupted. Waiting for recovery.')))
+  })
+  canvas.addEventListener('webglcontextrestored', () => {
+    studio
+      .restore()
+      .then(() => {
+        renderer.shadowMap.needsUpdate = true
+        graphics.resize(viewport(), capabilities())
+        ready = true
+        scheduled = false
+        invalidate()
+        loading.hidden = true
+      })
+      .catch(fail)
+  })
+  if (import.meta.env.DEV)
+    Object.assign(window, {
+      flexDebug: {
+        work,
+        hands,
+        pad: hud.walking.pad,
+        padLayout: hud.walking.layout,
+        warmup,
+        guide,
+        machine,
+        installation,
+        graphics,
+        preferences,
+        actions,
+        bench,
+        scene,
+        camera,
+        renderer,
+        studio,
+        view,
+        menu,
+        hud,
+        get state() {
+          return menu.state
+        },
+        get frames() {
+          return frames
+        },
+      },
+    })
+  requestAnimationFrame(() => {
+    loading.classList.add('done')
+    setTimeout(() => {
+      loading.hidden = true
+    }, 350)
+    canvas.focus({ preventScroll: true })
+    performance.mark('flex:interactive')
+  })
+}
+start().catch(fail)

@@ -1,0 +1,30 @@
+# 第三方资源与许可说明
+
+本文件记录 Flex Simulator 使用的资源、来源与已核实的许可。各项许可仅适用于对应内容。项目整体尚未选定开源许可证，设备模型等资源的公开分发权限仍待确认。
+
+## 随应用提供的许可
+
+| 内容 | 来源与署名 | 许可全文 |
+| --- | --- | --- |
+| 三维渲染及附加组件 | [Three.js 0.187.0](https://github.com/mrdoob/three.js/tree/r187)，© 2010–2026 three.js authors | [MIT](public/licenses/Three-MIT.txt) |
+| 双手基础网格 | [WebXR Input Profiles · generic-hand](https://github.com/immersive-web/webxr-input-profiles/tree/main/packages/assets/profiles/generic-hand)，© 2019 Amazon。原始网格及校验值见[手部资源说明](src/world/hands/README.md)，模拟器在运行时添加手套材质和袖口 | [MIT](public/licenses/WebXR-generic-hand-MIT.txt) |
+| 机载屏幕字体 | [Public Sans](https://github.com/uswds/public-sans)，© 2015 The Public Sans Project Authors。使用[拉丁字符集 WOFF2](src/flex/display/fonts/) 的 400、600、700 字重 | [SIL Open Font License 1.1](public/licenses/Public-Sans-OFL.txt) |
+
+开发与测试使用 Vite 和 `@types/three`（MIT）、TypeScript 和 `playwright-core`（Apache-2.0）。直接依赖见 [package.json](package.json)，锁定版本和依赖关系见 [package-lock.json](package-lock.json)。各软件包的具体条款以相应版本所附文件为准。
+
+## 设备、耗材与界面
+
+[运行资源目录](public/models/local/) 中的 121 个 GLB 按来源分为以下几组。来源记录用于追溯，公开分发前还需核实原模型、衍生件、内嵌贴图和标识的授权。
+
+| 数量 | 资源 | 来源及处理 |
+| ---: | --- | --- |
+| 31 | 主机、运动机构、移液器、夹爪、枪头与配件 | `lab-twin-studio` 修订 `8b5ae874f5c7` |
+| 4 | `col1.glb`、`col2.glb`、`col3.glb`、`cover.glb` | 从 Flex Host R6.21 的装配预览提取 |
+| 25 | `mod-*.glb` 模块、固定件与集线器 | `flex-twin-studio` 修订 `9c5284a3fb24`。堆栈底板及集线器补齐了几何边界数据 |
+| 61 | `ware-*.glb` 耗材及配件 | 56 个取自上述 `flex-twin-studio` 修订，部分模型修整了底托。另 5 个根据耗材定义生成。逐项来源与近似标记见[耗材目录](src/flex/data/wares.json) |
+
+[硬件数据](src/flex/data/hardware.json) 由设备定义整理，甲板位置与耗材定义参照 [Opentrons v10.1.0 的共享数据](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5/shared-data)。机载页面参照该版本重新实现，版本记录见[软件基线](src/flex/baseline.json)。发布前须另行核对数据、界面图形和品牌标识。产品名称用于标识所模拟的设备，项目未声明获得厂商认证或背书。
+
+## 场景与烘焙资源
+
+展厅和实验室的环境图、房间几何、光照及材质贴图由项目制作。加载封面 `gallery-cover.webp` 来自模拟器画面，`occlusion.bin` 和 `equipment.bin` 由设备及配件模型烘焙生成。公开发布源码、网站或离线包时，应将这些衍生资源及其中包含的模型外观一并纳入权限核查，并随包保留适用的版权和许可声明。
