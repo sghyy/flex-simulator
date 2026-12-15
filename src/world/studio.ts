@@ -192,7 +192,7 @@ function workSurface(bake: T.Texture, grain: T.Texture, show: boolean, p: Preset
   }
   // Crop in the original local frame. Keep the irradiance bake at its
   // original texel scale and keep the contact patch aligned to the feet.
-  const mesh = new T.Mesh(worktopGeometry(show, show ? 0 : 0.0025).rotateX(-Math.PI / 2), mat)
+  const mesh = new T.Mesh(worktopGeometry(show).rotateX(-Math.PI / 2), mat)
   mesh.name = 'Baked worktop'
   return mesh
 }

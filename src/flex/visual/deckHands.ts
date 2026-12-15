@@ -17,13 +17,13 @@ const handles: Record<string, Handles> = {
   reader: [143, 9, -43, 149],
   vacuum: [140, 17, -43, 151],
   trash: [0, 18, 0, 116],
-  magnetic: [64, 22, -43, 67],
+  magnetic: [64, 43, -43, 67],
   stacker: [111, 8, -43, 121],
   staging: [146, 10, -43, 157],
   chute: [112, 9, -43, 120],
   tower: [419, 207, -43, 70],
   lid: [72, 24, -43, 74],
-  'mod-magnetic': [64, 22, -43, 67],
+  'mod-magnetic': [64, 43, -43, 67],
   'mod-chute': [64, 103, 34, 77],
   'mod-chuteCover': [64, 111, 24, 77],
   'mod-collar': [64, 27, -43, 74],
@@ -48,6 +48,11 @@ function pair(node: Object3D, bars: Handles, weight: number, approaching: boolea
     const localLeft = side * node.matrixWorld.elements[0] < 0
     const height = top ?? (localLeft && bars === handles.shaker ? 28 : localLeft && bars === handles.reader ? 17 : undefined)
     const contact = centre.clone().addScaledVector(axis, side * span * 0.001)
+    // With a Stacker next door there is no finger clearance beside the
+    // magnetic block. Grip the front corners of the same rim instead.
+    if (bars === handles.magnetic || bars === handles['mod-magnetic']) {
+      contact.addScaledVector(axis, -side * 0.026).addScaledVector(rail, 0.043)
+    }
     if (height) contact.addScaledVector(up, (height - y) * 0.001)
     return grip(
       contact, height ? 'bar' : 'support', weight, side, height ? rail : up, 0,

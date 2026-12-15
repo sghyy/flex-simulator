@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { handRig } from '../src/world/handRig.ts'
 import { armClearance } from '../src/world/armClearance.ts'
 import { bodyFrame, clearShoulders, restArm, solveArm } from '../src/world/operatorBody.ts'
-import { gripHand, heldPose, leanToContacts, manualGrip, reachAtBench } from '../src/world/handContact.ts'
+import { carryPose, gripHand, heldPose, leanToContacts, manualGrip, reachAtBench } from '../src/world/handContact.ts'
 
 const hands = await Promise.all(['left', 'right'].map(async (side) => {
   const bytes = await readFile(new URL('../src/world/hands/' + side + '.glb', import.meta.url))
@@ -51,6 +51,24 @@ test('a full walking turn clears the folded sash, front posts, worktop and bin a
       for (const a of report.arms)
         assert.ok(a.depthMm < 1, JSON.stringify({ frame, y, a }))
     }
+  }
+})
+
+test('the return arc from a C3 fastener clears the LCD even when the fastener is left of it', () => {
+  const env = { open: true, bin: false }
+  const solver = armClearance()
+  for (let frame = 0; frame <= 72; frame++) {
+    const body = wearer(0.36, 0.517, 0.366, -0.3013, env)
+    const goals = [-1, 1].map((side) => restArm(body, side, env))
+    const u = Math.abs(frame - 36) / 36
+    const carried = carryPose(body, new Quaternion(), 0, 0, 0)
+    carried.point.z = Math.max(0.18, carried.point.z)
+    gripHand({ ...carried, side: 1, weight: 1, curl: 1 }, goals[1])
+    const point = new Vector3(0.3155, 0.134 + 0.067 * u, -0.15)
+    gripHand(manualGrip(body, 1, point, new Vector3(0, 1, 0), 'driver', 0, 1 - u), goals[1])
+    leanToContacts(body, goals)
+    const { report } = step(solver, body, goals, env, frame)
+    assert.ok(report.arms[1].depthMm < 1, JSON.stringify({ frame, arm: report.arms[1] }))
   }
 })
 
@@ -131,5 +149,37 @@ test('an installed neighbour can deflect a sleeve without changing reach, then m
       assert.equal(pose.moving, false)
       assert.ok(pose.arms[1].elbow.distanceTo(neutral.elbow) < 1e-7)
     }
+  }
+})
+
+test('the pinch can reach the dock and the narrow nozzle while staying clear of the front post', () => {
+  const fixture = new Group(), instrument = new Group(), housing = new Group()
+  // Reproduce the lower housing and tube as two distinct collision regions.
+  const caseMesh = new Mesh(new BoxGeometry(0.049, 0.293, 0.064))
+  const tube = new Mesh(new BoxGeometry(0.005, 0.132, 0.005))
+  caseMesh.position.set(-0.0135, -0.0315, 0.032)
+  tube.position.set(-0.008, -0.193, 0.022)
+  tube.name = 'nozzle'
+  housing.add(caseMesh, tube)
+  instrument.add(housing)
+  instrument.position.set(0, 0.50915, -0.11)
+  fixture.add(instrument)
+  fixture.updateMatrixWorld()
+  const env = { open: true, bin: false, mounted: new Map([['pipette', instrument]]) }
+  const solver = armClearance()
+  for (let frame = 0; frame <= 64; frame++) {
+    const atDock = frame < 12
+    const point = atDock ? new Vector3(0.603, 0.15, 0.0643) : new Vector3(-0.008, 0.2355, -0.088)
+    const body = atDock
+      ? wearer(0.52, 0.517, 0.455, -0.13, env)
+      : wearer(-0.083, 0.517, 0.366, -0.15, env)
+    if (frame === 12) solver.clear()
+    const goals = [-1, 1].map((side) => restArm(body, side, env))
+    const twist = -0.565 * Math.max(0, (frame - 12) / 52)
+    gripHand(manualGrip(body, 1, point, new Vector3(0, 1, 0), 'pinch', twist, 1), goals[1])
+    leanToContacts(body, goals)
+    const { report } = step(solver, body, goals, env, frame)
+    const arm = report.arms[1]
+    assert.ok(arm.driftMm < 0.1 && arm.depthMm < 1, JSON.stringify(arm))
   }
 })

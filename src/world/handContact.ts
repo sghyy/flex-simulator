@@ -50,9 +50,16 @@ export function gripHand(action: HandAction, target: ArmTarget) {
   // underneath the handle until the pad has taken/released its weight.
   const lift = action.style === 'pad' ? MathUtils.clamp(-0.103 - point.y, 0, 0.034) : 0
   const wrist = point.clone().sub(gripOffset(pinch, side, lift).applyQuaternion(hand))
+  // A fastener left of the LCD can still put the returning sleeve under
+  // its lower edge. Use the entire lateral sweep, including the carry pose.
+  const screenPass = action.style === 'driver' && point.y < 0.23
+    ? MathUtils.smoothstep(Math.max(point.x, target.wrist.x), 0.335, 0.39) : 0
   target.wrist.lerp(wrist, weight)
   if (action.style && action.style !== 'handle') {
-    const clearance = action.style === 'pad' ? 0.132 : 0.202 + 0.084 * MathUtils.smoothstep(-target.wrist.y, 0, 0.2)
+    // The rightmost deck fasteners sit under the display lip. Feed the
+    // driver below the screen instead of lifting the cuff up through it.
+    const arc = 0.202 + 0.084 * MathUtils.smoothstep(-target.wrist.y, 0, 0.2)
+    const clearance = action.style === 'pad' ? 0.132 : MathUtils.lerp(arc, 0.017, screenPass)
     const nearDeck = 1 - MathUtils.smoothstep(point.y, 0.16, 0.35)
     target.wrist.y += clearance * nearDeck * Math.sin(Math.PI * weight)
   }
