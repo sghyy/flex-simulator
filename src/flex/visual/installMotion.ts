@@ -152,9 +152,21 @@ export async function prepareInstallMotion(
     const plugs = ['Install.USB-B', 'Install.DIN'].flatMap(
       (name) => preview.getObjectByName(name)?.children.slice(0, 1) ?? [],
     )
-    const plates = [tile, rearTile, cover].flatMap((o) => (o ? [o] : []))
+    const plates = [tile, rearTile, cover].flatMap((o, i) =>
+      o && !(i < 2 && model === 'cycler' && context?.shared?.includes(i === 0 ? 'B1' : 'A1')) ? [o] : [],
+    )
+    const hands = deckHands(module, tile, tool, model, context?.sharedFiles ?? [], plugs, plates)
     return {
-      hands: deckHands(module, tile, tool, model, context?.sharedFiles ?? [], plugs, plates),
+      hands,
+      incoming() {
+        if (disposed || unmount) return
+        // Only the local staging graph is sampled. No fixture, visibility
+        // mask, installed instance or assembly changes before mount().
+        const progress = model.startsWith('stacker') && !context?.sharedFiles?.length ? 0.21 : 0.5
+        move('align', progress)
+        preview.updateMatrixWorld(true)
+        return hands({ leg: 0, step: 'align', motion: 'align', progress, insertion: 0 }, false)
+      },
       sample(step: MotionStep, progress: number) {
         if (disposed) return
         unmount ??= mount(preview)

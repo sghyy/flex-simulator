@@ -2,9 +2,11 @@ import { MathUtils, Quaternion, Vector3, type Object3D, type PerspectiveCamera }
 
 export type Grip = {
   side: -1 | 1
+  role?: 'lead' | 'brace'
+  phase?: 'approach' | 'contact' | 'release'
   point: Vector3
   axis: Vector3
-  style: 'pinch' | 'driver' | 'support' | 'handle' | 'plug'
+  style: 'pinch' | 'driver' | 'support' | 'handle' | 'plug' | 'bar'
   weight: number
   twist: number
 }
@@ -28,6 +30,15 @@ export type HandFrame = {
   grips: Grip[]
   marker?: ActionPrompt
   tool?: Object3D
+  // A movable preview node. Its parent and final pose still belong to the
+  // installation timeline. The bench borrows its current pose for transfer.
+  payload?: Object3D
+  solid?: () => void
+  departing?: boolean
+}
+
+export function contactPhase(weight: number, approaching: boolean): Grip['phase'] {
+  return weight >= 1 ? 'contact' : approaching ? 'approach' : 'release'
 }
 
 export function grip(
@@ -37,8 +48,10 @@ export function grip(
   side: -1 | 1 = 1,
   axis = new Vector3(0, 1, 0),
   twist = 0,
+  role: Grip['role'] = side === -1 && (style === 'support' || style === 'handle' || style === 'bar') ? 'brace' : 'lead',
+  phase: Grip['phase'] = contactPhase(weight, true),
 ): Grip {
-  return { point, style, side, axis, twist, weight: MathUtils.clamp(weight, 0, 1) }
+  return { point, style, side, axis, twist, weight: MathUtils.clamp(weight, 0, 1), role, phase }
 }
 
 export function marker(
@@ -52,11 +65,19 @@ export function marker(
 
 // The driver is modelled in mm, its tip is local zero. Keep the wrist
 // within a partial turn and relax between turns, even on reverse playback.
-export function driverFrame(tool: Object3D, spin: number, weight: number, cue?: ActionPrompt): HandFrame {
+export function driverFrame(
+  tool: Object3D,
+  spin: number,
+  weight: number,
+  cue?: ActionPrompt,
+  brace?: Grip,
+  approaching = true,
+): HandFrame {
   const point = tool.localToWorld(new Vector3(0, 133, 0))
   const axis = new Vector3(0, 1, 0).transformDirection(tool.matrixWorld)
   const twist = Math.sin(spin) * 0.61
-  return { tool, grips: [grip(point, 'driver', weight, 1, axis, twist)], marker: cue }
+  const lead = grip(point, 'driver', weight, 1, axis, twist, 'lead', contactPhase(weight, approaching))
+  return { tool, grips: brace ? [lead, brace] : [lead], marker: cue }
 }
 
 export type DriverPose = { point: Vector3; rotation: Quaternion }
@@ -156,17 +177,22 @@ export function manualAction(
     borrowed = false
     api.release?.()
   }
-  function borrowTool(resume: () => void) {
-    if (!api.borrow || borrowed) return false
+  function transferTool(take: boolean, resume: () => void) {
+    const transfer = take ? api.borrow : api.park
+    if (!transfer || borrowed === take || borrowing) return false
     const control = (borrowing = new AbortController())
     void Promise.resolve()
-      .then(() => (control.signal.aborted ? undefined : api.borrow?.(control.signal)))
+      .then(() => (control.signal.aborted ? undefined : transfer(control.signal)))
       .then(() => {
-        if (control === borrowing) borrowed = true
+        if (control === borrowing) borrowed = take
       })
       .catch(() => {
         // A missing prop must never deadlock the device. Its normal preview
         // still contains a driver so the user can continue this installation.
+        if (!take && control === borrowing) {
+          borrowed = false
+          api.release?.()
+        }
       })
       .finally(() => {
         if (control !== borrowing) return
@@ -186,11 +212,16 @@ export function manualAction(
     },
     get grips(): readonly Grip[] {
       if (sweep) {
-        const t = sweep.elapsed / sweep.duration
         const p = doorPoint()
-        const k = MathUtils.smoothstep(t, 0, 0.14) * (1 - MathUtils.smoothstep(t, 0.78, 1))
+        // The assisted top sweep rises above the operator's reach. Use
+        // hinge position so closing or reversing picks up at the same point.
+        const k = MathUtils.smoothstep(openness, 0, 0.2) * (1 - MathUtils.smoothstep(openness, 0.43, 0.58))
+        const approaching = (sweep.to > sweep.from) === (openness < 0.43)
         return ([-1, 1] as const).map((side) =>
-          grip(p.clone().add(new Vector3(side * 0.094, 0, 0)), 'handle', k, side, new Vector3(1, 0, 0)),
+          grip(
+            p.clone().add(new Vector3(side * 0.094, 0, 0)), 'handle', k, side, new Vector3(1, 0, 0),
+            0, side === 1 ? 'lead' : 'brace', contactPhase(k, approaching),
+          ),
         )
       }
       return current?.grips ?? []
@@ -204,9 +235,14 @@ export function manualAction(
     get borrowing() {
       return !!borrowing
     },
+    get borrowed() {
+      return borrowed
+    },
     borrow: undefined as undefined | ((signal: AbortSignal) => Promise<void>),
+    park: undefined as undefined | ((signal: AbortSignal) => Promise<void>),
     release: undefined as undefined | (() => void),
-    borrowTool,
+    borrowTool: (resume: () => void) => transferTool(true, resume),
+    parkTool: (resume: () => void) => transferTool(false, resume),
     abortBorrow,
     releaseTool,
     doorPoint,

@@ -32,6 +32,20 @@ export function node(group: T.Object3D, name: string) {
   return part
 }
 
+// Hands carry solid objects. Keep the automatic reveal available when
+// manual playback is off, without editing shared GLB materials or textures.
+const reveals = new WeakMap<T.Object3D, () => void>()
+export function solidPreview(node: T.Object3D) {
+  for (let parent: T.Object3D | null = node; parent; parent = parent.parent) {
+    const reveal = reveals.get(parent)
+    if (reveal) {
+      reveal()
+      break
+    }
+  }
+  node.visible = true
+}
+
 // A fade uses its own materials and keeps borrowed textures/geometry intact.
 // The stationary endpoints use the exact original materials, including finish shaders.
 export function fadeGroup(group: T.Object3D, owned: Set<T.Material>) {
@@ -51,12 +65,14 @@ export function fadeGroup(group: T.Object3D, owned: Set<T.Material>) {
     }
     meshes.push({ mesh, original, fade })
   })
-  return (alpha: number) => {
+  const apply = (alpha: number) => {
     group.visible = alpha > 0
     if (!group.visible) return
     for (const [original, fade] of paints) fade.opacity = original.opacity * alpha
     for (const entry of meshes) entry.mesh.material = alpha === 1 ? entry.original : entry.fade
   }
+  reveals.set(group, () => apply(1))
+  return apply
 }
 
 // Loosen a screw, carry it clear of the opening, withdraw and travel over

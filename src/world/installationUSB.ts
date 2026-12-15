@@ -120,7 +120,12 @@ export function previewUSB(scene: T.Scene, ports: number[], showCable: boolean) 
     const point = plug.localToWorld(new T.Vector3(22, 0, 0))
     const t = pose.insertion
     const weight = T.MathUtils.smoothstep(t, 0, 0.16) * (1 - T.MathUtils.smoothstep(t, 0.79, 1))
-    return { grips: [grip(point, 'plug', weight, pose.port > 4 ? 1 : -1, axis)] }
+    const hand = pose.port > 4 ? 1 : -1
+    // The other hand gathers slack behind the shell, clear of the sockets.
+    const slack = plug.localToWorld(new T.Vector3(88, -72, -11))
+    const brace = grip(slack, 'pinch', weight, hand === 1 ? -1 : 1, axis)
+    const lead = grip(point, 'plug', weight, hand, axis)
+    return { grips: [{ ...lead, role: 'lead' as const }, { ...brace, role: 'brace' as const }] }
   }
   return { pick, sample, hands, dispose }
 }
