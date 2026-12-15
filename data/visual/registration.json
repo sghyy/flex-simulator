@@ -1,0 +1,18 @@
+{
+  "contract": 2,
+  "coordinates": "device XYZ, mm, Z up",
+  "grip": {
+    "parts": ["jawLeft", "jawRight"],
+    "jawCenterCorrectionMm": [0, 0, -2],
+    "source": "Existing GLB jaw origins at Z -183.3 relative to nominal jawCenter Z -181.3. Visual registration only, not a measured hardware offset."
+  },
+  "pipette": {
+    "probeProjectionMm": 44.5,
+    "source": "Existing calibration probe preview, from nozzle A1 to contact pin. Render-only length."
+  },
+  "reader": {
+    "lid": "mod-readerLid",
+    "seat": "READER_LID_SEATED_ORIGIN_ANCHOR",
+    "dock": "LID_DOCK_ORIGIN_ANCHOR"
+  }
+}

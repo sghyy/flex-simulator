@@ -13,6 +13,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { createScreen } from '../display/screen'
 import hw from '../data/hardware.ts'
+import geometry from '../../../data/kinematics/anchors.json' with { type: 'json' }
+import registration from '../../../data/visual/registration.json' with { type: 'json' }
 import { buildModule, moduleFiles, updateFixtures, updateHalfPanel } from './modules'
 import { manualAction } from './manualAction'
 import { doorPoses } from './door'
@@ -424,8 +426,11 @@ export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Gro
         continue
       }
       const copy = model.clone()
-      if (key === 'jawLeft' || key === 'jawRight')
-        copy.position.set(0.0195, -0.1833, 0.074325 + (key === 'jawLeft' ? 0.0295 : -0.0295))
+      if (registration.grip.parts.includes(key)) {
+        const grip = geometry.parts.grip
+        copy.position.copy(mm(grip.anchors.jawCenter)).add(mm(registration.grip.jawCenterCorrectionMm))
+        copy.position.z += (key === 'jawLeft' ? 1 : -1) * grip.joints.jaws.rangeMm[0] / 2000
+      }
       if (key === 'lid' && part === 'covered') copy.position.copy(mm(hw.lidMm))
       g.add(copy)
     }

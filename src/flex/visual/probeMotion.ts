@@ -5,6 +5,8 @@ import type { createGantry } from './gantry.ts'
 import type { Motion } from './instrumentMotion.ts'
 import { contactPhase, grip, marker } from './manualAction.ts'
 import { scanC2 } from './probeScan.ts'
+import geometry from '../../../data/kinematics/anchors.json' with { type: 'json' }
+import registration from '../../../data/visual/registration.json' with { type: 'json' }
 
 type Machine = Pick<ReturnType<typeof buildMachine>, 'anchors' | 'root' | 'installed'>
 type Gantry = ReturnType<typeof createGantry>
@@ -71,9 +73,10 @@ function pipetteProbe(machine: Machine, tool: Group, part: InstrumentPart) {
   dock.y = bounds.min.y
   const { body, collar, dispose } = borrow(root, meshes, dock)
   const rest = ejector.y
-  // Primary nozzle (A1 on the 96, rearmost on the 8), plus the 44.5 mm
-  // probe projection. These are Flex GLB coordinates, Y up.
-  const nozzle = v(head ? -36 : -8, -259.15 - 44.5, head ? 25.5 : eight ? 16 : 22)
+  // Primary nozzle in device coordinates, plus the local probe model length.
+  if (part === 'grip') throw new Error('Pipette probe requires an instrument nozzle')
+  const [x, y, z] = geometry.parts[part].anchors.A1
+  const nozzle = v(x, z - registration.pipette.probeProjectionMm, -y)
   const tip = () => root.worldToLocal(tool.localToWorld(nozzle.clone()))
   const transfer = (out: boolean): Motion => {
     const end = tip()
