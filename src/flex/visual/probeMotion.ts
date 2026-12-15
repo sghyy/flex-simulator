@@ -124,9 +124,11 @@ function pipetteProbe(machine: Machine, tool: Group, part: InstrumentPart) {
         // On return it must be free before the operator faces the pillar.
         const steady = out ? progress(t, 2210, 2710) : progress(t, 1730, 2160)
         const braceWeight = steady * (1 - progress(t, duration - 260, duration))
-        const gripPoint = head ? v(-62, -167, 157) : v(-44, -143, eight ? 140 : 115)
+        // On the narrow housing brace at the front corner with the
+        // fingers turned around the side, clear of the moving ejector.
+        const gripPoint = head ? v(-62, -167, 157) : v(-44, -143, eight ? 140 : 119)
         const brace = grip(tool.localToWorld(gripPoint), 'support', braceWeight, -1,
-          new Vector3(0, 1, 0).transformDirection(tool.matrixWorld), 0.30, 'brace',
+          new Vector3(0, 1, 0).transformDirection(tool.matrixWorld), head || eight ? 0.30 : 0.42, 'brace',
           contactPhase(braceWeight, out ? t < 2710 : t > duration - 260))
         const pickup = out ? 'probe' : 'returnProbe'
         const seat = out ? tip() : dock

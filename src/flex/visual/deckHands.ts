@@ -139,6 +139,14 @@ export function deckHands(
         : mm(x - flipped * (half - 31), Math.max(y, 25), z + flipped * (key === 'cycler' ? 152 : 60))
       const anchor = braced.localToWorld(at)
       const up = new Vector3(0, 1, 0).transformDirection(braced.matrixWorld)
+      // On a left-hand temperature caddy brace the rolled front corner.
+      // Keep the heel raised and angled out so a lower elbow can clear
+      // the top of the fascia while the driver reaches the outer screw.
+      if (key === 'temperature' && step === 'tighten' && flipped === 1) {
+        anchor.y += 0.012
+        anchor.z += 0.021
+        up.set(0.25, 1, -0.30).normalize()
+      }
       const travel = step === 'align' ? (t - 0.36) / 0.64 : step === 'tighten'
         ? t / (tower ? (extras.length ? 0.76 : 1) * 0.83
           : part === 'cycler' ? 0.7 : lid || extras.length ? 0.57 : 1)
@@ -184,6 +192,14 @@ export function deckHands(
       // Wait on the handles before either stroke. The actual hand-off
       // starts only after the prompt, including during reverse playback.
       const ease = smooth(t, 0.17, 0.31) * (1 - smooth(t, 0.82, 0.965))
+      // Lift the glove inboard before changing from a wrap to a pinch.
+      // Otherwise the longer fingertip reach puts the cuff into the post.
+      const clear = smooth(t, 0.104, 0.196) * (1 - smooth(t, 0.94, 0.99))
+      if (clear > 0) {
+        free.point.x -= side * 0.018 * clear
+        free.point.y += 0.024 * clear
+        free.phase = contactPhase(1 - clear, (t > 0.5) !== remove)
+      }
       if (ease <= 0) return { grips, marker: t > 0.1 && t < 0.999 ? cue : undefined }
       // The gripped ends of the two leads overlap briefly at the hand-off.
       if (t > 0.44 && t < 0.56 && plugs.every((p) => p.parent?.visible)) {
