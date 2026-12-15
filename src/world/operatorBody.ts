@@ -1,4 +1,5 @@
 import { MathUtils, Matrix4, Quaternion, Vector3, type Object3D } from 'three'
+import { stepMetres } from './gait.ts'
 
 export type OperatorPose = {
   eye: Vector3
@@ -11,6 +12,9 @@ export type OperatorPose = {
   right: Vector3
   distance: number
   swing: number
+  load?: number
+  clavicles?: [Vector3, Vector3]
+  lean?: Vector3
 }
 export type ArmTarget = {
   side: -1 | 1
@@ -23,6 +27,7 @@ export type ArmTarget = {
   anchor?: Vector3
   style?: string
   padLift?: number
+  contactPhase?: 'approach' | 'contact' | 'release'
   phase: 'rest' | 'inspect' | 'reach' | 'contact' | 'withdraw' | 'grasp' | 'carry'
 }
 export type Clearance = {
@@ -94,7 +99,7 @@ export function operatorMotion() {
     const travelled = jump ? 0 : step
     body.distance = (last?.distance ?? 0) + travelled
     const walking = travelled > 0.00003
-    if (walking) phase += (Math.PI * travelled) / (fast ? 0.69 : 0.615)
+    if (walking) phase += (Math.PI * travelled) / stepMetres(fast)
     const amplitude = walking ? (fast ? 1.26 : 1) : 0
     if (!swing || jump || reduce) {
       weight = phase = 0
@@ -123,7 +128,8 @@ export function operatorMotion() {
 }
 
 export function shoulderAt(body: OperatorPose, side: number) {
-  return body.chest.clone().addScaledVector(body.right, side * 0.18 * body.scale)
+  const point = body.chest.clone().addScaledVector(body.right, side * 0.18 * body.scale)
+  return body.clavicles ? point.add(body.clavicles[side > 0 ? 1 : 0]) : point
 }
 
 // When turning away near the bench, the shoulder behind the head may
@@ -160,15 +166,12 @@ export function solveArm(body: OperatorPose, target: ArmTarget) {
   const wrist = shoulder.clone().addScaledVector(dir, length)
   const along = (length * length + upper * upper - lower * lower) / (2 * length)
   const bend = Math.sqrt(Math.max(0, upper * upper - along * along))
-  // Perpendicular to the sagittal aim in the vertical plane. With the
-  // glove up, point the elbow down; at rest, angle it back and out.
-  const pole = forward
-    .clone()
-    .multiplyScalar(dir.y)
-    .addScaledVector(up, -dir.dot(forward))
-    .addScaledVector(right, side * 0.52)
-  pole.addScaledVector(dir, -dir.dot(pole))
-  if (pole.lengthSq() < 1e-7) pole.crossVectors(dir, up)
+  // Transport the elbow's down-and-out direction with the reach. A
+  // projection of a fixed pole collapses and flips for a lateral reach.
+  // Draw the elbows in when bearing a load against the chest.
+  const flare = 0.52 - 0.16 * (body.load ?? 0)
+  const pole = right.clone().multiplyScalar(side * flare).sub(up)
+  pole.applyQuaternion(new Quaternion().setFromUnitVectors(forward, dir))
   const elbow = shoulder.clone().addScaledVector(dir, along).addScaledVector(pole.normalize(), bend)
   return { shoulder, elbow, wrist, rotation, reachable: Math.abs(length - desired) < 0.00001 }
 }

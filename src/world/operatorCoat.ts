@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { OperatorPose } from './operatorBody.ts'
 
 export type ArmJoints = {
   shoulder: T.Vector3
@@ -349,7 +350,7 @@ export function operatorCoat(left: T.Group, right: T.Group) {
     const clavicleQ = new T.Quaternion(),
       upperQ = new T.Quaternion(),
       lowerQ = new T.Quaternion()
-    const half = new T.Quaternion()
+    const half = new T.Quaternion(), sleeveQ = new T.Quaternion()
     return (joints: ArmJoints, scale: number) => {
       const { shoulder, elbow, wrist: point, rotation } = joints
       previous.copy(zAxis).applyQuaternion(rotation)
@@ -371,17 +372,36 @@ export function operatorCoat(left: T.Group, right: T.Group) {
       wrist.quaternion.copy(lowerQ).invert().multiply(rotation)
       // Scale only the garment and sleeve length. Every glove keeps
       // its original physical size and its calibrated fingertip position.
-      forearm.scale.set(scale, scale, lowerLength / 0.26)
+      // The glove bead ends 38 mm along the back of the hand. Run the
+      // fabric from this seam to the elbow instead of blending two axes
+      // pivoting at the wrist. A bent wrist then neither crushes the
+      // fabric nor exposes a gap between the glove and the sleeve.
+      const seam = 0.038
+      previous.copy(zAxis).applyQuaternion(rotation)
+      axis.subVectors(elbow, point).addScaledVector(previous, -seam)
+      forearm.scale.set(scale, scale, axis.length() / (0.26 - seam))
+      sleeveQ.setFromUnitVectors(previous, axis.normalize()).multiply(rotation)
+      forearm.quaternion.copy(lowerQ).invert().multiply(sleeveQ)
       biceps.scale.set(scale, scale, upperLength / 0.3)
       hinge.scale.setScalar(scale)
-      half.copy(lowerQ).slerp(upperQ, 0.5)
+      half.copy(sleeveQ).slerp(upperQ, 0.5)
       hinge.quaternion.copy(lowerQ).invert().multiply(half)
     }
   })
-  function pose(centre: T.Vector3, yaw: number, scale: number, arms: readonly ArmJoints[]) {
+  function pose(centre: T.Vector3, yaw: number, scale: number, arms: readonly ArmJoints[], wearer?: OperatorPose) {
     chest.position.copy(centre)
     chest.rotation.set(0, yaw, 0)
     body.scale.setScalar(scale)
+    // Keep the lower coat over the hips as the shoulders move over a
+    // part. Only the garment pivots here. The arm chains and gaze stay
+    // in their independently solved frames.
+    const forward = wearer?.lean?.dot(wearer.forward) ?? 0
+    const across = wearer?.lean?.dot(wearer.right) ?? 0
+    body.rotation.set(
+      T.MathUtils.clamp(-Math.atan2(forward, 0.46 * scale), -0.49, 0.17),
+      0,
+      T.MathUtils.clamp(-Math.atan2(across, 0.46 * scale), -0.29, 0.29),
+    )
     branches[0](arms[0], scale)
     branches[1](arms[1], scale)
     root.updateMatrixWorld(true)

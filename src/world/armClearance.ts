@@ -1,5 +1,6 @@
 import { Box3, MathUtils, Matrix4, Mesh, Quaternion, Vector3, type Object3D } from 'three'
 import { gripOffset } from './handContact.ts'
+import { jointAngles, relaxWrist, wristCost } from './armPosture.ts'
 import { solveArm, type ArmTarget, type Clearance, type OperatorPose } from './operatorBody.ts'
 
 type Joints = ReturnType<typeof solveArm>
@@ -127,6 +128,10 @@ const palm = [
 ]
 const radii = [0.026, 0.035, 0.021, 0.021, 0.019, 0.019, 0.019]
 const sample = new Vector3()
+const handAxes = [v(1, 0, 0), v(0, 1, 0), v(0, 0, 1)]
+// Inverse of the palm slope in gripHand. Roll around the shaft, not the
+// world vertical, even when a screw lies flat on the carriage.
+const shaft = [-1, 1].map((side) => v(Math.cos(0.23), 0, side * Math.sin(0.23)))
 function probe() {
   let depth = 0, obstacle = '', region: Region | undefined
   const push = new Vector3()
@@ -197,74 +202,142 @@ function armMotion() {
   function solve(
     body: OperatorPose, t: ArmTarget, fingers: readonly Finger[], obstacles: Barrier[], dt: number,
   ) {
-    const { anchor, style, side, phase } = t
+    const { anchor, style, side, phase, contactPhase } = t
     const weight = t.weight ?? (phase === 'contact' ? 1 : 0)
+    const load = (body.load ?? 0) * weight
     let moving = false
     const previous = ready && dt > 0
-    // Only manual grasps are adjustable. Other poses may own the driver
-    // transform or the exact measured fingertip contact on the glass.
-    const fixedGrip = anchor && style && style !== 'pad' && weight > 0.999
+    const fixedGrip = !!anchor && weight > 0.999
+    const screen = phase === 'contact' || phase === 'reach' || phase === 'withdraw'
+    const rigid = style === 'driver' || style === 'handle' || style === 'drawer'
+    const transfer = phase === 'grasp' && (style === 'pad' || !style)
+    const lift = transfer && anchor ? style === 'pad'
+      ? MathUtils.smoothstep(anchor.y, -0.098, -0.02)
+      : MathUtils.smoothstep(anchor.y, -0.279, -0.187) : 1
     const offset = gripOffset(t.pinch, side, t.padLift)
+    // Preserve the palm centre along the approach arc too. Starting the
+    // grip correction only at 100% would briefly push the knuckles through
+    // a part on the last frame of approach and first frame of release.
+    const pivot = fixedGrip ? anchor : anchor && weight > 0.8
+      ? offset.clone().applyQuaternion(t.rotation).add(t.wrist) : undefined
     function align(rotation: Quaternion) {
       t.rotation.copy(rotation)
-      t.wrist.copy(anchor!).sub(sample.copy(offset).applyQuaternion(rotation))
+      t.wrist.copy(pivot!).sub(sample.copy(offset).applyQuaternion(rotation))
     }
-    if (fixedGrip) {
-      // A small reorientation about the grip axis can free the knuckles
-      // while the contact stays planted. Don't bend the screwdriver.
-      if (style === 'support' || t.pinch) {
+    // Do not disturb a measured fingertip contact or turn the tool in its
+    // tray. An unloaded hand, including the approach and release, can turn
+    // at the wrist. Planted palms can only pivot around the contact.
+    if (!screen && !pivot && (phase !== 'grasp' || style)) {
+      const relaxed = relaxWrist(solveArm(body, t), load)
+      if (relaxed) t.rotation.slerp(relaxed, 1 - MathUtils.smoothstep(weight, 0.68, 0.95))
+    } else if (pivot && lift > 0) {
+      const initial = solveArm(body, t)
+      const original = t.rotation.clone()
+      const best = original.clone()
+      // A brace at the edge of a low tile needs room for the sleeve as
+      // well as the fingers. Give the elbow room to roll on its own
+      // before paying the full cost of changing the palm's orientation.
+      function obstruction(joints: Joints) {
         check.reset()
-        let cost = check.scanHand(obstacles, t, t.wrist, fingers, 0.003)
-        if (cost > 0) {
-          const original = t.rotation.clone()
-          const spin = t.pinch ? v(0, 0, 1) : v(1, 0, 0)
-          let best = original
-          for (const angle of [0.22, -0.22, 0.43, -0.43]) {
-            const next = original.clone().multiply(new Quaternion().setFromAxisAngle(spin, angle))
-            align(next)
-            if (!solveArm(body, t).reachable) continue
-            check.reset()
-            const score = check.scanHand(obstacles, t, t.wrist, fingers, 0.003) + Math.abs(angle) * 0.008
-            if (score < cost) {
-              cost = score
-              best = next
-            }
-          }
-          align(best)
+        const palm = check.scanHand(obstacles, t, joints.wrist, fingers, 0.005)
+        if (style !== 'support') return palm
+        check.reset()
+        const overLip = MathUtils.smoothstep(joints.wrist.z, -0.175, -0.025) *
+          (1 - MathUtils.smoothstep(joints.wrist.z, 0.11, 0.24))
+        return palm + 0.32 * check.scanSleeve(obstacles, joints, body.scale, 0.009)
+          + overLip * Math.max(0, 0.065 - joints.wrist.y)
+      }
+      const depth = obstruction(initial)
+      let cost = depth + wristCost(initial, load) + (initial.reachable ? 0 : 0.04)
+      function tryPose(next: Quaternion) {
+        align(next)
+        const trial = solveArm(body, t)
+        if (!trial.reachable) return
+        const score = obstruction(trial)
+          + wristCost(trial, load) + original.angleTo(next) * 0.002
+        if (score < cost) {
+          best.copy(next)
+          cost = score
         }
       }
+      if (!rigid) {
+        const relaxed = relaxWrist(initial, load)
+        if (relaxed) tryPose(original.clone().rotateTowards(relaxed, t.pinch ? 0.38 : 0.8).slerp(original, 1 - lift))
+      }
+      // On a crowded deck it may be the little finger against a stacker
+      // plate or the cuff near a post. Search in the palm frame. A rigid
+      // bar has one free axis; a support can also tip toward the thumb.
+      if (lift === 1 && (depth > 0 || (rigid && cost > 0.002))) {
+        for (const spin of rigid ? [shaft[side > 0 ? 1 : 0]] : handAxes) {
+          for (const angle of [0.22, -0.22, 0.43, -0.43, 0.62, -0.62]) {
+            tryPose(original.clone().multiply(new Quaternion().setFromAxisAngle(spin, angle)))
+          }
+        }
+      }
+      align(best)
     }
     // A support may disappear at a step boundary. Keep the hand on a
     // bounded path back to rest, even when there is no subsequent action.
-    // The free-tool and touch animations already control their own arcs.
+    // Carry and mat poses sometimes immediately follow a driver stroke.
+    // They inherit the same turn limit across that boundary.
     let returning = false
-    if (previous && ((style && style !== 'pad') || (releasing && phase === 'rest'))) {
-      if (prior.angleTo(t.rotation) > 11 * dt) {
-        const q = prior.clone().rotateTowards(t.rotation, 11 * dt)
-        if (fixedGrip) align(q)
-        else t.rotation.copy(q)
+    if (previous && !screen && (anchor || releasing)) {
+      // A direct line to a hanging hand crosses the front lip. Release
+      // inside the opening, draw the glove out, then drop the forearm.
+      if (phase === 'rest' && priorWrist.z < 0.184 && priorWrist.z > -0.5 &&
+        priorWrist.x > -0.16 && priorWrist.x < 0.62 && t.wrist.z >= 0.19 && t.wrist.y < 0.085) {
+        t.wrist.set(priorWrist.x, 0.106, 0.204)
         returning = true
       }
-      if (weight < 1 && weight <= priorWeight && priorWrist.distanceTo(t.wrist) > 3.4 * dt) {
-        t.wrist.sub(priorWrist).setLength(3.4 * dt).add(priorWrist)
+      const travel = (phase === 'rest' ? 2.25 : 3.4) * dt
+      if (weight < 1 && weight <= priorWeight && priorWrist.distanceTo(t.wrist) > travel) {
+        t.wrist.sub(priorWrist).setLength(travel).add(priorWrist)
+        returning = true
+      }
+      if (returning && phase === 'rest') {
+        const next = relaxWrist(solveArm(body, t), 0)
+        if (next) t.rotation.copy(next)
+      }
+      const step = (10.5 - 3 * load) * dt
+      if (prior.angleTo(t.rotation) > step) {
+        const q = prior.clone().rotateTowards(t.rotation, step)
+        if (pivot) align(q)
+        else t.rotation.copy(q)
         returning = true
       }
       moving = returning
     }
-    releasing = !!style || returning
+    releasing = !!anchor || returning
     priorWeight = weight
     // Keep requested and solved wrists separate. A blocked rest pose
     // must settle rather than trying to push through a barrier forever.
     priorWrist.copy(t.wrist)
 
     let arm = solveArm(body, t)
+    if (fixedGrip && !arm.reachable) {
+      // A constrained turn can put a newly planted hand a few mm beyond
+      // its pre-planned reach. Protract just this clavicle, leaving the
+      // other hand, the shared chest and both bone lengths unchanged.
+      const axis = t.wrist.clone().sub(arm.shoulder)
+      const extra = axis.length() - 0.555 * body.scale
+      if (extra > 0 && extra < 0.048 * body.scale) {
+        const shifts = body.clavicles ??= [new Vector3(), new Vector3()]
+        shifts[side > 0 ? 1 : 0].addScaledVector(axis.normalize(), extra).clampLength(0, 0.061 * body.scale)
+        arm = solveArm(body, t)
+      }
+    }
     if (phase === 'rest' || (phase === 'inspect' && !anchor) || (style && weight < 0.999)) {
       const free = 1 - MathUtils.smoothstep(weight, 0.45, 1)
-      for (let pass = 0; pass < 3; pass++) {
+      for (let pass = 0; pass < 5; pass++) {
         check.reset()
         const depth = check.scanHand(obstacles, t, arm.wrist, fingers, 0.004)
         if (depth < 1e-5) break
-        t.wrist.copy(arm.wrist).addScaledVector(check.push, free * depth)
+        if (check.result().obstacle === 'fascia' && arm.wrist.z > 0.16) {
+          // Separate the entire glove from the lip on the aisle side
+          // rather than squeezing one finger after another through it.
+          t.wrist.copy(arm.wrist)
+          t.wrist.z += (depth + 0.008) * free
+        } else t.wrist.copy(arm.wrist).addScaledVector(check.push, free * depth)
         arm = solveArm(body, t)
       }
     }
@@ -276,13 +349,14 @@ function armMotion() {
     const setRoll = (angle: number) =>
       arm.elbow.copy(neutral).applyAxisAngle(axis, angle).add(arm.shoulder)
     check.reset()
-    let cost = check.scanSleeve(obstacles, arm, body.scale, 0.008)
+    const stress = () => screen ? 0 : wristCost(arm, load)
+    let cost = check.scanSleeve(obstacles, arm, body.scale, 0.008) + stress()
     let best = 0
     if (cost > 0) {
-      for (const angle of [0.22, -0.22, 0.44, -0.44, 0.72, -0.72, 1.04, -1.04, 1.38, -1.38]) {
+      for (const angle of [0.22, -0.22, 0.44, -0.44, 0.72, -0.72, 1.04, -1.04, 1.38, -1.38, 1.55, -1.55]) {
         setRoll(angle)
         check.reset()
-        const penalty = 0.006 * Math.abs(angle) + (previous ? 0.002 * Math.abs(roll - angle) : 0)
+        const penalty = 0.003 * Math.abs(angle) + (previous ? 0.003 * Math.abs(roll - angle) : 0) + stress()
         const score = check.scanSleeve(obstacles, arm, body.scale, 0.008) + penalty
         if (score + 0.0001 < cost) {
           best = angle
@@ -302,7 +376,11 @@ function armMotion() {
     const turnDeg = previous ? MathUtils.radToDeg(prior.angleTo(t.rotation)) : 0
     prior.copy(t.rotation)
     ready = true
-    return { arm, moving, report: { side, phase, style, weight, driftMm, turnDeg, ...check.result() } }
+    const turnRateDeg = previous ? turnDeg / dt : 0
+    return { arm, moving, report: {
+      side, phase, style, contactPhase, weight, driftMm, turnDeg, turnRateDeg,
+      ...jointAngles(arm, body.scale), ...check.result(),
+    } }
   }
   return {
     solve,

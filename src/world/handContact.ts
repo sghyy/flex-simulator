@@ -52,20 +52,35 @@ export function gripHand(action: HandAction, target: ArmTarget) {
   const wrist = point.clone().sub(gripOffset(pinch, side, lift).applyQuaternion(hand))
   // A fastener left of the LCD can still put the returning sleeve under
   // its lower edge. Use the entire lateral sweep, including the carry pose.
-  const screenPass = action.style === 'driver' && point.y < 0.23
-    ? MathUtils.smoothstep(Math.max(point.x, target.wrist.x), 0.335, 0.39) : 0
+  const screenPass = action.style === 'driver'
+    ? MathUtils.smoothstep(Math.max(point.x, target.wrist.x), 0.335, 0.39) *
+      (1 - MathUtils.smoothstep(point.y, 0.23, 0.275)) : 0
+  const { y: startY, z: startZ } = target.wrist
   target.wrist.lerp(wrist, weight)
-  if (action.style && action.style !== 'handle') {
+  if (action.style === 'handle') {
+    // Reach out under the raised pull before turning the palms upward.
+    // A straight line from the hips would fold the elbows against the ribs.
+    target.wrist.z -= 0.128 * MathUtils.smoothstep(point.y, 0.29, 0.51) * Math.sin(Math.PI * weight)
+  } else if (action.style) {
     // The rightmost deck fasteners sit under the display lip. Feed the
     // driver below the screen instead of lifting the cuff up through it.
     const arc = 0.202 + 0.084 * MathUtils.smoothstep(-target.wrist.y, 0, 0.2)
     const clearance = action.style === 'pad' ? 0.132 : MathUtils.lerp(arc, 0.017, screenPass)
     const nearDeck = 1 - MathUtils.smoothstep(point.y, 0.16, 0.35)
     target.wrist.y += clearance * nearDeck * Math.sin(Math.PI * weight)
+    // A tall operator carries the tool above the screen's bottom edge.
+    // Drop it on the aisle side first, then feed the shaft into the bay.
+    const high = screenPass * MathUtils.smoothstep(startY, 0.197, 0.259)
+    if (high) {
+      const drop = MathUtils.lerp(startY, wrist.y, MathUtils.smoothstep(weight, 0, 0.46))
+      const feed = MathUtils.lerp(startZ, wrist.z, MathUtils.smoothstep(weight, 0.35, 1))
+      target.wrist.y = MathUtils.lerp(target.wrist.y, drop - 0.042 * Math.sin(Math.PI * weight), high)
+      target.wrist.z = MathUtils.lerp(target.wrist.z, feed, high)
+    }
   }
   target.rotation.slerp(hand, weight)
   target.pointing *= 1 - weight
-  target.grip = weight * curl * (1 - 0.45 * lift / 0.034)
+  target.grip = weight * curl
   target.padLift = lift
   target.pinch = pinch
   target.weight = weight
@@ -76,33 +91,62 @@ export function gripHand(action: HandAction, target: ArmTarget) {
 // A small shift of the chest covers the last centimetres at the bench.
 // Supply the exact wrist target to IK without lengthening either bone.
 export function reachAtBench(body: OperatorPose, target: ArmTarget) {
-  const wrist = solveArm(body, target).wrist
-  body.chest.add(target.wrist.clone().sub(wrist).clampLength(0, 0.13))
+  const reach = target.wrist.clone().sub(shoulderAt(body, target.side))
+  const extra = Math.max(0, reach.length() - 0.551 * body.scale)
+  body.lean = reach.setLength(Math.min(extra, 0.13))
+  body.chest.add(body.lean)
 }
 // Each wrist defines a ball of reachable shoulder positions. Project the
 // shared chest shift back into both balls, with a cap on forward lean.
 // A mean of the two errors can leave the farther hand off the object.
 export function leanToContacts(body: OperatorPose, goals: ArmTarget[]) {
   const origin = body.chest.clone()
-  let inside = 0
-  for (const { anchor, weight } of goals) {
-    if (anchor) inside = Math.max(inside, (weight ?? 0) * MathUtils.smoothstep(-anchor.z, 0, 0.1))
+  const upright = body.chest.clone()
+  const load = MathUtils.clamp(body.load ?? 0, 0, 1)
+  // Let the reaching shoulder follow the grip before moving the whole
+  // torso. With a load close in, set both shoulders back and down.
+  body.clavicles = [new Vector3(), new Vector3()]
+  let inside = 0, underScreen = 0, far = 0, door = 0
+  for (const { anchor, weight = 0, side, wrist, style } of goals) {
+    if (!anchor) continue
+    inside = Math.max(inside, weight * MathUtils.smoothstep(-anchor.z, 0, 0.1))
+    const deep = MathUtils.smoothstep(-anchor.z, 0.16, 0.37)
+    const low = MathUtils.smoothstep(0.35 - anchor.y, 0, 0.16)
+    far = Math.max(far, weight * low * deep)
+    underScreen = Math.max(underScreen, weight * low * deep * MathUtils.smoothstep(wrist.x, 0.29, 0.46))
+    if (style === 'handle') door = Math.max(door, weight * MathUtils.smoothstep(0.29 - anchor.z, 0, 0.2))
+    const move = body.clavicles[side > 0 ? 1 : 0]
+    const axis = wrist.clone().sub(shoulderAt(body, side))
+    const forward = MathUtils.smoothstep(axis.length() / body.scale, 0.395, 0.57)
+    const brace = (1 - forward) * load
+    move.copy(axis.normalize()).multiplyScalar(0.029 * forward)
+    move.addScaledVector(body.forward, -0.012 * brace)
+    move.y -= 0.009 * brace
+    move.multiplyScalar(weight * body.scale)
   }
+  // Start a deep reach with the chest below the display and closer to
+  // the bench. The eye stays on the guide path, including comfort mode.
+  // Keep this preparatory movement separate from the two-arm lean.
+  const crouch = Math.max(underScreen, 0.78 * door)
+  origin.y -= crouch * MathUtils.clamp(origin.y - 0.286, 0, 0.175)
+  origin.z -= Math.max(0.068 * far, 0.06 * door)
+  body.chest.copy(origin)
   // Raise the shoulders slightly when a short wearer reaches over
   // the front lip, or stoop beneath the raised window when tall.
   const shrug = MathUtils.clamp(0.247 - origin.y, 0, 0.053)
   const stoop = MathUtils.clamp(origin.y - 0.49, 0, 0.02)
   body.chest.y += inside * (shrug - stoop)
-  // A perfectly straight elbow has no room to swing past a door post.
-  // Keep a little flexion for deep grasps where possible, then satisfy
-  // both hard reach constraints under the same total lean limit.
+  // Keep both elbows flexed, including near the top of the door travel
+  // where the hands can get too close. Use the remaining space for a
+  // little more bend on loaded deep reaches and leave the eye fixed.
   for (const target of goals) {
     if (!target.anchor || target.phase !== 'grasp') continue
     const room = MathUtils.smoothstep(0.16 - target.wrist.z, 0, 0.21)
-    if (!room) continue
     const axis = target.wrist.clone().sub(shoulderAt(body, target.side))
-    const reserve = Math.max(0, axis.length() - 0.533 * body.scale)
-    body.chest.addScaledVector(axis.normalize(), reserve * room * (target.weight ?? 1))
+    const span = axis.length() / body.scale
+    const limit = MathUtils.lerp(0.551, 0.533 - load * 0.016, room)
+    const reserve = (span - MathUtils.clamp(span, 0.182, limit)) * body.scale
+    body.chest.addScaledVector(axis.normalize(), reserve * (target.weight ?? 1))
     body.chest.sub(origin).clampLength(0, 0.26).add(origin)
   }
   for (let pass = 0; pass < 4; pass++) {
@@ -119,6 +163,7 @@ export function leanToContacts(body: OperatorPose, goals: ArmTarget[]) {
     if (!shift || worst < 1e-10) break
     body.chest.add(shift).sub(origin).clampLength(0, 0.26).add(origin)
   }
+  body.lean = body.chest.clone().sub(upright)
 }
 export function heldPose(wrist: Vector3, hand: Quaternion, padLift = 0) {
   return driverPose(
@@ -167,10 +212,17 @@ export function manualGrip(
     // rather than folding the entire forearm over a vertical wrist.
     x.addScaledVector(up, -side * 0.92).addScaledVector(body.right, 0.27)
     rotation = palmFrame(x, toward.addScaledVector(up, 0.16).addScaledVector(body.forward, -0.34))
+  } else if (style === 'handle') {
+    const x = axis.clone().normalize()
+    if (x.dot(body.right) < 0) x.negate()
+    // At the top of travel the elbows are below the pull. Point the
+    // fingers up before wrapping around it, then unwind on the way down.
+    const close = 1 - MathUtils.smoothstep(toward.length(), 0.36, 0.64)
+    toward.y -= (0.042 + 0.185 * close) * body.scale
+    rotation = palmFrame(x, toward.addScaledVector(body.forward, -0.045))
   } else {
     const x = axis.clone().normalize()
     if (style === 'support') x.multiplyScalar(-side)
-    if (style === 'handle' && x.dot(body.right) < 0) x.negate()
     const hint = body.forward
       .clone()
       .multiplyScalar(-0.38)
