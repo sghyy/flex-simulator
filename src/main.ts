@@ -115,7 +115,7 @@ async function start() {
     work?.resetCamera()
     installation.tick(t)
     graphics.setInstalling(!!menu.installation)
-    if (view.animate(t)) invalidate()
+    if (view.animate(t, installation.suspendWalk)) invalidate()
     work?.tick(t)
     hands.tick(t, menu.environment === 'lab' && !menu.switching && menu.index < benchCamera)
     work?.renderDriver()
@@ -357,6 +357,9 @@ async function start() {
     eyeY: view.eyeHeight,
     fast: view.fast,
     open: machine.manual.openness > 0.05,
+    mounted: machine.installed,
+    openness: machine.manual.openness,
+    machineRoot: machine.root,
     bin: /chute/i.test(menu.state.D3?.part ?? ''),
     guided: view.locked,
     menuOpen: !!menu.settingsPage || !!menu.tray,

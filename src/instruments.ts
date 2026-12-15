@@ -121,6 +121,7 @@ export function connectInstruments(
   }
   function cancel() {
     if (!overlay || overlay.phase === 'saving') return
+    guide.cancelWalk()
     if (overlay.phase === 'waiting') {
       if (!guide.reach().readable) guide.approach()
       screen.exitInstrumentWizard()
@@ -130,6 +131,9 @@ export function connectInstruments(
     if (current !== p || !overlay) return
     const { motion } = p
     try {
+      if (ms >= motion.duration && sequence.putDown(() => show(p, motion.duration))) return
+      if (ms >= motion.duration && overlay.instrument === 'home' &&
+          sequence.restoreWindow(menu.open, () => show(p, motion.duration))) return
       p.elapsed = Math.min(ms, motion.duration)
       motion.sample(p.elapsed)
       if (sequence.interactive && p.elapsed < motion.duration)
@@ -398,6 +402,7 @@ export function connectInstruments(
       choose = cancelPending = undefined
       if (session === job) {
         hud.phase = 'waiting'
+        if (sequence.interactive && !cancelled) guide.approach()
         shadow()
         update()
       }

@@ -15,6 +15,10 @@ function copyPart(node: Object3D) {
   const copy = node.clone()
   node.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale)
   copy.visible = true
+  return { copy, box: visibleBounds(copy) }
+}
+
+function visibleBounds(copy: Object3D) {
   copy.updateMatrixWorld(true)
   const box = new Box3()
   copy.traverseVisible((part) => {
@@ -24,7 +28,7 @@ function copyPart(node: Object3D) {
     if (geometry.boundingBox) box.union(geometry.boundingBox.clone().applyMatrix4(part.matrixWorld))
   })
   if (box.isEmpty()) box.expandByPoint(copy.position)
-  return { copy, box }
+  return box
 }
 
 // The wide rail lies in front of p1-p3. The large service area is opposite
@@ -147,15 +151,7 @@ export function partsTransfer(
     node.updateWorldMatrix(true, true)
     node.matrixWorld.decompose(copy.position, copy.quaternion, copy.scale)
     const start = copy.position.clone()
-    const bounds = new Box3()
-    copy.updateMatrixWorld(true)
-    copy.traverseVisible((o) => {
-      if (!(o instanceof Mesh)) return
-      const g = o instanceof InstancedMesh ? o : o.geometry
-      if (!g.boundingBox) g.computeBoundingBox()
-      if (g.boundingBox) bounds.union(g.boundingBox.clone().applyMatrix4(o.matrixWorld))
-    })
-    if (bounds.isEmpty()) bounds.expandByPoint(start)
+    const bounds = visibleBounds(copy)
     const delta = place.getCenter(new V()).sub(bounds.getCenter(new V()))
     const dock = cue.point.clone()
     const shelf = dock.clone().add(delta)

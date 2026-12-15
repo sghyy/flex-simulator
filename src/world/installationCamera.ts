@@ -94,6 +94,7 @@ export function operatorGuide(
   }
   return {
     approach,
+    cancelWalk: view.cancelGuide,
     reach,
     observe,
     reframe,

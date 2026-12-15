@@ -37,6 +37,51 @@ function setup() {
   return { manual, state, sequence, settle }
 }
 const flush = () => new Promise((resolve) => setImmediate(resolve))
+test('Window recovery preserves the original open state and has no extra stops after skip', () => {
+  const { manual, sequence, state, settle } = setup()
+  manual.setDoor(true)
+  sequence.begin(false)
+  let resumed = 0
+  const resume = () => resumed++
+  assert.equal(sequence.restoreWindow(true, resume), false)
+  assert.equal(sequence.restoreWindow(false, resume), true)
+  settle()
+  assert.ok(manual.busy)
+  for (let t = 0; t < 1850; t += 100) manual.tick(t, false)
+  settle()
+  assert.equal(resumed, 1)
+  assert.equal(state.door, 0)
+  sequence.skip()
+  assert.equal(sequence.restoreWindow(false, resume), false)
+  sequence.finish()
+})
+
+test('Picking up, parking and reclaiming the driver never reserve two hands for one tool', async () => {
+  const { manual, sequence, settle } = setup()
+  const events = []
+  manual.borrow = async () => { events.push('take') }
+  manual.park = async () => { events.push('place') }
+  manual.setDoor(true)
+  sequence.begin(false)
+  const cue = marker('loosen', point)
+  const driver = driverFrame(new Group(), 0, 1, cue)
+  sequence.show(driver, 'deckLeft')
+  await flush()
+  settle()
+  assert.ok(manual.activate())
+  sequence.show({ marker: marker('remove', point), grips: [] }, 'deckLeft')
+  assert.equal(manual.prompt, undefined)
+  await flush()
+  settle()
+  assert.equal(manual.borrowed, false)
+  assert.ok(manual.activate())
+  sequence.show({ ...driver, marker: marker('tighten', point) }, 'deckLeft')
+  await flush()
+  settle()
+  assert.ok(manual.borrowed)
+  assert.deepEqual(events, ['take', 'place', 'take'])
+  sequence.finish()
+})
 test('Front window follows the actual elapsed sweep, stops while paused and reverses without a jump', () => {
   const { manual: m, state } = setup()
   m.setDoor(true, true)

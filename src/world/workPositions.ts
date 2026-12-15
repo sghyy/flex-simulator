@@ -53,7 +53,7 @@ export function handStation(action: ActionPrompt, eyeY: number, station?: WorkSt
   const door = action.kind === 'open' || action.kind === 'close'
   // A Stacker enters from outside the right post. At the ordinary deck
   // stance the touchscreen and post sit between the user and its hopper.
-  if (station === 'stacker' && x > 0.69 && !door) {
+  if (station === 'stacker' && x > 0.69 && !door && !action.id.startsWith('bench/')) {
     const eye = new Vector3(Math.max(1.12, x + 0.27), eyeY, Math.max(-0.23, z + 0.245))
     return { eye, target }
   }
@@ -62,13 +62,22 @@ export function handStation(action: ActionPrompt, eyeY: number, station?: WorkSt
   if (door) {
     target.y = 0.211
     target.z = 0.35
-    return { eye: new Vector3(x, eyeY, 0.94), target }
+    return { eye: new Vector3(x, eyeY, 0.85), target }
+  }
+  if (action.id.startsWith('bench/')) {
+    return { eye: new Vector3(x, eyeY, Math.max(0.324, z + 0.377)), target }
   }
   // Keep the shoulders in front of the open aperture. Approaching a
   // column-1 cable head-on would put the left elbow through the post.
   if (station === 'deckLeft') {
-    const eye = new Vector3(0.117, eyeY, Math.max(0.325, z + 0.382))
+    const eye = new Vector3(0.182, eyeY, Math.max(0.325, z + 0.382))
     return { eye, target }
+  }
+  // The probe travels across the aperture. Keep both the dock and the
+  // receiving instrument in reach throughout the cross-body movement.
+  if (station === 'instrument' &&
+    (action.kind === 'probe' || action.kind === 'returnProbe' || action.id === 'place')) {
+    return { eye: new Vector3(0.225, eyeY, 0.391), target }
   }
   if (station === 'instrument' && (action.kind === 'tighten' || action.kind === 'loosen')) {
     const eye = new Vector3(Math.min(0.505, x + 0.24), eyeY, Math.max(0.375, z + 0.428))

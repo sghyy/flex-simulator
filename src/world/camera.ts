@@ -198,6 +198,7 @@ export function viewController(
     aspect = camera.aspect
   let index = 0,
     tween: {
+      suspended?: boolean
       start: number
       duration: number
       elapsed: number
@@ -448,8 +449,16 @@ export function viewController(
     if (instant || reduced.matches) animate(Infinity)
     invalidate()
   }
-  function animate(t: number) {
+  function animate(t: number, paused = false) {
     if (!tween) return controls.moving ? controls.coast(t) : operator.animate(t)
+    if (paused) {
+      tween.suspended = true
+      return false
+    }
+    if (tween.suspended && Number.isFinite(t)) {
+      tween.start = t - tween.elapsed
+      tween.suspended = false
+    }
     const { start, duration, ramp, path, from, to, a, b } = tween
     const elapsed = clamp(t - start, tween.elapsed, duration)
     tween.elapsed = elapsed
@@ -517,6 +526,10 @@ export function viewController(
     walk: operator.walk,
     stick: operator.stick,
     halt: operator.stopWalking,
+    cancelGuide() {
+      if (locked) tween = null
+      operator.stopWalking()
+    },
     inspect,
     set,
     animate,
@@ -529,10 +542,11 @@ export function viewController(
     },
     get travelMs() {
       if (!tween) return 0
+      if (tween.suspended) return tween.duration - tween.elapsed
       return Math.max(0, tween.duration - Math.max(tween.elapsed, performance.now() - tween.start))
     },
     get transitioning() {
-      return !!tween || controls.moving
+      return (!!tween && !tween.suspended) || controls.moving
     },
   }
 }

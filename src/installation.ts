@@ -8,6 +8,8 @@ import { prepareInstallMotion } from './flex/visual/installMotion'
 import type { OperatorGuide } from './world/installationCamera'
 import { deckStation } from './world/workPositions'
 import { manualSequence } from './manualSequence'
+import { partsTransfer } from './world/partsTransfer'
+import { benchOrigin } from './world/worktop'
 import { previewUSB } from './world/installationUSB'
 import type { Bench } from './world/bench'
 import type { Command, Menu } from './ui/hud'
@@ -43,6 +45,7 @@ export function connectInstallation(
   manualActions: () => boolean = () => false,
 ) {
   const screen = machine.screen
+  const transfer = partsTransfer(scene, camera, benchOrigin, machine.manual, guide, invalidate)
   const sequence = manualSequence(
     machine.manual,
     guide,
@@ -50,6 +53,7 @@ export function connectInstallation(
     invalidate,
     manualActions,
     () => !!menu.installation?.paused,
+    transfer,
   )
   const instruments = connectInstruments(
     guide,
@@ -65,6 +69,7 @@ export function connectInstallation(
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   function close(job: Session) {
     if (current !== job) return
+    const returnToDisplay = sequence.interactive && job.overlay.stage === 'done'
     current = undefined
     sequence.finish()
     menu.installation = undefined
@@ -77,6 +82,7 @@ export function connectInstallation(
       guide.observe(deckStation(job.overlay.slot, job.overlay.part))
     }
     guide.finish()
+    if (returnToDisplay) guide.approach()
     shadow()
     update()
   }
@@ -86,7 +92,10 @@ export function connectInstallation(
     actions.announce(t('安装未完成，已保留原配置', 'Installation interrupted. Layout unchanged.'))
   }
   function cancel() {
-    if (current && current.overlay.stage !== 'done') close(current)
+    if (current && current.overlay.stage !== 'done') {
+      guide.cancelWalk()
+      close(current)
+    }
   }
   function pause() {
     if (!current || current.leg < 0 || ['choose', 'done'].includes(current.overlay.stage)) return
@@ -113,6 +122,8 @@ export function connectInstallation(
   }
   function present(job: Session, pose: InstallPose) {
     if (job !== current) return
+    if ((pose.step === 'choose' || pose.step === 'done') && sequence.putDown(() => present(job, pose))) return
+    if (pose.step === 'done' && sequence.restoreWindow(menu.open, () => present(job, pose))) return
     const { overlay, plugs, flow } = job
     const changedLeg = pose.leg !== job.leg
     if (changedLeg) {
@@ -132,7 +143,12 @@ export function connectInstallation(
       overlay.bank = slot.endsWith('1') ? -1 : 1
     }
     const next = changedLeg || overlay.stage !== pose.step
-    if (changedLeg) sequence.clear()
+    if (changedLeg) {
+      sequence.clear()
+      if (sequence.interactive && flow.legs[pose.leg].action === 'install') {
+        transfer.prepare(job.motions[pose.leg].incoming())
+      }
+    }
     const lidMoving = overlay.part === 'cycler' && pose.step === 'tighten' && pose.progress >= 0.7
     const lidChanged = Boolean(overlay.lidMoving) !== lidMoving
     overlay.lidMoving = lidMoving
@@ -272,6 +288,12 @@ export function connectInstallation(
     skip,
     choosePort,
     instruments,
+    transfer,
+    get suspendWalk() {
+      // In hands-on mode the object travels with the operator. Automatic
+      // playback may finish framing a paused, stationary mechanism.
+      return sequence.interactive && !!menu.installation?.paused
+    },
     get pose() {
       return current && current.leg >= 0 ? current.flow.pose() : undefined
     },

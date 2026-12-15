@@ -1,5 +1,6 @@
 import type { OperatorGuide } from './world/installationCamera'
 import type { WorkStation } from './world/workPositions'
+import type { PartsTransfer } from './world/partsTransfer'
 import { marker, type HandFrame, type ManualAction, type ActionPrompt } from './flex/visual/manualAction.ts'
 
 // One transient presentation for the existing deck or instrument job.
@@ -13,20 +14,21 @@ export function manualSequence(
   invalidate: () => void,
   manualActions: () => boolean,
   paused: () => boolean,
+  transfer?: PartsTransfer,
 ) {
   let lead = 0
   let ready: (() => void) | undefined
   let afterDoor: (() => void) | undefined
   let interactive = false
+  let skipped = false
   const seen = new Set<string>()
   let sequence = 0
-  let requested = false
   function begin(reduce: boolean) {
     interactive = manualActions() && !reduce
-    requested = false
     if (!interactive) manual.setDoor(true)
   }
   function clear() {
+    skipped = false
     manual.clear()
     lead = 0
     ready = afterDoor = undefined
@@ -35,18 +37,22 @@ export function manualSequence(
   }
   function finish() {
     clear()
+    transfer?.clear()
     manual.releaseTool()
     interactive = false
   }
   function skip() {
     clear()
-    manual.abortBorrow()
+    skipped = true
+    transfer?.clear()
+    manual.releaseTool()
     if (manual.openness !== 1) manual.setDoor(true)
   }
-  function wait(point: ActionPrompt, station: WorkStation, done: () => void) {
+  function wait(point: ActionPrompt, station: WorkStation, done: () => void, travel?: number, arrive?: () => void) {
     const id = sequence + '-' + point.id
-    lead = guide.observe(station, point)
+    lead = travel ?? guide.observe(station, point)
     ready = () => {
+      arrive?.()
       manual.ask(
         { ...point, id },
         () => {
@@ -60,8 +66,30 @@ export function manualSequence(
     }
     invalidate()
   }
+  function putDown(resume: () => void) {
+    if (!interactive || !manual.borrowed || !manual.park) return false
+    manual.present()
+    return manual.parkTool(() => {
+      guide.finish()
+      resume()
+    })
+  }
+  // Restore a window that we opened for this job. A window left open
+  // beforehand belongs to the user. Cancel and skip never start a new task.
+  function restoreWindow(open: boolean, resume: () => void) {
+    if (open || !interactive || skipped || manual.openness === 0) return false
+    manual.present()
+    lead = guide.observe('instrument', marker('close', manual.doorPoint()))
+    ready = () => {
+      afterDoor = resume
+      manual.setDoor(false, true)
+    }
+    invalidate()
+    return true
+  }
   function show(frame: HandFrame | undefined, station: WorkStation, enter = false) {
     if (!interactive) return
+    transfer?.mask()
     if (manual.openness !== 1) {
       wait(marker('open', manual.doorPoint(), 0.092), 'instrument', () => {
         afterDoor = () => show(frame, station, true)
@@ -70,17 +98,28 @@ export function manualSequence(
       return
     }
     const cue = frame?.marker
+    if (cue && cue.kind !== 'loosen' && cue.kind !== 'tighten' && putDown(() => show(frame, station))) return
+    if (frame?.payload && transfer?.move(frame, station, wait)) {
+      if (cue) seen.add(cue.id)
+      return
+    }
     if (cue && !seen.has(cue.id)) {
       seen.add(cue.id)
       const ask = () => {
         // At a pickup the fingers should not already cover the object.
         // For a drop the same held object must remain in the hand.
-        manual.present(cue.kind === 'place' ? frame : undefined)
+        const support = frame.grips.filter((g) => g.role === 'brace')
+        const driving = cue.kind === 'loosen' || cue.kind === 'tighten'
+        if (cue.kind === 'place') manual.present({ grips: frame.grips.filter(g => g.role !== 'brace') })
+        else if (support.length && !driving && cue.kind === 'connect') manual.present({ grips: support })
+        else manual.present()
         if (frame.tool) frame.tool.visible = false
-        wait(cue, station, () => manual.present(frame))
+        wait(cue, station, () => manual.present(frame), undefined, () => {
+          if (cue.kind === 'place') manual.present(frame)
+          else if (driving && support.length) manual.present({ grips: support })
+        })
       }
-      if (!requested && (cue.kind === 'loosen' || cue.kind === 'tighten')) {
-        requested = true
+      if (cue.kind === 'loosen' || cue.kind === 'tighten') {
         manual.clear()
         if (frame.tool) frame.tool.visible = false
         if (
@@ -101,6 +140,7 @@ export function manualSequence(
   }
   function held(delta: number) {
     if (manual.busy || manual.prompt || manual.borrowing) return true
+    if (transfer?.tick(delta)) return true
     if (afterDoor) {
       const resume = afterDoor
       afterDoor = undefined
@@ -125,6 +165,8 @@ export function manualSequence(
     finish,
     show,
     held,
+    putDown,
+    restoreWindow,
     clear,
     skip,
     get interactive() {

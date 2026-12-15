@@ -29,7 +29,7 @@ type Hud = ReturnType<typeof makeHud>
 type Rest = 'tray' | 'pad'
 type InteractionTarget = Station | 'door' | 'prompt'
 type InteractionSession = {
-  kind: 'open' | 'close' | 'pick' | 'place' | 'door' | 'return'
+  kind: 'open' | 'close' | 'pick' | 'place' | 'door'
   station: Station
   elapsed: number
   last?: number
@@ -110,7 +110,7 @@ export function handwork(o: Options) {
     lastStep: T.Vector3 | undefined
   let hold: HandAction | undefined
   let picking = false
-  let borrow: { finish: () => void; eye: T.Vector3; target: T.Vector3; signal: AbortSignal } | undefined
+  let borrow: { finish: () => void; park: boolean; signal: AbortSignal } | undefined
   let wasBusy = false
   let overlay: string | undefined
   let holdingPose: { point: T.Vector3; rotation: T.Quaternion } | undefined
@@ -157,8 +157,8 @@ export function handwork(o: Options) {
   }
   function park(place: Rest) {
     home = location = place
-    raised = false
-    lift = 0
+    raised = picking = false
+    lift = bend = travel = 0
     hold = undefined
     drawer()?.setTool(place)
     shadow()
@@ -246,7 +246,7 @@ export function handwork(o: Options) {
     )
   }
   function hit(nx: number, ny: number): InteractionTarget | undefined {
-    if (!atBench() || busy() || view.transitioning) return
+    if (!atBench() || busy() || view.transitioning || menu.installation?.paused) return
     camera.updateMatrixWorld()
     if (manual.prompt && manual.hit(nx, ny, camera)) return 'prompt'
     if ((menu.installation || menu.wizard) && !borrow) return
@@ -323,7 +323,7 @@ export function handwork(o: Options) {
       update()
       return
     }
-    const dest = new V(0.232, view.eyeHeight, 0.94)
+    const dest = new V(0.232, view.eyeHeight, 0.85)
     if (location === 'hand') {
       focus = 'pad'
       invalidate()
@@ -338,6 +338,7 @@ export function handwork(o: Options) {
   }
   function activate(target: InteractionTarget) {
     if (target === 'prompt') return manual.activate()
+    if (borrow && (target !== focus || menu.installation?.paused)) return false
     if (target === 'door') {
       door()
       return true
@@ -384,21 +385,21 @@ export function handwork(o: Options) {
       location = 'hand'
       focus = 'pad'
       if (borrow) {
-        job = { kind: 'return', station: 'pad', elapsed: 0 }
+        location = 'borrowed'
         focus = undefined
-        look(borrow.eye, borrow.target)
+        borrow.finish()
+        borrow = undefined
       }
     } else if (done.kind === 'place') {
       park(done.station as Rest)
-      focus = done.station === 'pad' ? 'screen' : undefined
+      focus = !borrow && done.station === 'pad' ? 'screen' : undefined
+      if (borrow?.park) {
+        borrow.finish()
+        borrow = undefined
+      }
     } else if (done.kind === 'door') {
       menu.open = !menu.open
       machine.setDoor(menu.open, true)
-    } else if (done.kind === 'return' && borrow) {
-      location = 'borrowed'
-      returningTool = true
-      borrow.finish()
-      borrow = undefined
     }
     shadow()
     update()
@@ -413,7 +414,7 @@ export function handwork(o: Options) {
     const before = j.elapsed
     j.last = now
     const d = drawer()
-    if (j.kind === 'door' || j.kind === 'return') {
+    if (j.kind === 'door') {
       finishJob()
       return
     }
@@ -460,7 +461,7 @@ export function handwork(o: Options) {
     else invalidate()
   }
   function posture() {
-    if (!job || view.transitioning || job.kind === 'door' || job.kind === 'return') return
+    if (!job || view.transitioning || job.kind === 'door') return
     const pulling = job.station === 'handle'
     const d = drawer()
     const drop = settings().bendAssist && !reduce.matches ? bend : 0
@@ -481,11 +482,8 @@ export function handwork(o: Options) {
   }
   // Keep the tool in the hand from the walk back through the fastener
   // prompt. The installation takes over its exact transform at contact.
-  let returningTool = false
   function carryingTool() {
-    if (location === 'hand') return true
-    if (location !== 'borrowed' || manual.driverPose) return false
-    return returningTool || manual.prompt?.kind === 'tighten' || manual.prompt?.kind === 'loosen'
+    return location === 'hand' || location === 'borrowed'
   }
   function pose(body: OperatorPose, targets: ArmTarget[]) {
     if (!holdWeight()) return
@@ -497,7 +495,7 @@ export function handwork(o: Options) {
     }
     const d = drawer()
     if (!d) return
-    const active = job && !view.transitioning && job.kind !== 'return' && job.kind !== 'door'
+    const active = job && !view.transitioning && job.kind !== 'door'
     if (active && hold && job?.station === 'handle') {
       gripHand(hold, targets[hold.side === 1 ? 1 : 0])
     }
@@ -516,7 +514,8 @@ export function handwork(o: Options) {
       const arc = hold.point.clone().lerp(a.point, u)
       arc.y += 0.17 * Math.sin(Math.PI * u)
       gripHand(
-        { ...hold, point: arc, rotation: initial.clone().slerp(a.rotation, s(u, 0.16, 0.93)) },
+        { ...hold, point: arc, rotation: initial.clone().slerp(a.rotation, s(u, 0.16, 0.93)),
+          style: job.station === 'pad' ? 'pad' : undefined },
         targets[1],
       )
     } else if (carried) {
@@ -527,21 +526,21 @@ export function handwork(o: Options) {
       targets[1].phase = lift > 0 ? 'inspect' : 'carry'
     }
     if (active && hold && hold.weight > 0) reachAtBench(body, targets[hold.side === 1 ? 1 : 0])
-    if (carried) {
-      const wrist = solveArm(body, targets[1]).wrist
-      holdingPose = heldPose(wrist, targets[1].rotation)
-    }
     if (!job && !borrow) {
       // Lean from the waist, without moving the eye or scaling the arm.
       // For a two-handed lift both shoulders share the same adjustment.
       const grips = manual.grips
-      if (!grips.length) return
       for (const g of grips) {
         const act = manualGrip(body, g.side, g.point, g.axis, g.style, g.twist, g.weight)
         const target = targets[g.side === 1 ? 1 : 0]
         gripHand(act, target)
+        if (g.style === 'driver' && carried) target.grip = 0.96
       }
-      leanToContacts(body, targets)
+      if (grips.length) leanToContacts(body, targets)
+    }
+    if (carried) {
+      const wrist = solveArm(body, targets[1]).wrist
+      holdingPose = heldPose(wrist, targets[1].rotation, targets[1].padLift)
     }
   }
   function renderDriver() {
@@ -556,8 +555,12 @@ export function handwork(o: Options) {
         return
       }
       transform = driverPose(drawer()[location](), initial)
-    } else if (carryingTool()) transform = holdingPose
-    else transform = manual.driverPose
+    } else if (manual.driverPose && (manual.grips.find(g => g.style === 'driver')?.weight ?? 1) >= 0.999)
+      transform = manual.driverPose
+    else if (carryingTool()) {
+      const arm = hands.enabled() && hands.arms?.[1]
+      transform = arm && location === 'borrowed' ? heldPose(arm.wrist, arm.rotation) : holdingPose
+    } else transform = manual.driverPose
     driver.visible = !!transform
     if (transform) {
       driver.position.copy(transform.point)
@@ -581,7 +584,11 @@ export function handwork(o: Options) {
       const name = promptText[p.kind]
       return {
         key: 'manual:' + p.id,
-        title: t(...name),
+        title: p.id.includes('bench/store/')
+          ? t('放到工作台暂存区', 'Set down on the workbench')
+          : p.id.includes('bench/take/')
+            ? t('从工作台拿取部件', 'Pick up from the bench')
+            : t(...name),
         detail: settings().objectHighlights
           ? t('点选标记位置继续。', 'Select the marked position to continue.')
           : t('点选对应部件继续。', 'Select the part to continue.'),
@@ -633,7 +640,9 @@ export function handwork(o: Options) {
         key,
         point,
         title: t('放好螺丝刀', 'Set down the driver'),
-        detail: menu.captured
+        detail: borrow?.park
+          ? t('点按工具垫，腾出双手。', 'Select the mat to free both hands.')
+          : menu.captured
           ? t('K 观察，向右转，点按台面工具垫。', 'K to inspect. Turn right and select the mat.')
           : t(
               '点「观察」查看，或点右侧的工具垫放下。',
@@ -694,7 +703,6 @@ export function handwork(o: Options) {
         invalidate()
       }
     }
-    if (location !== 'borrowed' || manual.driverPose || manual.grips.length) returningTool = false
     const next = manual.grips.find((g) => g.weight > 0.38)?.style
     if (next !== overlay && next) {
       if (next === 'driver') sounds.play('tool')
@@ -725,12 +733,10 @@ export function handwork(o: Options) {
       pose(body, [idle(-1), idle(1)])
     }
   }
-  manual.borrow = (signal: AbortSignal) =>
-    new Promise<void>((resolve, reject) => {
+  function transferTool(signal: AbortSignal, putDown: boolean) {
+    return new Promise<void>((resolve, reject) => {
       if (signal.aborted || !drawer()) return reject(new Error('No drawer available'))
       resetCamera()
-      const eye = camera.position.clone(),
-        target = view.controls.target.clone()
       const d = drawer()
       const end = () => {
         signal.removeEventListener('abort', abort)
@@ -742,11 +748,17 @@ export function handwork(o: Options) {
         resetCamera()
         d.setOpen(0)
         park(home)
-        look(eye, target)
+        view.cancelGuide()
         reject(new Error('Cancelled'))
       }
       signal.addEventListener('abort', abort, { once: true })
-      borrow = { finish: end, eye, target, signal }
+      borrow = { finish: end, signal, park: putDown }
+      if (putDown) {
+        location = 'hand'
+        focus = 'pad'
+        look(new V(-0.66, view.eyeHeight, 0.57), d.pad())
+        return
+      }
       if (location === 'hand') {
         location = 'borrowed'
         borrow = undefined
@@ -761,6 +773,9 @@ export function handwork(o: Options) {
         look(new V(-1.26, view.eyeHeight, 0.775), d[focus]())
       }
     })
+  }
+  manual.borrow = (signal) => transferTool(signal, false)
+  manual.park = (signal) => transferTool(signal, true)
   manual.release = () => {
     if (location === 'borrowed') {
       park('pad')
