@@ -1,0 +1,351 @@
+[
+  {
+    "setup": {},
+    "seat": "D1",
+    "placementsMm": {
+      "corning_96_wellplate_360ul_flat": [0.0, 0.0, 0.0],
+      "corning_96_wellplate_330ul": [0.0, 0.0, 0.0],
+      "nest_96_wellplate_200ul_flat": [0.0, 0.0, 0.0],
+      "opentrons_96_wellplate_200ul_pcr_full_skirt": [0.0, 0.0, 0.0],
+      "nest_96_wellplate_100ul_pcr_full_skirt": [0.0, 0.0, 0.0],
+      "corning_384_wellplate_112ul_flat": [0.0, 0.0, 0.0],
+      "nest_96_wellplate_2ml_deep": [0.0, 0.0, 0.0],
+      "nest_8_reservoir_22ml": [0.0, 0.0, 0.0],
+      "opentrons_tough_12_reservoir_22ml": [0.0, 0.0, 0.0],
+      "nest_1_reservoir_195ml": [0.0, 0.0, 0.0],
+      "nest_12_reservoir_15ml": [0.0, 0.0, 0.0],
+      "plain-20ul": [0.0, 0.0, 0.0],
+      "plain-50ul": [0.0, 0.0, 0.0],
+      "plain-200ul": [0.0, 0.0, 0.0],
+      "plain-1000ul": [0.0, 0.0, 0.0],
+      "filter-20ul": [0.0, 0.0, 0.0],
+      "filter-50ul": [0.0, 0.0, 0.0],
+      "filter-200ul": [0.0, 0.0, 0.0],
+      "filter-1000ul": [0.0, 0.0, 0.0],
+      "opentrons_24_aluminumblock_nest_2ml_snapcap": [0.0, 0.0, 0.0],
+      "opentrons_24_tuberack_eppendorf_1.5ml_safelock_snapcap": [0.0, 0.0, 0.0],
+      "opentrons_40_aluminumblock_eppendorf_24x2ml_safelock_snapcap_generic_16x0.2ml_pcr_strip": [0.0, 0.0, 0.0],
+      "opentrons_12_well_aluminumblock_tough_22ml": [0.0, 0.0, 0.0],
+      "adapter": [-14.25, -3.5, 0.0]
+    }
+  },
+  {
+    "setup": {"D3": "staging"},
+    "seat": "D3+",
+    "placementsMm": {
+      "corning_96_wellplate_360ul_flat": [0.0, 0.0, 0.0],
+      "corning_96_wellplate_330ul": [0.0, 0.0, 0.0],
+      "nest_96_wellplate_200ul_flat": [0.0, 0.0, 0.0],
+      "opentrons_96_wellplate_200ul_pcr_full_skirt": [0.0, 0.0, 0.0],
+      "nest_96_wellplate_100ul_pcr_full_skirt": [0.0, 0.0, 0.0],
+      "corning_384_wellplate_112ul_flat": [0.0, 0.0, 0.0],
+      "nest_96_wellplate_2ml_deep": [0.0, 0.0, 0.0],
+      "nest_8_reservoir_22ml": [0.0, 0.0, 0.0],
+      "opentrons_tough_12_reservoir_22ml": [0.0, 0.0, 0.0],
+      "nest_1_reservoir_195ml": [0.0, 0.0, 0.0],
+      "nest_12_reservoir_15ml": [0.0, 0.0, 0.0],
+      "plain-20ul": [0.0, 0.0, 0.0],
+      "plain-50ul": [0.0, 0.0, 0.0],
+      "plain-200ul": [0.0, 0.0, 0.0],
+      "plain-1000ul": [0.0, 0.0, 0.0],
+      "filter-20ul": [0.0, 0.0, 0.0],
+      "filter-50ul": [0.0, 0.0, 0.0],
+      "filter-200ul": [0.0, 0.0, 0.0],
+      "filter-1000ul": [0.0, 0.0, 0.0],
+      "opentrons_24_aluminumblock_nest_2ml_snapcap": [0.0, 0.0, 0.0],
+      "opentrons_24_tuberack_eppendorf_1.5ml_safelock_snapcap": [0.0, 0.0, 0.0],
+      "opentrons_40_aluminumblock_eppendorf_24x2ml_safelock_snapcap_generic_16x0.2ml_pcr_strip": [0.0, 0.0, 0.0],
+      "opentrons_12_well_aluminumblock_tough_22ml": [0.0, 0.0, 0.0],
+      "adapter": [-14.25, -3.5, 0.0]
+    }
+  },
+  {
+    "setup": {"D3": "staging"},
+    "seat": "D4",
+    "placementsMm": {
+      "corning_96_wellplate_360ul_flat": [164.0, 0.0, 14.5],
+      "corning_96_wellplate_330ul": [164.0, 0.0, 14.5],
+      "nest_96_wellplate_200ul_flat": [164.0, 0.0, 14.5],
+      "opentrons_96_wellplate_200ul_pcr_full_skirt": [164.0, 0.0, 14.5],
+      "nest_96_wellplate_100ul_pcr_full_skirt": [164.0, 0.0, 14.5],
+      "corning_384_wellplate_112ul_flat": [164.0, 0.0, 14.5],
+      "nest_96_wellplate_2ml_deep": [164.0, 0.0, 14.5],
+      "nest_8_reservoir_22ml": [164.0, 0.0, 14.5],
+      "opentrons_tough_12_reservoir_22ml": [164.0, 0.0, 14.5],
+      "nest_1_reservoir_195ml": [164.0, 0.0, 14.5],
+      "nest_12_reservoir_15ml": [164.0, 0.0, 14.5],
+      "plain-20ul": [164.0, 0.0, 14.5],
+      "plain-50ul": [164.0, 0.0, 14.5],
+      "plain-200ul": [164.0, 0.0, 14.5],
+      "plain-1000ul": [164.0, 0.0, 14.5],
+      "filter-20ul": [164.0, 0.0, 14.5],
+      "filter-50ul": [164.0, 0.0, 14.5],
+      "filter-200ul": [164.0, 0.0, 14.5],
+      "filter-1000ul": [164.0, 0.0, 14.5]
+    }
+  },
+  {
+    "setup": {"D3": "chuteStagingCovered"},
+    "seat": "D4",
+    "placementsMm": {
+      "corning_96_wellplate_360ul_flat": [164.0, 0.0, 14.5],
+      "corning_96_wellplate_330ul": [164.0, 0.0, 14.5],
+      "nest_96_wellplate_200ul_flat": [164.0, 0.0, 14.5],
+      "opentrons_96_wellplate_200ul_pcr_full_skirt": [164.0, 0.0, 14.5],
+      "nest_96_wellplate_100ul_pcr_full_skirt": [164.0, 0.0, 14.5],
+      "corning_384_wellplate_112ul_flat": [164.0, 0.0, 14.5],
+      "nest_96_wellplate_2ml_deep": [164.0, 0.0, 14.5],
+      "nest_8_reservoir_22ml": [164.0, 0.0, 14.5],
+      "opentrons_tough_12_reservoir_22ml": [164.0, 0.0, 14.5],
+      "nest_1_reservoir_195ml": [164.0, 0.0, 14.5],
+      "nest_12_reservoir_15ml": [164.0, 0.0, 14.5],
+      "plain-20ul": [164.0, 0.0, 14.5],
+      "plain-50ul": [164.0, 0.0, 14.5],
+      "plain-200ul": [164.0, 0.0, 14.5],
+      "plain-1000ul": [164.0, 0.0, 14.5],
+      "filter-20ul": [164.0, 0.0, 14.5],
+      "filter-50ul": [164.0, 0.0, 14.5],
+      "filter-200ul": [164.0, 0.0, 14.5],
+      "filter-1000ul": [164.0, 0.0, 14.5]
+    }
+  },
+  {
+    "setup": {"D3": "chuteStaging"},
+    "seat": "D4",
+    "placementsMm": {
+      "corning_96_wellplate_360ul_flat": [164.0, 0.0, 14.5],
+      "corning_96_wellplate_330ul": [164.0, 0.0, 14.5],
+      "nest_96_wellplate_200ul_flat": [164.0, 0.0, 14.5],
+      "opentrons_96_wellplate_200ul_pcr_full_skirt": [164.0, 0.0, 14.5],
+      "nest_96_wellplate_100ul_pcr_full_skirt": [164.0, 0.0, 14.5],
+      "corning_384_wellplate_112ul_flat": [164.0, 0.0, 14.5],
+      "nest_96_wellplate_2ml_deep": [164.0, 0.0, 14.5],
+      "nest_8_reservoir_22ml": [164.0, 0.0, 14.5],
+      "opentrons_tough_12_reservoir_22ml": [164.0, 0.0, 14.5],
+      "nest_1_reservoir_195ml": [164.0, 0.0, 14.5],
+      "nest_12_reservoir_15ml": [164.0, 0.0, 14.5],
+      "plain-20ul": [164.0, 0.0, 14.5],
+      "plain-50ul": [164.0, 0.0, 14.5],
+      "plain-200ul": [164.0, 0.0, 14.5],
+      "plain-1000ul": [164.0, 0.0, 14.5],
+      "filter-20ul": [164.0, 0.0, 14.5],
+      "filter-50ul": [164.0, 0.0, 14.5],
+      "filter-200ul": [164.0, 0.0, 14.5],
+      "filter-1000ul": [164.0, 0.0, 14.5]
+    }
+  },
+  {
+    "setup": {"D1": "temperature"},
+    "seat": "D1+",
+    "placementsMm": {
+      "opentrons_96_deep_well_temp_mod_adapter": [0.125, 0.25, 9.0],
+      "opentrons_96_well_aluminum_block": [0.0, 0.0, 9.0],
+      "opentrons_aluminum_flat_bottom_plate": [-3.0, -3.0, 9.0],
+      "opentrons_24_aluminumblock_nest_2ml_snapcap": [0.0, 0.0, 9.0]
+    }
+  },
+  {
+    "setup": {"D1": "shaker"},
+    "seat": "D1+",
+    "placementsMm": {
+      "opentrons_96_deep_well_adapter": [6.9, 3.9, 18.95],
+      "opentrons_96_flat_bottom_adapter": [8.5, 5.5, 18.95],
+      "opentrons_96_pcr_adapter": [8.5, 5.5, 18.95],
+      "opentrons_universal_flat_adapter": [8.5, 5.5, 18.95],
+      "opentrons_universal_flat_adapter_type_b": [8.5, 5.5, 18.95]
+    }
+  },
+  {
+    "setup": {"D1": "magnetic"},
+    "seat": "D1+",
+    "placementsMm": {
+      "nest_96_wellplate_2ml_deep": [0.0, 0.0, 35.34],
+      "opentrons_96_wellplate_200ul_pcr_full_skirt": [0.0, 0.0, 34.46]
+    }
+  },
+  {
+    "setup": {"B1": "cycler"},
+    "seat": "B1+",
+    "placementsMm": {
+      "nest_96_wellplate_100ul_pcr_full_skirt": [-20.005, 67.96, 0.16],
+      "opentrons_96_wellplate_200ul_pcr_full_skirt": [-20.005, 67.96, 0.26]
+    }
+  },
+  {
+    "setup": {"C3": "reader"},
+    "seat": "C3+",
+    "placementsMm": {
+      "corning_96_wellplate_360ul_flat": [2.0, 0.0, 0.65],
+      "corning_96_wellplate_330ul": [2.0, 0.0, 0.65],
+      "nest_96_wellplate_200ul_flat": [2.0, 0.0, 0.65],
+      "opentrons_96_wellplate_200ul_pcr_full_skirt": [2.0, 0.0, 0.65],
+      "nest_96_wellplate_100ul_pcr_full_skirt": [2.0, 0.0, 0.65]
+    }
+  },
+  {
+    "setup": {"D3": "stacker"},
+    "seat": "D4",
+    "placementsMm": {
+      "plain-20ul": [161.0, 0.0, 31.0],
+      "plain-50ul": [161.0, 0.0, 31.0],
+      "plain-200ul": [161.0, 0.0, 31.0],
+      "plain-1000ul": [161.0, 0.0, 31.0],
+      "filter-20ul": [161.0, 0.0, 31.0],
+      "filter-50ul": [161.0, 0.0, 31.0],
+      "filter-200ul": [161.0, 0.0, 31.0],
+      "filter-1000ul": [161.0, 0.0, 31.0],
+      "nest_96_wellplate_2ml_deep": [161.0, 0.0, 31.0],
+      "nest_96_wellplate_100ul_pcr_full_skirt": [161.0, 0.0, 31.0],
+      "nest_96_wellplate_200ul_flat": [161.0, 0.0, 31.0],
+      "opentrons_96_wellplate_200ul_pcr_full_skirt": [161.0, 0.0, 31.0],
+      "opentrons_tough_12_reservoir_22ml": [161.0, 0.0, 31.0]
+    }
+  },
+  {
+    "setup": {"D1": "temperature", "D1+": "opentrons_96_deep_well_temp_mod_adapter"},
+    "seat": "D1++",
+    "placementsMm": {
+      "nest_96_wellplate_2ml_deep": [-0.125, -0.25, 5.3]
+    }
+  },
+  {
+    "setup": {"D1": "temperature", "D1+": "opentrons_96_well_aluminum_block"},
+    "seat": "D1++",
+    "placementsMm": {
+      "nest_96_wellplate_100ul_pcr_full_skirt": [0, 0, 5.5],
+      "opentrons_96_wellplate_200ul_pcr_full_skirt": [0, 0, 6.25]
+    }
+  },
+  {
+    "setup": {"D1": "temperature", "D1+": "opentrons_aluminum_flat_bottom_plate"},
+    "seat": "D1++",
+    "placementsMm": {
+      "corning_96_wellplate_360ul_flat": [3, 3, 5.75],
+      "corning_384_wellplate_112ul_flat": [3, 3, 6.8],
+      "nest_96_wellplate_200ul_flat": [3, 3, 5.65]
+    }
+  },
+  {
+    "setup": {"D1": "shaker", "D1+": "opentrons_96_deep_well_adapter"},
+    "seat": "D1++",
+    "placementsMm": {
+      "nest_96_wellplate_2ml_deep": [-6.9, -3.9, 1.25]
+    }
+  },
+  {
+    "setup": {"D1": "shaker", "D1+": "opentrons_96_flat_bottom_adapter"},
+    "seat": "D1++",
+    "placementsMm": {
+      "nest_96_wellplate_200ul_flat": [-8.5, -5.5, 1.2]
+    }
+  },
+  {
+    "setup": {"D1": "shaker", "D1+": "opentrons_96_pcr_adapter"},
+    "seat": "D1++",
+    "placementsMm": {
+      "nest_96_wellplate_100ul_pcr_full_skirt": [-8.5, -5.5, 3.65],
+      "opentrons_96_wellplate_200ul_pcr_full_skirt": [-8.5, -5.5, 2.9]
+    }
+  },
+  {
+    "setup": {"D1": "shaker", "D1+": "opentrons_universal_flat_adapter"},
+    "seat": "D1++",
+    "placementsMm": {
+      "corning_96_wellplate_360ul_flat": [-8.5, -5.5, 1.78],
+      "corning_384_wellplate_112ul_flat": [-8.5, -5.5, 3.68],
+      "nest_8_reservoir_22ml": [-8.5, -5.5, 1.78]
+    }
+  },
+  {
+    "setup": {"D1": "adapter"},
+    "seat": "D1+",
+    "placementsMm": {
+      "plain-20ul": [14.25, 3.5, 11],
+      "plain-50ul": [14.25, 3.5, 11],
+      "plain-200ul": [14.25, 3.5, 11],
+      "plain-1000ul": [14.25, 3.5, 11],
+      "filter-20ul": [14.25, 3.5, 11],
+      "filter-50ul": [14.25, 3.5, 11],
+      "filter-200ul": [14.25, 3.5, 11],
+      "filter-1000ul": [14.25, 3.5, 11]
+    }
+  },
+  {
+    "setup": {"D1": "opentrons_12_well_aluminumblock_tough_22ml"},
+    "seat": "D1+",
+    "placementsMm": {
+      "opentrons_tough_12_reservoir_22ml": [0.3, 0, 4.0]
+    }
+  },
+  {
+    "setup": {"D1": "plain-20ul"},
+    "seat": "D1+",
+    "placementsMm": {
+      "lid": [0, 0, 84.75]
+    }
+  },
+  {
+    "setup": {"D1": "plain-50ul"},
+    "seat": "D1+",
+    "placementsMm": {
+      "lid": [0, 0, 84.75]
+    }
+  },
+  {
+    "setup": {"D1": "plain-200ul"},
+    "seat": "D1+",
+    "placementsMm": {
+      "lid": [0, 0, 84.75]
+    }
+  },
+  {
+    "setup": {"D1": "plain-1000ul"},
+    "seat": "D1+",
+    "placementsMm": {
+      "lid": [0, 0, 84.75]
+    }
+  },
+  {
+    "setup": {"D1": "filter-20ul"},
+    "seat": "D1+",
+    "placementsMm": {
+      "lid": [0, 0, 84.75]
+    }
+  },
+  {
+    "setup": {"D1": "filter-50ul"},
+    "seat": "D1+",
+    "placementsMm": {
+      "lid": [0, 0, 84.75]
+    }
+  },
+  {
+    "setup": {"D1": "filter-200ul"},
+    "seat": "D1+",
+    "placementsMm": {
+      "lid": [0, 0, 84.75]
+    }
+  },
+  {
+    "setup": {"D1": "filter-1000ul"},
+    "seat": "D1+",
+    "placementsMm": {
+      "lid": [0, 0, 84.75]
+    }
+  },
+  {
+    "setup": {"D1": "corning_96_wellplate_360ul_flat"},
+    "seat": "D1+",
+    "placementsMm": {
+      "corning_96_wellplate_360ul_lid": [0, 0, 7.72]
+    }
+  },
+  {
+    "setup": {"D1": "opentrons_96_wellplate_200ul_pcr_full_skirt"},
+    "seat": "D1+",
+    "placementsMm": {
+      "opentrons_tough_pcr_auto_sealing_lid": [0, 0, 7.807],
+      "opentrons_tough_universal_lid": [0, 0, 9.9]
+    }
+  }
+]

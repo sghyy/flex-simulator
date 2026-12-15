@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Flex hardware catalogue, contract 2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contractVersion", "definitions", "legacy"],
+  "properties": {
+    "contractVersion": { "const": 2 },
+    "definitions": {
+      "type": "object", "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/record" }
+    },
+    "legacy": {
+      "type": "object", "minProperties": 22,
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": {
+        "type": "array", "minItems": 1, "uniqueItems": true,
+        "items": { "$ref": "#/$defs/id" }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^flex\\.[a-z0-9._-]+$" },
+    "name": { "type": "string", "minLength": 1 },
+    "point": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+    "matrix": {
+      "type": "array", "minItems": 4, "maxItems": 4,
+      "items": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "number" } }
+    },
+    "slotTransform": {
+      "type": "object", "additionalProperties": false,
+      "required": ["labwareOffset"],
+      "properties": {
+        "labwareOffset": { "$ref": "#/$defs/matrix" },
+        "cornerOffsetFromSlot": { "$ref": "#/$defs/matrix" }
+      }
+    },
+    "nozzleIds": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-H]([1-9]|1[0-2])$" }
+    },
+    "nozzleAxis": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["key", "orderedNozzles"],
+        "properties": {
+          "key": { "$ref": "#/$defs/name" },
+          "orderedNozzles": { "$ref": "#/$defs/nozzleIds" }
+        }
+      }
+    },
+    "record": {
+      "type": "object",
+      "required": ["id", "kind", "model", "hardwareRevision", "displayName", "sources", "status"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "$ref": "#/$defs/name" },
+        "model": { "$ref": "#/$defs/name" },
+        "displayName": { "$ref": "#/$defs/name" },
+        "hardwareRevision": { "type": ["string", "null"] },
+        "sources": {
+          "type": "array", "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^shared-data/([A-Za-z0-9_-]+/)+[A-Za-z0-9_.-]+\\.(json|py)$" }
+        },
+        "status": { "enum": ["active", "catalog", "excluded", "local"] }
+      },
+      "oneOf": [
+        {
+          "type": "object", "required": ["extentsMm", "mountOffsetsMm"],
+          "properties": {
+            "kind": { "const": "robot" }, "status": { "const": "active" },
+            "extentsMm": { "$ref": "#/$defs/point" },
+            "mountOffsetsMm": {
+              "type": "object", "required": ["left", "right", "gripper"], "additionalProperties": false,
+              "properties": {
+                "left": { "$ref": "#/$defs/point" }, "right": { "$ref": "#/$defs/point" },
+                "gripper": { "$ref": "#/$defs/point" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object", "required": ["dimensionsMm", "cornerOffsetMm"],
+          "properties": {
+            "kind": { "const": "deck" }, "status": { "const": "active" },
+            "dimensionsMm": { "$ref": "#/$defs/point" }, "cornerOffsetMm": { "$ref": "#/$defs/point" }
+          }
+        },
+        {
+          "type": "object",
+          "properties": { "kind": { "const": "fixture" }, "status": { "const": "active" } }
+        },
+        {
+          "type": "object", "required": ["peripheralType"],
+          "properties": {
+            "kind": { "const": "peripheral" }, "status": { "const": "catalog" },
+            "peripheralType": { "$ref": "#/$defs/name" }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "local" }, "status": { "const": "local" },
+            "sources": { "const": [] }
+          }
+        },
+        {
+          "type": "object", "required": ["moduleType", "incompatibleWithDecks"],
+          "properties": {
+            "kind": { "const": "module" }, "status": { "const": "excluded" },
+            "moduleType": { "$ref": "#/$defs/name" },
+            "incompatibleWithDecks": { "type": "array", "contains": { "const": "ot3_standard" } }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["moduleType", "incompatibleWithDecks", "dimensionsMm", "boundsMm", "calibrationPointMm",
+                       "cornerOffsetMm", "upstreamLabwareOffsetMm", "upstreamSlotTransforms", "orientation"],
+          "properties": {
+            "kind": { "const": "module" }, "status": { "const": "active" },
+            "moduleType": { "$ref": "#/$defs/name" },
+            "incompatibleWithDecks": {
+              "type": "array", "items": { "type": "string", "not": { "const": "ot3_standard" } }
+            },
+            "dimensionsMm": {
+              "type": "object",
+              "required": ["xDimension", "yDimension", "bareOverallHeight"],
+              "properties": {
+                "xDimension": { "type": "number", "exclusiveMinimum": 0 },
+                "yDimension": { "type": "number", "exclusiveMinimum": 0 },
+                "bareOverallHeight": { "type": "number", "exclusiveMinimum": 0 }
+              },
+              "additionalProperties": { "type": "number", "minimum": 0 }
+            },
+            "boundsMm": {
+              "type": "object", "required": ["backLeftBottom", "frontRightTop"], "additionalProperties": false,
+              "properties": {
+                "backLeftBottom": { "$ref": "#/$defs/point" }, "frontRightTop": { "$ref": "#/$defs/point" }
+              }
+            },
+            "calibrationPointMm": { "$ref": "#/$defs/point" },
+            "cornerOffsetMm": { "$ref": "#/$defs/point" },
+            "upstreamLabwareOffsetMm": { "$ref": "#/$defs/point" },
+            "upstreamSlotTransforms": {
+              "type": "object", "propertyNames": { "pattern": "^[A-D][1-4]$" },
+              "additionalProperties": { "$ref": "#/$defs/slotTransform" }
+            },
+            "orientation": {
+              "type": "object", "propertyNames": { "pattern": "^[A-D][1-4]$" },
+              "additionalProperties": { "enum": ["left", "center", "right"] }
+            }
+          }
+        },
+        {
+          "type": "object", "required": ["anchorsMm", "jawWidthMm"],
+          "properties": {
+            "kind": { "const": "gripper" }, "status": { "enum": ["active", "catalog"] },
+            "hardwareRevision": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$" },
+            "anchorsMm": {
+              "type": "object", "required": ["base", "jawCenter", "pinOne", "pinTwo"], "additionalProperties": false,
+              "properties": {
+                "base": { "$ref": "#/$defs/point" }, "jawCenter": { "$ref": "#/$defs/point" },
+                "pinOne": { "$ref": "#/$defs/point" }, "pinTwo": { "$ref": "#/$defs/point" }
+              }
+            },
+            "jawWidthMm": {
+              "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "exclusiveMinimum": 0 }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["channels", "nominalCapacityUl", "compatibleTipRackUris", "nozzleRows", "nozzleColumns",
+                       "nozzlePositionsMm", "nozzleLayouts", "boundsMm"],
+          "properties": {
+            "kind": { "const": "pipette" }, "status": { "enum": ["active", "catalog"] },
+            "hardwareRevision": { "type": "string", "pattern": "^3_[0-9]+$" },
+            "channels": { "enum": [1, 8, 96] },
+            "nominalCapacityUl": { "type": "integer", "exclusiveMinimum": 0 },
+            "compatibleTipRackUris": {
+              "type": "array", "minItems": 1, "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+/[0-9]+$" }
+            },
+            "nozzlePositionsMm": {
+              "type": "object", "minProperties": 1,
+              "propertyNames": { "pattern": "^[A-H]([1-9]|1[0-2])$" },
+              "additionalProperties": { "$ref": "#/$defs/point" }
+            },
+            "nozzleRows": { "$ref": "#/$defs/nozzleAxis" },
+            "nozzleColumns": { "$ref": "#/$defs/nozzleAxis" },
+            "nozzleLayouts": {
+              "type": "object", "minProperties": 1,
+              "additionalProperties": { "$ref": "#/$defs/nozzleIds" }
+            },
+            "boundsMm": {
+              "type": "object", "required": ["backLeftCorner", "frontRightCorner"], "additionalProperties": false,
+              "properties": {
+                "backLeftCorner": { "$ref": "#/$defs/point" }, "frontRightCorner": { "$ref": "#/$defs/point" }
+              }
+            },
+            "fullTipRackConnectDistanceMm": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    }
+  }
+}

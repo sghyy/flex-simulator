@@ -1,0 +1,1989 @@
+{
+  "contractVersion": 2,
+  "frames": {
+    "carriage": {
+      "parent": "gantry",
+      "positionMm": [
+        477.2,
+        0,
+        253.475
+      ]
+    },
+    "deckCamera": {
+      "parent": "device",
+      "positionMm": [
+        -153.373,
+        -17.729,
+        618.746
+      ],
+      "rotationXyzw": [
+        0.150175289,
+        -0.269857545,
+        0.042651669,
+        0.950160578
+      ]
+    },
+    "device": {
+      "parent": null,
+      "positionMm": [
+        0,
+        0,
+        0
+      ]
+    },
+    "extension": {
+      "parent": "carriage",
+      "positionMm": [
+        84.55,
+        -12.75,
+        93.85
+      ]
+    },
+    "gantry": {
+      "parent": "device",
+      "positionMm": [
+        0,
+        493.8,
+        0
+      ]
+    },
+    "left": {
+      "parent": "carriage",
+      "positionMm": [
+        -13.5,
+        -60.5,
+        255.675
+      ]
+    },
+    "right": {
+      "parent": "carriage",
+      "positionMm": [
+        40.5,
+        -60.5,
+        255.675
+      ]
+    }
+  },
+  "mounts": {
+    "A1": [
+      0.0,
+      321.0,
+      0.0
+    ],
+    "A2": [
+      164.0,
+      321.0,
+      0.0
+    ],
+    "A3": [
+      328.0,
+      321.0,
+      0.0
+    ],
+    "B1": [
+      0.0,
+      214.0,
+      0.0
+    ],
+    "B2": [
+      164.0,
+      214.0,
+      0.0
+    ],
+    "B3": [
+      328.0,
+      214.0,
+      0.0
+    ],
+    "C1": [
+      0.0,
+      107,
+      0.0
+    ],
+    "C2": [
+      164.0,
+      107,
+      0.0
+    ],
+    "C3": [
+      328.0,
+      107,
+      0.0
+    ],
+    "D1": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "D2": [
+      164.0,
+      0.0,
+      0.0
+    ],
+    "D3": [
+      328.0,
+      0.0,
+      0.0
+    ],
+    "carriage": [
+      477.2,
+      0,
+      253.475
+    ],
+    "extension": [
+      84.55,
+      -12.75,
+      93.85
+    ],
+    "gantry": [
+      0,
+      493.8,
+      0
+    ],
+    "left": [
+      -13.5,
+      -60.5,
+      255.675
+    ],
+    "right": [
+      40.5,
+      -60.5,
+      255.675
+    ]
+  },
+  "parts": {
+    "chute": {
+      "anchors": {
+        "area0": [
+          64,
+          36,
+          114.5
+        ],
+        "area1": [
+          64,
+          -27,
+          114.5
+        ],
+        "area2": [
+          14.445,
+          -20.915,
+          114.5
+        ],
+        "area3": [
+          64,
+          29,
+          136.5
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.fixture.waste-chute-right-adapter-no-cover",
+      "joints": {},
+      "kind": "fixture",
+      "model": "wasteChuteRightAdapterNoCover"
+    },
+    "chuteCovered": {
+      "anchors": {
+        "area0": [
+          64,
+          36,
+          114.5
+        ],
+        "area1": [
+          64,
+          -27,
+          114.5
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.fixture.waste-chute-right-adapter-covered",
+      "joints": {},
+      "kind": "fixture",
+      "model": "wasteChuteRightAdapterCovered"
+    },
+    "chuteStaging": {
+      "anchors": {
+        "area0": [
+          64,
+          36,
+          114.5
+        ],
+        "area1": [
+          64,
+          -27,
+          114.5
+        ],
+        "area2": [
+          14.445,
+          -20.915,
+          114.5
+        ],
+        "area3": [
+          64,
+          29,
+          136.5
+        ],
+        "area4": [
+          164.0,
+          0.0,
+          14.5
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.fixture.staging-area-slot-with-waste-chute-right-adapter-no-cover",
+      "joints": {},
+      "kind": "fixture",
+      "model": "stagingAreaSlotWithWasteChuteRightAdapterNoCover"
+    },
+    "chuteStagingCovered": {
+      "anchors": {
+        "area0": [
+          64,
+          36,
+          114.5
+        ],
+        "area1": [
+          64,
+          -27,
+          114.5
+        ],
+        "area2": [
+          164.0,
+          0.0,
+          14.5
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.fixture.staging-area-slot-with-waste-chute-right-adapter-covered",
+      "joints": {},
+      "kind": "fixture",
+      "model": "stagingAreaSlotWithWasteChuteRightAdapterCovered"
+    },
+    "cycler": {
+      "anchors": {
+        "labwareSeat": [
+          -20.005,
+          67.96,
+          10.96
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.module.thermocycler-module-v2",
+      "joints": {
+        "lid": {
+          "clips": [
+            "R10_TC_Lid_Open",
+            "R10_TC_Lid_Close"
+          ],
+          "kind": "track"
+        }
+      },
+      "kind": "module",
+      "model": "thermocyclerModuleV2"
+    },
+    "eight1000": {
+      "anchors": {
+        "A1": [
+          -8.0,
+          -16.0,
+          -259.15
+        ],
+        "B1": [
+          -8.0,
+          -25.0,
+          -259.15
+        ],
+        "C1": [
+          -8.0,
+          -34.0,
+          -259.15
+        ],
+        "D1": [
+          -8.0,
+          -43.0,
+          -259.15
+        ],
+        "E1": [
+          -8.0,
+          -52.0,
+          -259.15
+        ],
+        "F1": [
+          -8.0,
+          -61.0,
+          -259.15
+        ],
+        "G1": [
+          -8.0,
+          -70.0,
+          -259.15
+        ],
+        "H1": [
+          -8.0,
+          -79.0,
+          -259.15
+        ]
+      },
+      "hardwareRevision": "3_0",
+      "id": "flex.pipette.8ch.1000ul",
+      "joints": {
+        "ejector": {
+          "axis": "Z",
+          "kind": "linear"
+        }
+      },
+      "kind": "pipette",
+      "model": "flex_8channel_1000"
+    },
+    "eight50": {
+      "anchors": {
+        "A1": [
+          -8.0,
+          -16.0,
+          -259.15
+        ],
+        "B1": [
+          -8.0,
+          -25.0,
+          -259.15
+        ],
+        "C1": [
+          -8.0,
+          -34.0,
+          -259.15
+        ],
+        "D1": [
+          -8.0,
+          -43.0,
+          -259.15
+        ],
+        "E1": [
+          -8.0,
+          -52.0,
+          -259.15
+        ],
+        "F1": [
+          -8.0,
+          -61.0,
+          -259.15
+        ],
+        "G1": [
+          -8.0,
+          -70.0,
+          -259.15
+        ],
+        "H1": [
+          -8.0,
+          -79.0,
+          -259.15
+        ]
+      },
+      "hardwareRevision": "3_0",
+      "id": "flex.pipette.8ch.50ul",
+      "joints": {
+        "ejector": {
+          "axis": "Z",
+          "kind": "linear"
+        }
+      },
+      "kind": "pipette",
+      "model": "flex_8channel_50"
+    },
+    "grip": {
+      "anchors": {
+        "base": [
+          19.5,
+          -74.325,
+          -94.825
+        ],
+        "jawCenter": [
+          19.5,
+          -74.325,
+          -181.3
+        ],
+        "pinOne": [
+          25.5,
+          -128.325,
+          -193.3
+        ],
+        "pinTwo": [
+          25.5,
+          -20.325,
+          -193.3
+        ]
+      },
+      "hardwareRevision": "1.3",
+      "id": "flex.gripper.v1.3",
+      "joints": {
+        "jaws": {
+          "axis": "Y",
+          "kind": "linked",
+          "rangeMm": [
+            60.0,
+            92.0
+          ]
+        },
+        "zLift": {
+          "axis": "Z",
+          "kind": "linear"
+        }
+      },
+      "kind": "gripper",
+      "model": "gripperV1.3"
+    },
+    "head1000": {
+      "anchors": {
+        "A1": [
+          -36.0,
+          -25.5,
+          -259.15
+        ],
+        "A10": [
+          45.0,
+          -25.5,
+          -259.15
+        ],
+        "A11": [
+          54.0,
+          -25.5,
+          -259.15
+        ],
+        "A12": [
+          63.0,
+          -25.5,
+          -259.15
+        ],
+        "A2": [
+          -27.0,
+          -25.5,
+          -259.15
+        ],
+        "A3": [
+          -18.0,
+          -25.5,
+          -259.15
+        ],
+        "A4": [
+          -9.0,
+          -25.5,
+          -259.15
+        ],
+        "A5": [
+          0.0,
+          -25.5,
+          -259.15
+        ],
+        "A6": [
+          9.0,
+          -25.5,
+          -259.15
+        ],
+        "A7": [
+          18.0,
+          -25.5,
+          -259.15
+        ],
+        "A8": [
+          27.0,
+          -25.5,
+          -259.15
+        ],
+        "A9": [
+          36.0,
+          -25.5,
+          -259.15
+        ],
+        "B1": [
+          -36.0,
+          -34.5,
+          -259.15
+        ],
+        "B10": [
+          45.0,
+          -34.5,
+          -259.15
+        ],
+        "B11": [
+          54.0,
+          -34.5,
+          -259.15
+        ],
+        "B12": [
+          63.0,
+          -34.5,
+          -259.15
+        ],
+        "B2": [
+          -27.0,
+          -34.5,
+          -259.15
+        ],
+        "B3": [
+          -18.0,
+          -34.5,
+          -259.15
+        ],
+        "B4": [
+          -9.0,
+          -34.5,
+          -259.15
+        ],
+        "B5": [
+          0.0,
+          -34.5,
+          -259.15
+        ],
+        "B6": [
+          9.0,
+          -34.5,
+          -259.15
+        ],
+        "B7": [
+          18.0,
+          -34.5,
+          -259.15
+        ],
+        "B8": [
+          27.0,
+          -34.5,
+          -259.15
+        ],
+        "B9": [
+          36.0,
+          -34.5,
+          -259.15
+        ],
+        "C1": [
+          -36.0,
+          -43.5,
+          -259.15
+        ],
+        "C10": [
+          45.0,
+          -43.5,
+          -259.15
+        ],
+        "C11": [
+          54.0,
+          -43.5,
+          -259.15
+        ],
+        "C12": [
+          63.0,
+          -43.5,
+          -259.15
+        ],
+        "C2": [
+          -27.0,
+          -43.5,
+          -259.15
+        ],
+        "C3": [
+          -18.0,
+          -43.5,
+          -259.15
+        ],
+        "C4": [
+          -9.0,
+          -43.5,
+          -259.15
+        ],
+        "C5": [
+          0.0,
+          -43.5,
+          -259.15
+        ],
+        "C6": [
+          9.0,
+          -43.5,
+          -259.15
+        ],
+        "C7": [
+          18.0,
+          -43.5,
+          -259.15
+        ],
+        "C8": [
+          27.0,
+          -43.5,
+          -259.15
+        ],
+        "C9": [
+          36.0,
+          -43.5,
+          -259.15
+        ],
+        "D1": [
+          -36.0,
+          -52.5,
+          -259.15
+        ],
+        "D10": [
+          45.0,
+          -52.5,
+          -259.15
+        ],
+        "D11": [
+          54.0,
+          -52.5,
+          -259.15
+        ],
+        "D12": [
+          63.0,
+          -52.5,
+          -259.15
+        ],
+        "D2": [
+          -27.0,
+          -52.5,
+          -259.15
+        ],
+        "D3": [
+          -18.0,
+          -52.5,
+          -259.15
+        ],
+        "D4": [
+          -9.0,
+          -52.5,
+          -259.15
+        ],
+        "D5": [
+          0.0,
+          -52.5,
+          -259.15
+        ],
+        "D6": [
+          9.0,
+          -52.5,
+          -259.15
+        ],
+        "D7": [
+          18.0,
+          -52.5,
+          -259.15
+        ],
+        "D8": [
+          27.0,
+          -52.5,
+          -259.15
+        ],
+        "D9": [
+          36.0,
+          -52.5,
+          -259.15
+        ],
+        "E1": [
+          -36.0,
+          -61.5,
+          -259.15
+        ],
+        "E10": [
+          45.0,
+          -61.5,
+          -259.15
+        ],
+        "E11": [
+          54.0,
+          -61.5,
+          -259.15
+        ],
+        "E12": [
+          63.0,
+          -61.5,
+          -259.15
+        ],
+        "E2": [
+          -27.0,
+          -61.5,
+          -259.15
+        ],
+        "E3": [
+          -18.0,
+          -61.5,
+          -259.15
+        ],
+        "E4": [
+          -9.0,
+          -61.5,
+          -259.15
+        ],
+        "E5": [
+          0.0,
+          -61.5,
+          -259.15
+        ],
+        "E6": [
+          9.0,
+          -61.5,
+          -259.15
+        ],
+        "E7": [
+          18.0,
+          -61.5,
+          -259.15
+        ],
+        "E8": [
+          27.0,
+          -61.5,
+          -259.15
+        ],
+        "E9": [
+          36.0,
+          -61.5,
+          -259.15
+        ],
+        "F1": [
+          -36.0,
+          -70.5,
+          -259.15
+        ],
+        "F10": [
+          45.0,
+          -70.5,
+          -259.15
+        ],
+        "F11": [
+          54.0,
+          -70.5,
+          -259.15
+        ],
+        "F12": [
+          63.0,
+          -70.5,
+          -259.15
+        ],
+        "F2": [
+          -27.0,
+          -70.5,
+          -259.15
+        ],
+        "F3": [
+          -18.0,
+          -70.5,
+          -259.15
+        ],
+        "F4": [
+          -9.0,
+          -70.5,
+          -259.15
+        ],
+        "F5": [
+          0.0,
+          -70.5,
+          -259.15
+        ],
+        "F6": [
+          9.0,
+          -70.5,
+          -259.15
+        ],
+        "F7": [
+          18.0,
+          -70.5,
+          -259.15
+        ],
+        "F8": [
+          27.0,
+          -70.5,
+          -259.15
+        ],
+        "F9": [
+          36.0,
+          -70.5,
+          -259.15
+        ],
+        "G1": [
+          -36.0,
+          -79.5,
+          -259.15
+        ],
+        "G10": [
+          45.0,
+          -79.5,
+          -259.15
+        ],
+        "G11": [
+          54.0,
+          -79.5,
+          -259.15
+        ],
+        "G12": [
+          63.0,
+          -79.5,
+          -259.15
+        ],
+        "G2": [
+          -27.0,
+          -79.5,
+          -259.15
+        ],
+        "G3": [
+          -18.0,
+          -79.5,
+          -259.15
+        ],
+        "G4": [
+          -9.0,
+          -79.5,
+          -259.15
+        ],
+        "G5": [
+          0.0,
+          -79.5,
+          -259.15
+        ],
+        "G6": [
+          9.0,
+          -79.5,
+          -259.15
+        ],
+        "G7": [
+          18.0,
+          -79.5,
+          -259.15
+        ],
+        "G8": [
+          27.0,
+          -79.5,
+          -259.15
+        ],
+        "G9": [
+          36.0,
+          -79.5,
+          -259.15
+        ],
+        "H1": [
+          -36.0,
+          -88.5,
+          -259.15
+        ],
+        "H10": [
+          45.0,
+          -88.5,
+          -259.15
+        ],
+        "H11": [
+          54.0,
+          -88.5,
+          -259.15
+        ],
+        "H12": [
+          63.0,
+          -88.5,
+          -259.15
+        ],
+        "H2": [
+          -27.0,
+          -88.5,
+          -259.15
+        ],
+        "H3": [
+          -18.0,
+          -88.5,
+          -259.15
+        ],
+        "H4": [
+          -9.0,
+          -88.5,
+          -259.15
+        ],
+        "H5": [
+          0.0,
+          -88.5,
+          -259.15
+        ],
+        "H6": [
+          9.0,
+          -88.5,
+          -259.15
+        ],
+        "H7": [
+          18.0,
+          -88.5,
+          -259.15
+        ],
+        "H8": [
+          27.0,
+          -88.5,
+          -259.15
+        ],
+        "H9": [
+          36.0,
+          -88.5,
+          -259.15
+        ],
+        "liftFrontLeft": [
+          -59.73,
+          -87.58,
+          -248.28
+        ],
+        "liftFrontRight": [
+          86.97,
+          -87.58,
+          -248.28
+        ],
+        "liftRearLeft": [
+          -59.73,
+          -26.18,
+          -248.28
+        ],
+        "liftRearRight": [
+          86.97,
+          -26.18,
+          -248.28
+        ],
+        "liftReceiverCenter": [
+          13.62,
+          -56.88,
+          -248.28
+        ]
+      },
+      "hardwareRevision": "3_0",
+      "id": "flex.pipette.96ch.1000ul",
+      "joints": {
+        "ejector": {
+          "axis": "Z",
+          "kind": "linear"
+        },
+        "racks": {
+          "kind": "linked"
+        }
+      },
+      "kind": "pipette",
+      "model": "flex_96channel_1000"
+    },
+    "head200": {
+      "anchors": {
+        "A1": [
+          -36.0,
+          -25.5,
+          -259.15
+        ],
+        "A10": [
+          45.0,
+          -25.5,
+          -259.15
+        ],
+        "A11": [
+          54.0,
+          -25.5,
+          -259.15
+        ],
+        "A12": [
+          63.0,
+          -25.5,
+          -259.15
+        ],
+        "A2": [
+          -27.0,
+          -25.5,
+          -259.15
+        ],
+        "A3": [
+          -18.0,
+          -25.5,
+          -259.15
+        ],
+        "A4": [
+          -9.0,
+          -25.5,
+          -259.15
+        ],
+        "A5": [
+          0.0,
+          -25.5,
+          -259.15
+        ],
+        "A6": [
+          9.0,
+          -25.5,
+          -259.15
+        ],
+        "A7": [
+          18.0,
+          -25.5,
+          -259.15
+        ],
+        "A8": [
+          27.0,
+          -25.5,
+          -259.15
+        ],
+        "A9": [
+          36.0,
+          -25.5,
+          -259.15
+        ],
+        "B1": [
+          -36.0,
+          -34.5,
+          -259.15
+        ],
+        "B10": [
+          45.0,
+          -34.5,
+          -259.15
+        ],
+        "B11": [
+          54.0,
+          -34.5,
+          -259.15
+        ],
+        "B12": [
+          63.0,
+          -34.5,
+          -259.15
+        ],
+        "B2": [
+          -27.0,
+          -34.5,
+          -259.15
+        ],
+        "B3": [
+          -18.0,
+          -34.5,
+          -259.15
+        ],
+        "B4": [
+          -9.0,
+          -34.5,
+          -259.15
+        ],
+        "B5": [
+          0.0,
+          -34.5,
+          -259.15
+        ],
+        "B6": [
+          9.0,
+          -34.5,
+          -259.15
+        ],
+        "B7": [
+          18.0,
+          -34.5,
+          -259.15
+        ],
+        "B8": [
+          27.0,
+          -34.5,
+          -259.15
+        ],
+        "B9": [
+          36.0,
+          -34.5,
+          -259.15
+        ],
+        "C1": [
+          -36.0,
+          -43.5,
+          -259.15
+        ],
+        "C10": [
+          45.0,
+          -43.5,
+          -259.15
+        ],
+        "C11": [
+          54.0,
+          -43.5,
+          -259.15
+        ],
+        "C12": [
+          63.0,
+          -43.5,
+          -259.15
+        ],
+        "C2": [
+          -27.0,
+          -43.5,
+          -259.15
+        ],
+        "C3": [
+          -18.0,
+          -43.5,
+          -259.15
+        ],
+        "C4": [
+          -9.0,
+          -43.5,
+          -259.15
+        ],
+        "C5": [
+          0.0,
+          -43.5,
+          -259.15
+        ],
+        "C6": [
+          9.0,
+          -43.5,
+          -259.15
+        ],
+        "C7": [
+          18.0,
+          -43.5,
+          -259.15
+        ],
+        "C8": [
+          27.0,
+          -43.5,
+          -259.15
+        ],
+        "C9": [
+          36.0,
+          -43.5,
+          -259.15
+        ],
+        "D1": [
+          -36.0,
+          -52.5,
+          -259.15
+        ],
+        "D10": [
+          45.0,
+          -52.5,
+          -259.15
+        ],
+        "D11": [
+          54.0,
+          -52.5,
+          -259.15
+        ],
+        "D12": [
+          63.0,
+          -52.5,
+          -259.15
+        ],
+        "D2": [
+          -27.0,
+          -52.5,
+          -259.15
+        ],
+        "D3": [
+          -18.0,
+          -52.5,
+          -259.15
+        ],
+        "D4": [
+          -9.0,
+          -52.5,
+          -259.15
+        ],
+        "D5": [
+          0.0,
+          -52.5,
+          -259.15
+        ],
+        "D6": [
+          9.0,
+          -52.5,
+          -259.15
+        ],
+        "D7": [
+          18.0,
+          -52.5,
+          -259.15
+        ],
+        "D8": [
+          27.0,
+          -52.5,
+          -259.15
+        ],
+        "D9": [
+          36.0,
+          -52.5,
+          -259.15
+        ],
+        "E1": [
+          -36.0,
+          -61.5,
+          -259.15
+        ],
+        "E10": [
+          45.0,
+          -61.5,
+          -259.15
+        ],
+        "E11": [
+          54.0,
+          -61.5,
+          -259.15
+        ],
+        "E12": [
+          63.0,
+          -61.5,
+          -259.15
+        ],
+        "E2": [
+          -27.0,
+          -61.5,
+          -259.15
+        ],
+        "E3": [
+          -18.0,
+          -61.5,
+          -259.15
+        ],
+        "E4": [
+          -9.0,
+          -61.5,
+          -259.15
+        ],
+        "E5": [
+          0.0,
+          -61.5,
+          -259.15
+        ],
+        "E6": [
+          9.0,
+          -61.5,
+          -259.15
+        ],
+        "E7": [
+          18.0,
+          -61.5,
+          -259.15
+        ],
+        "E8": [
+          27.0,
+          -61.5,
+          -259.15
+        ],
+        "E9": [
+          36.0,
+          -61.5,
+          -259.15
+        ],
+        "F1": [
+          -36.0,
+          -70.5,
+          -259.15
+        ],
+        "F10": [
+          45.0,
+          -70.5,
+          -259.15
+        ],
+        "F11": [
+          54.0,
+          -70.5,
+          -259.15
+        ],
+        "F12": [
+          63.0,
+          -70.5,
+          -259.15
+        ],
+        "F2": [
+          -27.0,
+          -70.5,
+          -259.15
+        ],
+        "F3": [
+          -18.0,
+          -70.5,
+          -259.15
+        ],
+        "F4": [
+          -9.0,
+          -70.5,
+          -259.15
+        ],
+        "F5": [
+          0.0,
+          -70.5,
+          -259.15
+        ],
+        "F6": [
+          9.0,
+          -70.5,
+          -259.15
+        ],
+        "F7": [
+          18.0,
+          -70.5,
+          -259.15
+        ],
+        "F8": [
+          27.0,
+          -70.5,
+          -259.15
+        ],
+        "F9": [
+          36.0,
+          -70.5,
+          -259.15
+        ],
+        "G1": [
+          -36.0,
+          -79.5,
+          -259.15
+        ],
+        "G10": [
+          45.0,
+          -79.5,
+          -259.15
+        ],
+        "G11": [
+          54.0,
+          -79.5,
+          -259.15
+        ],
+        "G12": [
+          63.0,
+          -79.5,
+          -259.15
+        ],
+        "G2": [
+          -27.0,
+          -79.5,
+          -259.15
+        ],
+        "G3": [
+          -18.0,
+          -79.5,
+          -259.15
+        ],
+        "G4": [
+          -9.0,
+          -79.5,
+          -259.15
+        ],
+        "G5": [
+          0.0,
+          -79.5,
+          -259.15
+        ],
+        "G6": [
+          9.0,
+          -79.5,
+          -259.15
+        ],
+        "G7": [
+          18.0,
+          -79.5,
+          -259.15
+        ],
+        "G8": [
+          27.0,
+          -79.5,
+          -259.15
+        ],
+        "G9": [
+          36.0,
+          -79.5,
+          -259.15
+        ],
+        "H1": [
+          -36.0,
+          -88.5,
+          -259.15
+        ],
+        "H10": [
+          45.0,
+          -88.5,
+          -259.15
+        ],
+        "H11": [
+          54.0,
+          -88.5,
+          -259.15
+        ],
+        "H12": [
+          63.0,
+          -88.5,
+          -259.15
+        ],
+        "H2": [
+          -27.0,
+          -88.5,
+          -259.15
+        ],
+        "H3": [
+          -18.0,
+          -88.5,
+          -259.15
+        ],
+        "H4": [
+          -9.0,
+          -88.5,
+          -259.15
+        ],
+        "H5": [
+          0.0,
+          -88.5,
+          -259.15
+        ],
+        "H6": [
+          9.0,
+          -88.5,
+          -259.15
+        ],
+        "H7": [
+          18.0,
+          -88.5,
+          -259.15
+        ],
+        "H8": [
+          27.0,
+          -88.5,
+          -259.15
+        ],
+        "H9": [
+          36.0,
+          -88.5,
+          -259.15
+        ],
+        "liftFrontLeft": [
+          -59.73,
+          -87.58,
+          -248.28
+        ],
+        "liftFrontRight": [
+          86.97,
+          -87.58,
+          -248.28
+        ],
+        "liftRearLeft": [
+          -59.73,
+          -26.18,
+          -248.28
+        ],
+        "liftRearRight": [
+          86.97,
+          -26.18,
+          -248.28
+        ],
+        "liftReceiverCenter": [
+          13.62,
+          -56.88,
+          -248.28
+        ]
+      },
+      "hardwareRevision": "3_0",
+      "id": "flex.pipette.96ch.200ul",
+      "joints": {
+        "ejector": {
+          "axis": "Z",
+          "kind": "linear"
+        },
+        "racks": {
+          "kind": "linked"
+        }
+      },
+      "kind": "pipette",
+      "model": "flex_96channel_200"
+    },
+    "hepa": {
+      "anchors": {
+        "seat": [
+          232.21,
+          276.31,
+          701
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.local.hepa",
+      "joints": {},
+      "kind": "local",
+      "model": "hepa"
+    },
+    "magnetic": {
+      "anchors": {
+        "labwareSeat": [
+          0.0,
+          0.0,
+          38
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.module.magnetic-block-v1",
+      "joints": {},
+      "kind": "module",
+      "model": "magneticBlockV1"
+    },
+    "reader": {
+      "anchors": {
+        "labwareSeat": [
+          2.0,
+          0.0,
+          0.65
+        ],
+        "lidDock": [
+          163.075,
+          0.0,
+          0.65
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.module.absorbance-reader-v1",
+      "joints": {
+        "lid": {
+          "kind": "transfer"
+        }
+      },
+      "kind": "module",
+      "model": "absorbanceReaderV1"
+    },
+    "robot": {
+      "anchors": {
+        "A1": [
+          0.0,
+          321.0,
+          0.0
+        ],
+        "A2": [
+          164.0,
+          321.0,
+          0.0
+        ],
+        "A3": [
+          328.0,
+          321.0,
+          0.0
+        ],
+        "B1": [
+          0.0,
+          214.0,
+          0.0
+        ],
+        "B2": [
+          164.0,
+          214.0,
+          0.0
+        ],
+        "B3": [
+          328.0,
+          214.0,
+          0.0
+        ],
+        "C1": [
+          0.0,
+          107,
+          0.0
+        ],
+        "C2": [
+          164.0,
+          107,
+          0.0
+        ],
+        "C3": [
+          328.0,
+          107,
+          0.0
+        ],
+        "D1": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "D2": [
+          164.0,
+          0.0,
+          0.0
+        ],
+        "D3": [
+          328.0,
+          0.0,
+          0.0
+        ],
+        "carriage": [
+          477.2,
+          493.8,
+          253.475
+        ],
+        "deckCamera": [
+          -153.373,
+          -17.729,
+          618.746
+        ],
+        "extension": [
+          561.75,
+          481.05,
+          347.325
+        ],
+        "gantry": [
+          0,
+          493.8,
+          0
+        ],
+        "left": [
+          463.7,
+          433.3,
+          509.15
+        ],
+        "right": [
+          517.7,
+          433.3,
+          509.15
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.standard",
+      "joints": {
+        "carriage": {
+          "axis": "X",
+          "kind": "linear"
+        },
+        "door": {
+          "axis": "X",
+          "kind": "linked"
+        },
+        "gantry": {
+          "axis": "Y",
+          "kind": "linear"
+        },
+        "left": {
+          "axis": "Z",
+          "kind": "linear"
+        },
+        "right": {
+          "axis": "Z",
+          "kind": "linear"
+        }
+      },
+      "kind": "robot",
+      "model": "OT-3 Standard"
+    },
+    "shaker": {
+      "anchors": {
+        "labwareSeat": [
+          0,
+          0,
+          18.95
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.module.heater-shaker-module-v1",
+      "joints": {
+        "latch": {
+          "clips": [
+            "R10_HS_Latch_Open",
+            "R10_HS_Latch_Close"
+          ],
+          "kind": "track"
+        },
+        "orbit": {
+          "clips": [
+            "R10_HS_Orbit"
+          ],
+          "kind": "track"
+        }
+      },
+      "kind": "module",
+      "model": "heaterShakerModuleV1"
+    },
+    "single1000": {
+      "anchors": {
+        "A1": [
+          -8.0,
+          -22.0,
+          -259.15
+        ]
+      },
+      "hardwareRevision": "3_0",
+      "id": "flex.pipette.1ch.1000ul",
+      "joints": {
+        "ejector": {
+          "axis": "Z",
+          "kind": "linear"
+        }
+      },
+      "kind": "pipette",
+      "model": "flex_1channel_1000"
+    },
+    "single50": {
+      "anchors": {
+        "A1": [
+          -8.0,
+          -22.0,
+          -259.15
+        ]
+      },
+      "hardwareRevision": "3_0",
+      "id": "flex.pipette.1ch.50ul",
+      "joints": {
+        "ejector": {
+          "axis": "Z",
+          "kind": "linear"
+        }
+      },
+      "kind": "pipette",
+      "model": "flex_1channel_50"
+    },
+    "stacker": {
+      "anchors": {
+        "deckSeat": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "labwareSeat": [
+          161.0,
+          0.0,
+          31.0
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.module.flex-stacker-module-v1",
+      "joints": {
+        "door": {
+          "clips": [
+            "Hopper_door",
+            "R10_Stacker_Close_Hopper_Door"
+          ],
+          "kind": "track"
+        },
+        "shuttle": {
+          "clips": [
+            "Shuttle_transfer"
+          ],
+          "kind": "track"
+        }
+      },
+      "kind": "module",
+      "model": "flexStackerModuleV1"
+    },
+    "stackerChute": {
+      "anchors": {
+        "area0": [
+          64,
+          36,
+          114.5
+        ],
+        "area1": [
+          64,
+          -27,
+          114.5
+        ],
+        "area2": [
+          14.445,
+          -20.915,
+          114.5
+        ],
+        "area3": [
+          64,
+          29,
+          136.5
+        ],
+        "area4": [
+          161.0,
+          0.0,
+          31.0
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.fixture.flex-stacker-module-v1-with-waste-chute-right-adapter-no-cover",
+      "joints": {},
+      "kind": "fixture",
+      "model": "flexStackerModuleV1WithWasteChuteRightAdapterNoCover"
+    },
+    "stackerChuteCovered": {
+      "anchors": {
+        "area0": [
+          64,
+          36,
+          114.5
+        ],
+        "area1": [
+          64,
+          -27,
+          114.5
+        ],
+        "area2": [
+          161.0,
+          0.0,
+          31.0
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.fixture.flex-stacker-module-v1-with-waste-chute-right-adapter-covered",
+      "joints": {},
+      "kind": "fixture",
+      "model": "flexStackerModuleV1WithWasteChuteRightAdapterCovered"
+    },
+    "stackerMagnetic": {
+      "anchors": {
+        "area0": [
+          161.0,
+          0.0,
+          31.0
+        ],
+        "area1": [
+          0.0,
+          0.0,
+          38
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.fixture.flex-stacker-module-v1-with-magnetic-block-v1",
+      "joints": {},
+      "kind": "fixture",
+      "model": "flexStackerModuleV1WithMagneticBlockV1"
+    },
+    "staging": {
+      "anchors": {
+        "area0": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "area1": [
+          164.0,
+          0.0,
+          14.5
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.fixture.staging-area-right-slot",
+      "joints": {},
+      "kind": "fixture",
+      "model": "stagingAreaRightSlot"
+    },
+    "stagingMagnetic": {
+      "anchors": {
+        "area0": [
+          0.0,
+          0.0,
+          38
+        ],
+        "area1": [
+          164.0,
+          0.0,
+          14.5
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.fixture.staging-area-slot-with-magnetic-block-v1",
+      "joints": {},
+      "kind": "fixture",
+      "model": "stagingAreaSlotWithMagneticBlockV1"
+    },
+    "temperature": {
+      "anchors": {
+        "labwareSeat": [
+          0.0,
+          0.0,
+          9.0
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.module.temperature-module-v2",
+      "joints": {},
+      "kind": "module",
+      "model": "temperatureModuleV2"
+    },
+    "trash": {
+      "anchors": {},
+      "hardwareRevision": null,
+      "id": "flex.fixture.trash-bin-adapter",
+      "joints": {},
+      "kind": "fixture",
+      "model": "trashBinAdapter"
+    },
+    "vacuum": {
+      "anchors": {
+        "labwareSeat": [
+          0,
+          0,
+          19.0
+        ],
+        "manifoldDock": [
+          159.5,
+          0.0,
+          20.0
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.module.vacuum-module-v1",
+      "joints": {},
+      "kind": "module",
+      "model": "vacuumModuleV1"
+    },
+    "vacuumShort": {
+      "anchors": {
+        "labwareSeat": [
+          0,
+          0,
+          19.0
+        ],
+        "manifoldDock": [
+          159.5,
+          0.0,
+          20.0
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.module.vacuum-module-v1",
+      "joints": {},
+      "kind": "module",
+      "model": "vacuumModuleV1"
+    },
+    "vacuumSpacerShort": {
+      "anchors": {
+        "labwareSeat": [
+          0,
+          0,
+          19.0
+        ],
+        "manifoldDock": [
+          159.5,
+          0.0,
+          20.0
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.module.vacuum-module-v1",
+      "joints": {},
+      "kind": "module",
+      "model": "vacuumModuleV1"
+    },
+    "vacuumSpacerTall": {
+      "anchors": {
+        "labwareSeat": [
+          0,
+          0,
+          19.0
+        ],
+        "manifoldDock": [
+          159.5,
+          0.0,
+          20.0
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.module.vacuum-module-v1",
+      "joints": {},
+      "kind": "module",
+      "model": "vacuumModuleV1"
+    },
+    "vacuumTall": {
+      "anchors": {
+        "labwareSeat": [
+          0,
+          0,
+          19.0
+        ],
+        "manifoldDock": [
+          159.5,
+          0.0,
+          20.0
+        ]
+      },
+      "hardwareRevision": null,
+      "id": "flex.module.vacuum-module-v1",
+      "joints": {},
+      "kind": "module",
+      "model": "vacuumModuleV1"
+    }
+  },
+  "registration": {
+    "grip": "V1.3 registration for the calibration view. Pins and jaw center are mount-relative.",
+    "head": "S03-01 four-pin receiver frame for the two 96-channel assets.",
+    "hepa": "Local roof mesh origin from visual/modules.ts in device space.",
+    "joints": "Simulation geometry only. Clip names refer to the installed GLB assets.",
+    "robot": "Flex R6.21 carriage height and fixed camera frame. Front door follows R12."
+  },
+  "units": "mm",
+  "up": "Z"
+}

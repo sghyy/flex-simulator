@@ -1,0 +1,2225 @@
+{
+  "areas": {
+    "1ChannelWasteChute": {
+      "ableToDropTips": true,
+      "features": {},
+      "orientation": null,
+      "positionMm": [
+        64,
+        36,
+        114.5
+      ],
+      "sizeMm": [
+        0,
+        0,
+        0
+      ],
+      "type": "wasteChute"
+    },
+    "8ChannelWasteChute": {
+      "ableToDropTips": true,
+      "features": {},
+      "orientation": null,
+      "positionMm": [
+        64,
+        -27,
+        114.5
+      ],
+      "sizeMm": [
+        0,
+        63,
+        0
+      ],
+      "type": "wasteChute"
+    },
+    "96ChannelWasteChute": {
+      "ableToDropTips": true,
+      "features": {},
+      "orientation": null,
+      "positionMm": [
+        14.445,
+        -20.915,
+        114.5
+      ],
+      "sizeMm": [
+        99,
+        63,
+        0
+      ],
+      "type": "wasteChute"
+    },
+    "A1": {
+      "features": {
+        "springDirectionalForceAsParent": "backLeftBottom"
+      },
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": null,
+      "positionMm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "slot"
+    },
+    "A2": {
+      "compatibleModuleTypes": [],
+      "features": {
+        "springDirectionalForceAsParent": "backLeftBottom"
+      },
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": null,
+      "positionMm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "slot"
+    },
+    "A3": {
+      "compatibleModuleTypes": [],
+      "features": {
+        "springDirectionalForceAsParent": "backLeftBottom"
+      },
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": null,
+      "positionMm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "slot"
+    },
+    "A4": {
+      "compatibleModuleTypes": [],
+      "features": {
+        "springDirectionalForceAsParent": "backLeftBottom"
+      },
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": null,
+      "positionMm": [
+        164.0,
+        0.0,
+        14.5
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "stagingSlot"
+    },
+    "B1": {
+      "features": {
+        "springDirectionalForceAsParent": "backLeftBottom"
+      },
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": null,
+      "positionMm": [
+        0.0,
+        0,
+        0.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "slot"
+    },
+    "B2": {
+      "features": {
+        "springDirectionalForceAsParent": "backLeftBottom"
+      },
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": null,
+      "positionMm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "slot"
+    },
+    "B3": {
+      "features": {
+        "springDirectionalForceAsParent": "backLeftBottom"
+      },
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": null,
+      "positionMm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "slot"
+    },
+    "B4": {
+      "compatibleModuleTypes": [],
+      "features": {
+        "springDirectionalForceAsParent": "backLeftBottom"
+      },
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": null,
+      "positionMm": [
+        164.0,
+        0.0,
+        14.5
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "stagingSlot"
+    },
+    "C1": {
+      "features": {
+        "springDirectionalForceAsParent": "backLeftBottom"
+      },
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": null,
+      "positionMm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "slot"
+    },
+    "C2": {
+      "features": {
+        "springDirectionalForceAsParent": "backLeftBottom"
+      },
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": null,
+      "positionMm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "slot"
+    },
+    "C3": {
+      "features": {
+        "springDirectionalForceAsParent": "backLeftBottom"
+      },
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": null,
+      "positionMm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "slot"
+    },
+    "C4": {
+      "compatibleModuleTypes": [],
+      "features": {
+        "springDirectionalForceAsParent": "backLeftBottom"
+      },
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": null,
+      "positionMm": [
+        164.0,
+        0.0,
+        14.5
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "stagingSlot"
+    },
+    "D1": {
+      "features": {
+        "springDirectionalForceAsParent": "backLeftBottom"
+      },
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": null,
+      "positionMm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "slot"
+    },
+    "D2": {
+      "features": {
+        "springDirectionalForceAsParent": "backLeftBottom"
+      },
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": null,
+      "positionMm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "slot"
+    },
+    "D3": {
+      "features": {
+        "springDirectionalForceAsParent": "backLeftBottom"
+      },
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": null,
+      "positionMm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "slot"
+    },
+    "D4": {
+      "compatibleModuleTypes": [],
+      "features": {
+        "springDirectionalForceAsParent": "backLeftBottom"
+      },
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": null,
+      "positionMm": [
+        164.0,
+        0.0,
+        14.5
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "stagingSlot"
+    },
+    "absorbanceReaderV1A3": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        2.0,
+        0.0,
+        0.65
+      ],
+      "sizeMm": [
+        127.8,
+        85.5,
+        0
+      ],
+      "type": "absorbanceReader"
+    },
+    "absorbanceReaderV1B3": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        2.0,
+        0.0,
+        0.65
+      ],
+      "sizeMm": [
+        127.8,
+        85.5,
+        0
+      ],
+      "type": "absorbanceReader"
+    },
+    "absorbanceReaderV1C3": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        2.0,
+        0.0,
+        0.65
+      ],
+      "sizeMm": [
+        127.8,
+        85.5,
+        0
+      ],
+      "type": "absorbanceReader"
+    },
+    "absorbanceReaderV1D3": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        2.0,
+        0.0,
+        0.65
+      ],
+      "sizeMm": [
+        127.8,
+        85.5,
+        0
+      ],
+      "type": "absorbanceReader"
+    },
+    "absorbanceReaderV1LidDockA4": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        163.075,
+        0.0,
+        0.65
+      ],
+      "sizeMm": [
+        127.8,
+        85.5,
+        0
+      ],
+      "type": "lidDock"
+    },
+    "absorbanceReaderV1LidDockB4": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        163.075,
+        0.0,
+        0.65
+      ],
+      "sizeMm": [
+        127.8,
+        85.5,
+        0
+      ],
+      "type": "lidDock"
+    },
+    "absorbanceReaderV1LidDockC4": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        163.075,
+        0.0,
+        0.65
+      ],
+      "sizeMm": [
+        127.8,
+        85.5,
+        0
+      ],
+      "type": "lidDock"
+    },
+    "absorbanceReaderV1LidDockD4": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        163.075,
+        0.0,
+        0.65
+      ],
+      "sizeMm": [
+        127.8,
+        85.5,
+        0
+      ],
+      "type": "lidDock"
+    },
+    "flexStackerModuleV1A4": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        161.0,
+        0.0,
+        31.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "flexStacker"
+    },
+    "flexStackerModuleV1B4": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        161.0,
+        0.0,
+        31.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "flexStacker"
+    },
+    "flexStackerModuleV1C4": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        161.0,
+        0.0,
+        31.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "flexStacker"
+    },
+    "flexStackerModuleV1D4": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        161.0,
+        0.0,
+        31.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "flexStacker"
+    },
+    "gripperWasteChute": {
+      "ableToDropLabware": true,
+      "features": {},
+      "orientation": null,
+      "positionMm": [
+        64,
+        29,
+        136.5
+      ],
+      "sizeMm": [
+        0,
+        0,
+        0
+      ],
+      "type": "wasteChute"
+    },
+    "heaterShakerV1A1": {
+      "features": {},
+      "orientation": "left",
+      "positionMm": [
+        0.0,
+        0.0,
+        18.95
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "heaterShaker"
+    },
+    "heaterShakerV1A3": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        0.0,
+        0.0,
+        18.95
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "heaterShaker"
+    },
+    "heaterShakerV1B1": {
+      "features": {},
+      "orientation": "left",
+      "positionMm": [
+        0.0,
+        0.0,
+        18.95
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "heaterShaker"
+    },
+    "heaterShakerV1B3": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        0.0,
+        0.0,
+        18.95
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "heaterShaker"
+    },
+    "heaterShakerV1C1": {
+      "features": {},
+      "orientation": "left",
+      "positionMm": [
+        0.0,
+        0.0,
+        18.95
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "heaterShaker"
+    },
+    "heaterShakerV1C3": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        0.0,
+        0.0,
+        18.95
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "heaterShaker"
+    },
+    "heaterShakerV1D1": {
+      "features": {},
+      "orientation": "left",
+      "positionMm": [
+        0,
+        0,
+        18.95
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "heaterShaker"
+    },
+    "heaterShakerV1D3": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        0.0,
+        0.0,
+        18.95
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "heaterShaker"
+    },
+    "magneticBlockV1A1": {
+      "features": {},
+      "orientation": "center",
+      "positionMm": [
+        0.0,
+        0.0,
+        38
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "magneticBlock"
+    },
+    "magneticBlockV1A2": {
+      "features": {},
+      "orientation": "center",
+      "positionMm": [
+        0.0,
+        0.0,
+        38
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "magneticBlock"
+    },
+    "magneticBlockV1A3": {
+      "features": {},
+      "orientation": "center",
+      "positionMm": [
+        0.0,
+        0.0,
+        38
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "magneticBlock"
+    },
+    "magneticBlockV1B1": {
+      "features": {},
+      "orientation": "center",
+      "positionMm": [
+        0.0,
+        0.0,
+        38
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "magneticBlock"
+    },
+    "magneticBlockV1B2": {
+      "features": {},
+      "orientation": "center",
+      "positionMm": [
+        0.0,
+        0.0,
+        38
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "magneticBlock"
+    },
+    "magneticBlockV1B3": {
+      "features": {},
+      "orientation": "center",
+      "positionMm": [
+        0.0,
+        0.0,
+        38
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "magneticBlock"
+    },
+    "magneticBlockV1C1": {
+      "features": {},
+      "orientation": "center",
+      "positionMm": [
+        0.0,
+        0.0,
+        38
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "magneticBlock"
+    },
+    "magneticBlockV1C2": {
+      "features": {},
+      "orientation": "center",
+      "positionMm": [
+        0.0,
+        0.0,
+        38
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "magneticBlock"
+    },
+    "magneticBlockV1C3": {
+      "features": {},
+      "orientation": "center",
+      "positionMm": [
+        0.0,
+        0.0,
+        38
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "magneticBlock"
+    },
+    "magneticBlockV1D1": {
+      "features": {},
+      "orientation": "center",
+      "positionMm": [
+        0.0,
+        0.0,
+        38
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "magneticBlock"
+    },
+    "magneticBlockV1D2": {
+      "features": {},
+      "orientation": "center",
+      "positionMm": [
+        0.0,
+        0.0,
+        38
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "magneticBlock"
+    },
+    "magneticBlockV1D3": {
+      "features": {},
+      "orientation": "center",
+      "positionMm": [
+        0.0,
+        0.0,
+        38
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "magneticBlock"
+    },
+    "movableTrashA1": {
+      "ableToDropTips": true,
+      "features": {},
+      "orientation": null,
+      "positionMm": [
+        -90.25,
+        4,
+        0.0
+      ],
+      "sizeMm": [
+        225,
+        78,
+        40
+      ],
+      "type": "movableTrash"
+    },
+    "movableTrashA3": {
+      "ableToDropTips": true,
+      "features": {},
+      "orientation": null,
+      "positionMm": [
+        -6.25,
+        4,
+        0.0
+      ],
+      "sizeMm": [
+        225,
+        78,
+        40
+      ],
+      "type": "movableTrash"
+    },
+    "movableTrashB1": {
+      "ableToDropTips": true,
+      "features": {},
+      "orientation": null,
+      "positionMm": [
+        -90.25,
+        4,
+        0.0
+      ],
+      "sizeMm": [
+        225,
+        78,
+        40
+      ],
+      "type": "movableTrash"
+    },
+    "movableTrashB3": {
+      "ableToDropTips": true,
+      "features": {},
+      "orientation": null,
+      "positionMm": [
+        -6.25,
+        4,
+        0.0
+      ],
+      "sizeMm": [
+        225,
+        78,
+        40
+      ],
+      "type": "movableTrash"
+    },
+    "movableTrashC1": {
+      "ableToDropTips": true,
+      "features": {},
+      "orientation": null,
+      "positionMm": [
+        -90.25,
+        4,
+        0.0
+      ],
+      "sizeMm": [
+        225,
+        78,
+        40
+      ],
+      "type": "movableTrash"
+    },
+    "movableTrashC3": {
+      "ableToDropTips": true,
+      "features": {},
+      "orientation": null,
+      "positionMm": [
+        -6.25,
+        4,
+        0.0
+      ],
+      "sizeMm": [
+        225,
+        78,
+        40
+      ],
+      "type": "movableTrash"
+    },
+    "movableTrashD1": {
+      "ableToDropTips": true,
+      "features": {},
+      "orientation": null,
+      "positionMm": [
+        -90.25,
+        4,
+        0.0
+      ],
+      "sizeMm": [
+        225,
+        78,
+        40
+      ],
+      "type": "movableTrash"
+    },
+    "movableTrashD3": {
+      "ableToDropTips": true,
+      "features": {},
+      "orientation": null,
+      "positionMm": [
+        -6.25,
+        4,
+        0.0
+      ],
+      "sizeMm": [
+        225,
+        78,
+        40
+      ],
+      "type": "movableTrash"
+    },
+    "temperatureModuleV2A1": {
+      "features": {},
+      "orientation": "left",
+      "positionMm": [
+        0.0,
+        0.0,
+        9.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "temperatureModule"
+    },
+    "temperatureModuleV2A3": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        0.0,
+        0.0,
+        9.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "temperatureModule"
+    },
+    "temperatureModuleV2B1": {
+      "features": {},
+      "orientation": "left",
+      "positionMm": [
+        0.0,
+        0.0,
+        9.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "temperatureModule"
+    },
+    "temperatureModuleV2B3": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        0.0,
+        0.0,
+        9.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "temperatureModule"
+    },
+    "temperatureModuleV2C1": {
+      "features": {},
+      "orientation": "left",
+      "positionMm": [
+        0.0,
+        0.0,
+        9.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "temperatureModule"
+    },
+    "temperatureModuleV2C3": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        0.0,
+        0.0,
+        9.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "temperatureModule"
+    },
+    "temperatureModuleV2D1": {
+      "features": {},
+      "orientation": "left",
+      "positionMm": [
+        0.0,
+        0.0,
+        9.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "temperatureModule"
+    },
+    "temperatureModuleV2D3": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        0.0,
+        0.0,
+        9.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "temperatureModule"
+    },
+    "thermocyclerModuleV2": {
+      "features": {},
+      "matingSurfaceUnitVector": [
+        -1,
+        1,
+        -1
+      ],
+      "orientation": "left",
+      "positionMm": [
+        -20.005,
+        67.96,
+        10.96
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "thermocycler"
+    },
+    "vacuumModuleV1A3": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        0,
+        0,
+        19.0
+      ],
+      "sizeMm": [
+        128.0,
+        86.0,
+        0
+      ],
+      "type": "vacuumModule"
+    },
+    "vacuumModuleV1DockA4": {
+      "features": {},
+      "orientation": "right",
+      "positionMm": [
+        159.5,
+        0.0,
+        20.0
+      ],
+      "sizeMm": [
+        128.5,
+        86.5,
+        0
+      ],
+      "type": "lidDock"
+    }
+  },
+  "byId": {
+    "absorbanceReaderV1": {
+      "areasBySlot": {
+        "A3": [
+          "absorbanceReaderV1A3",
+          "absorbanceReaderV1LidDockA4"
+        ],
+        "B3": [
+          "absorbanceReaderV1B3",
+          "absorbanceReaderV1LidDockB4"
+        ],
+        "C3": [
+          "absorbanceReaderV1C3",
+          "absorbanceReaderV1LidDockC4"
+        ],
+        "D3": [
+          "absorbanceReaderV1D3",
+          "absorbanceReaderV1LidDockD4"
+        ]
+      },
+      "displayName": "Slot With an Absorbance Reader and a Lid Dock",
+      "expectsSerialNumber": true,
+      "groupsBySlot": {},
+      "heightMm": 10.65,
+      "slots": [
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "flexStackerModuleV1": {
+      "areasBySlot": {
+        "A3": [
+          "flexStackerModuleV1A4",
+          "A3"
+        ],
+        "B3": [
+          "flexStackerModuleV1B4",
+          "B3"
+        ],
+        "C3": [
+          "flexStackerModuleV1C4",
+          "C3"
+        ],
+        "D3": [
+          "flexStackerModuleV1D4",
+          "D3"
+        ]
+      },
+      "displayName": "Slot With a Flex Stacker",
+      "expectsSerialNumber": true,
+      "groupsBySlot": {},
+      "heightMm": 10.65,
+      "slots": [
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "flexStackerModuleV1WithMagneticBlockV1": {
+      "areasBySlot": {
+        "A3": [
+          "flexStackerModuleV1A4",
+          "magneticBlockV1A3"
+        ],
+        "B3": [
+          "flexStackerModuleV1B4",
+          "magneticBlockV1B3"
+        ],
+        "C3": [
+          "flexStackerModuleV1C4",
+          "magneticBlockV1C3"
+        ],
+        "D3": [
+          "flexStackerModuleV1D4",
+          "magneticBlockV1D3"
+        ]
+      },
+      "displayName": "Flex Stacker With Magnetic Block",
+      "expectsSerialNumber": true,
+      "groupsBySlot": {},
+      "heightMm": 38.0,
+      "slots": [
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "flexStackerModuleV1WithWasteChuteRightAdapterCovered": {
+      "areasBySlot": {
+        "D3": [
+          "1ChannelWasteChute",
+          "8ChannelWasteChute",
+          "flexStackerModuleV1D4"
+        ]
+      },
+      "displayName": "Flex Stacker With Waste Chute Adapter for 96 Channel Pipette or Gripper",
+      "expectsSerialNumber": true,
+      "groupsBySlot": {},
+      "heightMm": 124.5,
+      "slots": [
+        "D3"
+      ]
+    },
+    "flexStackerModuleV1WithWasteChuteRightAdapterNoCover": {
+      "areasBySlot": {
+        "D3": [
+          "1ChannelWasteChute",
+          "8ChannelWasteChute",
+          "96ChannelWasteChute",
+          "gripperWasteChute",
+          "flexStackerModuleV1D4"
+        ]
+      },
+      "displayName": "Flex Stacker With Waste Chute Adapter",
+      "expectsSerialNumber": true,
+      "groupsBySlot": {},
+      "heightMm": 124.5,
+      "slots": [
+        "D3"
+      ]
+    },
+    "heaterShakerModuleV1": {
+      "areasBySlot": {
+        "A1": [
+          "heaterShakerV1A1"
+        ],
+        "A3": [
+          "heaterShakerV1A3"
+        ],
+        "B1": [
+          "heaterShakerV1B1"
+        ],
+        "B3": [
+          "heaterShakerV1B3"
+        ],
+        "C1": [
+          "heaterShakerV1C1"
+        ],
+        "C3": [
+          "heaterShakerV1C3"
+        ],
+        "D1": [
+          "heaterShakerV1D1"
+        ],
+        "D3": [
+          "heaterShakerV1D3"
+        ]
+      },
+      "displayName": "Slot With a Heater Shaker",
+      "expectsSerialNumber": true,
+      "groupsBySlot": {},
+      "heightMm": 18.95,
+      "slots": [
+        "D1",
+        "C1",
+        "B1",
+        "A1",
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "magneticBlockV1": {
+      "areasBySlot": {
+        "A1": [
+          "magneticBlockV1A1"
+        ],
+        "A2": [
+          "magneticBlockV1A2"
+        ],
+        "A3": [
+          "magneticBlockV1A3"
+        ],
+        "B1": [
+          "magneticBlockV1B1"
+        ],
+        "B2": [
+          "magneticBlockV1B2"
+        ],
+        "B3": [
+          "magneticBlockV1B3"
+        ],
+        "C1": [
+          "magneticBlockV1C1"
+        ],
+        "C2": [
+          "magneticBlockV1C2"
+        ],
+        "C3": [
+          "magneticBlockV1C3"
+        ],
+        "D1": [
+          "magneticBlockV1D1"
+        ],
+        "D2": [
+          "magneticBlockV1D2"
+        ],
+        "D3": [
+          "magneticBlockV1D3"
+        ]
+      },
+      "displayName": "Slot With a Magnetic Block",
+      "expectsSerialNumber": false,
+      "groupsBySlot": {},
+      "heightMm": 38.0,
+      "slots": [
+        "D1",
+        "C1",
+        "B1",
+        "A1",
+        "D2",
+        "C2",
+        "B2",
+        "A2",
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "singleCenterSlot": {
+      "areasBySlot": {
+        "A2": [
+          "A2"
+        ],
+        "B2": [
+          "B2"
+        ],
+        "C2": [
+          "C2"
+        ],
+        "D2": [
+          "D2"
+        ]
+      },
+      "displayName": "Standard Slot Center",
+      "expectsSerialNumber": false,
+      "groupsBySlot": {},
+      "heightMm": 0,
+      "slots": [
+        "D2",
+        "C2",
+        "B2",
+        "A2"
+      ]
+    },
+    "singleLeftSlot": {
+      "areasBySlot": {
+        "A1": [
+          "A1"
+        ],
+        "B1": [
+          "B1"
+        ],
+        "C1": [
+          "C1"
+        ],
+        "D1": [
+          "D1"
+        ]
+      },
+      "displayName": "Standard Slot Left",
+      "expectsSerialNumber": false,
+      "groupsBySlot": {},
+      "heightMm": 0,
+      "slots": [
+        "D1",
+        "C1",
+        "B1",
+        "A1"
+      ]
+    },
+    "singleRightSlot": {
+      "areasBySlot": {
+        "A3": [
+          "A3"
+        ],
+        "B3": [
+          "B3"
+        ],
+        "C3": [
+          "C3"
+        ],
+        "D3": [
+          "D3"
+        ]
+      },
+      "displayName": "Standard Slot Right",
+      "expectsSerialNumber": false,
+      "groupsBySlot": {},
+      "heightMm": 0,
+      "slots": [
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "stagingAreaRightSlot": {
+      "areasBySlot": {
+        "A3": [
+          "A3",
+          "A4"
+        ],
+        "B3": [
+          "B3",
+          "B4"
+        ],
+        "C3": [
+          "C3",
+          "C4"
+        ],
+        "D3": [
+          "D3",
+          "D4"
+        ]
+      },
+      "displayName": "Staging Area Slot",
+      "expectsSerialNumber": false,
+      "groupsBySlot": {},
+      "heightMm": 0,
+      "slots": [
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "stagingAreaSlotWithMagneticBlockV1": {
+      "areasBySlot": {
+        "A3": [
+          "magneticBlockV1A3",
+          "A4"
+        ],
+        "B3": [
+          "magneticBlockV1B3",
+          "B4"
+        ],
+        "C3": [
+          "magneticBlockV1C3",
+          "C4"
+        ],
+        "D3": [
+          "magneticBlockV1D3",
+          "D4"
+        ]
+      },
+      "displayName": "Fixture that provides a Magnetic Block and a Staging Area Slot",
+      "expectsSerialNumber": false,
+      "groupsBySlot": {},
+      "heightMm": 38.0,
+      "slots": [
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "stagingAreaSlotWithWasteChuteRightAdapterCovered": {
+      "areasBySlot": {
+        "D3": [
+          "1ChannelWasteChute",
+          "8ChannelWasteChute",
+          "D4"
+        ]
+      },
+      "displayName": "Staging Slot With Waste Chute Adapter for 96 Channel Pipette or Gripper",
+      "expectsSerialNumber": false,
+      "groupsBySlot": {},
+      "heightMm": 124.5,
+      "slots": [
+        "D3"
+      ]
+    },
+    "stagingAreaSlotWithWasteChuteRightAdapterNoCover": {
+      "areasBySlot": {
+        "D3": [
+          "1ChannelWasteChute",
+          "8ChannelWasteChute",
+          "96ChannelWasteChute",
+          "gripperWasteChute",
+          "D4"
+        ]
+      },
+      "displayName": "Staging Slot With Waste Chute Adapter and Staging Area Slot",
+      "expectsSerialNumber": false,
+      "groupsBySlot": {},
+      "heightMm": 124.5,
+      "slots": [
+        "D3"
+      ]
+    },
+    "temperatureModuleV2": {
+      "areasBySlot": {
+        "A1": [
+          "temperatureModuleV2A1"
+        ],
+        "A3": [
+          "temperatureModuleV2A3"
+        ],
+        "B1": [
+          "temperatureModuleV2B1"
+        ],
+        "B3": [
+          "temperatureModuleV2B3"
+        ],
+        "C1": [
+          "temperatureModuleV2C1"
+        ],
+        "C3": [
+          "temperatureModuleV2C3"
+        ],
+        "D1": [
+          "temperatureModuleV2D1"
+        ],
+        "D3": [
+          "temperatureModuleV2D3"
+        ]
+      },
+      "displayName": "Slot With a Temperature Module",
+      "expectsSerialNumber": true,
+      "groupsBySlot": {},
+      "heightMm": 9.0,
+      "slots": [
+        "D1",
+        "C1",
+        "B1",
+        "A1",
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "thermocyclerModuleV2Front": {
+      "areasBySlot": {
+        "B1": [
+          "thermocyclerModuleV2"
+        ]
+      },
+      "displayName": "Front Slot portion of the Thermocycler Moduler",
+      "expectsSerialNumber": true,
+      "groupsBySlot": {
+        "B1": [
+          {
+            "A1": "thermocyclerModuleV2Rear",
+            "B1": "thermocyclerModuleV2Front"
+          }
+        ]
+      },
+      "heightMm": 72.35,
+      "slots": [
+        "B1"
+      ]
+    },
+    "thermocyclerModuleV2Rear": {
+      "areasBySlot": {
+        "A1": []
+      },
+      "displayName": "Rear Slot portion of the Thermocycler Moduler",
+      "expectsSerialNumber": true,
+      "groupsBySlot": {
+        "A1": [
+          {
+            "A1": "thermocyclerModuleV2Rear",
+            "B1": "thermocyclerModuleV2Front"
+          }
+        ]
+      },
+      "heightMm": 72.35,
+      "slots": [
+        "A1"
+      ]
+    },
+    "trashBinAdapter": {
+      "areasBySlot": {
+        "A1": [
+          "movableTrashA1"
+        ],
+        "A3": [
+          "movableTrashA3"
+        ],
+        "B1": [
+          "movableTrashB1"
+        ],
+        "B3": [
+          "movableTrashB3"
+        ],
+        "C1": [
+          "movableTrashC1"
+        ],
+        "C3": [
+          "movableTrashC3"
+        ],
+        "D1": [
+          "movableTrashD1"
+        ],
+        "D3": [
+          "movableTrashD3"
+        ]
+      },
+      "displayName": "Slot With Movable Trash",
+      "expectsSerialNumber": false,
+      "groupsBySlot": {},
+      "heightMm": 40,
+      "slots": [
+        "D1",
+        "C1",
+        "B1",
+        "A1",
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "vacuumModuleV1": {
+      "areasBySlot": {
+        "A3": [
+          "vacuumModuleV1A3",
+          "vacuumModuleV1DockA4"
+        ]
+      },
+      "displayName": "Slot With a Vacuum Module  Base",
+      "expectsSerialNumber": true,
+      "groupsBySlot": {},
+      "heightMm": 10.65,
+      "slots": [
+        "A3"
+      ]
+    },
+    "wasteChuteRightAdapterCovered": {
+      "areasBySlot": {
+        "D3": [
+          "1ChannelWasteChute",
+          "8ChannelWasteChute"
+        ]
+      },
+      "displayName": "Waste Chute Adapter for 1 or 8 Channel Pipettes",
+      "expectsSerialNumber": false,
+      "groupsBySlot": {},
+      "heightMm": 124.5,
+      "slots": [
+        "D3"
+      ]
+    },
+    "wasteChuteRightAdapterNoCover": {
+      "areasBySlot": {
+        "D3": [
+          "1ChannelWasteChute",
+          "8ChannelWasteChute",
+          "96ChannelWasteChute",
+          "gripperWasteChute"
+        ]
+      },
+      "displayName": "Waste Chute Adapter for 96 Channel Pipette or Gripper",
+      "expectsSerialNumber": false,
+      "groupsBySlot": {},
+      "heightMm": 124.5,
+      "slots": [
+        "D3"
+      ]
+    }
+  },
+  "contractVersion": 2,
+  "cutouts": {
+    "A1": [
+      0.0,
+      321.0,
+      0.0
+    ],
+    "A2": [
+      164.0,
+      321.0,
+      0.0
+    ],
+    "A3": [
+      328.0,
+      321.0,
+      0.0
+    ],
+    "B1": [
+      0.0,
+      214.0,
+      0.0
+    ],
+    "B2": [
+      164.0,
+      214.0,
+      0.0
+    ],
+    "B3": [
+      328.0,
+      214.0,
+      0.0
+    ],
+    "C1": [
+      0.0,
+      107,
+      0.0
+    ],
+    "C2": [
+      164.0,
+      107,
+      0.0
+    ],
+    "C3": [
+      328.0,
+      107,
+      0.0
+    ],
+    "D1": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "D2": [
+      164.0,
+      0.0,
+      0.0
+    ],
+    "D3": [
+      328.0,
+      0.0,
+      0.0
+    ]
+  },
+  "deckId": "ot3_standard",
+  "defaultBySlot": {
+    "A1": "singleLeftSlot",
+    "A2": "singleCenterSlot",
+    "A3": "singleRightSlot",
+    "B1": "singleLeftSlot",
+    "B2": "singleCenterSlot",
+    "B3": "singleRightSlot",
+    "C1": "singleLeftSlot",
+    "C2": "singleCenterSlot",
+    "C3": "singleRightSlot",
+    "D1": "singleLeftSlot",
+    "D2": "singleCenterSlot",
+    "D3": "singleRightSlot"
+  },
+  "fixtures": {
+    "chute": {
+      "areas": [
+        [
+          64,
+          36,
+          114.5
+        ],
+        [
+          64,
+          -27,
+          114.5
+        ],
+        [
+          14.445,
+          -20.915,
+          114.5
+        ],
+        [
+          64,
+          29,
+          136.5
+        ]
+      ],
+      "id": "wasteChuteRightAdapterNoCover",
+      "slots": [
+        "D3"
+      ]
+    },
+    "chuteCovered": {
+      "areas": [
+        [
+          64,
+          36,
+          114.5
+        ],
+        [
+          64,
+          -27,
+          114.5
+        ]
+      ],
+      "id": "wasteChuteRightAdapterCovered",
+      "slots": [
+        "D3"
+      ]
+    },
+    "chuteStaging": {
+      "areas": [
+        [
+          64,
+          36,
+          114.5
+        ],
+        [
+          64,
+          -27,
+          114.5
+        ],
+        [
+          14.445,
+          -20.915,
+          114.5
+        ],
+        [
+          64,
+          29,
+          136.5
+        ],
+        [
+          164.0,
+          0.0,
+          14.5
+        ]
+      ],
+      "id": "stagingAreaSlotWithWasteChuteRightAdapterNoCover",
+      "slots": [
+        "D3"
+      ]
+    },
+    "chuteStagingCovered": {
+      "areas": [
+        [
+          64,
+          36,
+          114.5
+        ],
+        [
+          64,
+          -27,
+          114.5
+        ],
+        [
+          164.0,
+          0.0,
+          14.5
+        ]
+      ],
+      "id": "stagingAreaSlotWithWasteChuteRightAdapterCovered",
+      "slots": [
+        "D3"
+      ]
+    },
+    "cycler": {
+      "areas": [
+        [
+          -20.005,
+          67.96,
+          10.96
+        ]
+      ],
+      "id": "thermocyclerModuleV2Front",
+      "slots": [
+        "B1"
+      ]
+    },
+    "magnetic": {
+      "areas": [
+        [
+          0.0,
+          0.0,
+          38
+        ]
+      ],
+      "id": "magneticBlockV1",
+      "slots": [
+        "D1",
+        "C1",
+        "B1",
+        "A1",
+        "D2",
+        "C2",
+        "B2",
+        "A2",
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "reader": {
+      "areas": [
+        [
+          2.0,
+          0.0,
+          0.65
+        ],
+        [
+          163.075,
+          0.0,
+          0.65
+        ]
+      ],
+      "id": "absorbanceReaderV1",
+      "slots": [
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "shaker": {
+      "areas": [
+        [
+          0,
+          0,
+          18.95
+        ]
+      ],
+      "id": "heaterShakerModuleV1",
+      "slots": [
+        "D1",
+        "C1",
+        "B1",
+        "A1",
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "stacker": {
+      "areas": [
+        [
+          161.0,
+          0.0,
+          31.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "id": "flexStackerModuleV1",
+      "slots": [
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "stackerChute": {
+      "areas": [
+        [
+          64,
+          36,
+          114.5
+        ],
+        [
+          64,
+          -27,
+          114.5
+        ],
+        [
+          14.445,
+          -20.915,
+          114.5
+        ],
+        [
+          64,
+          29,
+          136.5
+        ],
+        [
+          161.0,
+          0.0,
+          31.0
+        ]
+      ],
+      "id": "flexStackerModuleV1WithWasteChuteRightAdapterNoCover",
+      "slots": [
+        "D3"
+      ]
+    },
+    "stackerChuteCovered": {
+      "areas": [
+        [
+          64,
+          36,
+          114.5
+        ],
+        [
+          64,
+          -27,
+          114.5
+        ],
+        [
+          161.0,
+          0.0,
+          31.0
+        ]
+      ],
+      "id": "flexStackerModuleV1WithWasteChuteRightAdapterCovered",
+      "slots": [
+        "D3"
+      ]
+    },
+    "stackerMagnetic": {
+      "areas": [
+        [
+          161.0,
+          0.0,
+          31.0
+        ],
+        [
+          0.0,
+          0.0,
+          38
+        ]
+      ],
+      "id": "flexStackerModuleV1WithMagneticBlockV1",
+      "slots": [
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "staging": {
+      "areas": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          164.0,
+          0.0,
+          14.5
+        ]
+      ],
+      "id": "stagingAreaRightSlot",
+      "slots": [
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "stagingMagnetic": {
+      "areas": [
+        [
+          0.0,
+          0.0,
+          38
+        ],
+        [
+          164.0,
+          0.0,
+          14.5
+        ]
+      ],
+      "id": "stagingAreaSlotWithMagneticBlockV1",
+      "slots": [
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "temperature": {
+      "areas": [
+        [
+          0.0,
+          0.0,
+          9.0
+        ]
+      ],
+      "id": "temperatureModuleV2",
+      "slots": [
+        "D1",
+        "C1",
+        "B1",
+        "A1",
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "trash": {
+      "areas": [],
+      "id": "trashBinAdapter",
+      "slots": [
+        "D1",
+        "C1",
+        "B1",
+        "A1",
+        "D3",
+        "C3",
+        "B3",
+        "A3"
+      ]
+    },
+    "vacuum": {
+      "areas": [
+        [
+          0,
+          0,
+          19.0
+        ],
+        [
+          159.5,
+          0.0,
+          20.0
+        ]
+      ],
+      "id": "vacuumModuleV1",
+      "slots": [
+        "A3"
+      ]
+    }
+  }
+}
