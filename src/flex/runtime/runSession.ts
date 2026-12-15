@@ -119,6 +119,7 @@ export class RunSession {
     this.engine.reserve(this.id, this.revision)
     this.phase = 'running'
     this.notify()
+    if (this.done) throw this.error ?? new CommandError('RunClosed')
     return this.context
   }
   async run<T>(producer: (context: ProtocolContext) => Promise<T> | T) {
@@ -138,15 +139,37 @@ export class RunSession {
       this.interrupt = undefined
     }
   }
+  // Replay successful virtual traces against the same instance identities.
+  // Timers are local to a run and must be rebound before a recorded wait.
+  async replay(records: readonly CommandRecord[]) {
+    const source = structuredClone(records).map((r) => ({ ...r, command: { ...r.command } }))
+    if (source.some((r) => r.status !== 'succeeded' || r.runId !== source[0].runId))
+      throw new CommandError('InvalidReplay')
+    const timers = new Map<string, string>()
+    return this.run(async () => {
+      for (const { command, result } of source) {
+        if (command.taskIds)
+          command.taskIds = command.taskIds.map((id) => {
+            const next = timers.get(id)
+            if (!next) throw new CommandError('UnboundTimer')
+            return next
+          })
+        const value = await this.execute(command, 'replay')
+        if (command.commandType === 'createTimer' && value && result) timers.set(result, value)
+      }
+    })
+  }
   execute(command: Command, source: CommandRecord['source'] = 'protocol'): Promise<string | undefined> {
     if (!this.active || this.sealed)
       return Promise.reject(new CommandError(this.ready ? 'RunNotStarted' : 'RunClosed'))
+    const payload = structuredClone(command)
+    if (Array.isArray(payload.taskIds)) Object.freeze(payload.taskIds)
     const index = this.records.length
     this.records.push(
       Object.freeze({
         id: this.id + '-' + (index + 1),
         runId: this.id,
-        command: Object.freeze(structuredClone(command)),
+        command: Object.freeze(payload),
         source,
         status: 'queued',
         queuedMs: this.engine.now,
@@ -229,6 +252,7 @@ export class RunSession {
   private complete() {
     this.phase = 'finishing'
     this.notify()
+    if (this.done) return
     this.engine.release(this.id)
     this.phase = 'completed'
     this.ending?.resolve()

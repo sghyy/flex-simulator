@@ -37,6 +37,9 @@ type Effect = { duration: number; changes: MechanicalState; commit?: () => void 
 const displayDelay = 1500
 export class ModuleEffects {
   private transitions: Transition[] = []
+  get deadline() {
+    return this.transitions.reduce((latest, t) => Math.max(latest, t.until), 0)
+  }
   reconcile() {
     this.transitions = this.transitions.filter((t) => t.device.valid)
   }

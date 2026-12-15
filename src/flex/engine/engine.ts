@@ -121,6 +121,10 @@ export class Engine {
   readonly clock = new SimulationClock()
   private readonly effects = new ModuleEffects()
   private manualTime = false
+  private hold = false
+  get backgroundPending() {
+    return Math.max(this.effects.deadline, this.clock.deadline) > this.now
+  }
   setManualTime(enabled: boolean) {
     if (this.busy) throw new CommandError('DeviceBusy')
     this.manualTime = enabled
@@ -191,6 +195,7 @@ export class Engine {
     if (this.owner !== runId) throw new CommandError('NotRunOwner')
     this.clock.release(runId)
     this.owner = undefined
+    this.hold = false
     this.projection?.changed()
   }
   constructor(devices: Devices, projection?: Projection) {
@@ -205,7 +210,7 @@ export class Engine {
     return this.reserved || this.busy || !!this.projection?.blocked()
   }
   get paused() {
-    return this.pending?.paused ?? false
+    return this.pending?.paused ?? this.hold
   }
   get command() {
     return this.pending?.trace.commandType
@@ -245,9 +250,13 @@ export class Engine {
     if (pose) this.pose = { ...pose }
   }
   pause() {
+    if (this.reserved) this.hold = true
     if (this.pending) this.pending.paused = true
   }
   resume() {
+    const held = this.hold
+    this.hold = false
+    if (held && !this.pending) this.projection?.changed()
     if (this.pending) {
       this.pending.paused = false
       this.projection?.changed()
@@ -293,8 +302,18 @@ export class Engine {
   }
   tick(deltaMs: number) {
     const job = this.pending
-    if (!job || job.paused) return
+    if (this.paused) return
     if (!(deltaMs >= 0)) throw new RangeError('Invalid simulation time')
+    if (!job) {
+      // Only a pending visual transition or timer keeps the idle device clock alive.
+      const end = Math.max(this.clock.deadline, this.effects.deadline)
+      if (this.now < end) {
+        this.clock.advance(Math.min(end - this.now, deltaMs * this.clock.speed))
+        this.effects.sample(this.devices, this.now)
+        if (!this.backgroundPending) this.projection?.changed()
+      }
+      return
+    }
     job.elapsed = Math.min(job.duration, job.elapsed + deltaMs * this.clock.speed)
     this.clock.advance(Math.max(0, job.started + job.elapsed - this.clock.now))
     this.effects.sample(this.devices, this.now)

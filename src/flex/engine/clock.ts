@@ -21,6 +21,12 @@ export class SimulationClock {
     if (!Number.isFinite(value) || value <= 0) throw new RangeError('Invalid playback speed')
     this.factor = value
   }
+  get deadline() {
+    let latest = 0
+    for (const task of this.timers.values())
+      if (task.status === 'running') latest = Math.max(latest, task.end)
+    return latest
+  }
   get tasks() {
     return [...this.timers.values()]
   }

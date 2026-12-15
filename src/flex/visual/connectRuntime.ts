@@ -142,8 +142,8 @@ export function connectRuntime(
       orbitMs += Math.max(0, Math.min(100, now - orbitLast)) * flex.engine.clock.speed
     orbitLast = now
     if (orbit.sample(flex.engine.devices, orbitMs, reduce.matches) && !paused) invalidate()
-    if (!flex.engine.busy) return
-    if (flex.engine.paused) return
+    if (!flex.engine.busy && !flex.engine.backgroundPending) return
+    if (paused) return
     const delta = last === undefined ? 0 : Math.max(0, Math.min(100, now - last))
     last = now
     flex.engine.tick(reduce.matches ? Infinity : delta)
