@@ -3,6 +3,8 @@ import { change, type Assembly, type Change } from '../runtime/assembly.ts'
 import { CommandError, Engine, type Command, type Projection } from '../engine/engine.ts'
 import { RunSession } from '../runtime/runSession.ts'
 export { RunSession }
+export { Labware, Well, Tip } from '../runtime/spatial.ts'
+import type { Labware, Well } from '../runtime/spatial.ts'
 import {
   planHardware,
   type HardwareDifference,
@@ -33,12 +35,72 @@ export class ModuleContext extends Device {
   get moduleSlot() {
     return this.part === 'stacker' ? this.mount[0] + '4' : this.mount
   }
-  protected async run(commandType: string) {
+  get serial_number() {
+    return this.id
+  }
+  protected async run(commandType: string, fields: Partial<Command> = {}) {
     if (!this.valid) throw new CommandError('ModuleNotLoadedError')
-    return this.engine.execute({ commandType, id: this.id })
+    return this.engine.execute({ ...fields, commandType, id: this.id })
+  }
+}
+export class TemperatureModuleContext extends ModuleContext {
+  get status() {
+    return this.state.temperatureStatus ?? 'idle'
+  }
+  get target() {
+    return this.state.targetTemperature ?? null
+  }
+  async start_set_temperature({ celsius }: { celsius: number }) {
+    await this.run('temperatureModule/setTargetTemperature', { value: celsius })
+  }
+  async await_temperature() {
+    await this.run('temperatureModule/waitForTemperature')
+  }
+  async set_temperature(options: { celsius: number }) {
+    await this.start_set_temperature(options)
+    await this.await_temperature()
+  }
+  async deactivate() {
+    await this.run('temperatureModule/deactivate')
   }
 }
 export class ThermocyclerContext extends ModuleContext {
+  get block_target_temperature() {
+    return this.state.targetTemperature ?? null
+  }
+  get block_temperature_status() {
+    return this.state.temperatureStatus ?? 'idle'
+  }
+  get lid_target_temperature() {
+    return this.state.lidTarget ?? null
+  }
+  get lid_temperature_status() {
+    return this.state.lidTemperatureStatus ?? 'idle'
+  }
+  async start_set_block_temperature({ temperature }: { temperature: number }) {
+    await this.run('thermocycler/setTargetBlockTemperature', { value: temperature })
+  }
+  async start_set_lid_temperature({ temperature }: { temperature: number }) {
+    await this.run('thermocycler/setTargetLidTemperature', { value: temperature })
+  }
+  async set_block_temperature(options: { temperature: number }) {
+    await this.start_set_block_temperature(options)
+    await this.run('thermocycler/waitForBlockTemperature')
+  }
+  async set_lid_temperature(options: { temperature: number }) {
+    await this.start_set_lid_temperature(options)
+    await this.run('thermocycler/waitForLidTemperature')
+  }
+  async deactivate_block() {
+    await this.run('thermocycler/deactivateBlock')
+  }
+  async deactivate_lid() {
+    await this.run('thermocycler/deactivateLid')
+  }
+  async deactivate() {
+    await this.deactivate_block()
+    await this.deactivate_lid()
+  }
   get lid_position() {
     return this.state.lid_position
   }
@@ -50,6 +112,43 @@ export class ThermocyclerContext extends ModuleContext {
   }
 }
 export class HeaterShakerContext extends ModuleContext {
+  get current_speed() {
+    return this.state.shakeSpeedRpm ?? 0
+  }
+  get target_speed() {
+    return this.current_speed || null
+  }
+  get speed_status() {
+    return this.current_speed ? 'holding' : 'idle'
+  }
+  get temperature_status() {
+    return this.state.temperatureStatus ?? 'idle'
+  }
+  get target_temperature() {
+    return this.state.targetTemperature ?? null
+  }
+  async set_shake_speed({ rpm }: { rpm: number }) {
+    await this.run('heaterShaker/setShakeSpeed', { value: rpm })
+  }
+  async set_and_wait_for_shake_speed({ rpm }: { rpm: number }) {
+    await this.run('heaterShaker/setAndWaitForShakeSpeed', { value: rpm })
+  }
+  async deactivate_shaker() {
+    await this.run('heaterShaker/deactivateShaker')
+  }
+  async set_target_temperature({ celsius }: { celsius: number }) {
+    await this.run('heaterShaker/setTargetTemperature', { value: celsius })
+  }
+  async wait_for_temperature() {
+    await this.run('heaterShaker/waitForTemperature')
+  }
+  async set_and_wait_for_temperature(options: { celsius: number }) {
+    await this.set_target_temperature(options)
+    await this.wait_for_temperature()
+  }
+  async deactivate_heater() {
+    await this.run('heaterShaker/deactivateHeater')
+  }
   get labware_latch_status() {
     return this.state.labware_latch_status
   }
@@ -72,7 +171,49 @@ export class AbsorbanceReaderContext extends ModuleContext {
   }
 }
 
+export class MagneticBlockContext extends ModuleContext {}
+export class FlexStackerContext extends ModuleContext {
+  get_stored_labware() {
+    return this.tree.spatial.labware(this.moduleSlot)
+  }
+}
+export class VacuumModuleContext extends ModuleContext {
+  get vent_open() {
+    return this.state.ventOpen
+  }
+  async open_vent() {
+    await this.run('vacuumModule/openVent')
+  }
+  async close_vent() {
+    await this.run('vacuumModule/closeVent')
+  }
+}
+
+export class InstrumentContext extends Device {
+  protected readonly engine: Engine
+  constructor(engine: Engine, tree: Devices, id: string, part: string) {
+    super(tree, id, part)
+    this.engine = engine
+  }
+  get channels() {
+    return this.part.startsWith('head') ? 96 : this.part.startsWith('eight') ? 8 : 1
+  }
+  get name() {
+    return this.model
+  }
+  get active_channels() {
+    return this.channels
+  }
+  protected async run(commandType: string, fields: Partial<Command> = {}) {
+    if (!this.valid) throw new CommandError('InstrumentNotLoadedError')
+    return this.engine.execute({ ...fields, commandType, id: this.id })
+  }
+}
 const contexts: Record<string, typeof ModuleContext> = {
+  magnetic: MagneticBlockContext,
+  stacker: FlexStackerContext,
+  temperature: TemperatureModuleContext,
+  vacuum: VacuumModuleContext,
   cycler: ThermocyclerContext,
   shaker: HeaterShakerContext,
   reader: AbsorbanceReaderContext,
@@ -139,7 +280,9 @@ export class Flex {
   }
   constructor(assembly: Assembly = {}, projection?: Projection) {
     const tree = new Devices((registry, id, part) => {
-      const context = contexts[part]
+      if (definitionFor(part)?.kind === 'pipette')
+        return new InstrumentContext(this.engine, registry, id, part)
+      const context = contexts[part.startsWith('vacuum') ? 'vacuum' : part]
       if (context) return new context(this.engine, registry, id, part)
       if (definitionFor(part)?.kind === 'module') return new ModuleContext(this.engine, registry, id, part)
       return new Device(registry, id, part)
@@ -217,7 +360,8 @@ export class ProtocolContext {
   readonly api_version = '2.31'
   private readonly flex: Flex
   private readonly modules = new Map<string, ModuleContext>()
-  private readonly instruments = new Map<string, Device>()
+  private readonly instruments = new Map<string, InstrumentContext>()
+  private readonly labwares = new Map<string, Labware>()
   private readonly session?: RunSession
   readonly robot: RobotContext
   constructor(flex: Flex, session?: RunSession) {
@@ -244,6 +388,58 @@ export class ProtocolContext {
       },
     })
   }
+  private dispatch(command: Command) {
+    return this.session ? this.session.execute(command) : this.flex.engine.execute(command)
+  }
+  get deck() {
+    return this.flex.deck
+  }
+  get rail_lights_on() {
+    return this.flex.engine.railLights
+  }
+  get door_closed() {
+    return this.flex.engine.motion.door === 0
+  }
+  is_simulating() {
+    return true
+  }
+  async set_rail_lights(on: boolean) {
+    await this.dispatch({ commandType: 'setRailLights', on })
+  }
+  async delay({ seconds = 0, minutes = 0 }: { seconds?: number; minutes?: number }) {
+    if (!Number.isFinite(seconds) || !Number.isFinite(minutes) || seconds < 0 || minutes < 0)
+      throw new CommandError('InvalidDuration')
+    await this.dispatch({ commandType: 'waitForDuration', durationMs: seconds * 1000 + minutes * 60000 })
+  }
+  async create_timer({ seconds }: { seconds: number }) {
+    const id = await this.dispatch({ commandType: 'createTimer', durationMs: seconds * 1000 })
+    return Object.freeze({ id: id! })
+  }
+  async wait_for_tasks(tasks: readonly { id: string }[]) {
+    await this.dispatch({ commandType: 'waitForTasks', taskIds: tasks.map((t) => t.id) })
+  }
+  async comment(message: string) {
+    await this.dispatch({ commandType: 'comment', message })
+  }
+  async pause(message = '') {
+    if (!this.session) throw new CommandError('RunRequired')
+    await this.session.execute({ commandType: 'waitForResume', message })
+  }
+  resume() {
+    if (!this.session) throw new CommandError('RunRequired')
+    this.session.resume()
+  }
+  get loaded_labwares() {
+    if (this.session?.done) return {}
+    return Object.fromEntries([...this.labwares.values()].filter((w) => w.valid).map((w) => [w.mount, w]))
+  }
+  load_labware(load_name: string, location: string) {
+    const ware = this.flex.engine.devices.spatial.labware(location)
+    if (!ware || ware.device.part !== load_name) throw new CommandError('LabwareNotLoadedError')
+    this.session?.bind(ware.device, location)
+    this.labwares.set(ware.id, ware)
+    return ware
+  }
   async home() {
     await this.robot.home()
   }
@@ -263,6 +459,10 @@ export class ProtocolContext {
   load_module(model: 'thermocyclerModuleV2', slot?: string): ThermocyclerContext
   load_module(model: 'heaterShakerModuleV1', slot: string): HeaterShakerContext
   load_module(model: 'absorbanceReaderV1', slot: string): AbsorbanceReaderContext
+  load_module(model: 'temperatureModuleV2', slot: string): TemperatureModuleContext
+  load_module(model: 'magneticBlockV1', slot: string): MagneticBlockContext
+  load_module(model: 'flexStackerModuleV1', slot: string): FlexStackerContext
+  load_module(model: 'vacuumModuleV1', slot: string): VacuumModuleContext
   load_module(model: string, slot?: string): ModuleContext
   load_module(model: string, slot?: string) {
     if (model === 'thermocyclerModuleV2') slot ??= 'B1'
@@ -280,7 +480,8 @@ export class ProtocolContext {
   }
   load_instrument(model: string, mount: 'left' | 'right') {
     const tool = this.flex.pipettes[mount]
-    if (!tool || tool.model !== model) throw new CommandError('InstrumentNotLoadedError')
+    if (!(tool instanceof InstrumentContext) || tool.model !== model)
+      throw new CommandError('InstrumentNotLoadedError')
     const binding = this.scoped(tool, mount, this.instruments.get(mount))
     this.instruments.set(mount, binding)
     return binding

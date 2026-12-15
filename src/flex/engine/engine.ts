@@ -2,6 +2,7 @@ import { Device, Devices, type MechanicalState } from '../runtime/devices.ts'
 import { heads, type Assembly } from '../runtime/assembly.ts'
 import { home, travel, type RigPose } from '../motion/gantry.ts'
 
+import { moduleCommands, ModuleEffects } from './moduleEffects.ts'
 import { SimulationClock } from './clock.ts'
 import { planReaderTransfer, type ReaderTransferPlan } from '../motion/readerTransfer.ts'
 
@@ -55,6 +56,7 @@ const mechanics = {
 } as const
 export const supportedCommands = Object.freeze([
   ...Object.keys(mechanics),
+  ...moduleCommands,
   'waitForDuration',
   'createTimer',
   'waitForTasks',
@@ -103,6 +105,7 @@ export class Engine {
   private layoutRevision = 0
   private owner?: string
   readonly clock = new SimulationClock()
+  private readonly effects = new ModuleEffects()
   private manualTime = false
   setManualTime(enabled: boolean) {
     if (this.busy) throw new CommandError('DeviceBusy')
@@ -216,6 +219,7 @@ export class Engine {
     this.validateAssembly(next)
     if (this.busy) this.cancel()
     this.devices.reconcile(next)
+    this.effects.reconcile()
     this.layoutRevision++
   }
   // Import the stable endpoints of the existing manual and maintenance workflows.
@@ -276,6 +280,7 @@ export class Engine {
     const previous = job.elapsed
     job.elapsed = Math.min(job.duration, job.elapsed + deltaMs * this.clock.speed)
     this.clock.advance(job.elapsed - previous)
+    this.effects.sample(this.devices, this.now)
     let remaining = job.elapsed
     try {
       for (const [i, step] of job.steps.entries()) {
@@ -327,6 +332,13 @@ export class Engine {
       if (!Array.isArray(command.taskIds) || id !== undefined) throw new CommandError('InvalidTasks')
       const duration = this.clock.remaining(command.taskIds, runId)
       steps.push({ kind: 'wait', duration })
+    } else if (moduleCommands.includes(commandType)) {
+      const effect = this.effects.plan(commandType, target, command.value, this.now)
+      if (effect.duration) steps.push({ kind: 'wait', duration: effect.duration })
+      changes = effect.changes
+      sideEffect = effect.commit
+      params.moduleId = target!.id
+      if (command.value !== undefined) params.value = String(command.value)
     } else if (commandType === 'comment') {
       if (typeof command.message !== 'string' || id !== undefined) throw new CommandError('InvalidComment')
       params.message = command.message
@@ -363,7 +375,8 @@ export class Engine {
           changes = { lid_position: open ? 'open' : 'closed' }
           result = changes.lid_position
         } else if (part === 'shaker') {
-          // 0.7 has no protocol pipette-location tracker. A non-home pose
+          if (open && target.state.shakeSpeedRpm) throw new CommandError('ShakerActive')
+          // Without a protocol pipette-location tracker, a non-home pose
           // conservatively withdraws before opening the latch.
           if (open && Object.values(this.pose).some((v) => v !== 0)) move('home')
           changes = { labware_latch_status: open ? 'open' : 'closed' }
