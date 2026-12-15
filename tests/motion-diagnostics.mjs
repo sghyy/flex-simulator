@@ -2,6 +2,8 @@
 export function motionDiagnostics(hands, previous, ms) {
   const frame = hands.clearance
   if (!frame || !hands.pose) return
+  // Use the simulation clock. Readbacks can lag by several RAF intervals.
+  ms = frame.time ?? ms
   const degrees = 180 / Math.PI
   const dt = previous ? ms - previous.ms : 0
   const arms = hands.arms.map(({ shoulder, elbow, wrist, rotation }, i) => {

@@ -119,6 +119,19 @@ test('the tool clears the display on the way in and out and turns continuously b
   }
 })
 
+test('a stalled frame cannot spend a whole turn in one image or detach the grasp', () => {
+  const solver = armClearance()
+  for (const [frame, twist] of [[1, -0.6], [26, 0.6], [40, -0.6]]) {
+    const body = operator(0.23, 0.517, 0.45, 0)
+    const goals = [-1, 1].map(side => restArm(body, side, env))
+    gripHand(manualGrip(body, 1, new Vector3(0.34, 0.16, 0.06),
+      new Vector3(0, 1, 0), 'driver', twist, 1), goals[1])
+    const result = step(solver, body, goals, frame)
+    const current = result.report.arms[1]
+    if (frame > 1) assert.ok(current.turnDeg > 0.1 && current.turnDeg < 25.1)
+  }
+})
+
 test('a short operator keeps the bracing sleeve above the lip during both C1 driver strokes', () => {
   const solver = armClearance()
   const up = new Vector3(0, 1, 0)

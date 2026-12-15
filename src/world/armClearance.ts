@@ -316,7 +316,9 @@ function armMotion() {
         const next = relaxWrist(solveArm(body, t), 0)
         if (next) t.rotation.copy(next)
       }
-      const step = (10.5 - 3 * load) * dt
+      // Don't spend an entire stalled frame's accumulated rotation on
+      // the next image. Keep the contact pivot fixed as the wrist catches up.
+      const step = (10.5 - 3 * load) * Math.min(dt, 1 / 24)
       if (prior.angleTo(t.rotation) > step) {
         const q = prior.clone().rotateTowards(t.rotation, step)
         if (pivot) align(q)
@@ -420,7 +422,7 @@ export function armClearance() {
   ) {
     const obstacles = map(environment)
     const elapsed = (now - last) * 0.001
-    const dt = reduced || elapsed > 0.25 ? 0 : Math.max(0, elapsed)
+    const dt = reduced ? 0 : Math.max(0, elapsed)
     last = now
     let brace: Joints | undefined
     const samples = targets.map((t, i) => {
@@ -431,7 +433,7 @@ export function armClearance() {
     return {
       arms: samples.map((s) => s.arm),
       moving: samples.some((s) => s.moving),
-      report: { frame: ++frame, arms: samples.map((s) => s.report) },
+      report: { frame: ++frame, time: now, arms: samples.map((s) => s.report) },
     }
   }
   return {
