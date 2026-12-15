@@ -1,0 +1,141 @@
+import type { Flex } from '../flex/api/flex.ts'
+import { change, type Assembly } from '../flex/runtime/assembly.ts'
+import { hardwareRequirements } from '../flex/runtime/runSetup.ts'
+import { t } from '../i18n.ts'
+
+// Opt-in review build only. A fixed local scene exercises the same public
+// TypeScript calls, session, state and meshes as the rest of the simulator.
+const plateName = 'nest_96_wellplate_2ml_deep'
+export function reviewAssembly() {
+  let state: Assembly = {}
+  for (const [slot, part] of Object.entries({
+    extension: 'grip',
+    left: 'single50',
+    B3: 'reader',
+    D1: plateName,
+    C2: 'plain-50ul',
+    C1: 'shaker',
+    'C1+': 'opentrons_96_deep_well_adapter',
+  }))
+    state = change(state, { kind: 'set', slot, part })
+  return state
+}
+
+export async function reviewSequence(flex: Flex) {
+  const result = await flex.prepareRun(hardwareRequirements(flex.assembly))
+  if (!result.ready) throw new Error('Review layout missing')
+  const { session } = result
+  const ctx = session.start()
+  try {
+    const reader = ctx.load_module('absorbanceReaderV1', 'B3')
+    const shaker = ctx.load_module('heaterShakerModuleV1', 'C1')
+    const plate = ctx.load_labware(plateName, 'D1')
+    const rack = ctx.load_labware('plain-50ul', 'C2')
+    const tool = ctx.load_instrument(flex.pipettes.left!.model, 'left')
+    const stages: [string, string, () => Promise<unknown>][] = [
+      ['读板仪合盖', 'Return reader lid', () => reader.close_lid()],
+      ['读板仪取盖', 'Park reader lid', () => reader.open_lid()],
+      ['夹爪搬运', 'Carry plate', () => ctx.move_labware(plate, 'D2')],
+      ['原位放回', 'Return plate', () => ctx.move_labware(plate, 'D1')],
+      ['单枚挂载', 'Attach one tip mesh', () => tool.pick_up_tip(rack.wells_by_name().A1)],
+      ['原位归还', 'Return tip mesh', () => tool.return_tip()],
+      ['打开锁扣', 'Open latch', () => shaker.open_labware_latch()],
+      ['合上锁扣', 'Close latch', () => shaker.close_labware_latch()],
+      ['平台振荡', 'Platform orbit', () => shaker.set_and_wait_for_shake_speed({ rpm: 500 })],
+      ['平台复位', 'Stop platform', () => shaker.deactivate_shaker()],
+      ['关闭舱灯', 'Chamber lights off', () => ctx.set_rail_lights(false)],
+      ['开启舱灯', 'Chamber lights on', () => ctx.set_rail_lights(true)],
+    ]
+    return { session, stages }
+  } catch (error) {
+    session.stop()
+    throw error
+  }
+}
+
+export async function enableReview(flex: Flex, announce: (message: string) => void) {
+  const { engine } = flex
+  const { session, stages } = await reviewSequence(flex)
+  const previousSpeed = engine.clock.speed
+  let index = 0
+  let playing = false
+  const label = () => index + 1 + ' / ' + stages.length + '   ' + t(stages[index][0], stages[index][1])
+  const prompt = () => announce('Enter   ' + label())
+  function leave() {
+    window.removeEventListener('keydown', handle, true)
+    engine.clock.speed = previousSpeed
+    if (!session.done) session.stop()
+    // Continuous effects outlive individual commands. On exit remove only
+    // the temporary display effects started by this fixed review scene.
+    const shaker = flex.engine.devices.at('C1')
+    void (async () => {
+      if (shaker?.state.shakeSpeedRpm)
+        await engine.execute({ commandType: 'heaterShaker/deactivateShaker', id: shaker.id })
+      if (!engine.railLights) await engine.execute({ commandType: 'setRailLights', on: true })
+    })().catch((error) => announce(error.name))
+  }
+  async function advance() {
+    if (playing || session.status !== 'running') return
+    playing = true
+    announce(label())
+    try {
+      await stages[index][2]()
+      if (session.done) return
+      index++
+      if (index < stages.length) prompt()
+      else {
+        await session.finish()
+        leave()
+        announce(t('审阅完成 · 刷新页面可重播', 'Review complete · Reload to replay'))
+      }
+    } catch (error) {
+      if (session.failure?.name === 'RunStopped') return
+      leave()
+      announce(error instanceof Error ? error.name : 'Review failed')
+    } finally {
+      playing = false
+    }
+  }
+  function handle(event: KeyboardEvent) {
+    if (
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      !['Enter', 'Space', 'Period', 'BracketRight', 'BracketLeft', 'Escape'].includes(event.code)
+    )
+      return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    if (event.repeat && event.code !== 'Period') return
+    switch (event.code) {
+      case 'Enter':
+        void advance()
+        break
+      case 'Space':
+        if (session.status === 'paused') session.resume()
+        else if (playing || flex.engine.devices.at('C1')?.state.shakeSpeedRpm) session.pause()
+        else return prompt()
+        announce(session.status === 'paused' ? t('已暂停 · 按句点单步', 'Paused · Period to step') : label())
+        break
+      case 'Period':
+        if (engine.busy && session.status === 'paused') {
+          engine.step(1000 / 30)
+          if (!engine.busy) session.resume()
+        }
+        break
+      case 'BracketRight':
+        if (session.status === 'paused') session.resume()
+        session.skip()
+        break
+      case 'BracketLeft':
+        engine.clock.speed = engine.clock.speed === 1 ? 0.25 : 1
+        announce(label() + '   ' + engine.clock.speed + '×')
+        break
+      case 'Escape':
+        leave()
+        announce(t('已退出审阅', 'Review stopped'))
+    }
+  }
+  window.addEventListener('keydown', handle, true)
+  prompt()
+}

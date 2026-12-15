@@ -16,6 +16,7 @@ import { handwork, type Handwork } from './world/handwork'
 import { makeStudio } from './world/studio'
 import { benchCamera, viewController } from './world/camera'
 import { change } from './flex/runtime/assembly'
+import { enableReview, reviewAssembly } from './ui/motionReview'
 import { buildMachine } from './flex/visual/machine'
 import { connectRuntime } from './flex/visual/connectRuntime'
 import { connectInstallation } from './installation'
@@ -317,6 +318,7 @@ async function start() {
   )
   const { graphics } = preferences
   const startup = preferences.getEffectiveSettings().general
+  const motionReview = (import.meta.env.DEV || import.meta.env.MODE === 'review') && location.hash === '#motion'
   const reviewBench =
     import.meta.env.MODE === 'review' && document.documentElement.dataset.review === 'workbench'
   const reviewModules =
@@ -350,6 +352,11 @@ async function start() {
           : 'show'
         : startup.environment
   menu.index = previous = reviewBench ? benchCamera : reviewModules ? 3 : reviewModes ? 0 : startup.camera
+  if (motionReview) {
+    menu.state = reviewAssembly()
+    menu.environment = previousEnvironment = 'show'
+    menu.index = previous = 2
+  }
   applyGeneral(startup)
   machine.screen.onLanguageChange((language) => preferences.setDeviceLanguage(language))
   function syncReceptacle() {
@@ -488,6 +495,11 @@ async function start() {
   await machine.apply(menu.state)
   runtime.refresh()
   readyBench.commit()
+  if (motionReview) {
+    machine.setDoor(true)
+    runtime.flex.engine.observe(1)
+    menu.open = true
+  }
   syncReceptacle()
   studio.setPlan(menu.zones, locale())
   performance.mark('flex:assembled')
@@ -555,6 +567,7 @@ async function start() {
       })
       .catch(fail)
   })
+  if (motionReview) await enableReview(runtime.flex, actions.announce)
   if (import.meta.env.DEV)
     Object.assign(window, {
       flexDebug: {

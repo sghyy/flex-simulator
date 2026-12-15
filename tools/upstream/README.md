@@ -1,10 +1,20 @@
 # Flex 数据同步与虚拟设备
 
-0.7.0 采用[机器人软件 10.1.0](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5)作为参照。机器人软件、[Protocol API 等级](https://docs.opentrons.com/python-api/versioning/)、命令 Schema、数据契约和硬件修订分别管理。Flex 上游 API 范围为 2.15–2.31。这里的虚拟执行样例只覆盖 2.31 中的部分机械行为。
+0.8.0 采用[机器人软件 10.1.0](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5)作为参照。机器人软件、[Protocol API 等级](https://docs.opentrons.com/python-api/versioning/)、命令 Schema、数据契约和硬件修订分别管理。上游索引涉及 API 2.15–2.31，TypeScript 运行时按 2.31 实现部分虚拟设备行为。参见[运行核心、上游对应关系和覆盖审计](runtime.md)。
 
 ## 选择运行前的硬件准备策略
 
-[硬件目标转换](../../src/flex/api/hardwareTarget.ts)接收完整的型号和位置清单。[运行前检查](../../src/flex/runtime/runSetup.ts)计算差异和候选装配。运行选择策略，`ProtocolContext` 的 `load_module` 和 `load_instrument` 始终只绑定已装上的实例。下面的例子可以在仓库根目录用 Node.js 22.16+ 配合 `--experimental-strip-types` 运行。
+[硬件目标转换](../../src/flex/api/hardwareTarget.ts)把型号、位置、可选的 USB 约束和核对范围转换为 `RunRequirements`。[运行前检查](../../src/flex/runtime/runSetup.ts)生成差异及候选装配。`load_module`、`load_instrument` 和 `load_labware` 只绑定已经存在的对象。准备策略由调用方选择。
+
+| 选项 | 含义 |
+| --- | --- |
+| `scope: 'exact'`（默认） | 核对整套硬件，额外硬件计入差异。`simulate` 下显式空清单表示移除所有硬件。 |
+| `scope: 'dependencies'` | 核对本次要求的位置，保留其他无冲突的硬件，兼容时保留组合夹板的另一侧。空清单不改变装配。 |
+| `analysis` | 可省略或传入 `'completed'`。传入 `'pending'` 或 `'failed'` 时阻止准备，分别返回 `AnalysisPending` 或 `AnalysisFailed` 错误。分析状态由调用方提供。 |
+| `verify`（默认） | 保持装配不变。有差异时返回 `ready: false` 和 `changes`，修正后重新准备。 |
+| `simulate` | 根据核对范围应用差异。无画布时直接提交，三维应用使用已有的模型加载和撤销事务。 |
+
+以下示例在仓库根目录使用 Node.js 22.16+ 的 `node --experimental-strip-types --input-type=module` 读取标准输入。示例仅在内存中核对虚拟硬件和切换照明。
 
 ```js
 import { Flex } from './src/flex/api/flex.ts'
@@ -12,26 +22,40 @@ import { hardwareTarget } from './src/flex/api/hardwareTarget.ts'
 import { planHardware } from './src/flex/runtime/runSetup.ts'
 
 const flex = new Flex()
-const target = hardwareTarget({ left: 'flex_1channel_50', B1: 'thermocyclerModuleV2' })
+const target = hardwareTarget({ left: 'flex_1channel_50' }, undefined, 'dependencies')
 const preview = planHardware(flex.assembly, target)
-const check = await flex.prepareRun(target) // 默认 verify，不改装配
-console.log(check.ready, check.changes) // 空机缺两件硬件，没有可用的 context
+const check = await flex.prepareRun(target)
+console.log(check.ready, check.changes.map(d => d.kind)) // false [ 'missing' ]
 
-// 只有调用方明确选择替换，才执行这一步。传入预览时的快照可拒绝过期请求。
+// 本例从空装配开始。界面应在用户同意替换后才提交预览中的装配快照。
 const result = await flex.prepareRun(target, 'simulate', preview.initial)
 if (result.ready) {
-  const pipette = result.context.load_instrument('flex_1channel_50', 'left')
-  const cycler = result.context.load_module('thermocyclerModuleV2', 'B1')
-  console.log(pipette.id, cycler.id)
+  const { session } = result
+  console.log(session.status) // ready
+  await session.run(async context => {
+    const instrument = context.load_instrument('flex_1channel_50', 'left')
+    console.log(instrument.id === flex.pipettes.left.id) // true
+    const initial = context.rail_lights_on
+    await context.set_rail_lights(!initial)
+    await context.set_rail_lights(initial)
+  })
+  console.log(session.status, session.history.length) // completed 2
 }
 ```
 
-- `verify` 检查缺少、多余、型号或位置不符、指定 USB 不符和耗材占位。匹配失败时返回差异，手动装配后再次调用即可。两种策略成功时都返回新的空绑定上下文，`changes` 表示本次准备之前的差异，`changed` 表示是否实际替换。设备忙、无效布局、过期预览和装载失败会拒绝请求。
-- `simulate` 按目标替换整套硬件。空清单表示移除全部硬件。无画布时直接更新当前设备，连接三维应用时走与配置界面相同的模型预加载、提交和撤销流程。页面在移除冲突耗材前要求确认。直接调用 API 时由调用方先检查 `preview.changes` 中的 `blocked` 项。
-- `hardwareTarget({ C3: 'magneticBlockV1', C4: 'flexStackerModuleV1' }, { C4: 6 })` 把逻辑地址归到同一块组合夹板。第二个参数只约束显式给出的 USB 口。一个型号对应多个固定件时，使用明确的本地配置键，例如 `vacuumShort`。已有装配可用 `hardwareRequirements(assembly, true)` 提取带端口的目标。
-- 浏览器应用可用 `actions.setRunTarget(target)` 在机载「协议」页发布要求，默认回到只读校验。仅开发模式可通过 `window.flexDebug.actions` 和 `window.flexDebug.flex` 调试。发布目标不修改当前装配。硬件目标由调用方提供，目前没有协议文件分析器。
+- `planHardware(...).ready` 表示硬件匹配。调用 `prepareRun(...)` 并得到 `ready: true` 后才持有待启动的会话。`changes` 描述准备前的差异，`changed` 说明是否实际变更了装配。设备忙、无效布局、过期预览和装载失败都会拒绝请求。
+- 直接调用 `simulate` 会应用变更。界面应先展示 `preview.changes` 中的 `missing`、`extra`、`different`、`usb` 和 `blocked`，尤其要确认移除占位耗材的 `blocked` 项。提交时传入同一份 `preview.initial`，不要从存档重新构造它。硬件目标不会自动放置耗材。
+- `hardwareTarget({ C3: 'magneticBlockV1', C4: 'flexStackerModuleV1' }, { C4: 6 })` 把逻辑地址归到同一块组合夹板。第二个参数只约束显式给出的 USB 口，第三个参数选择核对范围。一个型号对应多个固定件时，使用明确的本地配置键，例如 `vacuumShort`。已有装配可用 `hardwareRequirements(assembly, true)` 提取带端口的目标。
+- 浏览器应用可用 `actions.setRunTarget(target)` 在机载「协议」页发布要求，默认回到只读校验。仅开发模式可通过 `window.flexDebug.actions` 和 `window.flexDebug.flex` 调试。发布目标不修改当前装配。「双移液器与温控模块」使用依赖范围，其他三个内置目标和存档使用完整范围。只有存档目标默认指定已记录的 USB 接口。页面支持复检、确认准备和撤销最近一次替换，未提供协议文件分析器或启动按钮。
 
-## 从一次开盖理解架构
+### 选择交互上下文或正式会话
+
+- **独立交互**　`flex.createProtocolContext()` 和准备结果的 `result.context` 保留 0.7 的使用方式。绑定返回设备实例本身，动作直接走引擎。它们不拥有正式会话的队列、日志或设备占用权。
+- **正式会话**　使用 `result.session.run(async context => { … })`。回调收到 `session.context`，其中的模块和工具绑定随会话结束失效。应在回调中用这个上下文取得对象，按实例 ID 比较身份。会话负责启动、排队、等待已提交命令完成及释放设备。也可显式配对 `session.start()` 和 `await session.finish()`。
+- **复检**　`flex.runSession` 指向最近创建的会话，使用前检查 `.ready`。启动前复检装配修订号。装配变化后，即使撤销到相同布局，原会话也会变为 `stale`。重新准备、在机载页切换目标或策略都会使之前的待启动会话失效。应重新调用 `prepareRun` 取得新会话。
+- **运行控制**　`session.pause()` 暂停队列，`session.resume()` 恢复暂停或用户等待，`session.stop()` 终止会话。暂停、等待和队列暂空时设备仍由该会话占用，禁止其他装配、撤销、手动开门和独立设备命令。结束后可从 `session.history` 查看本次记录。新会话的 `replay(records)` 只能重放同一次运行的成功记录，要求当前实例和状态仍能接受这些命令。
+
+## 独立交互示例
 
 在仓库根目录安装 npm 依赖后，用 Node.js 22.16+ 的 `--experimental-strip-types` 选项执行下列 ES 模块。运行此例不需要 WebGL、Python 或外部服务。
 
@@ -59,17 +83,32 @@ console.log(flex.engine.history.map(entry => entry.commandType))
 | Python API | [AST 接口](../../data/compatibility/api/index.json) | 48 类、408 个公开成员声明，含辅助类型。继承看类关系，按类和成员联合定位。收录范围由静态提取规则决定 |
 | API Core | [方法映射](../../data/compatibility/mappings/index.json) | 37 条直接关系、136 条查询分类、235 条待复核。静态关联仅作为审阅线索。动态分派、分支和多条命令的执行顺序仍要查源码 |
 | Engine Commands | [命令](../../data/compatibility/commands/index.json)、[约束](../../data/compatibility/commands/constraints.json) | Schema 18 的 112 份请求与 113 个名称，含 pause 别名。另列只出现在源码的命令。结果、异常和状态文件引用来自源码 |
-| Engine State | [实例树](../../src/flex/runtime/devices.ts)、[对象入口](../../src/flex/api/flex.ts)、[执行与时间](../../src/flex/engine/engine.ts) | 装配身份、协议绑定和动态状态分开。显式定义可执行命令，未知命令拒绝。只保留最近 256 次已入队命令的终态 |
+| Engine State | [实例树](../../src/flex/runtime/devices.ts)、[对象入口](../../src/flex/api/flex.ts)、[执行引擎](../../src/flex/engine/engine.ts)、[运行会话](../../src/flex/runtime/runSession.ts) | 装配身份、会话绑定和动态状态分开。未知命令拒绝。引擎保留最近 256 条终态记录，会话另有自己的完整命令记录 |
 | Hardware Control | [龙门架](../../src/flex/motion/gantry.ts)、[局部配准](../../data/visual/registration.json)、[模型投影](../../src/flex/visual/connectRuntime.ts) | 关节行程、局部锚点、模型剪辑及取盖过渡。保留模型原点修正，避免作为官方参数回写。时间、避让高度和未标定轨迹用于展示 |
 | 官方虚拟执行 | [Python 环境与样例](reference/README.md)、[对照器](compare.mjs) | 同一组空载机械操作按实例槽位归一化后比较。逐项检查命令、参数、结果、异常及 Engine State，单列公开属性差异 |
 | 机载系统及服务 | [来源清单](../../data/upstream.lock.json)、[显示面](../../src/flex/display/screen.ts) | 对选择的机载与服务端目录做版本追踪。保留装卸向导，在实验室扩展模块控制页。没有实机连接或后台服务 |
 
+## 0.8.0 的虚拟动作范围
+
+公开对象沿用部分上游名称。异步动作用 `await`，命名参数用对象。下表列出能调用的主要动作。机载模块控制页只开放部分盖体和锁扣操作，其他动作由前端代码调用。
+
+| 对象 | 可调用或查询 | 当前限制 |
+| --- | --- | --- |
+| `ProtocolContext` | `set_rail_lights`、`delay`、`create_timer`、`wait_for_tasks`、`comment`、`pause` 和 `resume` | 使用虚拟时间。暂停等待用户响应需要正式会话。定时任务不能跨会话复用 |
+| `RobotContext` | `home`、`maintenance`、前窗开合、夹爪开合 | 维护位仅覆盖已有演示，前窗属于模拟器扩展 |
+| `ThermocyclerContext`、`AbsorbanceReaderContext` | 各有独立的 `open_lid`、`close_lid` 及盖体状态 | 读板仪搬盖需要夹爪，合盖要求槽内无耗材。没有读数模拟 |
+| `HeaterShakerContext` | 锁扣开合、振荡和停止、目标状态与等待 | 运动供视觉预览，未模拟负载、惯性或电机反馈 |
+| 温控、热循环和加热振荡模块 | 目标温度、等待及停用 | 按模拟时间更新状态，不预测实际温度或耗时 |
+| 磁力块、堆栈和真空模块 | 被动挂载查询、`get_stored_labware`、`open_vent` 和 `close_vent` | 堆栈读取当前关联对象，真空模块仅更新通气状态 |
+| `Labware`、`Well` | 查询已装载对象和孔位，`context.move_labware` 通过虚拟夹爪移动支持的对象 | 只接受本上下文绑定的对象。检查装配约束和夹持宽度，未支持手动搬运。部分抓点依据包围盒估算 |
+| `InstrumentContext` | `move_to`、`pick_up_tip`、`return_tip` 和 `drop_tip` | `move_to` 仅对齐标准甲板位上无上层对象的孔位，保持收回高度。枪头按单个喷嘴演示，仅支持返回原孔，未覆盖多枪头同步取放、弃置或液体行为 |
+
 ### 状态和执行边界
 
-- `Assembly` 是已装硬件的依据。UI 先验证变更，准备模型和台面后再提交。无画布调用方在成功准备后调用 `reconcile`。型号相同的不同实例分别持有状态。已拆件引用失效，撤销后即使恢复同一 ID 也需要重新取得引用。
+- `Assembly` 是已装硬件的依据。UI 先验证变更，准备模型和台面后再提交。无画布调用 `flex.prepare(change)` 只产生候选装配，需要调用 `flex.engine.reconcile(next)` 才提交。`prepareRun` 成功后无需再次提交。型号相同的不同实例分别持有状态。已拆件引用失效，撤销后即使恢复同一 ID 也需要重新取得引用。
 - `load_module` 和 `load_instrument` 绑定已存在的装配，支持硬件目录中的规范型号及已实现的槽位规则。协议会话分别记录绑定。组合件的底座在第三列，堆栈逻辑地址在第四列，第三列的磁力块独立存在。USB 仍取自装配记录。
-- 纯逻辑模式直接完成动作。浏览器只在运动期间推进模拟时间，投影层可以 `pause`、`resume`、`skip`、`cancel`。失败和取消时反向复位临时姿态。机械动作与已有引导装配共用设备，装配动画、工具拿取和人物动作继续由既有会话编排。机载模块页是模拟器扩展。
-- `upstream:compare` 的 `capabilities` 列出每个命令的状态。六个双向模块动作已通过官方虚拟对照。归位、维护位和夹爪开合只覆盖模拟器所需机械子集。前窗开合用本地命名空间。温控、磁力块、堆栈和真空模块可查询已装实例。未实现的操作不会因更新索引自动开放。
+- 无画布时默认直接推进到前台动作终点。浏览器按帧采样机械姿态和模拟时间。失败或取消时复位当前动作的临时姿态，已成功提交的命令仍然生效。应用将一次正式会话中的连续搬运合并为一步装配撤销，独立交互的搬运逐次撤销。撤销装配不回放会话日志，也不恢复所有动态状态。
+- 已通过官方虚拟对照的输入见 `npm run upstream:compare`，接口和命令分类见[覆盖审计](runtime.md#覆盖审计)。新增上游索引条目不会自动开放运行能力。
 - 暂不执行用户 Python、液体处理或实验流程。保留已有装配存档和耗材目录。未覆盖完整 Python 重载语义、所有实机异常、任意装配下的碰撞检测和连续物理轨迹校准。
 
 ## 开发者复现
@@ -85,9 +124,11 @@ npm run upstream:diff -- --from 9.0.0 --version 10.1.0
 npm run upstream:build
 npm run upstream:validate
 npm run upstream:reference -- --check
+npm run upstream:reference -- --controls --check
 npm run upstream:compare
 npm test
 npm run test:core
+npm run test:setup
 ```
 
 1. 获取时验证版本、Git 树和所选文件 blob。盘点时再验证已审阅的来源集合摘要，写入候选版本锁。接口和命令提取采用 Python AST，保持上游源码只读。默认版本还会生成本地硬件投影。
