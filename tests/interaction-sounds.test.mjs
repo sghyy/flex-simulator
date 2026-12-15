@@ -6,8 +6,11 @@ test('脚步只随水平行程触发，停止或跳转重置步幅', () => {
   const step = footfalls()
   assert.equal(step(0.21), false)
   assert.equal(step(0.01), true)
-  assert.equal(step(0.62), false)
-  assert.equal(step(0.01), true)
+  assert.equal(step(0.61), false)
+  assert.equal(step(0.005), true)
+  assert.equal(step(0.3075), false)
+  assert.equal(step(0.34, true), false)
+  assert.equal(step(0.005, true), true)
   for (const gap of [0, -1, 1.8, NaN]) {
     assert.equal(step(gap), false)
     assert.equal(step(0.12), false)

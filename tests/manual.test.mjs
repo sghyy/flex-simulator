@@ -47,7 +47,7 @@ test('Window recovery preserves the original open state and has no extra stops a
   assert.equal(sequence.restoreWindow(false, resume), true)
   settle()
   assert.ok(manual.busy)
-  for (let t = 0; t < 1850; t += 100) manual.tick(t, false)
+  for (let t = 0; t < 2100; t += 100) manual.tick(t, false)
   settle()
   assert.equal(resumed, 1)
   assert.equal(state.door, 0)
@@ -87,23 +87,48 @@ test('Front window follows the actual elapsed sweep, stops while paused and reve
   m.setDoor(true, true)
   m.tick(0, false)
   m.tick(90, false)
-  assert.ok(m.busy && state.door > 0 && state.door < 1)
-  const p = state.door
+  assert.ok(m.busy && state.door === 0)
+  const reaching = m.grips[0].weight
   m.tick(150, true)
-  assert.equal(state.door, p)
+  assert.equal(m.grips[0].weight, reaching)
   assert.deepEqual(
     m.grips.map((g) => g.side),
     [-1, 1],
   )
   assert.ok(m.grips.every((g) => g.weight > 0 && g.weight < 1))
   assert.ok(Math.abs(m.grips[0].point.distanceTo(m.grips[1].point) - 0.188) < 1e-7)
+  for (let t = 240; t <= 420; t += 90) m.tick(t, false)
+  assert.equal(state.door, 0)
+  assert.ok(m.grips.every(g => g.weight === 1 && g.phase === 'contact'))
+  m.tick(520, false)
+  const p = state.door
+  assert.ok(p > 0 && p < 1)
   m.setDoor(false, true)
-  m.tick(154, false)
+  m.tick(530, false)
   assert.equal(state.door, p)
-  for (let i = 1; i < 6; i++) m.tick(154 + 100 * i, false)
+  assert.equal(m.grips[0].weight, 1)
+  for (let i = 1; i <= 4; i++) m.tick(530 + 100 * i, false)
+  assert.equal(state.door, 0)
+  assert.equal(m.grips[0].phase, 'release')
+  for (let i = 5; i <= 7; i++) m.tick(530 + 100 * i, false)
   assert.equal(m.busy, false)
   assert.equal(m.grips.length, 0)
   assert.equal(state.door, 0)
+})
+test('Cancelling the reach before lifting leaves the hands at their current weight and eases out', () => {
+  const { manual } = setup()
+  manual.setDoor(true, true)
+  manual.tick(0, false)
+  manual.tick(110, false)
+  const weight = manual.grips[0].weight
+  manual.setDoor(false, true)
+  assert.equal(manual.grips[0].weight, weight)
+  for (let t = 120; t <= 520; t += 100) {
+    manual.tick(t, false)
+    assert.ok((manual.grips[0]?.weight ?? 0) <= weight)
+    assert.equal(manual.openness, 0)
+  }
+  assert.ok(!manual.busy)
 })
 test('Point selection works on the active projected target and rejects clicks while paused or behind the eye', () => {
   const { manual: m, state, sequence, settle } = setup()
@@ -126,7 +151,7 @@ test('Point selection works on the active projected target and rejects clicks wh
   state.paused = false
   assert.equal(m.activate(), true)
   assert.equal(m.activate(), false)
-  for (let t = 0; t < 1810; t += 100) m.tick(t, false)
+  for (let t = 0; t < 2100; t += 100) m.tick(t, false)
   settle()
   assert.equal(m.prompt.kind, 'place')
   assert.equal(m.activate(), true)

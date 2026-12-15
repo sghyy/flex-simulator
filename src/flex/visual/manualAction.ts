@@ -88,7 +88,10 @@ export function manualAction(
   invalidate: () => void,
 ) {
   let openness = 0
-  let sweep: { from: number; to: number; elapsed: number; duration: number } | undefined
+  let sweep: {
+    from: number; to: number; elapsed: number; duration: number
+    initial: number; prepare: number; release: number
+  } | undefined
   let current: HandFrame | undefined
   let driverPose: DriverPose | undefined
   let prompt: ActionPrompt | undefined
@@ -98,15 +101,30 @@ export function manualAction(
   let borrowed = false
   let last: number | undefined
 
+  const inReach = (p: number) => 1 - MathUtils.smoothstep(p, 0.43, 0.62)
+  function grasp() {
+    if (!sweep) return 0
+    const { elapsed, prepare, duration, initial, release } = sweep
+    if (elapsed < prepare) return MathUtils.lerp(initial, inReach(openness),
+      MathUtils.smoothstep(elapsed, 0, prepare * 0.91))
+    const rest = elapsed - prepare - duration
+    const hold = duration ? inReach(openness) : initial
+    return hold * (rest > 0 && release ? 1 - MathUtils.smoothstep(rest, 25, release) : 1)
+  }
   function setDoor(open: boolean, animate = false) {
     const end = Number(open)
     const range = Math.abs(end - openness)
-    if (!animate || range < 0.00001) {
+    const initial = grasp()
+    if (!animate || (range < 0.00001 && !initial)) {
       openness = end
       sweep = undefined
       moveDoor(end)
     } else {
-      sweep = { from: openness, to: end, elapsed: 0, duration: Math.max(400, range * 1700) }
+      // The lift assist carries the upper arc. At the bottom, wait for
+      // both hands before lifting, and for the sill before letting go.
+      const prepare = range ? Math.max(0, inReach(openness) - initial) * 360 : 0
+      const duration = range ? Math.max(320, range * 1520) : 0
+      sweep = { from: openness, to: end, elapsed: 0, duration, initial, prepare, release: open ? 0 : 340 }
       last = undefined
     }
     invalidate()
@@ -115,9 +133,10 @@ export function manualAction(
     if (!sweep) return
     if (!paused) {
       sweep.elapsed += last === undefined ? 0 : MathUtils.clamp(now - last, 0, 120)
-      const fraction = MathUtils.clamp(sweep.elapsed / sweep.duration, 0, 1)
+      const moving = sweep.elapsed - sweep.prepare
+      const fraction = sweep.duration ? MathUtils.smoothstep(moving, 0, sweep.duration) : 1
       openness = MathUtils.lerp(sweep.from, sweep.to, fraction)
-      if (fraction === 1) {
+      if (moving >= sweep.duration + sweep.release) {
         openness = sweep.to
         sweep = undefined
       }
@@ -215,8 +234,9 @@ export function manualAction(
         const p = doorPoint()
         // The assisted top sweep rises above the operator's reach. Use
         // hinge position so closing or reversing picks up at the same point.
-        const k = MathUtils.smoothstep(openness, 0, 0.2) * (1 - MathUtils.smoothstep(openness, 0.43, 0.58))
-        const approaching = (sweep.to > sweep.from) === (openness < 0.43)
+        const k = grasp()
+        const approaching = sweep.elapsed < sweep.prepare ||
+          (sweep.to === 0 && sweep.elapsed < sweep.prepare + sweep.duration)
         return ([-1, 1] as const).map((side) =>
           grip(
             p.clone().add(new Vector3(side * 0.094, 0, 0)), 'handle', k, side, new Vector3(1, 0, 0),

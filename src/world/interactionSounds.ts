@@ -1,4 +1,5 @@
 import type { General } from '../settings'
+import { stepMetres } from './gait.ts'
 
 type Channels = Pick<General, 'ambientSounds' | 'actionSounds' | 'cueSound' | 'soundVolume'>
 export type ActionSound =
@@ -14,18 +15,20 @@ export type ActionSound =
   | 'cloth'
   | 'tap'
 
-// A partial first stride, then the same 63 cm ground cycle as the walk camera.
+// Partial first stride, then follow the same gait as the arms and camera.
 // Dropped frames, looking around and changing the eye height must not fake steps.
 export function footfalls() {
-  let next = 0.22
-  return (metres: number) => {
-    if (!(metres > 0 && metres <= 0.63)) {
-      next = 0.22
+  const start = 0.22 / stepMetres(false)
+  let next = start
+  return (metres: number, fast = false) => {
+    const length = stepMetres(fast)
+    if (!(metres > 0 && metres <= length)) {
+      next = start
       return false
     }
-    next -= metres
+    next -= metres / length
     if (next > 1e-7) return false
-    next += 0.63
+    next += 1
     return true
   }
 }
@@ -257,7 +260,7 @@ export function interactionSounds(initial: Channels) {
     },
     walk(metres: number, fast = false) {
       if (!audible() || !prefs.actionSounds || audio?.state !== 'running') return
-      if (step(metres)) synth?.action('foot', fast ? 1 : 0.76)
+      if (step(metres, fast)) synth?.action('foot', fast ? 1 : 0.76)
     },
   }
 }

@@ -1,4 +1,5 @@
 import { Euler, MathUtils, Vector3, type PerspectiveCamera } from 'three'
+import { stepMetres } from './gait.ts'
 
 // World metres. Keep head clearance from the window, columns and cupboards.
 // The island spans X -1.568..2.032, Z -.974.. .10. The open front window
@@ -342,10 +343,10 @@ export function operatorInput(
       eye.z += (feet.z - eye.z) * step
     }
     const travelled = Math.hypot(eye.x - oldX, eye.z - oldZ)
-    stride += travelled
+    stride += travelled / stepMetres(shifts.size > 0)
     // Distance-driven, never time-driven at a wall. Only the viewpoint
     // bobs. The feet and all saved poses are independent of this offset.
-    bob = travelled > 0 && sway() ? Math.sin((stride * Math.PI * 2) / 0.63) * 0.0035 : 0
+    bob = travelled > 0 && sway() ? Math.sin(stride * Math.PI * 2) * 0.0035 : 0
     eye.y = height() + bob
     aim()
     return true
