@@ -1,6 +1,8 @@
 import { Device, Devices, definitionFor, robotGeometry } from '../runtime/devices.ts'
 import { change, type Assembly, type Change } from '../runtime/assembly.ts'
-import { CommandError, Engine, type Projection } from '../engine/engine.ts'
+import { CommandError, Engine, type Command, type Projection } from '../engine/engine.ts'
+import { RunSession } from '../runtime/runSession.ts'
+export { RunSession }
 import {
   planHardware,
   type HardwareDifference,
@@ -14,7 +16,7 @@ export type RunPreparation = {
   readonly changes: readonly HardwareDifference[]
 } & (
   | { ready: false; changed: false; context?: never }
-  | { ready: true; changed: boolean; context: ProtocolContext }
+  | { ready: true; changed: boolean; context: ProtocolContext; session: RunSession }
 )
 type LayoutCommit = (initial: Assembly, next: Assembly) => Promise<boolean>
 
@@ -77,8 +79,13 @@ const contexts: Record<string, typeof ModuleContext> = {
 }
 export class RobotContext {
   private readonly engine: Engine
-  constructor(engine: Engine) {
+  private readonly session?: RunSession
+  constructor(engine: Engine, session?: RunSession) {
     this.engine = engine
+    this.session = session
+  }
+  private perform(command: Command) {
+    return this.session ? this.session.execute(command) : this.engine.execute(command)
   }
   get definition() {
     return definitionFor('robot')
@@ -93,16 +100,16 @@ export class RobotContext {
     return this.engine.motion
   }
   home() {
-    return this.engine.execute({ commandType: 'home' })
+    return this.perform({ commandType: 'home' })
   }
   maintenance(position: 'front' | 'front96' | 'lower96') {
-    return this.engine.execute({ commandType: 'calibration/moveToMaintenancePosition', position })
+    return this.perform({ commandType: 'calibration/moveToMaintenancePosition', position })
   }
   open_door() {
-    return this.engine.execute({ commandType: 'simulator/openDoor' })
+    return this.perform({ commandType: 'simulator/openDoor' })
   }
   close_door() {
-    return this.engine.execute({ commandType: 'simulator/closeDoor' })
+    return this.perform({ commandType: 'simulator/closeDoor' })
   }
   open_gripper_jaw() {
     return this.jaw('robot/openGripperJaw')
@@ -113,7 +120,7 @@ export class RobotContext {
   private async jaw(commandType: string) {
     const grip = this.engine.devices.at('extension')
     if (!grip) throw new CommandError('GripperNotAttached')
-    await this.engine.execute({ commandType, id: grip.id })
+    await this.perform({ commandType, id: grip.id })
   }
 }
 
@@ -122,6 +129,14 @@ export class Flex {
   readonly robot: RobotContext
   private commitLayout?: LayoutCommit
   private preparing = false
+  private prepared?: RunSession
+  get runSession() {
+    return this.prepared
+  }
+  invalidatePreparation() {
+    if (this.preparing) throw new CommandError('DeviceBusy')
+    this.prepared?.invalidate()
+  }
   constructor(assembly: Assembly = {}, projection?: Projection) {
     const tree = new Devices((registry, id, part) => {
       const context = contexts[part]
@@ -170,6 +185,7 @@ export class Flex {
     if (strategy !== 'verify' && strategy !== 'simulate') throw new CommandError('InvalidRunStrategy')
     if (this.preparing || this.engine.blocked) throw new CommandError('DeviceBusy')
     if (expected !== this.assembly) throw new CommandError('StaleLayout')
+    this.invalidatePreparation()
     const { initial, next, ready, changes } = planHardware(expected, target)
     if (!ready) {
       if (strategy === 'verify') return { strategy, changes, ready: false, changed: false }
@@ -182,11 +198,15 @@ export class Flex {
         this.preparing = false
       }
     }
-    return { strategy, changes, ready: true, changed: !ready, context: this.createProtocolContext() }
+    const session = new RunSession(this.engine, (owner) => new ProtocolContext(this, owner))
+    this.prepared = session
+    // The 0.7 live context preserves object identity for interactive callers.
+    // Formal runs use session.context with run-bound handles and a queue.
+    return { strategy, changes, ready: true, changed: !ready, context: this.createProtocolContext(), session }
   }
   // Both the UI transaction and headless callers use this same reducer.
   prepare(command: Change | { kind: 'usb'; slot: string; port: number }) {
-    if (this.engine.busy) throw new CommandError('DeviceBusy')
+    if (this.engine.busy || this.engine.reserved || this.preparing) throw new CommandError('DeviceBusy')
     const next = change(this.assembly, command)
     this.engine.validateAssembly(next)
     return next
@@ -198,11 +218,31 @@ export class ProtocolContext {
   private readonly flex: Flex
   private readonly modules = new Map<string, ModuleContext>()
   private readonly instruments = new Map<string, Device>()
-  constructor(flex: Flex) {
+  private readonly session?: RunSession
+  readonly robot: RobotContext
+  constructor(flex: Flex, session?: RunSession) {
     this.flex = flex
+    this.session = session
+    this.robot = session ? new RobotContext(flex.engine, session) : flex.robot
   }
-  get robot() {
-    return this.flex.robot
+  private scoped<T extends Device>(device: T, slot: string, existing?: T): T {
+    const session = this.session
+    if (!session) return device
+    session.bind(device, slot)
+    if (existing?.id === device.id && existing.valid) return existing
+    // Keep the registry's hardware object unique while scoping method dispatch
+    // and lifetime to this particular run.
+    return new Proxy(device, {
+      get(target, key, receiver) {
+        if (key === 'valid') return !session.done && target.valid
+        if (key === 'run')
+          return (commandType: string, fields = {}) =>
+            session.execute({ ...fields, commandType, id: target.id })
+        const value = Reflect.get(target, key, target)
+        if (typeof value === 'function') return value.bind(receiver)
+        return value
+      },
+    })
   }
   async home() {
     await this.robot.home()
@@ -234,13 +274,15 @@ export class ProtocolContext {
     const item = block ?? devices.at(slot)
     if (!(item instanceof ModuleContext) || item.model !== model)
       throw new CommandError('ModuleNotLoadedError', 'Hardware does not match installed layout')
-    this.modules.set(item.moduleSlot, item)
-    return item
+    const binding = this.scoped(item, item.moduleSlot, this.modules.get(item.moduleSlot))
+    this.modules.set(item.moduleSlot, binding)
+    return binding
   }
   load_instrument(model: string, mount: 'left' | 'right') {
     const tool = this.flex.pipettes[mount]
     if (!tool || tool.model !== model) throw new CommandError('InstrumentNotLoadedError')
-    this.instruments.set(mount, tool)
-    return tool
+    const binding = this.scoped(tool, mount, this.instruments.get(mount))
+    this.instruments.set(mount, binding)
+    return binding
   }
 }

@@ -52,7 +52,7 @@ export const supportedCommands = Object.freeze([
   'calibration/moveToMaintenancePosition',
 ])
 type Service = 'front' | 'front96' | 'lower96'
-export type Command = { commandType: string; id?: string; position?: Service }
+export type Command = { commandType: string; id?: string; position?: Service; message?: string }
 
 export function jointValue(device: Device) {
   const state = device.state
@@ -72,6 +72,29 @@ export class Engine {
   private pose: RigPose = home
   private door = 0
   private locationRevision = 0
+  private layoutRevision = 0
+  private owner?: string
+  private elapsed = 0
+  get revision() {
+    return this.layoutRevision
+  }
+  get now() {
+    return this.elapsed
+  }
+  get reserved() {
+    return !!this.owner
+  }
+  reserve(runId: string, revision: number) {
+    if (revision !== this.revision) throw new CommandError('StaleLayout')
+    if (this.blocked) throw new CommandError('DeviceBusy')
+    this.owner = runId
+    this.projection?.changed()
+  }
+  release(runId: string) {
+    if (this.owner !== runId) throw new CommandError('NotRunOwner')
+    this.owner = undefined
+    this.projection?.changed()
+  }
   constructor(devices: Devices, projection?: Projection) {
     this.devices = devices
     this.projection = projection
@@ -80,7 +103,7 @@ export class Engine {
     return !!this.pending
   }
   get blocked() {
-    return this.busy || !!this.projection?.blocked()
+    return this.reserved || this.busy || !!this.projection?.blocked()
   }
   get paused() {
     return this.pending?.paused ?? false
@@ -108,9 +131,12 @@ export class Engine {
     }
   }
   reconcile(next: Assembly) {
+    if (next === this.assembly) return
+    if (this.reserved) throw new CommandError('DeviceBusy')
     this.validateAssembly(next)
-    if (this.busy && next !== this.assembly) this.cancel()
+    if (this.busy) this.cancel()
     this.devices.reconcile(next)
+    this.layoutRevision++
   }
   // Import the stable endpoints of the existing manual and maintenance workflows.
   observe(door: number, pose?: RigPose) {
@@ -183,8 +209,8 @@ export class Engine {
     this.finish()
   }
 
-  async execute({ commandType, id, position }: Command) {
-    if (this.blocked) throw new CommandError('DeviceBusy')
+  async execute({ commandType, id, position }: Command, runId?: string) {
+    if (this.owner !== runId || this.busy || this.projection?.blocked()) throw new CommandError('DeviceBusy')
     const target = id === undefined ? undefined : this.devices.byId(id)
     if (id !== undefined && !target) throw new CommandError('ModuleNotLoadedError')
     const linked = heads.includes(this.assembly.left?.part ?? '')
