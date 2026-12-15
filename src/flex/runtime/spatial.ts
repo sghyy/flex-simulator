@@ -23,6 +23,10 @@ const vector = (v: readonly number[]) => point(v[0], v[1], v[2])
 const sum = (a: readonly number[], b: readonly number[]) => point(a[0] + b[0], a[1] + b[1], a[2] + b[2])
 const delta = (a: PointMm, b: PointMm) => point(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 
+// The linked head also contains carrier lift markers in the same dictionary.
+export const isNozzle = (tool: Device, name: string) =>
+  typeof name === 'string' && /^[A-H](?:[1-9]|1[0-2])$/.test(name) && Object.hasOwn(tool.anchors, name)
+
 // The mount for column 4 belongs to the shared plate in column 3.
 // The roof group is registered directly at the robot origin. Its actual seat
 // is an anchor, so it must not also be added to the group's translation.
@@ -258,7 +262,7 @@ export class SpatialIndex {
     const rack = this.labware(tip.origin.parent.device)
     if (rack !== tip.origin.parent || rack.wells()[tip.origin.index]?.tip !== tip)
       throw new Error('Unavailable tip')
-    if ((tool.mount !== 'left' && tool.mount !== 'right') || !Object.hasOwn(tool.anchors, nozzle))
+    if ((tool.mount !== 'left' && tool.mount !== 'right') || !isNozzle(tool, nozzle))
       throw new Error('Missing nozzle')
     if (this.tipAt(tool, nozzle)) throw new Error('Occupied nozzle')
     this.#attached.set(tip, Object.freeze({ tool, nozzle }))

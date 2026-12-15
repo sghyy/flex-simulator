@@ -17,7 +17,8 @@ export function readerTransfer(machine: Machine, reader: Group, grip: Group, pla
     !installed.includes(reader) ||
     grip.name !== 'grip' ||
     reader.name !== 'reader'
-  ) throw new Error('Reader transfer requires a mounted Flex gripper and reader')
+  )
+    throw new Error('Reader transfer requires a mounted Flex gripper and reader')
   if (reader.userData.slot && reader.userData.slot !== plan.slot) throw new Error('Reader position changed')
   const lid = reader.getObjectByName(registration.reader.lid)
   if (!lid || lid.parent !== reader) throw new Error('Missing or misplaced reader lid')
@@ -25,10 +26,10 @@ export function readerTransfer(machine: Machine, reader: Group, grip: Group, pla
   const [x, y, z] = hw.mounts[plan.slot as keyof typeof hw.mounts]
 
   const sample = (ms: number) => {
-    const {pose, jawWidthMm, lidMm} = plan.at(ms)
+    const { pose, jawWidthMm, lidMm } = plan.at(ms)
     rig.apply(pose)
     projectJoint(grip, 'jaws', jawWidthMm)
-    lid.position.set((lidMm[0] - x)/1000, (lidMm[2] - z)/1000, (y - lidMm[1])/1000)
+    lid.position.set((lidMm[0] - x) / 1000, (lidMm[2] - z) / 1000, (y - lidMm[1]) / 1000)
   }
   return { duration: plan.duration, sample, reset: () => sample(0) }
 }

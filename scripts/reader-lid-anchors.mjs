@@ -22,14 +22,16 @@ export async function measureReaderLid() {
     const anchors = scene.getObjectsByProperty('name', name)
     assert.equal(anchors.length, 1, 'Expected one ' + name)
     const point = anchors[0].getWorldPosition(new Vector3())
-    return [point.x, -point.z, point.y].map(value => Math.round(value * 1e6) / 1e3 || 0)
+    return [point.x, -point.z, point.y].map((value) => Math.round(value * 1e6) / 1e3 || 0)
   }
   // The simulator translates the whole lid asset by the seating origin.
-  assert.deepEqual(mm('LID_SEATING_ORIGIN_ANCHOR'), [0,0,0])
-  const markers = Object.fromEntries(['PICKUP_CENTER','DROP_CENTER','FRONT_CONTACT','REAR_CONTACT'].map(key => {
-    const name = 'GRIPPER_' + key + '_ANCHOR'
-    return [name, mm(name)]
-  }))
+  assert.deepEqual(mm('LID_SEATING_ORIGIN_ANCHOR'), [0, 0, 0])
+  const markers = Object.fromEntries(
+    ['PICKUP_CENTER', 'DROP_CENTER', 'FRONT_CONTACT', 'REAR_CONTACT'].map((key) => {
+      const name = 'GRIPPER_' + key + '_ANCHOR'
+      return [name, mm(name)]
+    }),
+  )
   return {
     source: src,
     coordinates: 'Device XYZ, mm relative to seated lid origin, Z up. Visual contact estimates only.',

@@ -1,18 +1,24 @@
 import { Device, Devices, type MechanicalState } from '../runtime/devices.ts'
 import { heads, type Assembly } from '../runtime/assembly.ts'
-import { home, travel, type RigPose } from '../motion/gantry.ts'
+import { isNozzle } from '../runtime/spatial.ts'
+import { home, leg, travel, type RigPose } from '../motion/gantry.ts'
 
 import { moduleCommands, ModuleEffects } from './moduleEffects.ts'
 import { SimulationClock } from './clock.ts'
 import { planReaderTransfer, type ReaderTransferPlan } from '../motion/readerTransfer.ts'
 
+import { planCarry, type CarryPlan } from '../motion/carry.ts'
+import { planTip, type TipPlan } from '../motion/tip.ts'
+
 export type Joint = 'lid' | 'latch' | 'jaws' | 'door'
 export type Step =
+  | { kind: 'carry'; plan: CarryPlan }
+  | { kind: 'tip'; plan: TipPlan }
   | { kind: 'reader'; target: Device; plan: ReaderTransferPlan }
   | { kind: 'wait'; duration: number }
   | { kind: 'axes'; path: ReturnType<typeof travel> }
   | { kind: 'joint'; target?: Device; joint: Joint; from: number; to: number; duration: number }
-export type Animation = { duration: number; sample(ms: number): void }
+export type Animation = { duration: number; sample(ms: number): void; reset?(): void; commit?(): void }
 export type Projection = {
   begin(step: Step): Animation
   changed(): void
@@ -29,6 +35,7 @@ type Pending = {
   steps: Step[]
   duration: number
   clips: Animation[]
+  started: number
   elapsed: number
   paused: boolean
   commit: () => void
@@ -57,6 +64,10 @@ const mechanics = {
 export const supportedCommands = Object.freeze([
   ...Object.keys(mechanics),
   ...moduleCommands,
+  'moveLabware',
+  'pickUpTip',
+  'dropTip',
+  'moveToWell',
   'waitForDuration',
   'createTimer',
   'waitForTasks',
@@ -76,6 +87,9 @@ export type Command = {
   on?: boolean
   value?: number
   destination?: string
+  slot?: string
+  well?: string
+  nozzle?: string
 }
 
 export function jointValue(device: Device) {
@@ -88,7 +102,7 @@ export function jointValue(device: Device) {
 
 function durationOf(step: Step) {
   if (step.kind === 'axes') return step.path.duration
-  if (step.kind === 'reader') return step.plan.duration
+  if (step.kind === 'reader' || step.kind === 'carry' || step.kind === 'tip') return step.plan.duration
   return step.duration
 }
 
@@ -150,6 +164,8 @@ export class Engine {
       const duration = durationOf(step)
       if (ms < duration) {
         if (step.kind === 'reader') return { kind: step.kind, ...step.plan.at(ms) }
+        if (step.kind === 'carry') return { kind: step.kind, ...step.plan.at(ms) }
+        if (step.kind === 'tip') return { kind: step.kind, ...step.plan.at(ms) }
         if (step.kind === 'axes') return { kind: step.kind, pose: step.path.at(ms) }
         return { kind: step.kind, fraction: ms / duration }
       }
@@ -251,6 +267,7 @@ export class Engine {
     const job = this.pending!
     if (!error) {
       try {
+        for (const clip of job.clips) clip.commit?.()
         job.commit()
       } catch (e) {
         error = e as Error
@@ -259,7 +276,8 @@ export class Engine {
     if (error) {
       for (const clip of job.clips.slice().reverse()) {
         try {
-          clip.sample(0)
+          if (clip.reset) clip.reset()
+          else clip.sample(0)
         } catch {
           /* preserve original failure */
         }
@@ -277,11 +295,10 @@ export class Engine {
     const job = this.pending
     if (!job || job.paused) return
     if (!(deltaMs >= 0)) throw new RangeError('Invalid simulation time')
-    const previous = job.elapsed
     job.elapsed = Math.min(job.duration, job.elapsed + deltaMs * this.clock.speed)
-    this.clock.advance(job.elapsed - previous)
+    this.clock.advance(Math.max(0, job.started + job.elapsed - this.clock.now))
     this.effects.sample(this.devices, this.now)
-    let remaining = job.elapsed
+    let remaining = job.elapsed === job.duration ? Infinity : job.elapsed
     try {
       for (const [i, step] of job.steps.entries()) {
         const length = durationOf(step)
@@ -332,6 +349,56 @@ export class Engine {
       if (!Array.isArray(command.taskIds) || id !== undefined) throw new CommandError('InvalidTasks')
       const duration = this.clock.remaining(command.taskIds, runId)
       steps.push({ kind: 'wait', duration })
+    } else if (commandType === 'moveLabware') {
+      if (!target || !command.destination) throw new CommandError('InvalidDestination')
+      const plan = planCarry(this.devices, target.id, command.destination)
+      this.validateAssembly(plan.next)
+      move('home')
+      params.labwareId = target.id
+      params.to = command.destination
+      steps.push({ kind: 'carry', plan })
+      sideEffect = () => {
+        this.devices.reconcile(plan.next)
+        this.effects.reconcile()
+        this.devices.commit(this.devices.byId(plan.gripId)!, {
+          jawWidthMm: plan.at(plan.duration).jawWidthMm,
+        })
+        this.layoutRevision++
+      }
+    } else if (commandType === 'moveToWell') {
+      const { slot, well, nozzle } = command
+      if (!target || target.definition?.kind !== 'pipette' || !nozzle || !isNozzle(target, nozzle))
+        throw new CommandError('InvalidNozzle')
+      if (!slot || !/^[A-D][123]$/.test(slot) || !well) throw new CommandError('InvalidWell')
+      const ware = this.devices.spatial.labware(slot)
+      if (!ware || ware.children.length || !Object.hasOwn(ware.wells_by_name(), well))
+        throw new CommandError('InvalidWell')
+      const marker = this.devices.spatial.anchorMm(target, nozzle, home)!
+      const [x, y] = ware.wells_by_name()[well].worldMm(home)
+      move('home')
+      const end = { ...home, x: x - marker[0], y: y - marker[1] }
+      const path = leg(home, end, linked)
+      if (path) steps.push({ kind: 'axes', path: { ...path, end } })
+      nextPose = end
+      Object.assign(params, { pipetteId: target.id, labwareId: ware.id, well, nozzle })
+    } else if (commandType === 'pickUpTip' || commandType === 'dropTip') {
+      if (!target || !command.slot || !command.well || !command.nozzle)
+        throw new CommandError('InvalidTipTarget')
+      const plan = planTip(
+        this.devices,
+        target.id,
+        command.slot,
+        command.well,
+        command.nozzle,
+        commandType === 'pickUpTip',
+      )
+      move('home')
+      params.pipetteId = target.id
+      params.rackId = plan.rack.id
+      params.nozzle = command.nozzle
+      params.well = command.well
+      steps.push({ kind: 'tip', plan })
+      sideEffect = plan.commit
     } else if (moduleCommands.includes(commandType)) {
       const effect = this.effects.plan(commandType, target, command.value, this.now)
       if (effect.duration) steps.push({ kind: 'wait', duration: effect.duration })
@@ -427,6 +494,7 @@ export class Engine {
         steps,
         duration: steps.reduce((n, s) => n + durationOf(s), 0),
         clips: [],
+        started: this.now,
         elapsed: 0,
         paused: false,
         commit,

@@ -6,6 +6,10 @@ import type { buildMachine } from './machine.ts'
 import { createGantry } from './gantry.ts'
 import { projectJoint } from './jointProjection.ts'
 import { readerTransfer } from './readerTransfer.ts'
+import { carry } from './carry.ts'
+import { tipMotion, syncTipVisuals } from './tip.ts'
+import { createShakerOrbit } from './shakerOrbit.ts'
+import type { Assembly } from '../runtime/assembly.ts'
 import { t } from '../../i18n.ts'
 
 type Machine = ReturnType<typeof buildMachine>
@@ -20,11 +24,17 @@ export function connectRuntime(
 ) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   let last: number | undefined
+  const orbit = createShakerOrbit(machine)
+  let orbitMs = 0
+  let orbitLast: number | undefined
+  let onMove: ((old: Assembly, next: Assembly) => void) | undefined
   function begin(step: Step): Animation {
     if (step.kind === 'axes') {
       const rig = createGantry(machine)
       return { duration: step.path.duration, sample: (ms) => rig.apply(step.path.at(ms)) }
     }
+    if (step.kind === 'carry') return carry(machine, step.plan)
+    if (step.kind === 'tip') return tipMotion(machine, step.plan)
     if (step.kind === 'reader') {
       const reader = machine.installed.get(step.target.id)
       const grip = machine.installed.get(flex.gripper!.id)
@@ -56,6 +66,13 @@ export function connectRuntime(
     changed() {
       last = undefined
       menu.busy = flex.engine.busy
+      if (menu.state !== flex.assembly) {
+        const previous = menu.state
+        menu.state = flex.assembly
+        onMove?.(previous, menu.state)
+        machine.screen.refreshDeck()
+        machine.screen.refreshRunSetup()
+      }
       if (!menu.busy) {
         const open = flex.engine.motion.door === 1
         if (open !== menu.open || machine.manual.openness !== Number(open)) machine.setDoor(open)
@@ -70,6 +87,7 @@ export function connectRuntime(
   })
   function refresh() {
     flex.engine.reconcile(menu.state)
+    syncTipVisuals(machine, flex.engine.devices)
     for (const item of flex.engine.devices.all) {
       const group = machine.installed.get(item.id)
       if (!group) continue
@@ -119,10 +137,12 @@ export function connectRuntime(
       lastBlocked = blocked
       machine.screen.refreshRunSetup()
     }
-    if (!flex.engine.busy) {
-      if (!machine.manual.busy && !menu.installation) flex.engine.observe(machine.manual.openness)
-      return
-    }
+    const paused = flex.engine.paused || flex.runSession?.status === 'paused'
+    if (!paused && orbitLast !== undefined)
+      orbitMs += Math.max(0, Math.min(100, now - orbitLast)) * flex.engine.clock.speed
+    orbitLast = now
+    if (orbit.sample(flex.engine.devices, orbitMs, reduce.matches) && !paused) invalidate()
+    if (!flex.engine.busy) return
     if (flex.engine.paused) return
     const delta = last === undefined ? 0 : Math.max(0, Math.min(100, now - last))
     last = now
@@ -130,5 +150,12 @@ export function connectRuntime(
     shadow()
     invalidate()
   }
-  return { flex, tick, refresh }
+  return {
+    flex,
+    tick,
+    refresh,
+    onMove(fn: NonNullable<typeof onMove>) {
+      onMove = fn
+    },
+  }
 }

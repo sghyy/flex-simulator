@@ -5,9 +5,18 @@ import { home, leg, type RigPose } from './gantry.ts'
 export type Point = readonly [number, number, number]
 type Hold = 'source' | 'carried' | 'destination'
 type Phase =
-  | 'approach' | 'open' | 'descend' | 'grasp'
-  | 'lift' | 'carry' | 'lower' | 'seat'
-  | 'release' | 'withdraw' | 'rest' | 'home'
+  | 'approach'
+  | 'open'
+  | 'descend'
+  | 'grasp'
+  | 'lift'
+  | 'carry'
+  | 'lower'
+  | 'seat'
+  | 'release'
+  | 'withdraw'
+  | 'rest'
+  | 'home'
 export type TransferStage = Readonly<{ phase: Phase; startMs: number; endMs: number; hold: Hold }>
 export type TransferFrame = Readonly<{
   phase: Phase
@@ -17,8 +26,16 @@ export type TransferFrame = Readonly<{
   positionMm: Point
 }>
 
-export const plus = (a: readonly number[], b: readonly number[]): Point => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-export const minus = (a: readonly number[], b: readonly number[]): Point => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+export const plus = (a: readonly number[], b: readonly number[]): Point => [
+  a[0] + b[0],
+  a[1] + b[1],
+  a[2] + b[2],
+]
+export const minus = (a: readonly number[], b: readonly number[]): Point => [
+  a[0] - b[0],
+  a[1] - b[1],
+  a[2] - b[2],
+]
 const { gantry, carriage, extension } = anchors.mounts
 const { grip } = anchors.parts
 const gripOrigin = plus(plus(gantry, carriage), extension)
@@ -53,16 +70,27 @@ const jawMs = 180
 /** Deterministic animation plan. Absolute machine XYZ in mm, signed Z from home.
  * Call after the separate home step. No live scene nodes, timers or Three.js. */
 export function planGripperTransfer({
-  source, destination, pickup, drop = pickup, widthMm, initialJawWidthMm, hasHead, travelZ = 0,
+  source,
+  destination,
+  pickup,
+  drop = pickup,
+  widthMm,
+  initialJawWidthMm,
+  hasHead,
+  travelZ = 0,
 }: Transfer) {
-  if (![widthMm, initialJawWidthMm].every(v => Number.isFinite(v) && v >= rest && v <= wide)) {
+  if (![widthMm, initialJawWidthMm].every((v) => Number.isFinite(v) && v >= rest && v <= wide)) {
     throw new RangeError('Transfer outside gripper range')
   }
   const pick = jawPose(plus(source, pickup))
   const place = jawPose(plus(destination, pickup))
   const release = jawPose(plus(destination, drop))
-  if (![pick, place, release].every(p => Object.values(p).every(Number.isFinite) && p.extension < travelZ)
-      || !Number.isFinite(travelZ) || travelZ > 0) throw new RangeError('Invalid visual carry path')
+  if (
+    ![pick, place, release].every((p) => Object.values(p).every(Number.isFinite) && p.extension < travelZ) ||
+    !Number.isFinite(travelZ) ||
+    travelZ > 0
+  )
+    throw new RangeError('Invalid visual carry path')
   const stages: TransferStage[] = []
   const sample: Array<(ms: number) => TransferFrame> = []
   let duration = 0
@@ -81,8 +109,8 @@ export function planGripperTransfer({
       const u = t / length
       const jawWidthMm = fromWidth + (nextWidth - fromWidth) * u * u * (3 - 2 * u)
       const pose = move ? move.at(t * legSpeed) : next
-      const position = hold === 'carried' ? minus(jawCenterMm(pose), pickup)
-        : hold === 'source' ? source : destination
+      const position =
+        hold === 'carried' ? minus(jawCenterMm(pose), pickup) : hold === 'source' ? source : destination
       return { phase, pose: { ...pose }, jawWidthMm, hold, positionMm: [...position] }
     })
     previous = next
@@ -106,7 +134,7 @@ export function planGripperTransfer({
   function at(ms: number): TransferFrame {
     if (typeof ms !== 'number' || Number.isNaN(ms)) throw new RangeError('Invalid transfer time')
     const t = Math.min(duration, Math.max(0, ms))
-    const index = stages.findIndex(s => t < s.endMs)
+    const index = stages.findIndex((s) => t < s.endMs)
     return sample[index < 0 ? sample.length - 1 : index](t)
   }
   return Object.freeze({ duration, stages: Object.freeze(stages), at })

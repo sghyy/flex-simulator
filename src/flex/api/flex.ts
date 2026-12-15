@@ -201,6 +201,48 @@ export class InstrumentContext extends Device {
   get name() {
     return this.model
   }
+  private tip(nozzle: string) {
+    const device = this.tree.byId(this.id)
+    if (!this.valid || !device) throw new CommandError('InstrumentNotLoadedError')
+    return this.tree.spatial.tipAt(device, nozzle)
+  }
+  get has_tip() {
+    return Object.keys(this.anchors).some((n) => !!this.tip(n))
+  }
+  get current_tip_source_well() {
+    return this.tip('A1')?.origin ?? null
+  }
+  private location(well: Well, nozzle: string) {
+    if (
+      !well?.valid ||
+      this.tree.spatial.labware(well.parent.mount) !== well.parent ||
+      well.parent.wells_by_name()[well.well_name] !== well
+    )
+      throw new CommandError('InvalidWell')
+    return { slot: well.parent.mount, well: well.well_name, nozzle }
+  }
+  // The visual preview attaches one mesh. Unmodelled disposal destinations
+  // cannot be represented by a successful return to a different seat.
+  async pick_up_tip(location: Well, { nozzle = 'A1' } = {}) {
+    await this.run('pickUpTip', this.location(location, nozzle))
+    return this
+  }
+  async drop_tip(location: Well, { nozzle = 'A1' } = {}) {
+    if (!location || this.tip(nozzle)?.origin !== location)
+      throw new CommandError('UnsupportedTipDestination')
+    await this.run('dropTip', this.location(location, nozzle))
+    return this
+  }
+  async return_tip({ nozzle = 'A1' } = {}) {
+    const location = this.tip(nozzle)?.origin
+    if (!location) throw new CommandError('TipNotAttached')
+    return this.drop_tip(location, { nozzle })
+  }
+  // Preview horizontal alignment only, at the retracted height.
+  async move_to(location: Well, { nozzle = 'A1' } = {}) {
+    await this.run('moveToWell', this.location(location, nozzle))
+    return this
+  }
   get active_channels() {
     return this.channels
   }
@@ -435,10 +477,17 @@ export class ProtocolContext {
   }
   load_labware(load_name: string, location: string) {
     const ware = this.flex.engine.devices.spatial.labware(location)
-    if (!ware || ware.device.part !== load_name) throw new CommandError('LabwareNotLoadedError')
+    if (!ware || (ware.device.part !== load_name && ware.load_name !== load_name))
+      throw new CommandError('LabwareNotLoadedError')
     this.session?.bind(ware.device, location)
     this.labwares.set(ware.id, ware)
     return ware
+  }
+  async move_labware(labware: Labware, new_location: string, { use_gripper = true } = {}) {
+    if (!use_gripper) throw new CommandError('ManualTransferUnsupported')
+    if (!labware?.valid || this.labwares.get(labware.id) !== labware)
+      throw new CommandError('LabwareNotLoadedError')
+    await this.dispatch({ commandType: 'moveLabware', id: labware.id, destination: new_location })
   }
   async home() {
     await this.robot.home()
