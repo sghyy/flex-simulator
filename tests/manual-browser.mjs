@@ -219,19 +219,22 @@ try {
   await evaluate(() => flexDebug.actions.preset('empty'))
   await settled()
   await evaluate(() => flexDebug.actions.environment('lab'))
-  if (out) await evaluate(() => {
+  if (out) await evaluate(async () => {
+    const { motionDiagnostics } = await import('/tests/motion-diagnostics.mjs')
     window.samples = []
     let frame = -1
     function sample() {
       const { installation, hands, machine, work, frames, menu } = flexDebug
       if (menu.installation && frame !== frames && hands.clearance) {
         frame = frames
+        const sample = motionDiagnostics(hands, window.samples.at(-1), performance.now())
         window.samples.push({
-          frame, ms: Math.round(performance.now()), ...hands.clearance,
+          ...sample, renderFrame: frame, load: installation.transfer.state,
           stage: installation.pose?.step ?? menu.installation.instrument,
           progress: installation.pose?.progress ?? menu.installation.progress,
           cue: machine.manual.prompt?.id, task: work.state.job, moving: installation.transfer.moving,
-          ...(hands.clearance.arms.some(a => a.depthMm > 3 || a.driftMm > 6 && a.weight > 0.99) && {
+          ...(sample.arms.some(a => a.depthMm > 3 || a.driftMm > 0.9 && a.weight > 0.999 ||
+            a.deltaDeg > 18 || a.wristBendDeg > 80) && {
             joints: hands.arms.map(a => [a.shoulder, a.elbow, a.wrist, a.rotation].map(v => v.toArray())),
             grips: machine.manual.grips.map(g => [g.side, g.point.toArray()]),
             eye: flexDebug.camera.position.toArray(), yaw: hands.pose?.yaw,
