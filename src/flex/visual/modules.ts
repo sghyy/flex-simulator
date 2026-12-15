@@ -2,7 +2,7 @@ import * as T from 'three'
 import { doorHinges } from './door.ts'
 import { fitTemperatureCaddy } from './temperatureCaddy.ts'
 import { fitShakerCaddy } from './shakerMotion.ts'
-import hardware from '../data/hardware.json' with { type: 'json' }
+import hardware from '../data/hardware.ts'
 
 // A cutout has one carrier. A combined fixture uses its own plate, never
 // several overlapping pieces of deck. Only a standalone magnet keeps a tile.

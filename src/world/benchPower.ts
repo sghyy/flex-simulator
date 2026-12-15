@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { layouts, supplyPosition, type Room } from '../bench/layout'
 import type { WiringPlan } from '../bench/wiring'
-import hw from '../flex/data/hardware.json' with { type: 'json' }
+import hw from '../flex/data/hardware.ts'
 import { benchOrigin } from './worktop'
 import { makePendant } from './pendant'
 import { dressing, sharedHub, type XYZ } from './powerModels'

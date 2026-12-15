@@ -1,5 +1,5 @@
 import { Vector3, type Object3D } from 'three'
-import hw from '../data/hardware.json' with { type: 'json' }
+import hw from '../data/hardware.ts'
 import type { InstrumentMount } from '../runtime/instruments.ts'
 import type { Motion, RigPose } from './instrumentMotion.ts'
 import type { buildMachine } from './machine.ts'

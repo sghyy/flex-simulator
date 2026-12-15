@@ -1,4 +1,4 @@
-import hw from '../data/hardware.json' with { type: 'json' }
+import hw from '../data/hardware.ts'
 import stock from '../data/wares.json' with { type: 'json' }
 
 export type Slot = string

@@ -12,7 +12,7 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { createScreen } from '../display/screen'
-import hw from '../data/hardware.json' with { type: 'json' }
+import hw from '../data/hardware.ts'
 import { buildModule, moduleFiles, updateFixtures, updateHalfPanel } from './modules'
 import { manualAction } from './manualAction'
 import { doorPoses } from './door'
