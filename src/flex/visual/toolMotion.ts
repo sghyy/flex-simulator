@@ -194,13 +194,18 @@ export function toolMotion(preview: T.Group, part: InstrumentPart | 'carriage', 
     sample,
     hands(ms) {
       const t = time(ms)
-      const contact = (carriage ? smooth(t, 0, 315) : 1) * (1 - smooth(t, duration - 270, duration))
-      const brace = support(preview, left, -1, contact, (t < first + 330) !== remove)
       const carrying = !carriage && t < first
+      // The seated mount supports the instrument while the operator steps
+      // away to borrow the driver. Release after the guiding palm, then
+      // plant the brace again before the bit engages the first socket.
+      const steady = carrying ? 1 - smooth(t, first - 195, first)
+        : smooth(t, first + 35, first + 285)
+      const contact = steady * (1 - smooth(t, duration - 270, duration))
+      const brace = support(preview, left, -1, contact, (!carrying && t < first + 330) !== remove)
       if (carrying) {
         if (!remove) preview.visible = true
         if (!preview.visible) return
-        const lead = support(preview, right, 1, 1 - smooth(t, first - 260, first), remove)
+        const lead = support(preview, right, 1, 1 - smooth(t, first - 275, first - 60), remove)
         return lift(preview, [brace, lead], remove, 'mount-' + part, remove && t <= 240)
       }
       const active = T.MathUtils.clamp(Math.floor((t - first) / turnTime), 0, sockets.length - 1)
@@ -208,7 +213,7 @@ export function toolMotion(preview: T.Group, part: InstrumentPart | 'carriage', 
       const screw = preview.localToWorld(sockets[active].clone())
       const cue = marker(remove ? 'loosen' : 'tighten', screw, 0.042)
       const spin = -Math.PI * 4 * smooth(local, 400, 1410)
-      const weight = smooth(t, first, first + 320) * (1 - smooth(t, duration - 505, duration - 220))
+      const weight = smooth(t, first + 74, first + 352) * (1 - smooth(t, duration - 505, duration - 220))
       return driverFrame(driver, spin, weight, cue, brace, (t < first + 330) !== remove)
     },
     view,

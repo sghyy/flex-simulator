@@ -283,11 +283,23 @@ test('Narrow instruments, gripper and wide heads keep the same brace while the d
       const motion = toolMotion(object, part, remove)
       let origin
       let previous
+      let priorBrace
       let handoff = false
       for (let t = 0; t < motion.duration; t += 1000 / 60) {
         motion.sample(t)
         const f = motion.hands(t)
         const { lead, brace } = contacts(f)
+        // Borrowing / parking the driver clears the hands while the
+        // instrument is supported by its mount. Neither side of that
+        // transition may reinstate a fully planted brace in one frame.
+        if (priorBrace) {
+          assert.ok(Math.abs(priorBrace.weight - brace.weight) < 0.15)
+          if (priorBrace.carrying !== !!f.payload) {
+            assert.ok(priorBrace.weight < 0.03 && brace.weight < 0.03)
+            assert.ok(lead.weight < 0.03)
+          }
+        }
+        priorBrace = { weight: brace.weight, carrying: !!f.payload }
         const local = object.worldToLocal(brace.point.clone())
         origin ??= local
         assert.ok(local.distanceTo(origin) < 1e-7)
