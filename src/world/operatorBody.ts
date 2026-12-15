@@ -1,4 +1,4 @@
-import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three'
+import { MathUtils, Matrix4, Quaternion, Vector3, type Object3D } from 'three'
 
 export type OperatorPose = {
   eye: Vector3
@@ -19,9 +19,19 @@ export type ArmTarget = {
   pointing: number
   grip?: number
   pinch?: boolean
+  weight?: number
+  anchor?: Vector3
+  style?: string
+  padLift?: number
   phase: 'rest' | 'inspect' | 'reach' | 'contact' | 'withdraw' | 'grasp' | 'carry'
 }
-export type Clearance = { open: boolean; bin: boolean }
+export type Clearance = {
+  open: boolean
+  bin: boolean
+  openness?: number
+  machineRoot?: Object3D
+  mounted?: ReadonlyMap<string, Object3D>
+}
 const up = new Vector3(0, 1, 0)
 const clamp = MathUtils.clamp
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
@@ -116,6 +126,23 @@ export function shoulderAt(body: OperatorPose, side: number) {
   return body.chest.clone().addScaledVector(body.right, side * 0.18 * body.scale)
 }
 
+// When turning away near the bench, the shoulder behind the head may
+// sweep under the folded sash. Yield towards the aisle and dip only the
+// shoulder line of a tall wearer. The eye and its floor path stay fixed.
+export function clearShoulders(body: OperatorPose, env: Clearance) {
+  if (body.eye.z < 0.2 || body.eye.z > 0.86) return
+  let shift = 0, dip = 0
+  const open = MathUtils.smoothstep(env.openness ?? Number(env.open), 0.78, 1)
+  for (const side of [-1, 1]) {
+    const { x, y, z } = shoulderAt(body, side)
+    const span = MathUtils.smoothstep(x, -0.35, -0.22) * (1 - MathUtils.smoothstep(x, 0.7, 0.82))
+    shift = Math.max(shift, span * (0.285 - z))
+    dip = Math.max(dip, span * open * (y - 0.503) * (1 - MathUtils.smoothstep(z, 0.35, 0.465)))
+  }
+  body.chest.z += shift
+  body.chest.y -= dip
+}
+
 // Solve the elbow on the circle shared by two fixed-length bones.
 // When a wrist lands outside the annulus, keep the bones intact.
 export function solveArm(body: OperatorPose, target: ArmTarget) {
@@ -187,6 +214,12 @@ export function restArm(body: OperatorPose, side: -1 | 1, env: Clearance): ArmTa
     wrist.y = Math.max(wrist.y, MathUtils.lerp(wrist.y, Math.max(shoulder.y - 0.32, 0.015), bench))
     wrist.y = Math.max(wrist.y, MathUtils.lerp(wrist.y, -0.16, bin))
     wrist.addScaledVector(right, side * 0.035 * tuck)
+  }
+  // Include the forearm's sweep past each post, not just the wrist.
+  if (body.eye.z > 0.2) {
+    const span = MathUtils.smoothstep(wrist.x, -0.445, -0.31) *
+      (1 - MathUtils.smoothstep(wrist.x, 0.77, 0.905))
+    wrist.z += Math.max(0, 0.193 - wrist.z) * span
   }
   const back = up
     .clone()

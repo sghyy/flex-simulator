@@ -3,12 +3,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import leftModel from './hands/left.glb?url&inline'
 import rightModel from './hands/right.glb?url&inline'
 import { handRig } from './handRig'
+import { armClearance } from './armClearance'
 
 import { operatorCoat } from './operatorCoat'
 import {
   operatorMotion,
   bodyFrame,
   clearRaised,
+  clearShoulders,
   restArm,
   solveArm,
   wristInRange,
@@ -66,6 +68,8 @@ export function operatorHands(
   root.visible = false
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const motion = operatorMotion()
+  const clearance = armClearance()
+  let report: ReturnType<typeof clearance.sample>['report'] | undefined
   let takeOver: ((body: OperatorPose, targets: ArmTarget[]) => void) | undefined
   let pair: [Hand, Hand] | undefined
   let coat: ReturnType<typeof operatorCoat> | undefined
@@ -120,6 +124,8 @@ export function operatorHands(
     root.visible = visible = false
     inspection = inspectionEnd = touch = lastRight = undefined
     motion.reset()
+    clearance.clear()
+    report = undefined
   }
   function inspect() {
     if (!coat || !options().visible || touch) return
@@ -151,7 +157,11 @@ export function operatorHands(
           frame,
           ...[-0.055, 0.055].map((offset) => bodyFrame(eye, direction, frame.yaw + offset, options().eyeY)),
         ]
-    return frames.every((body) => targets.every((wrist) => wristInRange(body, wrist, here ? 0.002 : 0.005)))
+    const env = options()
+    return frames.every((body) => {
+      if (body !== active) clearShoulders(body, env)
+      return targets.every((wrist) => wristInRange(body, wrist, here ? 0.002 : 0.005))
+    })
   }
   function tap(u: number, v: number, commit: () => void, miss?: () => void) {
     if (!enabled() || reduced.matches) return commit()
@@ -181,6 +191,7 @@ export function operatorHands(
       opt.fast,
       reduced.matches,
     )
+    clearShoulders(body, opt)
     const targets = ([-1, 1] as const).map((side) => restArm(body, side, opt))
     if (inspection !== undefined) {
       const ms = now - inspection
@@ -232,9 +243,14 @@ export function operatorHands(
     }
     takeOver?.(body, targets)
     lastRight = targets[1]
-    arms = targets.map((t) => solveArm(body, t))
+    pair.forEach((h, i) => {
+      const { pointing, grip, pinch, style } = targets[i]
+      h.pose(pointing, grip, pinch, style === 'bar' || style === 'driver')
+    })
+    const pose = clearance.sample(body, targets, pair, opt, now, reduced.matches)
+    arms = pose.arms
+    report = pose.report
     coat.pose(body.chest, body.yaw, body.scale, arms)
-    pair.forEach((h, i) => h.pose(targets[i].pointing, targets[i].grip, targets[i].pinch))
     if (task?.commit && targets[1].phase === 'contact') {
       const run = task.commit
       task.commit = undefined
@@ -242,7 +258,7 @@ export function operatorHands(
       if (contactError < 0.0001) run()
       else task.miss?.()
     }
-    if (touch || inspection !== undefined || motion.moving) invalidate()
+    if (touch || inspection !== undefined || motion.moving || pose.moving) invalidate()
   }
   return {
     root,
@@ -270,6 +286,9 @@ export function operatorHands(
     },
     get arms() {
       return arms
+    },
+    get clearance() {
+      return report
     },
     get gesture() {
       return lastRight?.phase

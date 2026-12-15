@@ -151,8 +151,12 @@ export function handRig(model: T.Group, side: Side) {
     relaxed: T.Quaternion
     pointed: T.Quaternion
     closed: T.Quaternion
+    wrapped: T.Quaternion
     pinched: T.Quaternion
   }[] = []
+  // Keep collision samples in the wrist frame. They follow the very same
+  // articulated phalanges as the skin, including intermediate curl poses.
+  const fingers: { joint: T.Bone; centre: T.Vector3; radius: number }[] = []
   function chain(name: string, rest: Joint[], point: Joint[]) {
     const thumb = name === 'thumb'
     const names = thumb
@@ -163,9 +167,14 @@ export function handRig(model: T.Group, side: Side) {
     // rolls. Keep the four long metacarpals stationary in the palm.
     links.forEach((link, i) => (links[i - 1] ?? carpal).attach(link))
     if (!thumb) links.shift()
+    for (const [i, joint] of links.entries()) {
+      const radius = (thumb ? 0.012 : name === 'pinky-finger' ? 0.009 : 0.0105) - i * 0.0012
+      fingers.push({ joint, centre: new T.Vector3(), radius })
+    }
     let parentRest = links[0].parent!.getWorldQuaternion(new T.Quaternion())
     let parentPoint = parentRest,
       parentClosed = parentRest,
+      parentWrapped = parentRest,
       parentPinched = parentRest
     for (let i = 0; i < links.length - 1; i++) {
       const b = links[i]
@@ -187,16 +196,22 @@ export function handRig(model: T.Group, side: Side) {
       const pointed = angle(point[i])
       const closed = angle(holds[name][0][i]),
         pinched = angle(holds[name][1][i])
+      // For a round tool, close the distal joints a little further than
+      // the ordinary support pose. Keep the knuckle spacing unchanged.
+      const [curl, spread] = holds[name][0][i]
+      const wrapped = angle([curl + (thumb ? -4 : [5, 10, 21][i]), spread])
       joints.push({
         bone: b,
         relaxed: parentRest.clone().invert().multiply(relaxed),
         pointed: parentPoint.clone().invert().multiply(pointed),
         closed: parentClosed.clone().invert().multiply(closed),
+        wrapped: parentWrapped.clone().invert().multiply(wrapped),
         pinched: parentPinched.clone().invert().multiply(pinched),
       })
       parentRest = relaxed
       parentPoint = pointed
       parentClosed = closed
+      parentWrapped = wrapped
       parentPinched = pinched
     }
   }
@@ -271,14 +286,26 @@ export function handRig(model: T.Group, side: Side) {
 
   const tip = new T.Vector3()
   const meshToRoot = mesh.matrixWorld.clone()
+  const toHand = new T.Matrix4()
+  let lastPointing = -1, lastGrip = -1, lastPinch = false, lastWrapped = false
   let contact = -1
-  const pose = (pointing: number, grip = 0, pinch = false) => {
+  const pose = (pointing: number, grip = 0, pinch = false, wrapped = false) => {
     const t = T.MathUtils.clamp(pointing, 0, 1)
     for (const j of joints) {
       j.bone.quaternion.slerpQuaternions(j.relaxed, j.pointed, t)
-      if (grip > 0) j.bone.quaternion.slerp(pinch ? j.pinched : j.closed, Math.min(1, grip))
+      if (grip > 0)
+        j.bone.quaternion.slerp(pinch ? j.pinched : wrapped ? j.wrapped : j.closed, Math.min(1, grip))
     }
     root.updateMatrixWorld(true)
+    if (t !== lastPointing || grip !== lastGrip || pinch !== lastPinch || wrapped !== lastWrapped) {
+      toHand.copy(root.matrixWorld).invert()
+      for (const { joint, centre } of fingers)
+        centre.setFromMatrixPosition(joint.matrixWorld).applyMatrix4(toHand)
+      lastPointing = t
+      lastGrip = grip
+      lastPinch = pinch
+      lastWrapped = wrapped
+    }
     if (contact >= 0) mesh.getVertexPosition(contact, tip).applyMatrix4(meshToRoot)
   }
   // The XR tip joint is inside the finger. Find the actual leading vertex
@@ -299,5 +326,5 @@ export function handRig(model: T.Group, side: Side) {
   }
   if (contact < 0) throw new Error('Missing index fingertip skin')
   pose(0)
-  return { root, pose, tip, wrist }
+  return { root, pose, tip, wrist, fingers }
 }
