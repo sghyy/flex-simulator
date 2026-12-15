@@ -15,7 +15,7 @@ import {
 import { heads, hardware } from './flex/runtime/assembly'
 import type { Command, Menu } from './ui/hud'
 import type { InstrumentOverlay } from './ui/instrumentOverlay'
-import type { ManualSequence } from './manualSequence'
+import type { ManualSequence, OperatorControls } from './manualSequence'
 import type { OperatorGuide } from './world/installationCamera'
 
 // One display action may include several mechanical motions. Only the wizard
@@ -40,6 +40,7 @@ export function connectInstruments(
   invalidate: () => void,
   shadow: () => void,
   sequence: ManualSequence,
+  operator: OperatorControls,
 ) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const screen = machine.screen
@@ -50,6 +51,7 @@ export function connectInstruments(
   let choose: ((part: InstrumentPart) => void) | undefined
   function createSession() {
     const rig = createGantry(machine)
+    rig.apply(operator.maintenanceStart())
     const probe = createProbeKit(machine, rig)
     const cleared = new Set<Group>()
     // The guide asks the operator to clear the work area. Set loose objects
@@ -98,8 +100,8 @@ export function connectInstruments(
     for (const group of session.cleared) group.visible = true
     machine.serviceClearance([])
     session.rig.reset()
-    sequence.finish()
-    machine.setDoor(menu.open)
+    operator.maintenanceHome()
+    sequence.finish(menu.open)
     session = undefined
     current = undefined
     overlay = undefined
@@ -408,7 +410,7 @@ export function connectInstruments(
       }
     }
   }
-  screen.bindInstruments({ assembly: () => menu.state, play, end })
+  screen.bindInstruments({ assembly: () => menu.state, play, end, canStart: operator.canStart })
   return {
     tick,
     get pose() {

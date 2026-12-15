@@ -2,6 +2,25 @@ import type { OperatorGuide } from './world/installationCamera'
 import type { WorkStation } from './world/workPositions'
 import type { PartsTransfer } from './world/partsTransfer'
 import { marker, type HandFrame, type ManualAction, type ActionPrompt } from './flex/visual/manualAction.ts'
+import type { Engine } from './flex/engine/engine'
+import { home } from './flex/motion/gantry.ts'
+
+// The user can start a job only while the device is idle. An existing job
+// owns its intermediate door movements, including restoration on cancellation.
+export function operatorControls(manual: ManualAction, engine: Engine) {
+  return {
+    canStart: () => !engine.blocked,
+    maintenanceStart() {
+      const { x, y, left, right, extension } = engine.motion
+      return { x, y, left, right, extension }
+    },
+    maintenanceHome: () => engine.observe(engine.motion.door, home),
+    setDoor(open: boolean, animate = false) {
+      manual.setDoor(open, animate, () => engine.commitManualDoor(open))
+    },
+  }
+}
+export type OperatorControls = ReturnType<typeof operatorControls>
 
 // One transient presentation for the existing deck or instrument job.
 // Neither a second installation clock nor a second assembly is needed.
@@ -15,6 +34,7 @@ export function manualSequence(
   manualActions: () => boolean,
   paused: () => boolean,
   transfer?: PartsTransfer,
+  setDoor: OperatorControls['setDoor'] = manual.setDoor,
 ) {
   let lead = 0
   let ready: (() => void) | undefined
@@ -25,7 +45,7 @@ export function manualSequence(
   let sequence = 0
   function begin(reduce: boolean) {
     interactive = manualActions() && !reduce
-    if (!interactive) manual.setDoor(true)
+    if (!interactive) setDoor(true)
   }
   function clear() {
     skipped = false
@@ -35,18 +55,19 @@ export function manualSequence(
     seen.clear()
     sequence++
   }
-  function finish() {
+  function finish(restore?: boolean) {
     clear()
     transfer?.clear()
     manual.releaseTool()
     interactive = false
+    if (restore !== undefined) setDoor(restore)
   }
   function skip() {
     clear()
     skipped = true
     transfer?.clear()
     manual.releaseTool()
-    if (manual.openness !== 1) manual.setDoor(true)
+    if (manual.busy || manual.openness !== 1) setDoor(true)
   }
   function wait(point: ActionPrompt, station: WorkStation, done: () => void, travel?: number, arrive?: () => void) {
     const id = sequence + '-' + point.id
@@ -82,7 +103,7 @@ export function manualSequence(
     lead = guide.observe('instrument', marker('close', manual.doorPoint()))
     ready = () => {
       afterDoor = resume
-      manual.setDoor(false, true)
+      setDoor(false, true)
     }
     invalidate()
     return true
@@ -93,7 +114,7 @@ export function manualSequence(
     if (manual.openness !== 1) {
       wait(marker('open', manual.doorPoint(), 0.092), 'instrument', () => {
         afterDoor = () => show(frame, station, true)
-        manual.setDoor(true, true)
+        setDoor(true, true)
       })
       return
     }

@@ -91,6 +91,7 @@ export function manualAction(
   let sweep: {
     from: number; to: number; elapsed: number; duration: number
     initial: number; prepare: number; release: number
+    complete?: () => void
   } | undefined
   let current: HandFrame | undefined
   let driverPose: DriverPose | undefined
@@ -113,7 +114,9 @@ export function manualAction(
     const hold = duration ? inReach(openness) : initial
     return hold * (rest > 0 && release ? 1 - MathUtils.smoothstep(rest, 25, release) : 1)
   }
-  function setDoor(open: boolean, animate = false) {
+  // A replacement (skip, restore or cancellation) drops the old completion.
+  // Projection-only updates never supply a callback.
+  function setDoor(open: boolean, animate = false, complete?: () => void) {
     const end = Number(open)
     const range = Math.abs(end - openness)
     const initial = grasp()
@@ -121,12 +124,13 @@ export function manualAction(
       openness = end
       sweep = undefined
       moveDoor(end)
+      complete?.()
     } else {
       // The lift assist carries the upper arc. At the bottom, wait for
       // both hands before lifting, and for the sill before letting go.
       const prepare = range ? Math.max(0, inReach(openness) - initial) * 360 : 0
       const duration = range ? Math.max(320, range * 1950) : 0
-      sweep = { from: openness, to: end, elapsed: 0, duration, initial, prepare, release: open ? 0 : 340 }
+      sweep = { from: openness, to: end, elapsed: 0, duration, initial, prepare, release: open ? 0 : 340, complete }
       last = undefined
     }
     invalidate()
@@ -138,11 +142,14 @@ export function manualAction(
       const moving = sweep.elapsed - sweep.prepare
       const fraction = sweep.duration ? MathUtils.smoothstep(moving, 0, sweep.duration) : 1
       openness = MathUtils.lerp(sweep.from, sweep.to, fraction)
-      if (moving >= sweep.duration + sweep.release) {
+      const done = moving >= sweep.duration + sweep.release
+      const complete = done ? sweep.complete : undefined
+      if (done) {
         openness = sweep.to
         sweep = undefined
       }
       moveDoor(openness)
+      complete?.()
       invalidate()
     }
     last = now
@@ -231,8 +238,9 @@ export function manualAction(
     get opening() {
       return sweep?.to === 1
     },
-    get busy() {
-      return !!sweep
+    approachingDoor: undefined as undefined | (() => boolean),
+    get busy(): boolean {
+      return !!sweep || !!api.approachingDoor?.()
     },
     get grips(): readonly Grip[] {
       if (sweep) {

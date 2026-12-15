@@ -62,8 +62,11 @@ export function commands(
     update()
   }
   let ticket = 0
+  const { engine } = runtime.flex
   function cancel() {
-    if (runtime.flex.engine.busy) runtime.flex.engine.cancel()
+    // A menu dismissal is never a request to stop a run or resume a paused one.
+    if (engine.reserved) return
+    if (engine.busy) engine.cancel()
     if (s.busy) {
       ticket++
       machine.cancel()
@@ -87,8 +90,30 @@ export function commands(
   function snapshot(): Snapshot {
     return { state: s.state, stock: s.stock }
   }
+  // The engine has already committed and reparented the payload. Never replay
+  // a transfer as a UI edit. A contiguous batch from one run is one undo step.
+  let batch: { run: string; last: Assembly } | undefined
+  runtime.onMove((old, next) => {
+    if (old === next) return
+    const run = engine.reserved ? runtime.flex.runSession?.id : undefined
+    if (!run || batch?.run !== run || batch.last !== old) remember(history, { state: old, stock: s.stock })
+    batch = run ? { run, last: next } : undefined
+    priorSetup = undefined
+    future.length = 0
+    s.canUndo = true
+    s.canRedo = false
+    s.selected = s.tray = null
+    s.moving = false
+    s.pending = s.group = undefined
+    s.page = 0
+  })
   async function apply(command: Change | 'undo' | 'redo' | StockCommand | RunLayout, guided = false) {
-    if (s.busy || s.switching || (s.installation && !guided)) return
+    // A wizard may commit its own final edit through the same transaction as
+    // undo, quick setup and stock changes. Nothing else bypasses its lock.
+    if (s.busy || s.switching || engine.reserved || engine.busy || s.state !== runtime.flex.assembly) return
+    if (s.installation) {
+      if (!guided || typeof command === 'string' || !('expected' in command) || command.expected !== s.state) return
+    } else if (engine.blocked) return
     if (
       !guided &&
       s.environment === 'lab' &&
@@ -100,10 +125,12 @@ export function commands(
     let prepared: Awaited<ReturnType<Bench['prepare']>> | undefined
     try {
       const previous = snapshot()
+      const revision = engine.revision
       let result: Snapshot | undefined
+      let validated = false
       if (command === 'undo' || command === 'redo') result = (command === 'undo' ? history : future).at(-1)
       else if (command.kind === 'runSetup') {
-        if (previous.state !== command.initial || runtime.flex.engine.blocked) return
+        if (previous.state !== command.initial) return
         result = { ...previous, state: command.next }
       } else if (command.kind === 'restore') result = restoreSnapshot(command.value)
       else if (
@@ -112,21 +139,24 @@ export function commands(
         command.kind === 'preset' ||
         command.kind === 'install' ||
         command.kind === 'replace'
-      )
+      ) {
         result = { ...previous, state: runtime.flex.prepare(command) }
-      else result = transact(previous, s.environment, command)
+        validated = true
+      } else result = transact(previous, s.environment, command)
       if (!result || (result.state === previous.state && result.stock === previous.stock)) return
       const next = result.state
-      runtime.flex.engine.validateAssembly(next)
+      if (!validated && next !== previous.state) engine.validateAssembly(next)
       s.busy = true
       machine.screen.refreshRunSetup()
       update()
       prepared = await bench.prepare(result, s.environment)
-      if (id !== ticket) return
+      if (id !== ticket || engine.reserved || engine.busy || engine.revision !== revision ||
+          s.state !== previous.state || s.stock !== previous.stock) return
       if (next !== previous.state && !(await machine.apply(next))) return
       prepared.commit()
       prepared = undefined
       s.stock = result.stock
+      batch = undefined
       if (command === 'undo') {
         history.pop()
         remember(future, previous)
@@ -205,7 +235,8 @@ export function commands(
   machine.screen.bindRunSetup(setup.controls)
 
   function file(action: 'save' | 'load' | 'export' | 'import') {
-    if (s.busy || s.switching || s.environment !== 'show') return
+    if (s.busy || s.switching || s.environment !== 'show' ||
+        (engine.reserved && (action === 'load' || action === 'import'))) return
     try {
       if (action === 'save') {
         localStorage.setItem(storage, saveSnapshot(snapshot()))
@@ -251,7 +282,7 @@ export function commands(
     }
   }
   function tray(value: Tray | null) {
-    if (s.switching) return
+    if (s.switching || (engine.reserved && value)) return
     cancel()
     s.selected = null
     s.settingsPage = null
@@ -262,6 +293,9 @@ export function commands(
   }
   const zones = { show: false, lab: false }
   return {
+    get deviceBusy() {
+      return engine.busy || engine.reserved
+    },
     announce,
     setRunTarget: setup.setRunTarget,
     capture: mouse.capture,
@@ -294,7 +328,7 @@ export function commands(
       update()
     },
     async environment(id, focusScreen = false) {
-      if (s.switching || s.busy || id === s.environment) return
+      if (s.switching || s.busy || engine.reserved || machine.manual.busy || id === s.environment) return
       if (s.installation || machine.screen.instrumentStep) {
         announce(t('请先完成或退出安装向导', 'Finish or exit the wizard first'))
         return
@@ -378,7 +412,7 @@ export function commands(
       update()
     },
     config(slot) {
-      if (s.switching || (slot && s.environment !== 'show')) return
+      if (s.switching || (slot && (s.environment !== 'show' || engine.reserved))) return
       s.settingsPage = null
       if (slot && s.moving && s.selected) {
         void apply({ kind: 'move', from: s.selected, to: destination(s.state, s.selected, slot) ?? slot })
@@ -397,12 +431,13 @@ export function commands(
       void apply({ kind: 'preset', name })
     },
     stage(part) {
-      if (!s.selected || s.busy) return
+      if (!s.selected || s.busy || engine.reserved) return
       s.pending = part === s.state[s.selected]?.part ? undefined : part
       s.message = ''
       update()
     },
     move() {
+      if (engine.reserved) return
       s.moving = true
       s.message = ''
       update()

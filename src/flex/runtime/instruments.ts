@@ -29,6 +29,7 @@ export type InstrumentAction =
   | 'calibrateRear'
 
 export type InstrumentControls = {
+  canStart?: () => boolean
   assembly: () => Assembly
   play: (action: InstrumentAction, mount: InstrumentMount) => Promise<InstrumentPart | null>
   end: () => void

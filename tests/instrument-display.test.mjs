@@ -56,11 +56,25 @@ test('back after scanning C2 restores the chute and probe without remounting', a
   assert.equal(trace.filter((v) => v === 'attach96@left').length, 1)
 })
 
-function setup({ part = 'single50', initial = {}, effect } = {}) {
+test('A run reservation blocks all instrument wizard entry points, then releases them', () => {
+  let reserved = true
+  const { flow, trace } = setup({ canStart: () => !reserved })
+  for (const mode of ['attach', 'detach', 'calibrate']) {
+    flow.begin('left', mode)
+    assert.equal(flow.step, null)
+  }
+  assert.deepEqual(trace, [])
+  reserved = false
+  flow.begin('left', 'attach')
+  assert.equal(flow.step, 'choose')
+})
+
+function setup({ part = 'single50', initial = {}, effect, canStart } = {}) {
   const state = { ...initial }
   const trace = []
   const flow = createInstrumentFlow(
     {
+      canStart,
       assembly: () => state,
       async play(action, mount) {
         trace.push(action + '@' + mount)

@@ -7,7 +7,7 @@ import { previewContext } from './flex/visual/previewDeck'
 import { prepareInstallMotion } from './flex/visual/installMotion'
 import type { OperatorGuide } from './world/installationCamera'
 import { deckStation } from './world/workPositions'
-import { manualSequence } from './manualSequence'
+import { manualSequence, type OperatorControls } from './manualSequence'
 import { partsTransfer } from './world/partsTransfer'
 import { benchOrigin } from './world/worktop'
 import { previewUSB } from './world/installationUSB'
@@ -38,6 +38,7 @@ export function connectInstallation(
   bench: Bench,
   menu: Menu,
   actions: Command,
+  operator: OperatorControls,
   showCable: () => boolean,
   update: () => void,
   invalidate: () => void,
@@ -54,6 +55,7 @@ export function connectInstallation(
     manualActions,
     () => !!menu.installation?.paused,
     transfer,
+    operator.setDoor,
   )
   const instruments = connectInstruments(
     guide,
@@ -64,6 +66,7 @@ export function connectInstallation(
     invalidate,
     shadow,
     sequence,
+    operator,
   )
   let current: Session | undefined
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -71,12 +74,11 @@ export function connectInstallation(
     if (current !== job) return
     const returnToDisplay = sequence.interactive && job.overlay.stage === 'done'
     current = undefined
-    sequence.finish()
+    sequence.finish(menu.open)
     menu.installation = undefined
     for (const motion of job.motions) motion.dispose()
     job.loom?.dispose()
     job.plugs?.dispose()
-    machine.setDoor(menu.open)
     screen.setInstalling(false)
     if (guide.station === 'usbLeft' || guide.station === 'usbRight') {
       guide.observe(deckStation(job.overlay.slot, job.overlay.part))
@@ -203,8 +205,7 @@ export function connectInstallation(
       state !== menu.state ||
       menu.installation ||
       current ||
-      menu.busy ||
-      menu.switching
+      !operator.canStart()
     )
       return
     let owner: Session | undefined

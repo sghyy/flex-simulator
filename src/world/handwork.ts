@@ -2,6 +2,7 @@ import * as T from 'three'
 import { hexDriver } from '../flex/visual/installProps'
 import type { buildMachine } from '../flex/visual/machine'
 import type { ActionPrompt } from '../flex/visual/manualAction'
+import type { OperatorControls } from '../manualSequence'
 import { t } from '../i18n'
 import type { Command, Menu, makeHud } from '../ui/hud'
 import type { MouseLook } from '../ui/mouseLook'
@@ -48,6 +49,7 @@ type Options = {
   mouse: MouseLook
   guide: OperatorGuide
   actions: Command
+  operator: OperatorControls
   preferences: Preferences
   invalidate: () => void
   update: () => void
@@ -100,6 +102,7 @@ export function handwork(o: Options) {
     home: Rest = 'tray'
   let lastDrawer = studio.drawer
   let job: InteractionSession | undefined
+  manual.approachingDoor = () => job?.kind === 'door'
   let focus: Station | 'screen' | undefined,
     failed = false
   let raised = false,
@@ -316,7 +319,7 @@ export function handwork(o: Options) {
     look(eye, aim.clone().add(new V(-0.016, 0.018, 0)))
   }
   function door() {
-    if (menu.wizard || menu.installation || job || manual.busy) return
+    if (menu.wizard || menu.installation || job || !o.operator.canStart()) return
     if (
       menu.environment !== 'lab' ||
       menu.index >= benchCamera ||
@@ -324,7 +327,7 @@ export function handwork(o: Options) {
       reduce.matches
     ) {
       menu.open = !menu.open
-      machine.setDoor(menu.open)
+      o.operator.setDoor(menu.open)
       shadow()
       update()
       return
@@ -410,7 +413,7 @@ export function handwork(o: Options) {
       }
     } else if (done.kind === 'door') {
       menu.open = !menu.open
-      machine.setDoor(menu.open, true)
+      o.operator.setDoor(menu.open, true)
     }
     shadow()
     update()

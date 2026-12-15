@@ -46,8 +46,20 @@ function fixture(models = {}) {
   const rear = child(grip, 'jawRight', [19.5, -44.825, -183.3])
   const installed = new Map([['gripper-id', grip]])
   const rig = createGantry({ root, anchors, installed })
-  return { root, installed, rig, l, r, e, body, slide, jaw, rear }
+  return { root, anchors, installed, rig, l, r, e, body, slide, jaw, rear }
 }
+
+test('A new command or maintenance rig cannot rebase a displaced gripper slide', () => {
+  const machine = fixture()
+  const { rig, slide, jaw, rear } = machine
+  const before = [slide, jaw, rear].map(position)
+  rig.apply({ ...origin, extension: -65 })
+  const next = createGantry(machine)
+  next.apply(rig.read())
+  for (const [i, group] of [slide, jaw, rear].entries()) at(group, before[i].clone().add(mm(0, 0, -65)))
+  next.reset()
+  for (const [i, group] of [slide, jaw, rear].entries()) at(group, before[i])
+})
 
 test('maintenance uses the left mount as reference for all three instruments', () => {
   const { rig, l, r, e } = fixture()

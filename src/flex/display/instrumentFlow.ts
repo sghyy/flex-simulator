@@ -265,7 +265,7 @@ export function createInstrumentFlow(controls: InstrumentControls, refresh: () =
 
   return {
     begin(mount: InstrumentMount, mode: Operation) {
-      if (current) return
+      if (current || controls.canStart?.() === false) return
       const state = controls.assembly()
       beforeMotion = setupKeys.map((key) => state[key]?.id)
       current = session(state, mount, mode)

@@ -19,6 +19,7 @@ import { change } from './flex/runtime/assembly'
 import { buildMachine } from './flex/visual/machine'
 import { connectRuntime } from './flex/visual/connectRuntime'
 import { connectInstallation } from './installation'
+import { operatorControls } from './manualSequence'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!
 const loading = document.querySelector<HTMLDivElement>('#load')!
@@ -370,7 +371,13 @@ async function start() {
   }))
   const guide = operatorGuide(camera, canvas, machine, view, menu, update, hands)
   const mouse = mouseLook(canvas, menu, update, (message) => actions.announce(message))
-  const runtime = connectRuntime(machine,menu,update,invalidate,()=>{renderer.shadowMap.needsUpdate=true},message=>actions.announce(message))
+  const runtime = connectRuntime(
+    machine, menu, update, invalidate,
+    () => { renderer.shadowMap.needsUpdate = true },
+    (message) => actions.announce(message),
+    (on) => studio.setRailLights(on),
+  )
+  const operator = operatorControls(machine.manual, runtime.flex.engine)
   const actions = commands(
     menu,
     machine,
@@ -404,6 +411,7 @@ async function start() {
     { camera, machine, guide, view },
   )
   work = handwork({
+    operator,
     scene,
     camera,
     studio,
@@ -431,6 +439,7 @@ async function start() {
     bench,
     menu,
     actions,
+    operator,
     () => graphics.getEffectiveSettings().peripherals,
     update,
     invalidate,

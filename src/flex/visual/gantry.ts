@@ -8,12 +8,14 @@ import { home, travel, type Move } from '../motion/gantry.ts'
 type Machine = Pick<ReturnType<typeof buildMachine>, 'anchors' | 'root' | 'installed'>
 export { atServicePosition, plateRight, leg } from '../motion/gantry.ts'
 const { gantry, carriage } = hw.mounts
+// Commands and maintenance each create a rig. The neutral slide offset belongs
+// to the GLB node, even when the previous command stopped below home.
+const rest = new WeakMap<Object3D, number>()
 
 export function createGantry({ anchors, root, installed }: Machine) {
   const hasHead = () => [...installed.values()].some((o) => o.name === 'head200' || o.name === 'head1000')
   let linked = hasHead()
   let current = home
-  const rest = new WeakMap<Object3D, number>()
 
   function read() {
     return { ...current }

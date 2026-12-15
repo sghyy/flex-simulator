@@ -65,6 +65,7 @@ export type Menu = {
   open: boolean
 }
 export type Command = BenchControls & {
+  readonly deviceBusy: boolean
   setRunTarget: (target: import('../flex/runtime/runSetup').RunRequirements) => void
   commitInstallation: (command: Change) => Promise<boolean>
   announce: (message: string) => void
@@ -545,7 +546,7 @@ export function makeHud(
         38,
         actions.accept,
         'primary',
-        s.busy
+        s.busy && !actions.deviceBusy
           ? t('正在准备…', 'Preparing…')
           : s.pending === null
             ? clears
@@ -592,7 +593,7 @@ export function makeHud(
       ] as const
     ).forEach((name, i) => {
       const gx = X + i * 61
-      const enabled = !s.busy && (i > 1 || (i === 0 ? s.canUndo : s.canRedo))
+      const enabled = !s.busy && !actions.deviceBusy && (i > 1 || (i === 0 ? s.canUndo : s.canRedo))
       const hot =
         enabled &&
         add(name, gx, y + 625, 55, 34, () =>
@@ -859,7 +860,7 @@ export function makeHud(
     }
     const note = s.switching
       ? t('正在切换模式…', 'Switching modes…')
-      : s.busy
+      : s.busy && !actions.deviceBusy
         ? t('正在加载部件…', 'Loading parts…')
         : sceneMessage(s.message)
     if (!controlsHidden && note && !cues.handles(s) && (!drawing || span > 360)) {

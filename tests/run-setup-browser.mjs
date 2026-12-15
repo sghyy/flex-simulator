@@ -186,6 +186,31 @@ try {
   const api = await state()
   assert.deepEqual(viaAPI, [api.state.left.id, api.state.B1.id])
   await mode('show')
+  // An empty command queue does not release the hardware, even during pause.
+  const lock = await read(async () => {
+    const { actions, flex, machine, menu } = flexDebug
+    const run = flex.runSession
+    run.start()
+    actions.history('undo')
+    actions.door()
+    run.pause()
+    actions.preset('empty')
+    actions.config('left')
+    actions.cancel()
+    const saved = await actions.commitInstallation({ kind: 'set', slot: 'left', part: null })
+    return [run.status, flex.engine.reserved, saved, menu.open, flex.engine.motion.door, machine.manual.openness]
+  })
+  assert.deepEqual(lock, ['paused', true, false, false, 0, 0])
+  await idle()
+  assert.deepEqual(await state(), api)
+  assert.deepEqual(await read(() => {
+    const { actions, flex, machine, menu } = flexDebug
+    flex.runSession.stop()
+    actions.door()
+    const open = [menu.open, flex.engine.motion.door, machine.manual.openness]
+    actions.door()
+    return [open, [menu.open, flex.engine.motion.door, machine.manual.openness]]
+  }), [[true, 1, 1], [false, 0, 0]])
   await read(() => flexDebug.actions.history('undo'))
   await idle()
   assert.deepEqual(await state(), manual)
@@ -207,12 +232,26 @@ try {
   await tap(360, 56)
   await tap(850, 554)
   assert.equal((await state()).state.C1, undefined)
+  await read(async () => {
+    const { session } = await flexDebug.flex.prepareRun({ scope: 'dependencies', positions: { extension: 'grip' } })
+    session.start()
+  })
   await tap(926, 60)
   await tap(721, 400)
   await tap(340, 402)
   await tap(775, 432)
   await tap(775, 482)
+  await idle()
+  assert.equal(await read(() => !!flexDebug.menu.installation), false)
+  assert.equal((await state()).state.C1, undefined)
+  await read(() => flexDebug.flex.runSession.stop())
+  await tap(340, 402)
+  await tap(775, 432)
+  await tap(775, 482)
   await p.waitForFunction(() => flexDebug.installation.pose?.step === 'choose', undefined, { timeout: 45000 })
+  assert.deepEqual(await read(() => [
+    flexDebug.menu.open, flexDebug.flex.engine.motion.door, flexDebug.machine.manual.openness,
+  ]), [false, 1, 1], 'A temporary installation opening does not replace the original user preference')
   assert.equal(
     await read(async () => {
       try {
@@ -234,6 +273,9 @@ try {
   await tap(944, 62)
   await tap(360, 56)
   const byHand = await state()
+  assert.deepEqual(await read(() => [
+    flexDebug.menu.open, flexDebug.flex.engine.motion.door, flexDebug.machine.manual.openness,
+  ]), [false, 0, 0])
   assert.equal(byHand.state.C1.usbPort, 5)
   await tap(850, 554)
   assert.deepEqual(await state(), byHand)
@@ -269,6 +311,53 @@ try {
   assert.equal(await read(() => flexDebug.flex.runSession?.id), confirming)
   assert.deepEqual(await state(), byHand)
   await capture('13-ready')
+  await mode('show')
+  await read(() => flexDebug.actions.preset('empty'))
+  await idle()
+  await read(async () => {
+    const { flex, actions } = flexDebug
+    await flex.prepareRun({ positions: { extension: 'grip' } }, 'simulate')
+    const added = await actions.commitInstallation({ kind: 'set', slot: 'D1', part: 'nest_96_wellplate_2ml_deep' })
+    if (!added) throw new Error('Fixture not installed')
+    actions.config('D1')
+  })
+  const beforeTransfer = await state()
+  const movedId = beforeTransfer.state.D1.id
+  await read(async () => {
+    const { flex, actions } = flexDebug
+    const { session } = await flex.prepareRun({ positions: { extension: 'grip' } })
+    session.start()
+    const id = flex.assembly.D1.id
+    await session.execute({ commandType: 'moveLabware', id, destination: 'B2' })
+    actions.history('undo')
+    await session.execute({ commandType: 'moveLabware', id, destination: 'B1' })
+    await session.finish()
+  })
+  const moved = await state()
+  assert.equal(moved.state.B1.id, movedId)
+  assert.equal(await read(() => flexDebug.menu.selected), null)
+  async function history(which, slot) {
+    await read((which) => flexDebug.actions.history(which), which)
+    await idle()
+    const snapshot = await state()
+    if (slot) {
+      assert.equal(snapshot.state[slot]?.id, movedId)
+      assert.equal(await read(({ id, slot }) => {
+        const { machine } = flexDebug
+        return machine.installed.get(id).parent === machine.anchors.get(slot)
+      }, { id: movedId, slot }), true)
+    }
+    return snapshot
+  }
+  assert.deepEqual(await history('undo', 'D1'), beforeTransfer)
+  assert.equal((await history('undo')).state.D1, undefined, 'The preceding user edit must remain undoable')
+  assert.deepEqual(await history('redo', 'D1'), beforeTransfer)
+  assert.deepEqual(await history('redo', 'B1'), moved)
+  await read(async (id) => {
+    await flexDebug.flex.engine.execute({ commandType: 'moveLabware', id, destination: 'B2' })
+  }, movedId)
+  assert.equal((await state()).state.B2.id, movedId)
+  assert.deepEqual(await history('undo', 'B1'), moved)
   assert.deepEqual(errors, [])
   console.log(
     'PASS: physical screen taps, verify, preview, replace, undo, consumable consent, saved and custom targets, manual recheck, loader rollback, API and mesh identity',
