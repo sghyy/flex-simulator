@@ -4,7 +4,8 @@ import { Flex } from '../src/flex/api/flex.ts'
 import { supportedCommands } from '../src/flex/engine/engine.ts'
 import index from '../data/compatibility/commands/index.json' with { type: 'json' }
 import { change } from '../src/flex/runtime/assembly.ts'
-import { compare } from '../tools/upstream/compare.mjs'
+import controlFixture from './reference/controls.json' with { type: 'json' }
+import { compare, compareControls } from '../tools/upstream/compare.mjs'
 import reference from './reference/official.json' with { type: 'json' }
 
 test('each executable command has a pinned upstream definition or a local namespace', async () => {
@@ -60,6 +61,13 @@ test('the trace matches real virtual-engine results and rejects drift', async ()
   const bad = structuredClone(reference)
   bad.cases[0].state.lid_position = 'open'
   await assert.rejects(compare(bad), /state mismatch/)
+})
+test('empty-context controls retain booleans, timing units, messages and task order', async () => {
+  const rows = await compareControls()
+  assert.equal(rows.length, 8)
+  const bad = structuredClone(controlFixture)
+  bad.cases.at(-1).commands[0].params.task_ids.reverse()
+  await assert.rejects(compareControls(bad), /trace mismatch/)
 })
 test('bindings describe this protocol, not every installed device', async () => {
   const flex = new Flex(layout({ B1: 'cycler', C1: 'shaker', D1: 'shaker', left: 'single50' }))

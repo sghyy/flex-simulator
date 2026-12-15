@@ -8,6 +8,7 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import runpy
 from pathlib import Path
 import subprocess
 import sys
@@ -130,19 +131,27 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--check', action='store_true', help='compare without writing')
     mode.add_argument('--accept', metavar='SHA256', help='replace the fixture with this reviewed capture')
+    parser.add_argument('--controls', action='store_true', help='check fixed lighting and timer calls')
     args = parser.parse_args()
+    output = OUTPUT.with_name('controls.json') if args.controls else OUTPUT
     select_python()
     check_install()
     with tempfile.TemporaryDirectory(prefix='flex-virtual-') as config:
         os.environ['OT_API_CONFIG_DIR'] = config
         from opentrons import simulate
         try:
-            trace = capture(simulate)
+            if args.controls:
+                module = runpy.run_path(str(HERE / 'controls.py'))
+                if (module['COMMIT'], module['SOFTWARE'], module['LEVEL']) != (COMMIT, VERSION, LEVEL):
+                    raise SystemExit('Control fixture source mismatch')
+                trace = module['capture'](simulate)
+            else:
+                trace = capture(simulate)
         finally:
             simulate._clear_live_protocol_engine_contexts()
     data = json.dumps(trace, indent=2, allow_nan=False) + '\n'
     if args.check:
-        previous = OUTPUT.read_text(encoding='utf-8')
+        previous = output.read_text(encoding='utf-8')
         if data != previous:
             print(''.join(difflib.unified_diff(previous.splitlines(True), data.splitlines(True),
                                                fromfile='committed', tofile='captured')))
@@ -152,14 +161,15 @@ def main():
         if args.accept:
             if args.accept != digest:
                 raise SystemExit('Capture does not match the reviewed digest')
-            target = OUTPUT
+            target = output
         else:
             cache = Path(os.environ.get('FLEX_UPSTREAM_CACHE', REPO / '.cache/upstream'))
-            target = cache / 'reference' / VERSION / 'official.json'
+            target = cache / 'reference' / VERSION / output.name
             print('Review', target, 'before promoting with --accept', digest)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(data, encoding='utf-8', newline='\n')
-    print(f"Official {VERSION} Flex virtual engine, API {LEVEL}: {len(trace['cases'])} mechanical cases and {len(trace['rejected'])} rejection checked")
+    print(f"Official {VERSION} Flex virtual engine, API {LEVEL}, {output.name}, "
+          f"{len(trace['cases'])} cases and {len(trace.get('rejected', []))} rejection checked")
 
 
 if __name__ == '__main__':

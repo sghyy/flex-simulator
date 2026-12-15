@@ -10,6 +10,7 @@
 python -m venv .cache/upstream/.venv
 .cache/upstream/.venv/Scripts/python.exe -m pip install -r tools/upstream/reference/requirements.txt
 npm run upstream:reference -- --check
+npm run upstream:reference -- --controls --check
 npm run upstream:compare
 ```
 
@@ -19,7 +20,11 @@ macOS 和 Linux 使用 `.cache/upstream/.venv/bin/python` 安装依赖。自定�
 
 执行前比对发行包版本和[固定提交](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5) 中 673 份 API 源码与 50 份共享数据 Python 源码。锁文件中的 SHA-256 取自各源码目录下按相对路径升序排列的 `路径 + NUL + Git blob ID + LF` 字节序列，排除打包时生成的 `_version.py`。更换版本要从新提交的 Git 文件树重算，不能单独更新包版本。
 
-## 结果含义
+## 空场景控制对照
+
+`--controls` 选择独立的[灯光与计时样例](../../../tests/reference/controls.json)。[采集器](controls.py)只调用固定的五个界面与计时方法，共八次。它记录方法签名、版本门槛和官方引擎实际发出的命令。动态任务 ID 按创建顺序命名，等待列表保留原顺序。对照检查布尔类型、延时的秒与分钟换算、可选消息、任务身份、结果和返回类型。它不验证墙钟耗时。按默认方式生成候选后，在单独审阅摘要后才使用 `--controls --accept <SHA256>` 更新该文件。
+
+## 机械对照结果
 
 三个模块依次在同一虚拟会话中加载。记录每次方法调用产生的命令、参数和状态，将易变的模块 UUID 映射为对应槽位。仅排除初始化和装载命令。另检查 C4 非法模块位置在命令入队前即被拒绝。测试不验证未经机械模型标定的空间终点。
 

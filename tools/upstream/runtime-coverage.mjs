@@ -1,14 +1,13 @@
 // Inventory of the pinned catalog. Presence in the source index never enables a command.
 import { writeFileSync } from 'node:fs'
 import * as api from '../../src/flex/api/flex.ts'
-import { supportedCommands } from '../../src/flex/engine/engine.ts'
+import { capabilities } from './compare.mjs'
 import methods from '../../data/compatibility/mappings/index.json' with { type: 'json' }
 import upstream from '../../data/compatibility/api/index.json' with { type: 'json' }
 import definitions from '../../data/compatibility/commands/index.json' with { type: 'json' }
-import reference from '../../tests/reference/official.json' with { type: 'json' }
 import baseline from '../../src/flex/baseline.json' with { type: 'json' }
 
-const exposed = new Set(supportedCommands)
+const capability = capabilities()
 const classes = Object.fromEntries(
   Object.keys(upstream.classes).map((name) => [name, api[name]?.prototype ? 'virtual-object' : 'indexed']),
 )
@@ -31,12 +30,11 @@ const entries = Object.fromEntries(
     ]
   }),
 )
-const verified = new Set(reference.cases.flatMap((c) => c.commands.map((cmd) => cmd.commandType)))
 const commands = Object.fromEntries(
   Object.entries(definitions.commands).map(([key, d]) => [
     key,
     {
-      state: exposed.has(key) ? (verified.has(key) ? 'reference-case' : 'virtual-subset') : 'unsupported',
+      state: capability.commands[key],
       source: d.execute,
     },
   ]),
@@ -63,7 +61,7 @@ const result = {
   commands,
   aliases: definitions.aliases,
   sourceOnly: definitions.sourceOnly,
-  local: [...exposed].filter((k) => k.startsWith('simulator/')),
+  local: capability.local,
 }
 if (process.argv[2]) writeFileSync(process.argv[2], JSON.stringify(result, null, 2) + '\n')
 console.log(summary)

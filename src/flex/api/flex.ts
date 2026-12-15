@@ -1,6 +1,7 @@
 import { Device, Devices, definitionFor, robotGeometry } from '../runtime/devices.ts'
 import { change, type Assembly, type Change } from '../runtime/assembly.ts'
 import { CommandError, Engine, type Command, type Projection } from '../engine/engine.ts'
+import type { Task as ClockTask } from '../engine/clock.ts'
 import { RunSession } from '../runtime/runSession.ts'
 export { RunSession }
 export { Labware, Well, Tip } from '../runtime/spatial.ts'
@@ -209,8 +210,12 @@ export class InstrumentContext extends Device {
   get has_tip() {
     return Object.keys(this.anchors).some((n) => !!this.tip(n))
   }
-  get current_tip_source_well() {
-    return this.tip('A1')?.origin ?? null
+  current_tip_source_well() {
+    for (const nozzle of Object.keys(this.anchors)) {
+      const tip = this.tip(nozzle)
+      if (tip) return tip.origin
+    }
+    return null
   }
   private location(well: Well, nozzle: string) {
     if (
@@ -398,6 +403,33 @@ export class Flex {
   }
 }
 
+// Timestamps are virtual milliseconds relative to the device clock.
+const taskOwners = new WeakMap<Task, ClockTask>()
+export class Task {
+  constructor(data: ClockTask) {
+    taskOwners.set(this, data)
+    Object.freeze(this)
+  }
+  get id() {
+    return taskOwners.get(this)!.id
+  }
+  get created_at() {
+    return taskOwners.get(this)!.start
+  }
+  get started() {
+    return true
+  }
+  get done() {
+    return taskOwners.get(this)!.status === 'completed'
+  }
+  get cancelled() {
+    return taskOwners.get(this)!.status === 'cancelled'
+  }
+  get finished_at() {
+    return this.done ? taskOwners.get(this)!.end : null
+  }
+}
+
 export class ProtocolContext {
   readonly api_version = '2.31'
   private readonly flex: Flex
@@ -448,16 +480,27 @@ export class ProtocolContext {
   async set_rail_lights(on: boolean) {
     await this.dispatch({ commandType: 'setRailLights', on })
   }
-  async delay({ seconds = 0, minutes = 0 }: { seconds?: number; minutes?: number }) {
+  async delay({ seconds = 0, minutes = 0, msg }: { seconds?: number; minutes?: number; msg?: string } = {}) {
     if (!Number.isFinite(seconds) || !Number.isFinite(minutes) || seconds < 0 || minutes < 0)
       throw new CommandError('InvalidDuration')
-    await this.dispatch({ commandType: 'waitForDuration', durationMs: seconds * 1000 + minutes * 60000 })
+    await this.dispatch({
+      commandType: 'waitForDuration',
+      durationMs: seconds * 1000 + minutes * 60000,
+      ...(msg === undefined ? {} : { message: msg }),
+    })
   }
   async create_timer({ seconds }: { seconds: number }) {
     const id = await this.dispatch({ commandType: 'createTimer', durationMs: seconds * 1000 })
-    return Object.freeze({ id: id! })
+    const timer = id && this.flex.engine.clock.task(id)
+    if (!timer) throw new CommandError('ExpiredTimer')
+    return new Task(timer)
   }
-  async wait_for_tasks(tasks: readonly { id: string }[]) {
+  async wait_for_tasks(tasks: readonly Task[]) {
+    if (
+      !Array.isArray(tasks) ||
+      tasks.some((t) => !(t instanceof Task) || taskOwners.get(t) !== this.flex.engine.clock.task(t.id))
+    )
+      throw new CommandError('InvalidTasks')
     await this.dispatch({ commandType: 'waitForTasks', taskIds: tasks.map((t) => t.id) })
   }
   async comment(message: string) {

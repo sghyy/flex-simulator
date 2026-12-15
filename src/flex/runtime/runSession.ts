@@ -2,6 +2,7 @@ import { CommandError, type Command, type Engine } from '../engine/engine.ts'
 import type { ProtocolContext } from '../api/flex.ts'
 import type { Device } from './devices.ts'
 
+export const sessionCommands = Object.freeze(['waitForResume'])
 export type RunStatus =
   | 'ready'
   | 'running'
@@ -163,6 +164,8 @@ export class RunSession {
     if (!this.active || this.sealed)
       return Promise.reject(new CommandError(this.ready ? 'RunNotStarted' : 'RunClosed'))
     const payload = structuredClone(command)
+    // The pinned command index maps the legacy pause name to waitForResume.
+    if (payload.commandType === 'pause') payload.commandType = 'waitForResume'
     if (Array.isArray(payload.taskIds)) Object.freeze(payload.taskIds)
     const index = this.records.length
     this.records.push(
@@ -273,6 +276,12 @@ export class RunSession {
     this.current = undefined
     this.queue = []
     for (const entry of outstanding) {
+      const committed = this.engine.committed(this.records[entry.index].command)
+      if (committed) {
+        this.update(entry, { status: 'succeeded', result: committed.result, endedMs: this.engine.now })
+        entry.resolve(committed.result)
+        continue
+      }
       this.update(entry, { status: 'cancelled', error: error.name, endedMs: this.engine.now })
       entry.reject(error)
     }

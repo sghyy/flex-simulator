@@ -24,9 +24,11 @@ export type Projection = {
   changed(): void
   blocked(): boolean
 }
+type TraceFields = Record<string, string | number | boolean | readonly string[]>
 type Trace = {
   commandType: string
-  params: Record<string, string>
+  params: Readonly<TraceFields>
+  result?: Readonly<TraceFields>
   status: 'succeeded' | 'failed' | 'cancelled'
   error?: string
 }
@@ -118,6 +120,12 @@ export class Engine {
   private locationRevision = 0
   private layoutRevision = 0
   private owner?: string
+  // A synchronous command may already have committed before its promise's
+  // continuation runs. Each queued entry has a unique frozen input object.
+  private lastCommit?: Readonly<{ input: Command; result?: string }>
+  committed(input: Command) {
+    return this.lastCommit?.input === input ? this.lastCommit : undefined
+  }
   readonly clock = new SimulationClock()
   private readonly effects = new ModuleEffects()
   private manualTime = false
@@ -193,6 +201,7 @@ export class Engine {
   }
   release(runId: string) {
     if (this.owner !== runId) throw new CommandError('NotRunOwner')
+    this.lastCommit = undefined
     this.clock.release(runId)
     this.owner = undefined
     this.hold = false
@@ -341,7 +350,7 @@ export class Engine {
     if (id !== undefined && !target) throw new CommandError('ModuleNotLoadedError')
     const linked = heads.includes(this.assembly.left?.part ?? '')
     const steps: Step[] = []
-    const params: Record<string, string> = {}
+    const params: TraceFields = {}
     let nextPose = this.pose
     let resetLocations = false
     let nextDoor = this.door
@@ -358,7 +367,11 @@ export class Engine {
       const duration = command.durationMs
       if (duration === undefined || !Number.isFinite(duration) || duration < 0 || id !== undefined)
         throw new CommandError('InvalidDuration')
-      params.durationMs = String(duration)
+      if (command.message !== undefined) {
+        if (typeof command.message !== 'string') throw new CommandError('InvalidComment')
+        params.message = command.message
+      }
+      params[commandType === 'createTimer' ? 'time' : 'seconds'] = duration / 1000
       if (commandType === 'createTimer')
         sideEffect = () => {
           result = this.clock.create(duration, runId)
@@ -367,6 +380,7 @@ export class Engine {
     } else if (commandType === 'waitForTasks') {
       if (!Array.isArray(command.taskIds) || id !== undefined) throw new CommandError('InvalidTasks')
       const duration = this.clock.remaining(command.taskIds, runId)
+      params.task_ids = Object.freeze([...command.taskIds])
       steps.push({ kind: 'wait', duration })
     } else if (commandType === 'moveLabware') {
       if (!target || !command.destination) throw new CommandError('InvalidDestination')
@@ -431,7 +445,7 @@ export class Engine {
     } else if (commandType === 'setRailLights') {
       const on = command.on
       if (typeof on !== 'boolean' || id !== undefined) throw new CommandError('InvalidLights')
-      params.on = String(on)
+      params.on = on
       sideEffect = () => {
         this.lights = on
       }
@@ -505,6 +519,7 @@ export class Engine {
       this.pose = nextPose
       this.door = nextDoor
       if (resetLocations) this.locationRevision++
+      if (runId) this.lastCommit = Object.freeze({ input: command, result })
     }
     await new Promise<void>((resolve, reject) => {
       const trace: Trace = { commandType, params: Object.freeze(params), status: 'succeeded' }
@@ -516,7 +531,14 @@ export class Engine {
         started: this.now,
         elapsed: 0,
         paused: false,
-        commit,
+        commit: () => {
+          commit()
+          if (commandType === 'createTimer')
+            trace.result = Object.freeze({ task_id: result!, time: params.time })
+          else if (commandType === 'waitForTasks') trace.result = Object.freeze({ task_ids: params.task_ids })
+          else if (['comment', 'waitForDuration', 'setRailLights'].includes(commandType))
+            trace.result = Object.freeze({})
+        },
         resolve,
         reject,
       }

@@ -2,13 +2,79 @@
 // carries model/slot identities, never Python object addresses or random IDs.
 import { strict as assert } from 'node:assert'
 import { Flex } from '../../src/flex/api/flex.ts'
+import { sessionCommands } from '../../src/flex/runtime/runSession.ts'
 import { supportedCommands } from '../../src/flex/engine/engine.ts'
 import { change } from '../../src/flex/runtime/assembly.ts'
+import controls from '../../tests/reference/controls.json' with { type: 'json' }
 import saved from '../../tests/reference/official.json' with { type: 'json' }
 import baseline from '../../src/flex/baseline.json' with { type: 'json' }
 import index from '../../data/compatibility/commands/index.json' with { type: 'json' }
 import calls from '../../data/compatibility/mappings/index.json' with { type: 'json' }
 import { pathToFileURL } from 'node:url'
+
+// Normalize only ephemeral timer IDs. Parameter types, argument order,
+// return values and engine results are compared without coercion.
+export async function compareControls(reference = controls) {
+  assert.equal(reference.commit, baseline.sourceCommit)
+  assert.equal(reference.robotSoftware, baseline.robotSoftwareVersion)
+  const flex = new Flex()
+  const { session } = await flex.prepareRun({ positions: {} })
+  const tasks = new Map()
+  const ids = new Map()
+  const normalized = (id) => {
+    assert.ok(ids.has(id), 'Unknown task result')
+    return ids.get(id)
+  }
+  const results = []
+  await session.run(async (ctx) => {
+    assert.equal(reference.apiLevel, ctx.api_version)
+    for (const row of reference.cases) {
+      const before = flex.engine.history.length
+      const args = row.arguments
+      let value
+      switch (row.method) {
+        case 'set_rail_lights':
+          value = await ctx.set_rail_lights(args.on)
+          assert.equal(ctx.rail_lights_on, args.on)
+          break
+        case 'comment':
+          value = await ctx.comment(args.msg)
+          break
+        case 'delay':
+          value = await ctx.delay(args)
+          break
+        case 'create_timer': {
+          const timer = await ctx.create_timer(args)
+          assert.ok(!ids.has(timer.id))
+          const id = 'task-' + (ids.size + 1)
+          ids.set(timer.id, id)
+          tasks.set(id, timer)
+          value = { type: timer.constructor.name, id }
+          break
+        }
+        case 'wait_for_tasks': {
+          const list = args.tasks.map((id) => tasks.get(id))
+          value = await ctx.wait_for_tasks(list)
+          assert.ok(list.every((timer) => timer.done))
+          break
+        }
+        default:
+          assert.fail('Unsupported control fixture')
+      }
+      const commands = structuredClone(flex.engine.history.slice(before))
+      for (const cmd of commands) {
+        if (cmd.result?.task_id) cmd.result.task_id = normalized(cmd.result.task_id)
+        for (const record of [cmd.params, cmd.result])
+          if (record?.task_ids) record.task_ids = record.task_ids.map(normalized)
+      }
+      assert.equal(row.error, null)
+      assert.deepEqual(value ?? null, row.return)
+      assert.deepEqual(commands, row.commands, row.method + ' trace mismatch')
+      results.push({ method: row.method, commands, result: value ?? null })
+    }
+  })
+  return results
+}
 
 export async function compare(reference = saved) {
   assert.equal(reference.commit, baseline.sourceCommit)
@@ -64,13 +130,16 @@ export async function compare(reference = saved) {
     results,
     rejections: reference.rejected.length,
     publicGetterDifferences: differences,
+    controls: await compareControls(),
     capabilities: capabilities(reference),
   }
 }
 // The generated index describes upstream code. Only an explicit registration in
 // the executable engine can make a command available in this simulator.
-function capabilities(reference) {
-  const verified = new Set(reference.cases.flatMap((row) => row.commands.map((c) => c.commandType)))
+export function capabilities(reference = saved) {
+  const verified = new Set(
+    [...reference.cases, ...controls.cases].flatMap((row) => row.commands.map((c) => c.commandType)),
+  )
   return {
     commands: Object.fromEntries(
       Object.entries(index.commands).map(([name, row]) => {
@@ -78,9 +147,11 @@ function capabilities(reference) {
           ? 'reference-checked'
           : supportedCommands.includes(name)
             ? 'mechanical-subset'
-            : row.status === 'indexed'
-              ? 'unimplemented'
-              : row.status
+            : sessionCommands.includes(name)
+              ? 'session-only'
+              : row.status === 'indexed'
+                ? 'unimplemented'
+                : row.status
         return [name, status]
       }),
     ),

@@ -36,7 +36,7 @@ test('a single session retains model identity across ownership and nozzle change
     assert.equal(ctx.loaded_labwares.B1, undefined)
     assert.equal(well, plate.wells_by_name().B4)
     await tool.pick_up_tip(seat)
-    assert.equal(tool.current_tip_source_well, seat)
+    assert.equal(tool.current_tip_source_well(), seat)
     assert.equal(tip.parent, flex.pipettes.left)
     assert.ok(tool.has_tip && !seat.has_tip)
     await assert.rejects(tool.drop_tip(well), { name: 'UnsupportedTipDestination' })

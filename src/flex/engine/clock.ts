@@ -11,6 +11,10 @@ export class SimulationClock {
   private factor = 1
   private serial = 0
   private timers = new Map<string, Task>()
+  private states = new WeakMap<Task, { status: Task['status'] }>()
+  task(id: string) {
+    return this.timers.get(id)
+  }
   get now() {
     return this.time
   }
@@ -33,16 +37,18 @@ export class SimulationClock {
   create(duration: number, runId?: string) {
     if (!Number.isFinite(duration) || duration < 0) throw new RangeError('Invalid task duration')
     const id = 'timer-' + ++this.serial
-    this.timers.set(
+    const state: { status: Task['status'] } = { status: duration ? 'running' : 'completed' }
+    const task = Object.freeze({
       id,
-      Object.freeze({
-        id,
-        runId,
-        start: this.time,
-        end: this.time + duration,
-        status: duration ? 'running' : 'completed',
-      }),
-    )
+      runId,
+      start: this.time,
+      end: this.time + duration,
+      get status() {
+        return state.status
+      },
+    })
+    this.states.set(task, state)
+    this.timers.set(id, task)
     return id
   }
   remaining(ids: readonly string[], runId?: string) {
@@ -56,13 +62,16 @@ export class SimulationClock {
     return remaining
   }
   release(runId: string) {
-    for (const [id, task] of this.timers) if (task.runId === runId) this.timers.delete(id)
+    for (const [id, task] of this.timers)
+      if (task.runId === runId) {
+        if (task.status === 'running') this.states.get(task)!.status = 'cancelled'
+        this.timers.delete(id)
+      }
   }
   advance(ms: number) {
     if (!Number.isFinite(ms) || ms < 0) throw new RangeError('Invalid simulation time')
     this.time += ms
-    for (const [id, task] of this.timers)
-      if (task.status === 'running' && this.time >= task.end)
-        this.timers.set(id, Object.freeze({ ...task, status: 'completed' }))
+    for (const task of this.timers.values())
+      if (task.status === 'running' && this.time >= task.end) this.states.get(task)!.status = 'completed'
   }
 }
