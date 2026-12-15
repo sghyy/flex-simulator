@@ -15,7 +15,9 @@ npm run upstream:compare
 
 macOS 和 Linux 使用 `.cache/upstream/.venv/bin/python` 安装依赖。自定义环境时提供 `FLEX_REFERENCE_VENV`，或者在 `FLEX_UPSTREAM_CACHE` 指定的目录下创建 `.venv`。也可直接在已激活的隔离环境中运行。Python 在临时配置目录启动，提示找不到设置或皮带校准时会采用模拟默认值。
 
-`--check` 在内存里重跑并比较 [官方结果](../../../tests/reference/official.json)，有差异即失败。省略该参数会写入参考记录，升级时审阅 Git 差异后再接纳。执行前比对发行包版本和 [固定提交](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5) 中 673 份 API 源码与 50 份共享数据 Python 源码。锁文件中的 SHA-256 取自各源码目录下按相对路径升序排列的 `路径 + NUL + Git blob ID + LF` 字节序列，排除打包时生成的 `_version.py`。更换版本要从新提交的 Git 文件树重算，不能单独更新包版本。
+`--check` 在内存里重跑并比较[官方结果](../../../tests/reference/official.json)，有差异即失败。省略该参数只写入缓存中的 `reference/10.1.0/official.json`。审阅后使用 `--accept <SHA256>` 重跑，只有结果与审阅摘要一致才会替换仓库中的参考记录。
+
+执行前比对发行包版本和[固定提交](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5) 中 673 份 API 源码与 50 份共享数据 Python 源码。锁文件中的 SHA-256 取自各源码目录下按相对路径升序排列的 `路径 + NUL + Git blob ID + LF` 字节序列，排除打包时生成的 `_version.py`。更换版本要从新提交的 Git 文件树重算，不能单独更新包版本。
 
 ## 结果含义
 

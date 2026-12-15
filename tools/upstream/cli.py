@@ -33,12 +33,42 @@ def extract(version):
     return lock
 
 
+def hardware_impact(before, after, delta):
+    """Report data paths to review. Geometry flags never imply a need to remake an asset."""
+    rows = []
+    for kind, names in sorted(delta.items()):
+        for name in names:
+            if '/definitions/' not in name or not name.endswith('.json'):
+                continue
+            old = read(CACHE / before / name) if kind != 'added' else {}
+            new = read(CACHE / after / name) if kind != 'removed' else {}
+            keys = (sorted(k for k in old.keys() | new.keys() if k not in old or k not in new or old[k] != new[k])
+                    if isinstance(old, dict) and isinstance(new, dict) else ['*'])
+            if not keys:
+                continue
+            if '/liquid/' in name:
+                review = ['deferred']
+            elif '/deck/' in name:
+                review = ['assembly', 'slots', 'motion']
+            elif '/general/' in name:
+                review = ['hardwareRevision']
+            else:
+                review = ['hardwareRevision', 'geometry', 'model', 'motion']
+            rows.append(dict(source=name, change=kind, fields=keys, review=review))
+    return rows
+
+
 def diff(before, after):
     locks = [extract(v) for v in (before, after)]
     result = index['diff'](candidate(before), candidate(after))
     result.update(versions=[before, after], commits=[v['commit'] for v in locks],
                   sources=changes(*locks))
+    result['hardware'] = hardware_impact(before, after, result['sources'].get('hardware', {}))
     result['review'] = {
+        'newApiNeedsImplementation': result['api']['members']['added'],
+        'newCommandsNeedImplementation': result['commands']['requests']['added'],
+        'unchangedSignaturesReview': result['api']['implementationOnly'],
+        'unchangedRequestsReview': result['commands']['implementationOnly'],
         'behavior': ['api', 'core', 'commands', 'state', 'execution', 'mechanics'],
         'geometry': ['hardware', 'sharedPython'], 'navigation': ['display', 'server'],
         'pending': 'No new API or command is enabled by extraction.'}
@@ -50,15 +80,26 @@ def diff(before, after):
 
 
 def validate(path):
+    files(path)  # Reject partial or stale sets before reading the first artifact.
     runpy.run_path(str(HERE / 'transform/hardware.py'))['validate'](path)
     subprocess.run(['node', str(HERE / 'validate.mjs'), str(path)], check=True, cwd=REPO)
 
 
 def files(path):
-    for name in ['upstream.lock.json','definitions/hardware.json','assembly/fixtures.json','kinematics/anchors.json']:
-        yield Path(name)
-    for rel in sorted((path / 'compatibility').rglob('*.json')):
-        yield rel.relative_to(path)
+    base = ['upstream.lock.json', 'definitions/hardware.json', 'assembly/fixtures.json',
+            'kinematics/anchors.json']
+    indexes = ['api/index.json', 'commands/constraints.json', 'commands/index.json',
+               'mappings/index.json']
+    generated = path / 'compatibility'
+    actual = {f.relative_to(generated).as_posix() for f in generated.rglob('*.json')}
+    if actual != set(indexes):
+        raise ValueError(f'Unexpected or missing indexes: {actual ^ set(indexes)}')
+    expected = [Path(name) for name in base] + [Path('compatibility', name) for name in indexes]
+    for rel in expected:
+        file = path / rel
+        if not file.is_file() or file.resolve() != path.resolve() / rel:
+            raise ValueError(f'Missing or linked artifact: {rel}')
+    return expected
 
 
 def digest(path):
@@ -83,6 +124,8 @@ def promote(out, reviewed):
         try:
             for rel in files(staged):
                 dest = DATA / rel
+                if dest.resolve() != DATA.resolve() / rel:
+                    raise ValueError(f'Linked output: {rel}')
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 originals[dest] = dest.read_bytes() if dest.exists() else None
                 dest.write_bytes((staged / rel).read_bytes())

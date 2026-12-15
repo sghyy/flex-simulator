@@ -2,6 +2,7 @@
 // carries model/slot identities, never Python object addresses or random IDs.
 import { strict as assert } from 'node:assert'
 import { Flex } from '../../src/flex/api/flex.ts'
+import { supportedCommands } from '../../src/flex/engine/engine.ts'
 import { change } from '../../src/flex/runtime/assembly.ts'
 import saved from '../../tests/reference/official.json' with { type: 'json' }
 import baseline from '../../src/flex/baseline.json' with { type: 'json' }
@@ -63,7 +64,30 @@ export async function compare(reference = saved) {
     results,
     rejections: reference.rejected.length,
     publicGetterDifferences: differences,
+    capabilities: capabilities(reference),
   }
 }
+// The generated index describes upstream code. Only an explicit registration in
+// the executable engine can make a command available in this simulator.
+function capabilities(reference) {
+  const verified = new Set(reference.cases.flatMap((row) => row.commands.map((c) => c.commandType)))
+  return {
+    commands: Object.fromEntries(
+      Object.entries(index.commands).map(([name, row]) => {
+        const status = verified.has(name)
+          ? 'reference-checked'
+          : supportedCommands.includes(name)
+            ? 'mechanical-subset'
+            : row.status === 'indexed'
+              ? 'unimplemented'
+              : row.status
+        return [name, status]
+      }),
+    ),
+    aliases: index.aliases,
+    local: supportedCommands.filter((name) => name.startsWith('simulator/')),
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   console.log(JSON.stringify(await compare(), null, 2))

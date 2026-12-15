@@ -1,6 +1,6 @@
 {
   "name": "flex-simulator",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,7 +17,8 @@
     "build:review": "tsc --noEmit && vite build --mode review",
     "build:offline": "npm run build:review && node scripts/bundle-offline.mjs",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs tests/definitions/*.test.mjs",
+    "test:core": "node tests/core-browser.mjs",
     "test:showroom": "node tests/showroom-cards-browser.mjs",
     "test:prewarm": "node tests/prewarm-browser.mjs",
     "test:manual": "node tests/manual-browser.mjs",

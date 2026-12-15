@@ -127,7 +127,9 @@ def capture(simulate):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--check', action='store_true', help='compare without writing')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--check', action='store_true', help='compare without writing')
+    mode.add_argument('--accept', metavar='SHA256', help='replace the fixture with this reviewed capture')
     args = parser.parse_args()
     select_python()
     check_install()
@@ -146,8 +148,17 @@ def main():
                                                fromfile='committed', tofile='captured')))
             raise SystemExit('Reference changed')
     else:
-        OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-        OUTPUT.write_text(data, encoding='utf-8', newline='\n')
+        digest = hashlib.sha256(data.encode()).hexdigest()
+        if args.accept:
+            if args.accept != digest:
+                raise SystemExit('Capture does not match the reviewed digest')
+            target = OUTPUT
+        else:
+            cache = Path(os.environ.get('FLEX_UPSTREAM_CACHE', REPO / '.cache/upstream'))
+            target = cache / 'reference' / VERSION / 'official.json'
+            print('Review', target, 'before promoting with --accept', digest)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(data, encoding='utf-8', newline='\n')
     print(f"Official {VERSION} Flex virtual engine, API {LEVEL}: {len(trace['cases'])} mechanical cases and {len(trace['rejected'])} rejection checked")
 
 

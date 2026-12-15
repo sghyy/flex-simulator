@@ -4,7 +4,14 @@ from pathlib import Path
 from hashlib import sha256
 import json
 import re
-from fetch import CACHE, DEFAULT, PINS, verify
+from fetch import CACHE, DEFAULT, PINS, sources, verify
+
+# Reviewed selected file names and Git blob IDs. A tree manifest is cached
+# separately from its tarball, so checking its "sha" field alone is insufficient.
+INPUTS = {
+    '10.1.0': '5ad830356e077f906844f7293cb26840589686a170bd1ac685b7626abd0afe0a',
+    '9.0.0': 'ff9fd299713baa8f2c3366a6180e90268540a50f9087376d48741eeb5d19cf79',
+}
 
 
 def emit(path, value):
@@ -46,6 +53,9 @@ def layer(name):
 
 def inventory(version, out):
     t = verify(version)
+    manifest = sha256(json.dumps(sources(t), sort_keys=True).encode()).hexdigest()
+    if version in PINS and INPUTS.get(version) != manifest:
+        raise ValueError(f'Unreviewed input tree for {version}')
     counts = Counter()
     inputs = {}
     root = CACHE / version

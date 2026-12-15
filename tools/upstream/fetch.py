@@ -87,9 +87,25 @@ def fetch(version):
 
 def verify(version):
     t = tree(version)
-    for name, sha in sources(t).items():
-        p = CACHE / version / name
-        if blob(p.read_bytes()) != sha:
+    root = CACHE / version
+    expected = sources(t)
+    if not root.is_dir() or root.resolve() != CACHE.resolve() / version:
+        raise ValueError(f'Missing or linked source root: {root}')
+    for name in expected:
+        if set(name.split('/')) & {'', '.', '..'} or '\\' in name or ':' in name:
+            raise ValueError(f'Invalid source name: {name}')
+    found = set()
+    for directory, folders, files in os.walk(root):
+        for name in folders + files:
+            p = Path(directory) / name
+            if p.is_symlink() or (name in folders and not p.resolve().is_relative_to(root.resolve())):
+                raise ValueError(f'Linked reference: {p}')
+        found.update((Path(directory) / name).relative_to(root).as_posix() for name in files)
+    unexpected = {n for n in found - expected.keys() if n.lower().endswith(('.py', '.json', '.ts', '.tsx'))}
+    if unexpected or expected.keys() - found:
+        raise ValueError(f'Unexpected/missing reference: {sorted(unexpected | (expected.keys() - found))[:5]}')
+    for name, sha in expected.items():
+        if blob((root / name).read_bytes()) != sha:
             raise ValueError('Modified reference: ' + name)
     return t
 

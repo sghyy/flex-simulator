@@ -25,6 +25,10 @@
 
 [硬件数据](src/flex/data/hardware.json) 由设备定义整理，甲板位置与耗材定义参照 [Opentrons v10.1.0 的共享数据](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5/shared-data)。机载页面参照该版本重新实现，版本记录见[软件基线](src/flex/baseline.json)。发布前须另行核对数据、界面图形和品牌标识。产品名称用于标识所模拟的设备，项目未声明获得厂商认证或背书。
 
+## Opentrons 数据和接口索引
+
+`data/` 中的硬件、坐标、装配、Python 接口签名、命令约束和映射信息来自 [Opentrons v10.1.0](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5)。保留[上游许可证](public/licenses/opentrons-data/LICENSE)与[上游声明](public/licenses/opentrons-data/NOTICE)。来源文件及摘要见[版本锁](data/upstream.lock.json)。模拟器提取、筛选并转换了相关字段，加入本地型号、引用关系、模型配准和验证状态。相关记录仅反映模拟器支持范围。上游许可证不替代其他来源的模型、标识和字体各自的授权。
+
 ## 场景与烘焙资源
 
 展厅和实验室的环境图、房间几何、光照及材质贴图由项目制作。加载封面 `gallery-cover.webp` 来自模拟器画面，`occlusion.bin` 和 `equipment.bin` 由设备及配件模型烘焙生成。公开发布源码、网站或离线包时，应将这些衍生资源及其中包含的模型外观一并纳入权限核查，并随包保留适用的版权和许可声明。

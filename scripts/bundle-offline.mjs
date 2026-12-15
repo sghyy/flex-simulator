@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
 
 const dist = resolve(import.meta.dirname, '../dist')
+const { robotSoftwareVersion } = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/flex/baseline.json'), 'utf8'))
 const local = resolve(dist, 'models/local')
 const text = (file) => readFileSync(resolve(dist, file), 'utf8')
 const models = readdirSync(local)
@@ -79,7 +80,8 @@ if (
   throw new Error('Check the offline HTML template for external resources')
 }
 
-const notices = ['Three-MIT.txt', 'Public-Sans-OFL.txt', 'WebXR-generic-hand-MIT.txt'].map(
+const notices = ['Three-MIT.txt', 'Public-Sans-OFL.txt', 'WebXR-generic-hand-MIT.txt',
+  'opentrons-data/LICENSE', 'opentrons-data/NOTICE'].map(
   (name) => '<!-- ' + name + '\n' + text('licenses/' + name).replaceAll('--', '- -') + '\n-->',
 )
 const layouts = {
@@ -88,7 +90,7 @@ const layouts = {
   dual: { left: 'head200', extension: 'grip', D3: 'stackerChuteCovered' },
 }
 const presets = Object.entries(layouts).map(([key, positions]) => {
-  const layout = JSON.stringify({ format: 'flex-static/1', software: '10.1.0', positions })
+  const layout = JSON.stringify({ format: 'flex-static/1', software: robotSoftwareVersion, positions })
   return `<script id="review-layout-${key}" type="application/json">${layout}</script>`
 })
 if (!models.includes('device.glb') || !models.includes('gantry.glb')) {
