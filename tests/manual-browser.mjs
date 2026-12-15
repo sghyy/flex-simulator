@@ -230,7 +230,8 @@ try {
         frame = frames
         const sample = motionDiagnostics(hands, window.samples.at(-1), performance.now())
         window.samples.push({
-          ...sample, renderFrame: frame, load: installation.transfer.state,
+          ...sample, renderFrame: frame,
+          load: installation.transfer.state && { ...installation.transfer.state },
           stage: installation.pose?.step ?? menu.installation.instrument,
           progress: installation.pose?.progress ?? menu.installation.progress,
           cue: machine.manual.prompt?.id, task: work.state.job, moving: installation.transfer.moving,

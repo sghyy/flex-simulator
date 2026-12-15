@@ -145,7 +145,11 @@ export function deckHands(
       if (key === 'temperature' && base.matrixWorld.elements[0] > 0) {
         anchor.y += old ? 0.030 : 0.012
         anchor.z += old ? 0.018 : 0.021
-        up.set(0.25, 1, -0.30).normalize()
+        // On the front row of caddies the near face is accessible.
+        // Roll the palm onto that face instead of reaching back across
+        // the rim, especially when the working hand changes screws.
+        if (!old && anchor.z > -0.13) up.set(0.35, 1, 0.2).normalize()
+        else up.set(0.25, 1, -0.30).normalize()
       }
       const travel = step === 'align' ? (t - 0.36) / 0.64 : step === 'tighten'
         ? t / (tower ? (extras.length ? 0.76 : 1) * 0.83
