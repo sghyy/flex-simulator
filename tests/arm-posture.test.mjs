@@ -129,9 +129,14 @@ test('a short operator keeps the bracing sleeve above the lip during both C1 dri
     const driver = new Vector3(i < 54 ? -0.005 : -0.097, i < 54 ? 0.197 : 0.134, -0.15)
     gripHand(manualGrip(body, -1, brace, up, 'support', 0.28, 1), left)
     gripHand(manualGrip(body, 1, driver, up, 'driver', 0.8 * Math.sin(i / 3), 1), right)
-    const { report } = step(solver, body, [left, right], i)
+    const { arms, report } = step(solver, body, [left, right], i)
     const m = report.arms[0]
     assert.ok(m.depthMm < 1 && m.sideDeg < 35 && m.wristDeg < 60, JSON.stringify(m))
+    if (i >= 60) {
+      const sleeve = arms[0].wrist.clone().lerp(arms[0].elbow, 1 / 6)
+      const working = arms[1].wrist.clone().lerp(arms[1].elbow, 1 / 2)
+      assert.ok(sleeve.distanceTo(working) > 0.08)
+    }
   }
 })
 

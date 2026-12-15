@@ -132,6 +132,23 @@ const handAxes = [v(1, 0, 0), v(0, 1, 0), v(0, 0, 1)]
 // Inverse of the palm slope in gripHand. Roll around the shaft, not the
 // world vertical, even when a screw lies flat on the carriage.
 const shaft = [-1, 1].map((side) => v(Math.cos(0.23), 0, side * Math.sin(0.23)))
+const fromWrist = new Vector3(), otherAxis = new Vector3()
+
+// Project the working forearm onto the bracing one. Seven samples against
+// a single tapered capsule are sufficient and require no allocations.
+function crossedSleeves(arm: Joints, brace: Joints, scale: number) {
+  otherAxis.subVectors(brace.elbow, brace.wrist)
+  const inverse = 1 / otherAxis.lengthSq()
+  let depth = 0
+  for (let i = 0; i <= 6; i++) {
+    const u = i / 6
+    fromWrist.lerpVectors(arm.wrist, arm.elbow, u).sub(brace.wrist)
+    const t = MathUtils.clamp(fromWrist.dot(otherAxis) * inverse, 0, 1)
+    const radius = (0.07 + 0.023 * (u + t)) * scale
+    depth = Math.max(depth, radius - fromWrist.addScaledVector(otherAxis, -t).length())
+  }
+  return depth
+}
 function probe() {
   let depth = 0, obstacle = '', region: Region | undefined
   const push = new Vector3()
@@ -201,6 +218,7 @@ function armMotion() {
   let ready = false, releasing = false, priorWeight = 0
   function solve(
     body: OperatorPose, t: ArmTarget, fingers: readonly Finger[], obstacles: Barrier[], dt: number,
+    brace?: Joints,
   ) {
     const { anchor, style, side, phase, contactPhase } = t
     const weight = t.weight ?? (phase === 'contact' ? 1 : 0)
@@ -349,7 +367,8 @@ function armMotion() {
     const setRoll = (angle: number) =>
       arm.elbow.copy(neutral).applyAxisAngle(axis, angle).add(arm.shoulder)
     check.reset()
-    const stress = () => screen ? 0 : wristCost(arm, load)
+    const stress = () => screen ? 0 : wristCost(arm, load) +
+      (brace ? 0.65 * crossedSleeves(arm, brace, body.scale) : 0)
     let cost = check.scanSleeve(obstacles, arm, body.scale, 0.008) + stress()
     let best = 0
     if (cost > 0) {
@@ -403,7 +422,12 @@ export function armClearance() {
     const elapsed = (now - last) * 0.001
     const dt = reduced || elapsed > 0.25 ? 0 : Math.max(0, elapsed)
     last = now
-    const samples = targets.map((t, i) => controls[i].solve(body, t, hands[i].fingers, obstacles, dt))
+    let brace: Joints | undefined
+    const samples = targets.map((t, i) => {
+      const result = controls[i].solve(body, t, hands[i].fingers, obstacles, dt, t.style === 'driver' ? brace : undefined)
+      if (t.style === 'support') brace = result.arm
+      return result
+    })
     return {
       arms: samples.map((s) => s.arm),
       moving: samples.some((s) => s.moving),
