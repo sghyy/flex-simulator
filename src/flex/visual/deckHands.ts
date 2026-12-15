@@ -48,10 +48,13 @@ function pair(node: Object3D, bars: Handles, weight: number, approaching: boolea
     const localLeft = side * node.matrixWorld.elements[0] < 0
     const height = top ?? (localLeft && bars === handles.shaker ? 28 : localLeft && bars === handles.reader ? 17 : undefined)
     const contact = centre.clone().addScaledVector(axis, side * span * 0.001)
-    // With a Stacker next door there is no finger clearance beside the
-    // magnetic block. Grip the front corners of the same rim instead.
+    // The magnetic block is only 45 mm tall, with almost no clearance
+    // below its rim on the stack plate. Offset the *centre of the curled
+    // glove* from the front lip. The right palm clears the adjacent rail.
     if (bars === handles.magnetic || bars === handles['mod-magnetic']) {
-      contact.addScaledVector(axis, -side * 0.026).addScaledVector(rail, 0.043)
+      contact.addScaledVector(axis, -side * 0.030)
+        .addScaledVector(up, 0.025)
+        .addScaledVector(rail, 0.089 + side * 0.003)
     }
     if (height) contact.addScaledVector(up, (height - y) * 0.001)
     return grip(
@@ -126,10 +129,12 @@ export function deckHands(
       const old = step === 'loosen'
       // A retained cycler plate cannot be the support for a removed one.
       const plate = plates[0] ?? tile
-      const braced = old ? plate : tower && step === 'tighten' ? tower : base
+      const braced = old ? plate : base
       const [x, y, z, half] = old ? plateHandles(plate) : carrier
       const flipped = braced.matrixWorld.elements[0] < 0 ? -1 : 1
-      const at = braced === tower ? mm(282, 21, 19)
+      // The outboard tower rail is to the right of all four screws. The
+      // left hand bears on the inboard plate to avoid crossing the driver.
+      const at = tower && step === 'tighten' ? mm(98, 40, 28)
         : old ? mm(x - half, y, z)
         : mm(x - flipped * (half - 31), Math.max(y, 25), z + flipped * (key === 'cycler' ? 152 : 60))
       const anchor = braced.localToWorld(at)
@@ -175,8 +180,11 @@ export function deckHands(
       if (!plug?.parent?.visible) return { grips }
       const point = plug.localToWorld(new Vector3(-12, 0, 0))
       const axis = new Vector3(-1, 0, 0).transformDirection(plug.matrixWorld)
-      const ease = smooth(t, 0.17, 0.31) * (1 - smooth(t, 0.85, 1))
-      if (ease <= 0) return { grips }
+      const cue = marker(remove ? 'remove' : 'connect', point, 0.043, id + 'cables')
+      // Wait on the handles before either stroke. The actual hand-off
+      // starts only after the prompt, including during reverse playback.
+      const ease = smooth(t, 0.17, 0.31) * (1 - smooth(t, 0.82, 0.965))
+      if (ease <= 0) return { grips, marker: t > 0.1 && t < 0.999 ? cue : undefined }
       // The gripped ends of the two leads overlap briefly at the hand-off.
       if (t > 0.44 && t < 0.56 && plugs.every((p) => p.parent?.visible)) {
         const mix = smooth(t, 0.44, 0.56)
@@ -187,7 +195,7 @@ export function deckHands(
       target.x += side * 0.038 * Math.sin(Math.PI * ease)
       const lead = grip(target, 'plug', 1, side, axis, 0, 'lead',
         contactPhase(ease, (t < 0.5) !== remove))
-      return { grips: [lead, brace], marker: marker(remove ? 'remove' : 'connect', point, 0.043, id + 'cables') }
+      return { grips: [lead, brace], marker: cue }
     }
     if (step === 'loosen' || !module.visible) return
     if (lid?.visible && (step === 'connect' || (step === 'tighten' && t > 0.57))) {

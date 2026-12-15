@@ -1,5 +1,5 @@
-import { Box3, BoxGeometry, Group, InstancedMesh, MathUtils, Mesh, MeshStandardMaterial, Vector3, type Object3D, type PerspectiveCamera, type Scene } from 'three'
-import { marker, type ActionPrompt, type HandFrame, type ManualAction } from '../flex/visual/manualAction.ts'
+import { Box3, BoxGeometry, Group, InstancedMesh, MathUtils, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Object3D, type PerspectiveCamera, type Scene } from 'three'
+import { contactPhase, marker, type ActionPrompt, type HandFrame, type ManualAction } from '../flex/visual/manualAction.ts'
 import { layouts } from '../bench/layout.ts'
 import type { OperatorGuide } from './installationCamera'
 import type { WorkStation } from './workPositions'
@@ -7,6 +7,29 @@ import type { WorkStation } from './workPositions'
 const V = Vector3
 const ease = MathUtils.smoothstep
 type Wait = (point: ActionPrompt, station: WorkStation, resume: () => void, travel?: number) => void
+
+// Animation effort, not a mass estimate. Large parts are brought closer to
+// the body. Feet and torso finish turning before the part meets its support.
+const handling = {
+  light:   { load: 0.22, reach: 0.341, grasp: 212, lift: 495, lower: 640, settle: 65,  release: 255 },
+  regular: { load: 0.45, reach: 0.325, grasp: 246, lift: 590, lower: 724, settle: 95,  release: 298 },
+  heavy:   { load: 0.76, reach: 0.298, grasp: 280, lift: 705, lower: 835, settle: 134, release: 355 },
+  large:   { load: 1,    reach: 0.283, grasp: 310, lift: 810, lower: 920, settle: 165, release: 396 },
+}
+type CarryState = {
+  load: number
+  kind: keyof typeof handling
+  phase: 'grasp' | 'lift' | 'carry' | 'wait' | 'lower' | 'settle' | 'release'
+  leaving: boolean
+}
+
+function handlingKind(name: string, id: string): CarryState['kind'] {
+  if (name === 'mod-tower' || name === 'mod-cycler') return 'large'
+  if (/^mod-(shaker|reader|vacuum|temperature)$/.test(name) || /^mount-(head|grip)/.test(id)) return 'heavy'
+  if (/^(col\d|Install\.AccessPanel|mod-(readerLid|.*Plate|staging|collar.*|spacer.*|chuteCover))$/.test(name))
+    return 'light'
+  return 'regular'
+}
 
 // Only a moving preview. Never reparent an installed device node, consume a
 // stock slot or mutate a GLB material. Clones share the original buffers.
@@ -92,12 +115,16 @@ export function partsTransfer(
   const removed = new Set<Object3D>()
   const delivered = new Set<Object3D>()
   let active: ((delta: number) => void) | undefined
+  let state: CarryState | undefined
+  let sample: ((yaw?: number, stride?: number) => void) | undefined
   function discard(copy: Object3D) {
     copy.removeFromParent()
     copy.traverse((o) => { if (o instanceof InstancedMesh) o.dispose() })
   }
   function clear() {
     active = undefined
+    state = undefined
+    sample = undefined
     for (const { copy } of parked.values()) discard(copy)
     parked.clear()
     removed.clear()
@@ -163,53 +190,125 @@ export function partsTransfer(
     node.visible = false
     if (leaving) removed.add(node)
     else delivered.add(node)
-    const grips = frame.grips.map((g) => ({ ...g, point: g.point.clone() }))
+    const kind = handlingKind(node.name, id)
+    const profile = handling[kind]
+    const action: CarryState = { kind, phase: 'grasp', load: 0, leaving }
+    const rotation = copy.quaternion.clone()
+    const up = new V(0, 1, 0)
+    const turn = new Quaternion()
+    const grips = frame.grips.map((g) => ({ ...g, point: g.point.clone(), axis: g.axis.clone() }))
     const holding = { grips }
-    function pose(point: Vector3, weight: number) {
-      copy.position.copy(start).add(point).sub(dock)
+    // The preview, contacts and grip directions all follow one rigid
+    // transform around the grasp centre, including on a turn mid-stride.
+    function pose(point: Vector3, yaw: number, weight = 1, brace = weight) {
+      turn.setFromAxisAngle(up, yaw)
+      copy.position.copy(start).sub(dock).applyQuaternion(turn).add(point)
+      copy.quaternion.copy(turn).multiply(rotation)
       for (const [i, g] of grips.entries()) {
-        g.point.copy(frame.grips[i].point).add(point).sub(dock)
-        g.weight = weight
+        const source = frame.grips[i]
+        g.point.copy(source.point).sub(dock).applyQuaternion(turn).add(point)
+        g.axis.copy(source.axis).applyQuaternion(turn)
+        g.weight = g.role === 'brace' ? brace : weight
+        g.phase = contactPhase(g.weight, action.phase === 'grasp')
       }
       manual.present(holding)
     }
-    let elapsed = 0
-    const lift = 760
-    const approach = 860
     const handHeight = Math.max(0.09, dock.y - bounds.min.y + origin.y + 0.10)
-    // Carry in front of the operator, outside the frame posts. Interpolate
-    // in world metres. Hands and object use the exact same displacement.
-    const carry = () => new V(
-      camera.position.x, Math.max(handHeight, Math.min(0.39, camera.position.y - 0.37)),
-      Math.max(0.213, camera.position.z - 0.322),
-    )
+    const direction = new V()
+    function heading() {
+      camera.getWorldDirection(direction)
+      return Math.atan2(-direction.x, -direction.z)
+    }
+    const carried = new V()
+    function carry(yaw: number, sway: number) {
+      const sin = Math.sin(yaw), cos = Math.cos(yaw)
+      const eye = camera.position
+      // Protect the rear corner of the actual rotated load, not just the
+      // marker. Past the right post a tower must travel down the side.
+      const rear = (dock.z - bounds.min.z) * cos +
+        (sin > 0 ? bounds.max.x - dock.x : dock.x - bounds.min.x) * Math.abs(sin)
+      const x = eye.x - sin * profile.reach
+      const z = eye.z - cos * profile.reach
+      const safe = Math.max(z, 0.128 + rear)
+      const height = Math.min(0.39, eye.y - 0.34 - profile.load * 0.041)
+      return carried.set(x, Math.max(handHeight, height) + sway, MathUtils.lerp(safe, z, ease(x, 0.69, 0.98)))
+    }
+    // Pick straight up first. In reverse, align above the cradle before
+    // putting weight on it. Avoid sliding the feet across the support.
+    const point = new V()
+    function arc(end: Vector3, yaw: number, u: number) {
+      const travel = ease(u, 0.14, 1)
+      point.copy(end).lerp(carried, travel)
+      point.y = MathUtils.lerp(end.y, carried.y, ease(u, 0, 0.9)) +
+        0.047 * (ease(u, 0, 0.32) - ease(u, 0.37, 1))
+      pose(point, yaw * ease(u, 0.19, 0.89))
+    }
     const begin = () => {
-      const raised = carry()
+      state = action
+      let yaw = MathUtils.clamp(heading(), -1.18, 1.18)
+      carry(yaw, 0)
+      let elapsed = 0
+      const clasp = leaving ? 0 : profile.grasp
+      const lift = clasp + profile.lift
       let walk: number | undefined
       active = (dt) => {
         elapsed += dt
+        if (elapsed < clasp) {
+          // Support first, then close the guiding hand. Neither hand
+          // should be chasing a moving part while still approaching it.
+          pose(from, 0, ease(elapsed, 38, clasp), ease(elapsed, 0, clasp - 32))
+          return
+        }
+        action.load = profile.load * (leaving ? 1 : ease(elapsed, clasp, clasp + 135))
         if (elapsed < lift) {
-          const u = ease(elapsed, 211, lift)
-          const point = from.clone().lerp(raised, u)
-          point.y += Math.sin(Math.PI * u) * 0.044
-          pose(point, leaving ? 1 : ease(elapsed, 0, 220))
+          action.phase = 'lift'
+          arc(from, yaw, (elapsed - clasp) / profile.lift)
           return
         }
         if (walk === undefined) walk = guide.observe(station, dest)
-        pose(carry(), 1)
+        const previous = yaw
+        const envelope = ease(elapsed - lift, 0, 154) * ease(lift + walk - elapsed, 0, 154)
+        action.phase = 'carry'
+        sample = (angle = heading(), stride = 0) => {
+          // The same tick can be resampled after the view has advanced.
+          // Integrate once from the saved heading, never from the fallback.
+          const desired = MathUtils.clamp(angle, -1.18, 1.18)
+          yaw = MathUtils.damp(previous, desired, 10 - 3 * profile.load, dt / 1000)
+          const sway = Math.sin(stride * 9.5) * (0.005 - 0.003 * profile.load) * envelope
+          pose(carry(yaw, sway), yaw)
+        }
+        sample()
         if (elapsed < lift + walk) return
         active = undefined
+        action.phase = 'wait'
         wait(dest, station, () => {
-          const held = copy.position.clone().sub(start).add(dock)
           elapsed = 0
           active = (ms) => {
             elapsed += ms
-            const u = ease(elapsed, 0, approach)
-            const point = held.clone().lerp(to, u)
-            point.y += 0.042 * Math.sin(Math.PI * u)
-            pose(point, leaving ? 1 - ease(elapsed, approach, approach + 360) : 1)
-            if (elapsed < approach + (leaving ? 360 : 0)) return
+            const seat = elapsed - profile.lower
+            const release = seat - profile.settle
+            if (seat < 0) {
+              action.phase = 'lower'
+              arc(to, yaw, 1 - elapsed / profile.lower)
+              return
+            }
+            if (release < 0) {
+              action.phase = 'settle'
+              // On arrival at the device the mounting motion takes the
+              // still-held part. Only the service cradle unloads the hands.
+              if (leaving) action.load = profile.load * (1 - ease(seat, 0, profile.settle))
+              pose(to, 0)
+              return
+            }
+            if (leaving && release < profile.release) {
+              action.phase = 'release'
+              action.load = 0
+              pose(to, 0, 1 - ease(release, 0, profile.release - 42), 1 - ease(release, 45, profile.release))
+              return
+            }
+            pose(to, 0)
             active = undefined
+            state = undefined
             if (!leaving) {
               node!.visible = true
               discard(copy)
@@ -234,7 +333,13 @@ export function partsTransfer(
     move, clear, prepare, mask,
     get count() { return parked.size },
     get moving() { return !!active },
+    get state(): Readonly<CarryState> | undefined { return state },
+    syncPose(yaw?: number, stride?: number) {
+      sample?.(yaw, stride)
+      sample = undefined
+    },
     tick(dt: number) {
+      sample = undefined
       if (!active) return false
       active(dt)
       invalidate()

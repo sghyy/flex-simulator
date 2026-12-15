@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { grip } from '../flex/visual/manualAction'
+import { contactPhase, grip } from '../flex/visual/manualAction'
 import { dressing, usbSocket } from './powerModels'
 import { benchOrigin } from './worktop'
 import { usbBank } from '../bench/wiring'
@@ -95,7 +95,7 @@ export function previewUSB(scene: T.Scene, ports: number[], showCable: boolean) 
     plug.visible = !!pose.port && pose.insertion > 0
     if (!plug.visible || !pose.port) return
     const sign = pose.port > 4 ? 1 : -1
-    const u = T.MathUtils.smoothstep(pose.insertion, 0.12, 0.83)
+    const u = T.MathUtils.smoothstep(pose.insertion, 0.21, 0.77)
     plug.position.copy(portPosition(pose.port))
     plug.position.x += sign * (1 - u) * 0.086
     plug.rotation.y = sign === 1 ? 0 : Math.PI
@@ -114,18 +114,21 @@ export function previewUSB(scene: T.Scene, ports: number[], showCable: boolean) 
     used.dispose()
     root.removeFromParent()
   }
-  function hands(pose: InstallPose) {
+  function hands(pose: InstallPose, removing = false) {
     if (!pose.port || pose.step !== 'plug') return
     const axis = new T.Vector3(pose.port > 4 ? 1 : -1, 0, 0)
     const point = plug.localToWorld(new T.Vector3(22, 0, 0))
     const t = pose.insertion
-    const weight = T.MathUtils.smoothstep(t, 0, 0.16) * (1 - T.MathUtils.smoothstep(t, 0.79, 1))
+    const smooth = T.MathUtils.smoothstep
+    const weight = smooth(t, 0.018, 0.19) * (1 - smooth(t, 0.79, 0.99))
+    const approaching = (t < 0.5) !== removing
     const hand = pose.port > 4 ? 1 : -1
     // The other hand gathers slack behind the shell, clear of the sockets.
     const slack = plug.localToWorld(new T.Vector3(88, -72, -11))
-    const brace = grip(slack, 'pinch', weight, hand === 1 ? -1 : 1, axis)
-    const lead = grip(point, 'plug', weight, hand, axis)
-    return { grips: [{ ...lead, role: 'lead' as const }, { ...brace, role: 'brace' as const }] }
+    const steady = smooth(t, 0, 0.154) * (1 - smooth(t, 0.846, 1))
+    const brace = grip(slack, 'pinch', steady, hand === 1 ? -1 : 1, axis, 0, 'brace', contactPhase(steady, approaching))
+    const lead = grip(point, 'plug', weight, hand, axis, 0, 'lead', contactPhase(weight, approaching))
+    return { grips: [lead, brace] }
   }
   return { pick, sample, hands, dispose }
 }

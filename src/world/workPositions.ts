@@ -57,12 +57,21 @@ export function handStation(action: ActionPrompt, eyeY: number, station?: WorkSt
     const eye = new Vector3(Math.max(1.12, x + 0.27), eyeY, Math.max(-0.23, z + 0.245))
     return { eye, target }
   }
+  if (station === 'stacker' && action.id.endsWith('-tighten-driver')) {
+    // All four fasteners belong to the same inner track. Approach from
+    // inside the right post and leave the driver arm below the display.
+    // A shorter reach needs up to 40 mm more over the rear sockets.
+    const rear = MathUtils.smoothstep(-z, 0.15, 0.30)
+    const short = 1 - MathUtils.smoothstep(eyeY, 0.347, 0.517)
+    const eye = new Vector3(0.17 + 0.04 * short * rear, eyeY, Math.max(0.35 - rear * 0.025, z + 0.433))
+    return { eye, target }
+  }
   // The lower sash sweeps towards the viewer and then upward. Framing
   // only the closed pull would lose both hands half-way through its arc.
   if (door) {
     target.y = 0.211
     target.z = 0.35
-    return { eye: new Vector3(x, eyeY, 0.85), target }
+    return { eye: new Vector3(x, eyeY, 0.79), target }
   }
   if (action.id.startsWith('bench/')) {
     return { eye: new Vector3(x, eyeY, Math.max(0.324, z + 0.377)), target }

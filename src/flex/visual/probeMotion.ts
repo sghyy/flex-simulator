@@ -119,11 +119,15 @@ function pipetteProbe(machine: Machine, tool: Group, part: InstrumentPart) {
         // A narrow probe only needs one pinch. When it reaches the tool,
         // the other hand steadies the housing above the moving ejector.
         const t = time(ms)
-        const braceWeight = progress(t, 1730, 2160) * (1 - progress(t, duration - 260, duration))
-        const gripPoint = head ? v(-62, -167, 157) : v(-40, -143, eight ? 140 : 119)
+        // The pause at 57% redirects the operator from the pillar to the
+        // nozzle. Don't plant the support hand until that turn is over.
+        // On return it must be free before the operator faces the pillar.
+        const steady = out ? progress(t, 2210, 2710) : progress(t, 1730, 2160)
+        const braceWeight = steady * (1 - progress(t, duration - 260, duration))
+        const gripPoint = head ? v(-62, -167, 157) : v(-44, -143, eight ? 140 : 115)
         const brace = grip(tool.localToWorld(gripPoint), 'support', braceWeight, -1,
-          new Vector3(0, 1, 0).transformDirection(tool.matrixWorld), 0.44, 'brace',
-          contactPhase(braceWeight, (t < 2160) === out))
+          new Vector3(0, 1, 0).transformDirection(tool.matrixWorld), 0.30, 'brace',
+          contactPhase(braceWeight, out ? t < 2710 : t > duration - 260))
         const pickup = out ? 'probe' : 'returnProbe'
         const seat = out ? tip() : dock
         const cue =
@@ -219,14 +223,16 @@ function gripperPin(machine: Machine, tool: Group) {
       hands(ms) {
         const point = body.localToWorld(axis.clone().multiplyScalar(0.013))
         const along = axis.clone().transformDirection(body.matrixWorld)
-        const weight = progress(ms, 0, 125) * (1 - progress(ms, duration - 125, duration))
-        const lead = grip(point, 'pinch', weight, 1, along, 0, 'lead', contactPhase(weight, ms < 125))
-        const steady = progress(ms, 0, 220) * (1 - progress(ms, duration - 280, duration))
+        // The pin starts and ends at rest for 100–120 ms. Keep it held
+        // throughout the pull and seat, including on the reverse stroke.
+        const weight = progress(ms, 0, 100) * (1 - progress(ms, duration - 100, duration))
+        const lead = grip(point, 'pinch', weight, 1, along, 0, 'lead', contactPhase(weight, ms < 100))
+        const steady = progress(ms, 0, 190) * (1 - progress(ms, duration - 210, duration))
         // Stay clear of both moving jaws. The front edge of the fixed
         // housing is the same brace in the front, rear and return strokes.
         const brace = grip(tool.localToWorld(v(1, 42, 180)), 'support', steady, -1,
-          new Vector3(0, 1, 0).transformDirection(tool.matrixWorld), 0.44,
-          'brace', contactPhase(steady, ms < 220))
+          new Vector3(0, 1, 0).transformDirection(tool.matrixWorld), 0.30,
+          'brace', contactPhase(steady, ms < 190))
         const cue =
           ms < duration * 0.52
             ? marker(store ? 'returnProbe' : 'probe', point, 0.035)

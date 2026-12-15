@@ -14,7 +14,11 @@ import { createProbeKit } from '../src/flex/visual/probeMotion.ts'
 import { partsTransfer } from '../src/world/partsTransfer.ts'
 import { manualSequence } from '../src/manualSequence.ts'
 import { benchOrigin } from '../src/world/worktop.ts'
-import { deckStation } from '../src/world/workPositions.ts'
+import { deckStation, handStation } from '../src/world/workPositions.ts'
+import { handRig } from '../src/world/handRig.ts'
+import { armClearance } from '../src/world/armClearance.ts'
+import { bodyFrame, clearShoulders, restArm } from '../src/world/operatorBody.ts'
+import { gripHand, leanToContacts, manualGrip } from '../src/world/handContact.ts'
 import hardware from '../src/flex/data/hardware.json' with { type: 'json' }
 
 const loader = new GLTFLoader().register(() => ({
@@ -162,7 +166,7 @@ function serviceBench() {
   const guide = { observe: () => 180 }
   const transfer = partsTransfer(scene, camera, benchOrigin, manual, guide, () => {})
   const pieces = () => scene.children[0]?.children.filter((child) => !child.name.includes('cradle')) ?? []
-  return { scene, manual, transfer, pieces, guide }
+  return { scene, manual, transfer, pieces, guide, camera }
 }
 
 test('Full GLB removal and fitting sequences reserve all simultaneous bench locations', async () => {
@@ -382,6 +386,10 @@ test('Pinch and steady the fixed housing during probe fitting, jaw pin exchange 
         const { lead, brace } = contacts(motion.hands(ms))
         assert.equal(lead.style, 'pinch')
         assert.equal(lead.side, 1)
+        // The operator turns between the pillar and nozzle at the prompt.
+        // The brace must be free on both sides of the mid-stroke pause.
+        if (part !== 'grip' && Math.abs(ms / motion.duration - 0.57) < 0.008)
+          assert.equal(brace.weight, 0)
         steady ||= lead.weight === 1 && brace.weight === 1
       }
       assert.ok(steady)
@@ -389,4 +397,118 @@ test('Pinch and steady the fixed housing during probe fitting, jaw pin exchange 
     }
     kit.dispose()
   }
+})
+
+test('a loaded turn applies one pose to both grips and the visible GLB, then freezes at the prompt', async () => {
+  const effort = []
+  for (const [part, kind] of [['stacker', 'light'], ['magnetic', 'regular'], ['temperature', 'heavy'], ['cycler', 'large']]) {
+    const slot = fixtures[part].slots[0]
+    const { motion, incoming } = await preview(part, slot)
+    const { camera, transfer, manual, guide, pieces } = serviceBench()
+    guide.observe = () => 960
+    const source = incoming.payload
+    const local = incoming.grips.map(g => source.worldToLocal(g.point.clone()))
+    const axis = incoming.grips.map(g => g.axis.clone().transformDirection(source.matrixWorld.clone().invert()))
+    let peak = 0
+    for (const leaving of [false, true]) {
+      const frame = leaving ? { ...incoming, departing: true, marker: { ...incoming.marker, kind: 'remove' } } : incoming
+      let next
+      const wait = (cue, _, resume) => {
+        if (cue.kind === 'take') resume()
+        else next = resume
+      }
+      camera.rotation.y = 0
+      assert.ok(transfer.move(frame, deckStation(slot, part), wait))
+      const copy = pieces()[0]
+      const initial = copy.position.clone()
+      const phases = new Set()
+      let steps = 0, rotation = 0
+      const tick = () => {
+        assert.ok(++steps < 300)
+        transfer.tick(20)
+        const state = transfer.state
+        if (!state) return
+        phases.add(state.phase)
+        assert.equal(state.kind, kind)
+        peak = Math.max(peak, state.load)
+        if (state.phase === 'carry') {
+          camera.rotation.y += 0.014
+          camera.position.x += 0.008
+        }
+        transfer.syncPose(undefined, 0.008 * steps)
+        const { lead, brace } = contacts({ grips: manual.grips })
+        assert.ok(brace.weight >= lead.weight)
+        if (state.phase === 'grasp') assert.deepEqual(copy.position, initial)
+        if (state.phase === 'release') assert.equal(state.load, 0)
+        if (state.load > 0) assert.equal(lead.phase, 'contact')
+        copy.updateWorldMatrix(true, false)
+        rotation = Math.max(rotation, copy.quaternion.angleTo(source.quaternion))
+        for (const [i, g] of manual.grips.entries()) {
+          assert.ok(local[i].clone().applyMatrix4(copy.matrixWorld).distanceTo(g.point) < 1e-7)
+          assert.ok(axis[i].clone().transformDirection(copy.matrixWorld).distanceTo(g.axis) < 1e-7)
+        }
+      }
+      while (transfer.moving) tick()
+      assert.ok(rotation > 0.3)
+      assert.equal(transfer.state.phase, 'wait')
+      const still = copy.matrixWorld.clone()
+      transfer.syncPose(-0.7, 23)
+      copy.updateWorldMatrix(true, false)
+      assert.deepEqual(copy.matrixWorld, still)
+      next()
+      while (transfer.moving) tick()
+      assert.ok(phases.has('lift') && phases.has('carry') && phases.has('lower') && phases.has('settle'))
+      assert.equal(phases.has('grasp'), !leaving)
+      assert.equal(phases.has('release'), leaving)
+      assert.equal(transfer.state, undefined)
+      assert.equal(source.visible, !leaving)
+      assert.ok(copy.quaternion.angleTo(source.quaternion) < 1e-6)
+    }
+    effort.push(peak)
+    transfer.clear()
+    motion.dispose()
+  }
+  assert.ok(effort.every((v, i) => v > (effort[i - 1] ?? 0) && v <= 1))
+})
+
+test('the guided C3 magnetic block stops before release and both gloves clear the installed tower and plate', async () => {
+  const hands = await Promise.all(['left', 'right'].map(async (side) => {
+    const bytes = await readFile(new URL('../src/world/hands/' + side + '.glb', import.meta.url))
+    return handRig((await loader.parseAsync(new Uint8Array(bytes).buffer, '')).scene, side)
+  }))
+  for (const key of moduleFiles('stacker', 'C3')) await asset(key)
+  const neighbour = buildModule('stacker', 'C3', files)
+  const { motion, root } = await preview('magnetic', 'C3')
+  const [x, y, z] = hardware.mounts.C3
+  root.position.set(x, z, -y).multiplyScalar(0.001)
+  root.add(neighbour)
+  root.updateMatrixWorld(true)
+  const env = { open: true, bin: true, mounted: new Map([['C3', neighbour]]) }
+  for (const height of [0.347, 0.517, 0.797]) {
+    const solver = armClearance()
+    for (let frame = 0; frame <= 90; frame++) {
+      const progress = frame / 90
+      motion.sample('seat', progress)
+      const f = motion.hands({ leg: 0, motion: 'seat', progress }, false)
+      const { eye, target } = handStation(f.marker, height, 'deckRight')
+      // Recorded horizontal body direction, with the head looking a little further right.
+      const body = bodyFrame(eye, target.sub(eye).normalize(), -0.297, height)
+      clearShoulders(body, env)
+      const targets = f.grips.map(({ side, point, axis, style, twist, weight, phase }, i) => {
+        const t = restArm(body, side, env)
+        if (phase === 'release') assert.ok(Math.abs(f.marker.point.y - 0.043) < 1e-6)
+        gripHand(manualGrip(body, side, point, axis, style, twist, weight), t)
+        t.contactPhase = phase
+        hands[i].pose(t.pointing, t.grip, t.pinch, false, t)
+        return t
+      })
+      leanToContacts(body, targets)
+      const { report } = solver.sample(body, targets, hands, env, frame * 1000 / 60, false)
+      for (const arm of report.arms) {
+        if (arm.weight < 0.999) continue
+        assert.ok(arm.driftMm < 0.1 && arm.depthMm < 1, JSON.stringify({ height, frame, arm }))
+      }
+    }
+  }
+  motion.dispose()
 })

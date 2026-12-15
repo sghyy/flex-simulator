@@ -88,7 +88,9 @@ function magneticMotion(module: T.Group, paints: Set<T.Material>) {
     const arrival = step === 'align' ? progress : 1
     const seat = step === 'seat' ? progress : 0
     fade(smooth(arrival, 0.02, 0.43))
-    module.position.y = 0.036 * (1 - smooth(arrival, 0.05, 0.95)) + 0.09 * (1 - smooth(seat, 0, 1))
+    // Leave the final part of the stroke for the gloved hands to unload
+    // and release. The reverse stroke acquires both grips before lifting.
+    module.position.y = 0.036 * (1 - smooth(arrival, 0.05, 0.95)) + 0.09 * (1 - smooth(seat, 0, 0.79))
   }
 }
 

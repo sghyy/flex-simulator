@@ -100,13 +100,13 @@ function handles(part: InstrumentPart | 'carriage'): [Point, Point] {
   if (part === 'grip') return [[1, -36, 180], [42, 108, 176]]
   if (part.startsWith('head')) return [[-62, -157, 157], [90, -24, 157]]
   const z = part.startsWith('eight') ? 140 : 109
-  return [[-40, -142, z], [18, 16, z]]
+  return [[-44, -143, z + (part.startsWith('eight') ? 0 : 6)], [18, 16, z]]
 }
 
 function support(node: T.Object3D, local: Point, side: -1 | 1, weight: number, approaching: boolean) {
   const point = node.localToWorld(mm(local))
   const up = new T.Vector3(0, 1, 0).transformDirection(node.matrixWorld)
-  return hold(point, 'support', weight, side, up, 0.44, side === 1 ? 'lead' : 'brace',
+  return hold(point, 'support', weight, side, up, side === -1 ? 0.30 : 0.36, side === 1 ? 'lead' : 'brace',
     contactPhase(weight, approaching))
 }
 
@@ -148,8 +148,10 @@ export function toolMotion(preview: T.Group, part: InstrumentPart | 'carriage', 
   const duration = first + turnTime * sockets.length + 220
   const time = (ms: number) => (remove ? duration - ms : ms)
   const approach = grip ? 0.148 : dual ? 0.225 : 0.19
+  // Bracket the alignment stroke with a brief hold at the pins and a
+  // loaded pause at the seat. The guiding hand only lets go afterwards.
   const slide = (ms: number) =>
-    approach * (1 - smooth(ms, 90, first - 350)) + 0.012 * (1 - smooth(ms, first - 400, first - 80))
+    approach * (1 - smooth(ms, 90, first - 745)) + 0.012 * (1 - smooth(ms, first - 665, first - 340))
   function sample(ms: number) {
     const t = time(ms)
     if (!carriage) {
@@ -226,7 +228,7 @@ export function plateMotion(plate: T.Group, rig: Rig, releasePlate: boolean): Mo
       const progress = smooth(t, 0, 540)
       rig.apply({ ...start, right: T.MathUtils.lerp(plateRight, start.left, progress) })
       plate.visible = t > 350
-      plate.position.z = 0.175 * (1 - smooth(t, 350, 1700)) + 0.015 * (1 - smooth(t, 1640, 2020))
+      plate.position.z = 0.175 * (1 - smooth(t, 350, 1460)) + 0.015 * (1 - smooth(t, 1510, 1820))
     },
     hands(ms) {
       const t = releasePlate ? duration - ms : ms
