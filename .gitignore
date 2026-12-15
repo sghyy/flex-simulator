@@ -26,3 +26,9 @@ Thumbs.db
 *.psd
 *.spp
 *.kra
+
+# Development-only upstream snapshots, reports and Python environment
+.cache/
+__pycache__/
+*.pyc
+.venv/
