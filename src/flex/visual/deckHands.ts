@@ -139,12 +139,12 @@ export function deckHands(
         : mm(x - flipped * (half - 31), Math.max(y, 25), z + flipped * (key === 'cycler' ? 152 : 60))
       const anchor = braced.localToWorld(at)
       const up = new Vector3(0, 1, 0).transformDirection(braced.matrixWorld)
-      // On a left-hand temperature caddy brace the rolled front corner.
-      // Keep the heel raised and angled out so a lower elbow can clear
-      // the top of the fascia while the driver reaches the outer screw.
-      if (key === 'temperature' && step === 'tighten' && flipped === 1) {
-        anchor.y += 0.012
-        anchor.z += 0.021
+      // Brace the rolled front corner on the left bank. The broader lip
+      // of the original tile needs more room under the palm. Angle the
+      // heel out to clear the fascia on the way to the outer screw.
+      if (key === 'temperature' && base.matrixWorld.elements[0] > 0) {
+        anchor.y += old ? 0.030 : 0.012
+        anchor.z += old ? 0.018 : 0.021
         up.set(0.25, 1, -0.30).normalize()
       }
       const travel = step === 'align' ? (t - 0.36) / 0.64 : step === 'tighten'
