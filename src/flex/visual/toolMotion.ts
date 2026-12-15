@@ -1,7 +1,7 @@
 import * as T from 'three'
 import type { InstrumentPart } from '../runtime/instruments.ts'
 import type { Motion, Shot } from './instrumentMotion.ts'
-import { grip as hold, marker, driverFrame } from './manualAction.ts'
+import { contactPhase, grip as hold, marker, driverFrame, type HandFrame } from './manualAction.ts'
 import { hexDriver } from './installProps.ts'
 import { createGantry, plateRight } from './gantry.ts'
 
@@ -89,6 +89,41 @@ function cap(radius: number) {
 
 const insertion = 2150
 const turnTime = 1930
+
+// The narrow tools have no room for two palms side by side. Stagger the
+// grip vertically on the front shell so the supporting hand can stay below
+// the screw line while the other hand takes the driver. These are centres
+// of cupped gloves: the curled middle knuckle projects ~45 mm toward the
+// housing. Putting the centre on the decal sends the fingers through it.
+function handles(part: InstrumentPart | 'carriage'): [Point, Point] {
+  if (part === 'carriage') return [[18, 256, 108], [57, 346, 61]]
+  if (part === 'grip') return [[1, -36, 180], [42, 108, 176]]
+  if (part.startsWith('head')) return [[-62, -157, 157], [90, -24, 157]]
+  const z = part.startsWith('eight') ? 140 : 109
+  return [[-40, -142, z], [18, 16, z]]
+}
+
+function support(node: T.Object3D, local: Point, side: -1 | 1, weight: number, approaching: boolean) {
+  const point = node.localToWorld(mm(local))
+  const up = new T.Vector3(0, 1, 0).transformDirection(node.matrixWorld)
+  return hold(point, 'support', weight, side, up, 0.44, side === 1 ? 'lead' : 'brace',
+    contactPhase(weight, approaching))
+}
+
+function lift(
+  payload: T.Object3D,
+  grips: HandFrame['grips'],
+  remove: boolean,
+  id: string,
+  departing: boolean,
+): HandFrame {
+  const centre = grips[0].point.clone().lerp(grips[1].point, 0.5)
+  return {
+    grips, payload, departing,
+    marker: marker(remove ? 'remove' : 'place', centre, 0.057, id),
+  }
+}
+
 // Driven from absolute time, so skipping or reversing never accumulates
 // rotations or changes a real instrument's transform.
 export function toolMotion(preview: T.Group, part: InstrumentPart | 'carriage', remove: boolean): Motion {
@@ -100,6 +135,7 @@ export function toolMotion(preview: T.Group, part: InstrumentPart | 'carriage', 
   tools.name = 'Install.Tools'
   preview.add(tools)
   const sockets = fasteners(part).map(mm)
+  const [left, right] = handles(part)
   const driver = hexDriver()
   tools.add(driver)
   const heads = sockets.map(() => {
@@ -130,10 +166,16 @@ export function toolMotion(preview: T.Group, part: InstrumentPart | 'carriage', 
       face.rotateZ(-Math.PI * 4 * u)
       if (elapsed < 0 || elapsed >= turnTime) continue
       const withdrawn = 1 - smooth(elapsed, 0, 370) + smooth(elapsed, 1450, 1860)
-      // Over the first and last few frames the tool travels out of shot.
-      const distance = 0.087 * withdrawn + 0.34 * withdrawn ** 4
-      driver.visible = distance < 0.39
+      // Withdraw, then carry the same driver to the next socket in free
+      // space. Returning through the operator between each turn would jump
+      // both the wrist and the shaft. Retain the exact engagement depth.
+      const distance = 0.083 * withdrawn
+      driver.visible = true
       driver.position.copy(face.position).addScaledVector(axis, distance - 0.001)
+      if (i + 1 < sockets.length && elapsed > 1620) {
+        const next = sockets[i + 1].clone().addScaledVector(axis, 0.0025)
+        driver.position.lerp(next.addScaledVector(axis, distance - 0.001), smooth(elapsed, 1620, turnTime))
+      }
       driver.quaternion.copy(face.quaternion)
       driver.rotateX(Math.PI / 2)
     }
@@ -150,32 +192,22 @@ export function toolMotion(preview: T.Group, part: InstrumentPart | 'carriage', 
     sample,
     hands(ms) {
       const t = time(ms)
+      const contact = (carriage ? smooth(t, 0, 315) : 1) * (1 - smooth(t, duration - 270, duration))
+      const brace = support(preview, left, -1, contact, (t < first + 330) !== remove)
       const carrying = !carriage && t < first
       if (carrying) {
         if (!remove) preview.visible = true
-        const centre = preview.localToWorld(
-          mm(grip ? [22, 12, 53] : dual ? [13, -42, 102] : [-13, -55, part.startsWith('eight') ? 106 : 77]),
-        )
-        const weight = smooth(t, 0, 260) * (1 - smooth(t, first - 290, first))
-        const grips = dual
-          ? ([-1, 1] as const).map((side) =>
-              hold(
-                centre.clone().addScaledVector(new T.Vector3(1, 0, 0), side * 0.077),
-                'support',
-                weight,
-                side,
-              ),
-            )
-          : [hold(centre, 'support', weight)]
-        const cue = remove ? 'remove' : 'place'
-        return { grips, marker: marker(cue, centre, 0.057) }
+        if (!preview.visible) return
+        const lead = support(preview, right, 1, 1 - smooth(t, first - 260, first), remove)
+        return lift(preview, [brace, lead], remove, 'mount-' + part, remove && t <= 240)
       }
       const active = T.MathUtils.clamp(Math.floor((t - first) / turnTime), 0, sockets.length - 1)
       const local = t - first - active * turnTime
       const screw = preview.localToWorld(sockets[active].clone())
       const cue = marker(remove ? 'loosen' : 'tighten', screw, 0.042)
       const spin = -Math.PI * 4 * smooth(local, 400, 1410)
-      return driverFrame(driver, spin, smooth(local, 10, 350) * (1 - smooth(local, 1450, 1840)), cue)
+      const weight = smooth(t, first, first + 320) * (1 - smooth(t, duration - 505, duration - 220))
+      return driverFrame(driver, spin, weight, cue, brace, (t < first + 330) !== remove)
     },
     view,
     dispose() {
@@ -199,12 +231,10 @@ export function plateMotion(plate: T.Group, rig: Rig, releasePlate: boolean): Mo
     hands(ms) {
       const t = releasePlate ? duration - ms : ms
       if (t <= 350) return
-      const centre = plate.localToWorld(mm([13, -39, 10]))
-      const weight = smooth(t, 350, 600) * (1 - smooth(t, 1880, duration))
-      return {
-        grips: [hold(centre, 'support', weight)],
-        marker: marker(releasePlate ? 'remove' : 'place', centre),
-      }
+      const weight = 1 - smooth(t, 1880, duration)
+      const left = support(plate, [-49, -39, 60], -1, weight, releasePlate)
+      const right = support(plate, [76, -39, 60], 1, weight, releasePlate)
+      return lift(plate, [left, right], releasePlate, 'bridge-96', releasePlate && t <= 580)
     },
     view() {
       return shot(plate.parent!, [14, -39, 45], [145, 27, 820])
@@ -244,35 +274,39 @@ export function carriageMotion(rightLift: T.Object3D, rig: Rig, lock: boolean): 
 export function temporaryChute(module: T.Group) {
   const chute = module.getObjectByName('mod-chute')
   if (!chute) throw new Error('Missing chute')
+  // Both siblings travel together. Use one preview identity for the lift
+  // and return, without reparenting or translating the installed hardware.
+  const bundle = new T.Group()
+  bundle.name = 'Install.ServiceChute'
   const parts = [chute, module.getObjectByName('mod-chuteCover')].flatMap((o) =>
-    o ? [{ o, at: o.position.clone(), visible: o.visible }] : [],
+    o ? [{ o, visible: o.visible }] : [],
   )
+  for (const { o } of parts) bundle.add(o.clone())
+  const shell = bundle.children[0]
   function restore() {
-    for (const { o, at, visible } of parts) {
-      o.visible = visible
-      o.position.copy(at)
-    }
+    for (const { o, visible } of parts) o.visible = visible
+    bundle.removeFromParent()
   }
   function motion(putBack: boolean): Motion {
+    if (!bundle.parent) module.add(bundle)
+    bundle.visible = false
     const duration = 2220
     return {
       duration,
       sample(ms) {
         const t = putBack ? duration - ms : ms
-        for (const { o, at, visible } of parts) {
-          o.visible = visible && t < duration
-          o.position.copy(at)
-          o.position.y += 0.097 * smooth(t, 90, 1120)
-          o.position.z += 0.34 * smooth(t, 960, duration)
-        }
+        for (const { o, visible } of parts) o.visible = visible && t <= 0
+        bundle.visible = t > 0 && t < duration
+        bundle.position.y = 0.097 * smooth(t, 90, 1120)
+        bundle.position.z = 0.34 * smooth(t, 960, duration)
       },
       hands(ms) {
-        const centre = chute!.localToWorld(mm([64, 103, 34]))
-        const weight = smooth(ms, 0, 215) * (1 - smooth(ms, duration - 280, duration))
-        return {
-          grips: [hold(centre, 'support', weight)],
-          marker: marker(putBack ? 'place' : 'remove', centre),
-        }
+        if (!bundle.visible) return
+        const t = putBack ? duration - ms : ms
+        const weight = smooth(t, 0, 215)
+        const left = support(shell, [-20, 103, 78], -1, weight, !putBack)
+        const right = support(shell, [148, 103, 78], 1, weight, !putBack)
+        return lift(bundle, [left, right], !putBack, 'service-chute', !putBack && ms > duration - 200)
       },
       view() {
         return shot(module, [64, 118, 18], [-140, 345, 873])

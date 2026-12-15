@@ -3,7 +3,7 @@ import type { InstrumentAction, InstrumentMount, InstrumentPart } from '../runti
 import type { buildMachine } from './machine.ts'
 import type { createGantry } from './gantry.ts'
 import type { Motion } from './instrumentMotion.ts'
-import { grip, marker } from './manualAction.ts'
+import { contactPhase, grip, marker } from './manualAction.ts'
 import { scanC2 } from './probeScan.ts'
 
 type Machine = Pick<ReturnType<typeof buildMachine>, 'anchors' | 'root' | 'installed'>
@@ -113,15 +113,24 @@ function pipetteProbe(machine: Machine, tool: Group, part: InstrumentPart) {
       },
       hands(ms) {
         const point = body.localToWorld(v(0, 30, 0))
-        const weight = progress(ms, 0, 180) * (1 - progress(ms, duration - 200, duration))
-        const pose = grip(point, 'pinch', weight, 1, new Vector3(0, 1, 0), collar.rotation.y * 0.36)
+        const weight = progress(ms, 0, 180) * (1 - progress(ms, duration - 180, duration))
+        const pose = grip(point, 'pinch', weight, 1, new Vector3(0, 1, 0), collar.rotation.y * 0.36,
+          'lead', contactPhase(weight, ms < 180))
+        // A narrow probe only needs one pinch. When it reaches the tool,
+        // the other hand steadies the housing above the moving ejector.
+        const t = time(ms)
+        const braceWeight = progress(t, 1730, 2160) * (1 - progress(t, duration - 260, duration))
+        const gripPoint = head ? v(-62, -167, 157) : v(-40, -143, eight ? 140 : 109)
+        const brace = grip(tool.localToWorld(gripPoint), 'support', braceWeight, -1,
+          new Vector3(0, 1, 0).transformDirection(tool.matrixWorld), 0.44, 'brace',
+          contactPhase(braceWeight, (t < 2160) === out))
         const pickup = out ? 'probe' : 'returnProbe'
         const seat = out ? tip() : dock
         const cue =
           ms < duration * 0.57
             ? marker(pickup, point, 0.037)
             : marker('place', root.localToWorld(seat.clone().add(v(0, 30, 0))), 0.044)
-        return { grips: [pose], marker: cue }
+        return { grips: [pose, brace], marker: cue }
       },
       view(ms) {
         const t = time(ms)
@@ -210,7 +219,14 @@ function gripperPin(machine: Machine, tool: Group) {
       hands(ms) {
         const point = body.localToWorld(axis.clone().multiplyScalar(0.013))
         const along = axis.clone().transformDirection(body.matrixWorld)
-        const weight = progress(ms, 0, 150) * (1 - progress(ms, duration - 180, duration))
+        const weight = progress(ms, 0, 125) * (1 - progress(ms, duration - 125, duration))
+        const lead = grip(point, 'pinch', weight, 1, along, 0, 'lead', contactPhase(weight, ms < 125))
+        const steady = progress(ms, 0, 220) * (1 - progress(ms, duration - 280, duration))
+        // Stay clear of both moving jaws. The front edge of the fixed
+        // housing is the same brace in the front, rear and return strokes.
+        const brace = grip(tool.localToWorld(v(1, 42, 180)), 'support', steady, -1,
+          new Vector3(0, 1, 0).transformDirection(tool.matrixWorld), 0.44,
+          'brace', contactPhase(steady, ms < 220))
         const cue =
           ms < duration * 0.52
             ? marker(store ? 'returnProbe' : 'probe', point, 0.035)
@@ -226,7 +242,7 @@ function gripperPin(machine: Machine, tool: Group) {
                 ),
                 0.039,
               )
-        return { grips: [grip(point, 'pinch', weight, 1, along)], marker: cue }
+        return { grips: [lead, brace], marker: cue }
       },
       view(ms) {
         const t = time(ms)
