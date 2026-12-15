@@ -15,6 +15,7 @@ export type OperatorPose = {
   load?: number
   clavicles?: [Vector3, Vector3]
   lean?: Vector3
+  torsoTurn?: number
 }
 export type ArmTarget = {
   side: -1 | 1
@@ -27,6 +28,7 @@ export type ArmTarget = {
   anchor?: Vector3
   style?: string
   padLift?: number
+  elbowRoll?: number
   contactPhase?: 'approach' | 'contact' | 'release'
   phase: 'rest' | 'inspect' | 'reach' | 'contact' | 'withdraw' | 'grasp' | 'carry'
 }
@@ -128,7 +130,8 @@ export function operatorMotion() {
 }
 
 export function shoulderAt(body: OperatorPose, side: number) {
-  const point = body.chest.clone().addScaledVector(body.right, side * 0.18 * body.scale)
+  const across = body.torsoTurn ? body.right.clone().applyAxisAngle(up, body.torsoTurn) : body.right
+  const point = body.chest.clone().addScaledVector(across, side * 0.18 * body.scale)
   return body.clavicles ? point.add(body.clavicles[side > 0 ? 1 : 0]) : point
 }
 
@@ -172,6 +175,7 @@ export function solveArm(body: OperatorPose, target: ArmTarget) {
   const flare = 0.52 - 0.16 * (body.load ?? 0)
   const pole = right.clone().multiplyScalar(side * flare).sub(up)
   pole.applyQuaternion(new Quaternion().setFromUnitVectors(forward, dir))
+  if (target.elbowRoll) pole.applyAxisAngle(dir, target.elbowRoll)
   const elbow = shoulder.clone().addScaledVector(dir, along).addScaledVector(pole.normalize(), bend)
   return { shoulder, elbow, wrist, rotation, reachable: Math.abs(length - desired) < 0.00001 }
 }

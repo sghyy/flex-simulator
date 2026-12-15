@@ -68,6 +68,15 @@ export function gripHand(action: HandAction, target: ArmTarget) {
     const clearance = action.style === 'pad' ? 0.132 : MathUtils.lerp(arc, 0.017, screenPass)
     const nearDeck = 1 - MathUtils.smoothstep(point.y, 0.16, 0.35)
     target.wrist.y += clearance * nearDeck * Math.sin(Math.PI * weight)
+    if (action.style === 'bar' && point.x < 0.16 && point.z < -0.16) {
+      // A hanging hand must first rise on the aisle side of the lip.
+      // On release it follows the same path in reverse, clearing the rail
+      // before being lowered next to the coat.
+      const lowStart = 1 - MathUtils.smoothstep(startY, 0.025, 0.14)
+      const holdBack = (1 - MathUtils.smoothstep(weight, 0.15, 0.45)) *
+        MathUtils.smoothstep(-point.z, 0.16, 0.245)
+      target.wrist.z = MathUtils.lerp(target.wrist.z, startZ, holdBack * lowStart)
+    }
     // A tall operator carries the tool above the screen's bottom edge.
     // Drop it on the aisle side first, then feed the shaft into the bay.
     const high = screenPass * MathUtils.smoothstep(startY, 0.197, 0.259)
@@ -106,9 +115,31 @@ export function leanToContacts(body: OperatorPose, goals: ArmTarget[]) {
   // Let the reaching shoulder follow the grip before moving the whole
   // torso. With a load close in, set both shoulders back and down.
   body.clavicles = [new Vector3(), new Vector3()]
-  let inside = 0, underScreen = 0, far = 0, door = 0
+  // The left rear fastener is across the body. Turn at the waist, not
+  // the neck, advancing the tool shoulder while keeping the bracing
+  // shoulder away from the left post. The gaze and feet stay put.
+  const tool = goals.find((g) => g.style === 'driver' && g.anchor)
+  const rear = (z: number) => MathUtils.smoothstep(-z, 0.16, 0.235)
+  const towardLeft = tool?.anchor
+    ? rear(tool.anchor.z) * MathUtils.smoothstep(0.13 - tool.anchor.x, 0, 0.227) * (tool.weight ?? 0)
+    : 0
+  body.torsoTurn = 0.38 * towardLeft
+  // Lead with a raised bracing elbow so it cannot sweep down across the
+  // front rail when the right hand changes fasteners at the back.
+  const brace = goals.find((g) => g.style === 'support' && g.side === -1)
+  if (brace && tool?.anchor) {
+    const bay = 1 - MathUtils.smoothstep(tool.anchor.x, 0.155, 0.225)
+    const w = brace.weight ?? 0
+    const raised = MathUtils.smoothstep(w, 0.18, 0.8)
+    brace.elbowRoll = -(0.97 + 0.20 * Math.sin(Math.PI * w)) * bay * rear(tool.anchor.z) * raised
+  }
+  let inside = 0, underScreen = 0, underWindow = 0, far = 0, door = 0
   for (const { anchor, weight = 0, side, wrist, style } of goals) {
     if (!anchor) continue
+    if (style === 'driver' || style === 'bar') {
+      const leftBay = 1 - MathUtils.smoothstep(anchor.x, 0.155, 0.225)
+      underWindow = Math.max(underWindow, weight * leftBay * rear(anchor.z))
+    }
     inside = Math.max(inside, weight * MathUtils.smoothstep(-anchor.z, 0, 0.1))
     const deep = MathUtils.smoothstep(-anchor.z, 0.16, 0.37)
     const low = MathUtils.smoothstep(0.35 - anchor.y, 0, 0.16)
@@ -127,7 +158,8 @@ export function leanToContacts(body: OperatorPose, goals: ArmTarget[]) {
   // Start a deep reach with the chest below the display and closer to
   // the bench. The eye stays on the guide path, including comfort mode.
   // Keep this preparatory movement separate from the two-arm lean.
-  const crouch = Math.max(underScreen, 0.78 * door)
+  const crouch = Math.max(underScreen, 0.78 * door, 0.68 * underWindow)
+  origin.x -= 0.024 * towardLeft
   origin.y -= crouch * MathUtils.clamp(origin.y - 0.286, 0, 0.175)
   origin.z -= Math.max(0.068 * far, 0.06 * door)
   body.chest.copy(origin)

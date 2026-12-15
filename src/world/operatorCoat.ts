@@ -399,7 +399,7 @@ export function operatorCoat(left: T.Group, right: T.Group) {
     const across = wearer?.lean?.dot(wearer.right) ?? 0
     body.rotation.set(
       T.MathUtils.clamp(-Math.atan2(forward, 0.46 * scale), -0.49, 0.17),
-      0,
+      wearer?.torsoTurn ?? 0,
       T.MathUtils.clamp(-Math.atan2(across, 0.46 * scale), -0.29, 0.29),
     )
     branches[0](arms[0], scale)
