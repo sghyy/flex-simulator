@@ -5,6 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "upstream:fetch": "python -B tools/upstream/cli.py fetch",
+    "upstream:inventory": "python -B tools/upstream/cli.py inventory",
+    "upstream:extract": "python -B tools/upstream/cli.py extract",
+    "upstream:diff": "python -B tools/upstream/cli.py diff",
+    "upstream:validate": "python -B tools/upstream/cli.py validate",
+    "upstream:reference": "python -B tools/upstream/reference/run.py",
+    "upstream:compare": "node --experimental-strip-types tools/upstream/compare.mjs",
+    "upstream:build": "python -B tools/upstream/cli.py build",
     "build": "tsc --noEmit && vite build",
     "build:review": "tsc --noEmit && vite build --mode review",
     "build:offline": "npm run build:review && node scripts/bundle-offline.mjs",
@@ -36,8 +44,10 @@
   },
   "devDependencies": {
     "@types/three": "^0.187.0",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "playwright-core": "^1.56.0",
     "typescript": "~5.9.3",
-    "vite": "^7.3.0",
-    "playwright-core": "^1.56.0"
+    "vite": "^7.3.0"
   }
 }
