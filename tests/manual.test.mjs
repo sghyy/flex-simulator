@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, PerspectiveCamera, Vector3 } from 'three'
-import { manualAction, driverFrame, marker } from '../src/flex/visual/manualAction.ts'
+import { manualAction, driverFrame, grip, marker } from '../src/flex/visual/manualAction.ts'
 import { deckHands } from '../src/flex/visual/deckHands.ts'
 import { manualSequence } from '../src/manualSequence.ts'
 
@@ -37,6 +37,30 @@ function setup() {
   return { manual, state, sequence, settle }
 }
 const flush = () => new Promise((resolve) => setImmediate(resolve))
+test('Both grips stay on a supported part during a cable or pin hand-off and user wait', () => {
+  for (const [kind, id, style] of [
+    ['remove', '0-cables', 'bar'],
+    ['connect', '1-cables', 'plug'],
+    ['place', '1-pin', 'pinch'],
+  ]) {
+    const { manual, sequence, settle } = setup()
+    manual.setDoor(true)
+    sequence.begin(false)
+    const frame = {
+      marker: marker(kind, point, 0.05, id),
+      grips: [grip(point, style, 1), grip(point.clone().addScalar(0.1), 'support', 1, -1)],
+    }
+    sequence.show(frame, 'instrument')
+    assert.equal(manual.grips, frame.grips)
+    settle()
+    assert.equal(manual.grips, frame.grips)
+    assert.equal(manual.activate(), true)
+    assert.equal(manual.grips, frame.grips)
+    sequence.finish()
+    assert.equal(manual.grips.length, 0)
+  }
+})
+
 test('Window recovery preserves the original open state and has no extra stops after skip', () => {
   const { manual, sequence, state, settle } = setup()
   manual.setDoor(true)
@@ -47,7 +71,7 @@ test('Window recovery preserves the original open state and has no extra stops a
   assert.equal(sequence.restoreWindow(false, resume), true)
   settle()
   assert.ok(manual.busy)
-  for (let t = 0; t < 2100; t += 100) manual.tick(t, false)
+  for (let t = 0; t < 2500; t += 100) manual.tick(t, false)
   settle()
   assert.equal(resumed, 1)
   assert.equal(state.door, 0)
@@ -151,7 +175,7 @@ test('Point selection works on the active projected target and rejects clicks wh
   state.paused = false
   assert.equal(m.activate(), true)
   assert.equal(m.activate(), false)
-  for (let t = 0; t < 2100; t += 100) m.tick(t, false)
+  for (let t = 0; t < 2500; t += 100) m.tick(t, false)
   settle()
   assert.equal(m.prompt.kind, 'place')
   assert.equal(m.activate(), true)

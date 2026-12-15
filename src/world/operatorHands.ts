@@ -172,13 +172,14 @@ export function operatorHands(
     contactError = undefined
     invalidate()
   }
-  function tick(now: number, active: boolean) {
+  function tick(now: number, active: boolean, paused = false) {
     if (!pair || !coat) return
     const opt = options()
     if (!active || !opt.visible) {
       if (visible || touch || inspection !== undefined) clear()
       return
     }
+    if (paused && visible && !touch) return
     if (!opt.allowTouch) touch = undefined
     if (opt.guided || opt.menuOpen) inspection = inspectionEnd = undefined
     root.visible = visible = true
@@ -245,12 +246,12 @@ export function operatorHands(
     lastRight = targets[1]
     pair.forEach((h, i) => {
       const { pointing, grip, pinch, style } = targets[i]
-      h.pose(pointing, grip, pinch, style === 'bar' || style === 'driver')
+      h.pose(pointing, grip, pinch, style === 'bar' || style === 'driver', targets[i])
     })
     const pose = clearance.sample(body, targets, pair, opt, now, reduced.matches)
     arms = pose.arms
     report = pose.report
-    coat.pose(body.chest, body.yaw, body.scale, arms)
+    coat.pose(body.chest, body.yaw, body.scale, arms, body)
     if (task?.commit && targets[1].phase === 'contact') {
       const run = task.commit
       task.commit = undefined

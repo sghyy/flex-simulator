@@ -5,6 +5,10 @@ type XYZ = [number, number, number]
 type XZ = [number, number]
 type Station = { position: XZ; target: XYZ; stepBack?: XZ }
 
+// Stand outside the outward sweep while retaining a two-handed reach
+// to the closed lip. Shared by free exploration and guided assembly.
+export const sashStandZ = 0.79
+
 // World metres, Y up. A station defines only the floor coordinates and
 // direction of gaze. Eye height is always the user's standing preference.
 const stations = {
@@ -71,7 +75,7 @@ export function handStation(action: ActionPrompt, eyeY: number, station?: WorkSt
   if (door) {
     target.y = 0.211
     target.z = 0.35
-    return { eye: new Vector3(x, eyeY, 0.79), target }
+    return { eye: new Vector3(x, eyeY, sashStandZ), target }
   }
   if (action.id.startsWith('bench/')) {
     return { eye: new Vector3(x, eyeY, Math.max(0.324, z + 0.377)), target }

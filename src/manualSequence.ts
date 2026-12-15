@@ -110,7 +110,11 @@ export function manualSequence(
         // For a drop the same held object must remain in the hand.
         const support = frame.grips.filter((g) => g.role === 'brace')
         const driving = cue.kind === 'loosen' || cue.kind === 'tighten'
-        if (cue.kind === 'place') manual.present({ grips: frame.grips.filter(g => g.role !== 'brace') })
+        // Keep both supporting contacts through a cable hand-off or pin
+        // placement. A prompt must not make the load disappear from one hand.
+        if (cue.id.endsWith('-cables') || (cue.kind === 'place' && frame.grips.some(g => g.style === 'pinch')))
+          manual.present(frame)
+        else if (cue.kind === 'place') manual.present({ grips: frame.grips.filter(g => g.role !== 'brace') })
         else if (support.length && !driving && cue.kind === 'connect') manual.present({ grips: support })
         else manual.present()
         if (frame.tool) frame.tool.visible = false

@@ -10,7 +10,9 @@ import { benchCamera, type viewController } from './camera'
 import type { makeStudio } from './studio'
 import type { OperatorGuide } from './installationCamera'
 import type { OperatorHands } from './operatorHands'
-import { bodyFrame, solveArm, type ArmTarget, type OperatorPose } from './operatorBody'
+import { bodyFrame, restArm, solveArm, type ArmTarget, type OperatorPose } from './operatorBody'
+import type { PartsTransfer } from './partsTransfer'
+import { sashStandZ } from './workPositions'
 import {
   carryPose,
   driverPose,
@@ -113,6 +115,8 @@ export function handwork(o: Options) {
   let borrow: { finish: () => void; park: boolean; signal: AbortSignal } | undefined
   let wasBusy = false
   let overlay: string | undefined
+  let stride = 0, load = 0, padLift = 0
+  let seated = false
   let holdingPose: { point: T.Vector3; rotation: T.Quaternion } | undefined
   const baseEye = new V(),
     baseRotation = new Q()
@@ -135,6 +139,8 @@ export function handwork(o: Options) {
   )
   promptRing.name = 'Manual contact'
   promptRing.visible = false
+  let pointed: ActionPrompt | undefined
+  let acceptedAt = -Infinity
   scene.add(promptRing)
   function resetCamera() {
     if (!adjusted) return
@@ -323,7 +329,7 @@ export function handwork(o: Options) {
       update()
       return
     }
-    const dest = new V(0.232, view.eyeHeight, 0.85)
+    const dest = new V(0.232, view.eyeHeight, sashStandZ)
     if (location === 'hand') {
       focus = 'pad'
       invalidate()
@@ -337,7 +343,12 @@ export function handwork(o: Options) {
     look(dest, new V(0.232, 0.38, 0.35))
   }
   function activate(target: InteractionTarget) {
-    if (target === 'prompt') return manual.activate()
+    if (target === 'prompt') {
+      if (!manual.activate()) return false
+      if (promptRing.visible && !reduce.matches) acceptedAt = performance.now()
+      pointed = undefined
+      return true
+    }
     if (borrow && (target !== focus || menu.installation?.paused)) return false
     if (target === 'door') {
       door()
@@ -423,28 +434,28 @@ export function handwork(o: Options) {
     const ms = (j.elapsed = Math.min(duration, before + (reduce.matches ? duration : delta)))
     const cross = (x: number) => before < x && ms >= x
     const reach = s(ms, 205, 750),
-      retreat = s(ms, 1150, 1740)
+      retreat = s(ms, 1370, 1790)
     const down = s(ms, 0, 655) * (1 - s(ms, j.station === 'tray' ? 1440 : 1200, duration))
-    const close = s(ms, 615, 805) * (1 - s(ms, 1190, 1370))
+    const close = s(ms, 642, 802) * (1 - s(ms, 1260, 1410))
     const take = j.kind === 'pick'
     bend = down * postureDrop(view.eyeHeight, j.station)
     if (pulling) {
-      const slide = s(ms, 787, 1210),
+      const slide = s(ms, 832, 1225),
         open = j.kind === 'open'
       travel = (open ? 1 : -1) * slide * 0.32
       d.setOpen(open ? slide : 1 - slide)
-      if (cross(787)) sounds.play(open ? 'drawerOpen' : 'drawerClose')
+      if (cross(832)) sounds.play(open ? 'drawerOpen' : 'drawerClose')
       const side = location === 'hand' ? -1 : 1
       hold = { side, point: d.handle(), rotation: initial, weight: reach * (1 - retreat), curl: close }
     } else {
       // Begin lifting after the fingers wrap. During placement, keep the
       // driver in the palm until the pad takes its weight.
-      const u = take ? s(ms, 790, 1510) : s(ms, 240, 1000)
-      const release = take ? s(ms, 600, 805) : 1 - s(ms, 1000, 1200)
-      const weight = take ? reach : 1 - s(ms, 1160, 1700)
+      const u = take ? s(ms, 845, 1540) : s(ms, 240, 1000)
+      const release = take ? s(ms, 635, 805) : 1 - s(ms, 1050, 1200)
+      const weight = take ? reach : 1 - s(ms, 1210, 1720)
       const point = d[j.station]()
       hold = { side: 1, point, rotation: initial, weight, curl: release }
-      if (cross(take ? 790 : 1000)) {
+      if (cross(take ? 845 : 1000)) {
         location = take ? 'hand' : (j.station as Rest)
         d.setTool(take ? undefined : (j.station as Rest))
         sounds.play(take ? 'pick' : 'place')
@@ -487,17 +498,27 @@ export function handwork(o: Options) {
   }
   function pose(body: OperatorPose, targets: ArmTarget[]) {
     if (!holdWeight()) return
+    body.load = load
     if (bend) {
       // Lower the shoulders with the torso. The eye stays on the unmodified
       // operator path when comfort mode disables the camera displacement.
       body.chest.y -= bend
       body.chest.addScaledVector(body.forward, 0.128 * s(bend, 0, 0.15))
+      // Rest targets are relative to the shoulders. Leaving them at
+      // standing height folds the unused arm back onto itself at the tray.
+      const environment = { open: manual.openness > 0.05, bin: /chute/i.test(menu.state.D3?.part ?? '') }
+      for (const arm of targets) {
+        if (arm.phase === 'rest') Object.assign(arm, restArm(body, arm.side, environment))
+      }
     }
     const d = drawer()
     if (!d) return
     const active = job && !view.transitioning && job.kind !== 'door'
     if (active && hold && job?.station === 'handle') {
-      gripHand(hold, targets[hold.side === 1 ? 1 : 0])
+      const target = targets[hold.side === 1 ? 1 : 0]
+      gripHand(hold, target)
+      target.style = 'drawer'
+      target.contactPhase = job.elapsed < 802 ? 'approach' : job.elapsed < 1260 ? 'contact' : 'release'
     }
     // The free hand starts the slide. The damper takes over the last
     // few centimetres while the right hand keeps the tool clear.
@@ -505,6 +526,7 @@ export function handwork(o: Options) {
       const weight = s(job.elapsed, 785, 1280) * (1 - s(job.elapsed, 1420, 1650))
       const point = d.handle().add(new V(-0.085, 0.003, 0.012))
       gripHand({ side: -1, point, rotation: initial, weight, curl: 0.32 }, targets[0])
+      targets[0].style = 'drawer'
     }
     const carried = carryingTool()
     if (active && hold && job && job.station !== 'handle') {
@@ -518,6 +540,7 @@ export function handwork(o: Options) {
           style: job.station === 'pad' ? 'pad' : undefined },
         targets[1],
       )
+      targets[1].contactPhase = picking && u === 0 ? 'approach' : !picking && u === 1 ? 'release' : 'contact'
     } else if (carried) {
       const a = carryPose(body, camera.quaternion, lift, roll, tilt)
       if (lift <= 0 && a.point.z < 0.18 && a.point.z > -0.6 && a.point.x > -0.27 && a.point.x < 0.72)
@@ -534,11 +557,13 @@ export function handwork(o: Options) {
         const act = manualGrip(body, g.side, g.point, g.axis, g.style, g.twist, g.weight)
         const target = targets[g.side === 1 ? 1 : 0]
         gripHand(act, target)
+        if (g.weight > 0) target.contactPhase = g.phase
         if (g.style === 'driver' && carried) target.grip = 0.96
       }
       if (grips.length) leanToContacts(body, targets)
     }
     if (carried) {
+      padLift = targets[1].padLift ?? 0
       const wrist = solveArm(body, targets[1]).wrist
       holdingPose = heldPose(wrist, targets[1].rotation, targets[1].padLift)
     }
@@ -559,7 +584,7 @@ export function handwork(o: Options) {
       transform = manual.driverPose
     else if (carryingTool()) {
       const arm = hands.enabled() && hands.arms?.[1]
-      transform = arm && location === 'borrowed' ? heldPose(arm.wrist, arm.rotation) : holdingPose
+      transform = arm ? heldPose(arm.wrist, arm.rotation, padLift) : holdingPose
     } else transform = manual.driverPose
     driver.visible = !!transform
     if (transform) {
@@ -656,7 +681,15 @@ export function handwork(o: Options) {
       detail: t('点按红黑色手柄。', 'Select the red and black handle.'),
     }
   }
-  function hint() {
+  // The cursor and the centred reticle use exactly the same hit area.
+  // No idle pulse. Invalidate only when crossing the target boundary.
+  function hover(next: boolean) {
+    const current = next ? manual.prompt : undefined
+    if (current === pointed) return
+    pointed = current
+    invalidate()
+  }
+  function hint(now: number) {
     const d = drawer()
     const item = marker()
     hud.cues.setInteraction(item)
@@ -667,16 +700,28 @@ export function handwork(o: Options) {
     const target = manual.prompt
     promptRing.visible = false
     if (target && item && highlights && !borrow && !view.transitioning) {
+      const active = menu.captured && !menu.cursor ? manual.hit(0, 0, camera) : target === pointed
       const distance = target.point.distanceTo(camera.position)
       promptRing.position.copy(target.point).lerp(camera.position, Math.min(0.25, 0.04 / distance))
-      promptRing.scale.setScalar(T.MathUtils.clamp(0.027 * distance, 0.01, 0.035))
+      promptRing.material.color.setHex(active ? 0xffffff : 0x57ffe1)
+      promptRing.material.opacity = active ? 1 : 0.89
+      promptRing.scale.setScalar(T.MathUtils.clamp((active ? 0.022 : 0.027) * distance, 0.01, 0.035))
       promptRing.quaternion.copy(camera.quaternion)
       promptRing.visible = true
+      acceptedAt = -Infinity
+    } else if (highlights && !reduce.matches && !menu.installation?.paused && !view.transitioning &&
+        now - acceptedAt < 125 && menu.installation) {
+      promptRing.material.opacity = 1 - s(now - acceptedAt, 0, 125)
+      promptRing.visible = true
+      invalidate()
+    } else {
+      acceptedAt = -Infinity
+      pointed = undefined
     }
     hud.setReturnToScreen(focus === 'screen' && location === 'pad' && !job)
     hud.setInspect(location === 'hand' && !job && !menu.installation ? inspect : undefined, raised)
   }
-  function tick(now: number) {
+  function tick(now: number, transfer: PartsTransfer) {
     const delta = Math.max(0, Math.min(now - last, 100))
     last = now
     modeChanged()
@@ -686,13 +731,22 @@ export function handwork(o: Options) {
       hud.setReturnToScreen(false)
       hud.cues.setInteraction(undefined)
       lastStep = undefined
+      overlay = undefined
+      load = stride = 0
+      seated = false
       return
     }
     lastDrawer = drawer()
     const distance = lastStep
       ? Math.hypot(camera.position.x - lastStep.x, camera.position.z - lastStep.z)
       : 0
-    sounds.walk(distance > 0.32 ? 0 : distance, view.fast)
+    const paused = !!menu.installation?.paused
+    const step = paused || distance > 0.32 ? 0 : distance
+    sounds.walk(step, view.fast)
+    // Read the post-collision position before the optional workbench lean.
+    stride += step
+    if (!paused) transfer.syncPose(undefined, stride)
+    load = transfer.state?.load ?? 0
     ;(lastStep ??= new V()).copy(camera.position)
     if (job) play(now)
     if ((raised || lift > 0) && !view.transitioning) {
@@ -703,21 +757,25 @@ export function handwork(o: Options) {
         invalidate()
       }
     }
-    const next = manual.grips.find((g) => g.weight > 0.38)?.style
+    const next = manual.grips.find(g =>
+      g.role !== 'brace' && g.weight >= 0.999 && (!g.phase || g.phase === 'contact'))?.style
     if (next !== overlay && next) {
       if (next === 'driver') sounds.play('tool')
       else if (next === 'plug') sounds.play('connect')
-      else if (next === 'handle') sounds.play(manual.openness < 0.5 ? 'windowOpen' : 'windowClose')
+      else if (next === 'handle') sounds.play(manual.opening ? 'windowOpen' : 'windowClose')
       else sounds.play('pick', 0.7)
     }
     overlay = next
+    const settling = transfer.state?.phase === 'settle' && transfer.state.leaving
+    if (!seated && settling) sounds.play('place')
+    seated = settling
     if (focus === 'screen' && (menu.index === 3 || menu.installation || menu.wizard)) focus = undefined
     if (wasBusy !== busy()) {
       wasBusy = busy()
       update()
     }
     posture()
-    hint()
+    hint(now)
     if (!hands.enabled() && carryingTool()) {
       const gaze = camera.getWorldDirection(new V())
       const body = bodyFrame(camera.position, gaze, Math.atan2(-gaze.x, -gaze.z), view.eyeHeight)
@@ -790,6 +848,7 @@ export function handwork(o: Options) {
     renderDriver,
     resetCamera,
     hit,
+    hover,
     activate,
     help,
     inspect,

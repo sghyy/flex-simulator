@@ -116,8 +116,9 @@ async function start() {
     installation.tick(t)
     graphics.setInstalling(!!menu.installation)
     if (view.animate(t, installation.suspendWalk)) invalidate()
-    work?.tick(t)
-    hands.tick(t, menu.environment === 'lab' && !menu.switching && menu.index < benchCamera)
+    work?.tick(t, installation.transfer)
+    hands.tick(t, menu.environment === 'lab' && !menu.switching && menu.index < benchCamera,
+      installation.suspendWalk)
     work?.renderDriver()
     renderer.info.reset()
     const focus = camera.position.distanceTo(view.controls.target)

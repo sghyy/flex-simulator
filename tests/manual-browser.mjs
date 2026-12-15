@@ -57,9 +57,8 @@ async function capture(kind) {
   const name = {
     open: 'window',
     loosen: 'driver',
-    place: section === 'attach' ? 'instrument' : !section ? 'module' : null,
+    place: section === 'attach' ? 'instrument' : section === 'attachProbe' ? 'probe' : !section ? 'module' : null,
     connect: 'cable',
-    probe: 'probe',
     tighten: section === 'attach' ? 'fasten' : null,
     remove: 'plate',
   }[kind]
@@ -76,7 +75,7 @@ async function capture(kind) {
       if (!manual.grips.some((g) => g.weight > 0.91)) return false
       switch (name) {
         case 'window':
-          if (manual.openness < 0.39) return false
+          if (manual.openness < 0.345) return false
           // Pause the actual timeline so the short swing cannot leave the
           // frame while Chrome is reading pixels on a loaded machine.
           if (!menu.installation.paused) menu.installation.pause()
@@ -92,7 +91,7 @@ async function capture(kind) {
         case 'instrument':
           return menu.installation.progress > 0.115
         case 'probe':
-          return menu.installation.progress > 0.18 && manual.grips.every(g => g.weight > 0.9)
+          return menu.installation.progress > 0.18 && manual.grips.every(g => g.weight === 1)
         case 'fasten':
           return manual.grips.some((g) => g.style === 'driver') && menu.installation.progress > 0.46
         default:
@@ -169,6 +168,8 @@ async function press() {
     const pose = () => evaluate(() => ({
       camera: flexDebug.camera.matrixWorld.toArray(),
       grips: flexDebug.machine.manual.grips.map(g => g.point.toArray()),
+      arms: flexDebug.hands.arms.map(a => [a.elbow, a.wrist, a.rotation].map(v => v.toArray())),
+      load: flexDebug.installation.transfer.state,
     }))
     const stopped = await pose()
     assert.equal(stopped.grips.length, 2)

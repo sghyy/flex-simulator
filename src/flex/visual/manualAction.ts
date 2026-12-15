@@ -101,7 +101,9 @@ export function manualAction(
   let borrowed = false
   let last: number | undefined
 
-  const inReach = (p: number) => 1 - MathUtils.smoothstep(p, 0.43, 0.62)
+  // Leave enough time to raise a hanging forearm while the assisted
+  // sash comes down. A narrow blend at the top forces a last-frame flip.
+  const inReach = (p: number) => 1 - MathUtils.smoothstep(p, 0.4, 0.81)
   function grasp() {
     if (!sweep) return 0
     const { elapsed, prepare, duration, initial, release } = sweep
@@ -123,7 +125,7 @@ export function manualAction(
       // The lift assist carries the upper arc. At the bottom, wait for
       // both hands before lifting, and for the sill before letting go.
       const prepare = range ? Math.max(0, inReach(openness) - initial) * 360 : 0
-      const duration = range ? Math.max(320, range * 1520) : 0
+      const duration = range ? Math.max(320, range * 1950) : 0
       sweep = { from: openness, to: end, elapsed: 0, duration, initial, prepare, release: open ? 0 : 340 }
       last = undefined
     }
@@ -226,12 +228,18 @@ export function manualAction(
     get openness() {
       return openness
     },
+    get opening() {
+      return sweep?.to === 1
+    },
     get busy() {
       return !!sweep
     },
     get grips(): readonly Grip[] {
       if (sweep) {
-        const p = doorPoint()
+        // The mesh origin is in the thin sash. A curled glove bears
+        // against its outer lip, with the grip centre outside the fascia.
+        const p = doorPoint().clone()
+        p.z += 0.036 * (1 - MathUtils.smoothstep(openness, 0.01, 0.14))
         // The assisted top sweep rises above the operator's reach. Use
         // hinge position so closing or reversing picks up at the same point.
         const k = grasp()

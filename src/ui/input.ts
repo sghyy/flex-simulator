@@ -491,11 +491,14 @@ export function listen(
     if (Math.hypot(e.movementX, e.movementY) > Math.max(390, canvas.clientWidth * 0.63)) return
     pt.x = Math.max(0, Math.min(canvas.clientWidth - 1, pt.x + e.movementX))
     pt.y = Math.max(0, Math.min(canvas.clientHeight - 1, pt.y + e.movementY))
-    hud.setHover(hud.hit(pt.x, pt.y)?.title ?? '')
+    const control = hud.hit(pt.x, pt.y)
+    hud.setHover(control?.title ?? '')
+    work.hover(!control && work.hit(2 * pt.x / canvas.clientWidth - 1, 1 - 2 * pt.y / canvas.clientHeight) === 'prompt')
     hud.movePointer()
   })
   document.addEventListener('pointerlockchange', () => {
     press = null
+    work.hover(false)
     hud.setHover('')
   })
   function resume() {
@@ -588,11 +591,13 @@ export function listen(
       if (!press) {
         const item = hud.hit(e.clientX, e.clientY)
         hud.setHover(item?.title ?? '')
+        const target = !item && objectAt(e)
+        work.hover(e.pointerType !== 'touch' && target === 'prompt')
         canvas.style.cursor = item?.title
           ? 'pointer'
           : item
             ? 'default'
-            : portAt(e) || objectAt(e) || spot(e) || (glassActive() && pick(e)?.screen)
+            : portAt(e) || target || spot(e) || (glassActive() && pick(e)?.screen)
               ? 'pointer'
               : s.installation || s.wizard
                 ? 'default'
@@ -686,7 +691,10 @@ export function listen(
   }
   canvas.addEventListener('pointercancel', clearPress, true)
   canvas.addEventListener('lostpointercapture', clearPress, true)
-  canvas.addEventListener('pointerleave', () => hud.setHover(''))
+  canvas.addEventListener('pointerleave', () => {
+    hud.setHover('')
+    work.hover(false)
+  })
   canvas.addEventListener(
     'wheel',
     (e) => {

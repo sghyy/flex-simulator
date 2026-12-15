@@ -167,7 +167,7 @@ export function connectInstallation(
       // so a skipped, interrupted or unavailable view cannot block a commit.
       if (sequence.interactive) {
         const frame = usb
-          ? plugs?.hands(pose)
+          ? plugs?.hands(pose, flow.legs[pose.leg].action === 'remove')
           : job.motions[pose.leg].hands(pose, flow.legs[pose.leg].action === 'remove')
         sequence.show(frame, station, changedLeg || (next && usb))
       } else if (next) {
