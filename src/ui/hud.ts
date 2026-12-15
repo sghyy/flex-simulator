@@ -65,6 +65,7 @@ export type Menu = {
   open: boolean
 }
 export type Command = BenchControls & {
+  setRunTarget: (target: import('../flex/runtime/runSetup').RunRequirements) => void
   commitInstallation: (command: Change) => Promise<boolean>
   announce: (message: string) => void
   capture: () => void

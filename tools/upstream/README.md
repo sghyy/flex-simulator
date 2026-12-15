@@ -2,6 +2,35 @@
 
 0.7.0 采用[机器人软件 10.1.0](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5)作为参照。机器人软件、[Protocol API 等级](https://docs.opentrons.com/python-api/versioning/)、命令 Schema、数据契约和硬件修订分别管理。Flex 上游 API 范围为 2.15–2.31。这里的虚拟执行样例只覆盖 2.31 中的部分机械行为。
 
+## 选择运行前的硬件准备策略
+
+[硬件目标转换](../../src/flex/api/hardwareTarget.ts)接收完整的型号和位置清单。[运行前检查](../../src/flex/runtime/runSetup.ts)计算差异和候选装配。运行选择策略，`ProtocolContext` 的 `load_module` 和 `load_instrument` 始终只绑定已装上的实例。下面的例子可以在仓库根目录用 Node.js 22.16+ 配合 `--experimental-strip-types` 运行。
+
+```js
+import { Flex } from './src/flex/api/flex.ts'
+import { hardwareTarget } from './src/flex/api/hardwareTarget.ts'
+import { planHardware } from './src/flex/runtime/runSetup.ts'
+
+const flex = new Flex()
+const target = hardwareTarget({ left: 'flex_1channel_50', B1: 'thermocyclerModuleV2' })
+const preview = planHardware(flex.assembly, target)
+const check = await flex.prepareRun(target) // 默认 verify，不改装配
+console.log(check.ready, check.changes) // 空机缺两件硬件，没有可用的 context
+
+// 只有调用方明确选择替换，才执行这一步。传入预览时的快照可拒绝过期请求。
+const result = await flex.prepareRun(target, 'simulate', preview.initial)
+if (result.ready) {
+  const pipette = result.context.load_instrument('flex_1channel_50', 'left')
+  const cycler = result.context.load_module('thermocyclerModuleV2', 'B1')
+  console.log(pipette.id, cycler.id)
+}
+```
+
+- `verify` 检查缺少、多余、型号或位置不符、指定 USB 不符和耗材占位。匹配失败时返回差异，手动装配后再次调用即可。两种策略成功时都返回新的空绑定上下文，`changes` 表示本次准备之前的差异，`changed` 表示是否实际替换。设备忙、无效布局、过期预览和装载失败会拒绝请求。
+- `simulate` 按目标替换整套硬件。空清单表示移除全部硬件。无画布时直接更新当前设备，连接三维应用时走与配置界面相同的模型预加载、提交和撤销流程。页面在移除冲突耗材前要求确认。直接调用 API 时由调用方先检查 `preview.changes` 中的 `blocked` 项。
+- `hardwareTarget({ C3: 'magneticBlockV1', C4: 'flexStackerModuleV1' }, { C4: 6 })` 把逻辑地址归到同一块组合夹板。第二个参数只约束显式给出的 USB 口。一个型号对应多个固定件时，使用明确的本地配置键，例如 `vacuumShort`。已有装配可用 `hardwareRequirements(assembly, true)` 提取带端口的目标。
+- 浏览器应用可用 `actions.setRunTarget(target)` 在机载「协议」页发布要求，默认回到只读校验。仅开发模式可通过 `window.flexDebug.actions` 和 `window.flexDebug.flex` 调试。发布目标不修改当前装配。硬件目标由调用方提供，目前没有协议文件分析器。
+
 ## 从一次开盖理解架构
 
 在仓库根目录安装 npm 依赖后，用 Node.js 22.16+ 的 `--experimental-strip-types` 选项执行下列 ES 模块。运行此例不需要 WebGL、Python 或外部服务。

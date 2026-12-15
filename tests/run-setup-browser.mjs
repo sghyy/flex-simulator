@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { chromium } from 'playwright-core'
+import { createServer } from 'vite'
+import { screenTap } from './screen-touch.mjs'
+
+const out = process.env.FLEX_SETUP_CAPTURE
+if (out) mkdirSync(out, { recursive: true })
+const server = await createServer({
+  server: { host: '127.0.0.1', port: 5395, open: false, watch: null, hmr: false },
+})
+await server.listen()
+let browser
+try {
+  browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL ?? 'chrome' })
+  const p = await browser.newPage({
+    locale: 'zh-CN',
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: 'reduce',
+  })
+  const errors = []
+  p.on('pageerror', (e) => errors.push(e.message))
+  p.on('console', (e) => {
+    if (e.type() === 'error' || /GL_INVALID/.test(e.text())) errors.push(e.text().slice(0, 180))
+  })
+  await p.goto(server.resolvedUrls.local[0])
+  await p.locator('#load').waitFor({ state: 'hidden', timeout: 120000 })
+  const read = (fn, arg) => p.evaluate(fn, arg)
+  const idle = async () => {
+    await p.waitForFunction(
+      () => !flexDebug.menu.switching && !flexDebug.menu.busy && !flexDebug.view.transitioning,
+      undefined,
+      { timeout: 90000 },
+    )
+    await read(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok()))))
+  }
+  const mode = async (name) => {
+    await read((e) => flexDebug.actions.environment(e), name)
+    await idle()
+    if (name === 'lab') {
+      await p.keyboard.press('4')
+      await idle()
+    }
+  }
+  const tap = async (x, y) => {
+    await screenTap(p, x, y)
+    await idle()
+  }
+  const lcd = () => read(() => flexDebug.machine.screen.canvas.toDataURL())
+  const capture = async (name) => {
+    if (!out) return
+    writeFileSync(resolve(out, name + '.png'), Buffer.from((await lcd()).split(',')[1], 'base64'))
+    await p.screenshot({ path: resolve(out, name + '.jpg'), quality: 94 })
+  }
+  const state = async () => {
+    const { same, visual, snapshot } = await read(() => {
+      const { menu, state, flex, machine } = flexDebug
+      return {
+        same: state === flex.assembly,
+        visual:
+          machine.installed.size === Object.keys(state).length &&
+          Object.values(state).every(({ id, part }) => machine.installed.get(id)?.name === part),
+        snapshot: { state, stock: menu.stock },
+      }
+    })
+    assert.ok(same && visual, 'App, devices and mounted meshes must agree')
+    return snapshot
+  }
+  await mode('show')
+  const initial = await state()
+  assert.equal(initial.state.C1, undefined)
+  await read(() => flexDebug.actions.file('save'))
+  await mode('lab')
+  await tap(360, 56)
+  await capture('01-verify')
+  const before = await lcd()
+  await tap(850, 554)
+  assert.notEqual(await lcd(), before, 'Check must give feedback')
+  assert.deepEqual(await state(), initial)
+  assert.equal(await read(() => flexDebug.menu.canUndo), false)
+  await tap(882, 156)
+  await capture('02-preview')
+  assert.deepEqual(await state(), initial)
+  await tap(850, 554)
+  const single = await state()
+  assert.equal(single.state.C1.part, 'temperature')
+  for (const [slot, item] of Object.entries(initial.state)) assert.deepEqual(single.state[slot], item)
+  assert.deepEqual(single.stock, initial.stock)
+  await capture('03-ready')
+  await tap(580, 554)
+  assert.deepEqual(await state(), initial)
+  await tap(270, 156)
+  await capture('04-targets')
+  await tap(500, 284)
+  await tap(252, 554)
+  await tap(76, 554)
+  await tap(850, 554)
+  await capture('05-consent')
+  assert.deepEqual(await state(), initial)
+  await tap(348, 390)
+  assert.deepEqual(await state(), initial)
+  await tap(850, 554)
+  await tap(676, 390)
+  const full = await state()
+  assert.equal(full.state.B1.part, 'cycler')
+  assert.equal(full.state.left.part, 'head1000')
+  assert.equal(full.state.D1.part, 'trash')
+  assert.equal(full.state.C2.id, initial.state.C2.id)
+  assert.deepEqual(full.stock, initial.stock)
+  await capture('06-full')
+  await tap(580, 554)
+  assert.deepEqual(await state(), initial)
+  // Fix layout outside preparation and return. Verify reports ready without replacing IDs.
+  await tap(672, 156)
+  await mode('show')
+  await read(() => flexDebug.actions.preset('full'))
+  await idle()
+  const manual = await state()
+  await mode('lab')
+  await tap(360, 56)
+  await capture('07-manual')
+  await tap(850, 554)
+  assert.deepEqual(await state(), manual)
+  await tap(270, 156)
+  await tap(500, 476)
+  await tap(882, 156)
+  await tap(850, 554)
+  await tap(676, 390)
+  const saved = await state()
+  assert.equal(saved.state.left.part, initial.state.left.part)
+  assert.equal(saved.state.B1, undefined, 'Saved target must not install stored racks')
+  assert.equal(saved.state.C1, undefined)
+  await tap(580, 554)
+  assert.deepEqual(await state(), manual)
+  // An application can publish the requirement without applying it.
+  await read(() => {
+    const { machine, actions } = flexDebug
+    machine.screen.setLanguage('en-US')
+    actions.setRunTarget({ positions: { left: 'single50', B1: 'cycler' }, usbPorts: { B1: 4 } })
+  })
+  await capture('08-custom')
+  await tap(850, 554)
+  assert.deepEqual(await state(), manual)
+  await tap(882, 156)
+  await tap(850, 554)
+  await tap(676, 390)
+  const custom = await state()
+  assert.equal(custom.state.B1.id, manual.state.B1.id)
+  assert.equal(custom.state.B1.usbPort, 4)
+  assert.equal(custom.state.left.part, 'single50')
+  await capture('09-custom-ready')
+  await tap(580, 554)
+  assert.deepEqual(await state(), manual)
+  // Failure during loading must leave the old machine and the undo stack intact.
+  const failed = await read(async () => {
+    const { machine, flex } = flexDebug
+    const savedApply = machine.apply
+    machine.apply = async () => false
+    try {
+      await flex.prepareRun({ positions: {} }, 'simulate')
+      return 'unexpected success'
+    } catch (e) {
+      return e.name
+    } finally {
+      machine.apply = savedApply
+    }
+  })
+  assert.equal(failed, 'LayoutNotApplied')
+  assert.deepEqual(await state(), manual)
+  const viaAPI = await read(async () => {
+    const result = await flexDebug.flex.prepareRun(
+      { positions: { left: 'single50', B1: 'cycler' } },
+      'simulate',
+    )
+    return [
+      result.context.load_instrument('flex_1channel_50', 'left').id,
+      result.context.load_module('thermocyclerModuleV2').id,
+    ]
+  })
+  const api = await state()
+  assert.deepEqual(viaAPI, [api.state.left.id, api.state.B1.id])
+  await mode('show')
+  await read(() => flexDebug.actions.history('undo'))
+  await idle()
+  assert.deepEqual(await state(), manual)
+  // Take the actual manual route from a mismatch through the on-device deck
+  // wizard and an unconstrained port, then recheck the same requirement.
+  await read(() => {
+    const { actions, preferences, machine } = flexDebug
+    actions.preset('showcase')
+    preferences.setGeneral({ manualActions: false })
+    machine.screen.setLanguage('zh-CN')
+  })
+  await idle()
+  await mode('lab')
+  await read(() =>
+    flexDebug.actions.setRunTarget({
+      positions: { left: 'single1000', right: 'eight50', extension: 'grip', C1: 'temperature' },
+    }),
+  )
+  await tap(360, 56)
+  await tap(850, 554)
+  assert.equal((await state()).state.C1, undefined)
+  await tap(926, 60)
+  await tap(721, 400)
+  await tap(340, 402)
+  await tap(775, 432)
+  await tap(775, 482)
+  await p.waitForFunction(() => flexDebug.installation.pose?.step === 'choose', undefined, { timeout: 45000 })
+  assert.equal(
+    await read(async () => {
+      try {
+        await flexDebug.flex.prepareRun({ positions: {} }, 'simulate')
+        return 'unexpected success'
+      } catch (e) {
+        return e.name
+      }
+    }),
+    'DeviceBusy',
+  )
+  const button = await read(() => flexDebug.hud.regions().find((r) => r.title === 'USB-5'))
+  assert.ok(button)
+  await p.mouse.click(button.x, button.y)
+  await p.waitForFunction(() => !flexDebug.menu.installation && !!flexDebug.state.C1, undefined, {
+    timeout: 45000,
+  })
+  await idle()
+  await tap(944, 62)
+  await tap(360, 56)
+  const byHand = await state()
+  assert.equal(byHand.state.C1.usbPort, 5)
+  await tap(850, 554)
+  assert.deepEqual(await state(), byHand)
+  await capture('10-verified-by-hand')
+  assert.deepEqual(errors, [])
+  console.log(
+    'PASS: physical screen taps, verify, preview, replace, undo, consumable consent, saved and custom targets, manual recheck, loader rollback, API and mesh identity',
+  )
+} finally {
+  await browser?.close()
+  await server.close()
+}

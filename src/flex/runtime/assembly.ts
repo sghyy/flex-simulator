@@ -378,7 +378,7 @@ function checkSlot(s: Assembly, slot: string) {
   const used = reservedBy(s, slot)
   if (used) throw new Error('位置已被 ' + used + ' 占用')
 }
-function validate(next: Record<Slot, Instance | undefined>, previous?: Assembly): Assembly {
+export function validate(next: Record<Slot, Instance | undefined>, previous?: Assembly): Assembly {
   const ids = new Set<string>()
   for (const [slot, item] of Object.entries(next)) {
     checkSlot(next, slot)

@@ -1,5 +1,5 @@
 import { version } from '../../package.json'
-import { robotSoftwareVersion } from '../flex/baseline.json'
+import baseline from '../flex/baseline.json' with { type: 'json' }
 import { t, type Locale } from '../i18n'
 import {
   defaultSoundVolume,
@@ -591,7 +591,7 @@ export function makeSettingsPanel(
     text(t('三维模拟器 · 预览版', '3D simulator · Preview'), left + 79, y + 181, 12, muted, 500, 'left')
     const facts = [
       [t('模拟器版本', 'Simulator version'), version],
-      [t('Flex 软件参考版本', 'Flex software target'), robotSoftwareVersion],
+      [t('Flex 软件参考版本', 'Flex software target'), baseline.robotSoftwareVersion],
       [t('渲染引擎', 'Renderer'), 'Three.js  ·  WebGL 2'],
     ]
     facts.forEach(([title, value], i) => {

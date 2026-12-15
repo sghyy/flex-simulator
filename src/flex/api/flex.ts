@@ -1,6 +1,22 @@
 import { Device, Devices, definitionFor, robotGeometry } from '../runtime/devices.ts'
 import { change, type Assembly, type Change } from '../runtime/assembly.ts'
 import { CommandError, Engine, type Projection } from '../engine/engine.ts'
+import {
+  planHardware,
+  type HardwareDifference,
+  type RunRequirements,
+  type RunStrategy,
+} from '../runtime/runSetup.ts'
+
+export type RunPreparation = {
+  readonly strategy: RunStrategy
+  /** Differences at the time the request was made, including displaced items. */
+  readonly changes: readonly HardwareDifference[]
+} & (
+  | { ready: false; changed: false; context?: never }
+  | { ready: true; changed: boolean; context: ProtocolContext }
+)
+type LayoutCommit = (initial: Assembly, next: Assembly) => Promise<boolean>
 
 // Handles reference a committed instance. Neither a slot nor a USB number is
 // sufficient identity: replacing a part must invalidate an old method handle.
@@ -104,6 +120,8 @@ export class RobotContext {
 export class Flex {
   readonly engine: Engine
   readonly robot: RobotContext
+  private commitLayout?: LayoutCommit
+  private preparing = false
   constructor(assembly: Assembly = {}, projection?: Projection) {
     const tree = new Devices((registry, id, part) => {
       const context = contexts[part]
@@ -114,6 +132,12 @@ export class Flex {
     this.engine = new Engine(tree, projection)
     this.robot = new RobotContext(this.engine)
     this.engine.reconcile(assembly)
+    // A rendered device must go through the application's loading and undo transaction.
+    if (!projection)
+      this.commitLayout = async (_, next) => {
+        this.engine.reconcile(next)
+        return true
+      }
   }
   get assembly() {
     return this.engine.assembly
@@ -132,6 +156,33 @@ export class Flex {
   }
   createProtocolContext() {
     return new ProtocolContext(this)
+  }
+  bindLayoutCommit(commit: LayoutCommit) {
+    this.commitLayout = commit
+  }
+  // Selection of a preparation policy belongs to the run, never to load_*.
+  // A caller that has shown a preview must pass the snapshot it displayed.
+  async prepareRun(
+    target: RunRequirements,
+    strategy: RunStrategy = 'verify',
+    expected: Assembly = this.assembly,
+  ): Promise<RunPreparation> {
+    if (strategy !== 'verify' && strategy !== 'simulate') throw new CommandError('InvalidRunStrategy')
+    if (this.preparing || this.engine.blocked) throw new CommandError('DeviceBusy')
+    if (expected !== this.assembly) throw new CommandError('StaleLayout')
+    const { initial, next, ready, changes } = planHardware(expected, target)
+    if (!ready) {
+      if (strategy === 'verify') return { strategy, changes, ready: false, changed: false }
+      this.engine.validateAssembly(next)
+      this.preparing = true
+      try {
+        if (!this.commitLayout || !(await this.commitLayout(initial, next)) || this.assembly !== next)
+          throw new CommandError('LayoutNotApplied')
+      } finally {
+        this.preparing = false
+      }
+    }
+    return { strategy, changes, ready: true, changed: !ready, context: this.createProtocolContext() }
   }
   // Both the UI transaction and headless callers use this same reducer.
   prepare(command: Change | { kind: 'usb'; slot: string; port: number }) {

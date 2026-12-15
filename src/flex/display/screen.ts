@@ -1,4 +1,4 @@
-import baseline from '../baseline.json'
+import baseline from '../baseline.json' with { type: 'json' }
 import { createDeckEditor } from './deckEditor'
 import { createInstrumentFlow, type InstrumentFlow } from './instrumentFlow'
 import { paintInstrumentWizard } from './instrumentWizard'
@@ -8,6 +8,7 @@ import { emptyArt, icon, type Glyph } from './art'
 import type { DeckControls } from './deck'
 import { instrumentLabel, languages, messages, type DisplayLanguage, type Message } from './messages'
 import { modulePage, type ModuleControls } from './moduleControls'
+import { createRunSetupPage, type RunSetupControls } from './runSetupPage'
 
 const W = 1024
 const H = 600
@@ -93,6 +94,8 @@ export function createScreen(onChange: () => void) {
   let instrumentControls: InstrumentControls | undefined
   let instrumentMenu = false
   let modules: ModuleControls | undefined
+  let runSetup: RunSetupControls | undefined
+  const setupPage = createRunSetupPage({ box, label, clearHits: () => { hits.length = 0 } })
   let moduleIndex = 0
   let controls: DeckControls | undefined
   let fromDeck: Tab = NAME
@@ -146,6 +149,7 @@ export function createScreen(onChange: () => void) {
 
   function show(target: View) {
     instrumentMenu = false
+    setupPage.close()
     if (tabs.includes(target as Tab)) offset = 0
     view = target
     overlay = null
@@ -511,6 +515,7 @@ export function createScreen(onChange: () => void) {
       navigation()
       if (view === 'Settings') settingsList()
       else if (view === 'Instruments') mounts()
+      else if (view === 'Protocols' && runSetup) setupPage.paint(runSetup, language === 'zh-CN')
       else emptyPage(view === 'Protocols')
     }
     if (overlay) popup(overlay)
@@ -521,6 +526,10 @@ export function createScreen(onChange: () => void) {
     onChange()
   }
 
+  function refreshRunSetup() {
+    if (!showroom && view === 'Protocols') refresh()
+  }
+
   paint()
   return {
     canvas,
@@ -528,6 +537,7 @@ export function createScreen(onChange: () => void) {
       if (showroom === active) return
       showroom = active
       instrumentMenu = false
+      setupPage.close()
       editor.close()
       overlay = null
       if (isMount(view) || view === 'Modules') show('Instruments')
@@ -537,6 +547,12 @@ export function createScreen(onChange: () => void) {
       return language
     },
     setLanguage,
+    bindRunSetup(actions: RunSetupControls) {
+      setupPage.close()
+      runSetup = actions
+      refreshRunSetup()
+    },
+    refreshRunSetup,
     setModuleControls(actions: ModuleControls) {
       modules = actions
       if (!showroom && (view === 'Instruments' || view === 'Modules')) refresh()

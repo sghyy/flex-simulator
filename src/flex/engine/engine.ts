@@ -79,6 +79,9 @@ export class Engine {
   get busy() {
     return !!this.pending
   }
+  get blocked() {
+    return this.busy || !!this.projection?.blocked()
+  }
   get paused() {
     return this.pending?.paused ?? false
   }
@@ -181,7 +184,7 @@ export class Engine {
   }
 
   async execute({ commandType, id, position }: Command) {
-    if (this.pending || this.projection?.blocked()) throw new CommandError('DeviceBusy')
+    if (this.blocked) throw new CommandError('DeviceBusy')
     const target = id === undefined ? undefined : this.devices.byId(id)
     if (id !== undefined && !target) throw new CommandError('ModuleNotLoadedError')
     const linked = heads.includes(this.assembly.left?.part ?? '')

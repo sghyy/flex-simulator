@@ -168,8 +168,9 @@ const captions: Record<string, string> = {
   opentrons_calibration_adapter_temperature_module: 'Temperature calibration',
   opentrons_calibration_adapter_thermocycler_module: 'Thermocycler calibration',
 }
-export function partName(key: string) {
-  return t(labels[key], parts[key]?.[0] ?? wares.get(key)?.label ?? key)
+export function partName(key: string, language: Locale = locale()) {
+  const name = parts[key]?.[0] ?? wares.get(key)?.label ?? key
+  return language === 'zh-CN' ? labels[key] ?? name : name
 }
 export function partCaption(key: string) {
   return t(labels[key], captions[key] ?? partName(key))

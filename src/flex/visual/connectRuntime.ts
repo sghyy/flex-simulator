@@ -121,7 +121,13 @@ export function connectRuntime(
       })
     },
   })
+  let lastBlocked = false
   function tick(now: number) {
+    const blocked = flex.engine.blocked
+    if (blocked !== lastBlocked) {
+      lastBlocked = blocked
+      machine.screen.refreshRunSetup()
+    }
     if (!flex.engine.busy) {
       if (!machine.manual.busy && !menu.installation) flex.engine.observe(machine.manual.openness)
       return

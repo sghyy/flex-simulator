@@ -19,6 +19,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --experimental-strip-types --test tests/*.test.mjs tests/definitions/*.test.mjs",
     "test:core": "node tests/core-browser.mjs",
+    "test:setup": "node tests/run-setup-browser.mjs",
     "test:showroom": "node tests/showroom-cards-browser.mjs",
     "test:prewarm": "node tests/prewarm-browser.mjs",
     "test:manual": "node tests/manual-browser.mjs",

@@ -12,6 +12,7 @@ import type { PerspectiveCamera } from 'three'
 import { benchCamera, type viewController } from '../world/camera'
 import type { buildMachine } from '../flex/visual/machine'
 import {
+  type Assembly,
   type Change,
   presets,
   options,
@@ -26,6 +27,7 @@ import type { Handwork } from '../world/handwork'
 import type { OperatorHands } from '../world/operatorHands'
 import type { MouseLook } from './mouseLook'
 import { t } from '../i18n'
+import { runSetupControls } from './runSetup'
 import { sceneMessage, outOfReach, screenReady, screenBlocked, screenAdjust } from './sceneText'
 
 type Machine = ReturnType<typeof buildMachine>
@@ -73,6 +75,8 @@ export function commands(
     s.moving = s.busy = false
     s.message = ''
   }
+  type RunLayout = { kind: 'runSetup'; initial: Assembly; next: Assembly }
+  let priorSetup: Snapshot | undefined
   const history: Snapshot[] = []
   const future: Snapshot[] = []
   const storage = 'flex-simulator.10.1.0.layout'
@@ -83,7 +87,7 @@ export function commands(
   function snapshot(): Snapshot {
     return { state: s.state, stock: s.stock }
   }
-  async function apply(command: Change | 'undo' | 'redo' | StockCommand, guided = false) {
+  async function apply(command: Change | 'undo' | 'redo' | StockCommand | RunLayout, guided = false) {
     if (s.busy || s.switching || (s.installation && !guided)) return
     if (
       !guided &&
@@ -98,7 +102,10 @@ export function commands(
       const previous = snapshot()
       let result: Snapshot | undefined
       if (command === 'undo' || command === 'redo') result = (command === 'undo' ? history : future).at(-1)
-      else if (command.kind === 'restore') result = restoreSnapshot(command.value)
+      else if (command.kind === 'runSetup') {
+        if (previous.state !== command.initial || runtime.flex.engine.blocked) return
+        result = { ...previous, state: command.next }
+      } else if (command.kind === 'restore') result = restoreSnapshot(command.value)
       else if (
         command.kind === 'set' ||
         command.kind === 'move' ||
@@ -112,6 +119,7 @@ export function commands(
       const next = result.state
       runtime.flex.engine.validateAssembly(next)
       s.busy = true
+      machine.screen.refreshRunSetup()
       update()
       prepared = await bench.prepare(result, s.environment)
       if (id !== ticket) return
@@ -127,6 +135,7 @@ export function commands(
         if (command === 'redo') future.pop()
         else future.length = 0
       }
+      priorSetup = typeof command !== 'string' && command.kind === 'runSetup' ? previous : undefined
       s.state = next
       runtime.refresh()
       machine.screen.refreshDeck()
@@ -147,6 +156,7 @@ export function commands(
           : (parentOf(command.slot) ?? command.slot)
         if (!command.part) message = '部件已移除'
       } else if (command.kind === 'restore') message = '已恢复保存的配置'
+      else if (command.kind === 'runSetup') s.selected = null
       else if (command.kind !== 'install' && command.kind !== 'set' && command.kind !== 'replace')
         message = {
           sample: '已载入工作台示例',
@@ -172,8 +182,28 @@ export function commands(
       else announce(e instanceof Error ? e.message : '配置未更新，请重试')
     } finally {
       prepared?.discard()
+      if (id === ticket) {
+        if (s.busy) {
+          s.busy = false
+          update()
+        }
+        machine.screen.refreshRunSetup()
+      }
     }
   }
+  runtime.flex.bindLayoutCommit(async (initial, next) =>
+    (await apply({ kind: 'runSetup', initial, next })) === true,
+  )
+  const canUndoSetup = () => !!priorSetup && history.at(-1) === priorSetup
+  const setup = runSetupControls(runtime.flex, {
+    language: () => machine.screen.language,
+    refresh: () => machine.screen.refreshRunSetup(),
+    saved: () => localStorage.getItem(storage),
+    canUndo: canUndoSetup,
+    undo: async () => canUndoSetup() && (await apply('undo')) === true,
+  })
+  machine.screen.bindRunSetup(setup.controls)
+
   function file(action: 'save' | 'load' | 'export' | 'import') {
     if (s.busy || s.switching || s.environment !== 'show') return
     try {
@@ -233,6 +263,7 @@ export function commands(
   const zones = { show: false, lab: false }
   return {
     announce,
+    setRunTarget: setup.setRunTarget,
     capture: mouse.capture,
     immersive: () => void mouse.immersive(captureOnImmersion()),
     commitInstallation: async (command) => (await apply(command, true)) === true,
@@ -302,6 +333,7 @@ export function commands(
       } finally {
         prepared?.discard()
         s.switching = false
+        machine.screen.refreshRunSetup()
         update()
       }
     },
