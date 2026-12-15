@@ -31,6 +31,16 @@ const definitions: Record<string, Definition> = freeze(catalog.definitions)
 export const robotGeometry = parts.robot
 export const definitionFor = (part: string) => definitions[parts[part]?.id]
 
+// A single flex-static/1 item also encodes the fitted accessories. Keep the
+// carrier's definition stable while the assembly retains the full fixture key.
+function carrierPart(part: string) {
+  if (part === 'stackerMagnetic' || part === 'stackerChute' || part === 'stackerChuteCovered')
+    return 'stacker'
+  if (part === 'stagingMagnetic' || part === 'chuteStaging' || part === 'chuteStagingCovered')
+    return 'staging'
+  return part
+}
+
 export type MechanicalState = Readonly<{
   lid_position?: 'open' | 'closed'
   is_lid_on?: boolean
@@ -39,11 +49,16 @@ export type MechanicalState = Readonly<{
 }>
 export function initialState(part: string): MechanicalState {
   switch (part) {
-    case 'cycler': return { lid_position: 'open' }
-    case 'reader': return { is_lid_on: false }
-    case 'shaker': return { labware_latch_status: 'unknown' }
-    case 'grip': return { jawWidthMm: parts.grip.joints.jaws.rangeMm![0] }
-    default: return {}
+    case 'cycler':
+      return { lid_position: 'open' }
+    case 'reader':
+      return { is_lid_on: false }
+    case 'shaker':
+      return { labware_latch_status: 'unknown' }
+    case 'grip':
+      return { jawWidthMm: parts.grip.joints.jaws.rangeMm![0] }
+    default:
+      return {}
   }
 }
 
@@ -56,22 +71,43 @@ export class Device {
     this.id = id
     this.part = part
   }
-  get valid() { return this.tree.byId(this.id) === this }
-  get definition() { return definitionFor(this.part) }
-  get model() { return this.definition?.model ?? this.part }
-  get anchors(): Readonly<Record<string, readonly number[]>> { return parts[this.part]?.anchors ?? {} }
-  get joints(): Readonly<Record<string, Joint>> { return parts[this.part]?.joints ?? {} }
+  get valid() {
+    return this.tree.byId(this.id) === this
+  }
+  get definition() {
+    return definitionFor(this.part)
+  }
+  get model() {
+    return this.definition?.model ?? this.part
+  }
+  get anchors(): Readonly<Record<string, readonly number[]>> {
+    return parts[this.part]?.anchors ?? {}
+  }
+  get joints(): Readonly<Record<string, Joint>> {
+    return parts[this.part]?.joints ?? {}
+  }
   get mount(): string {
     if (!this.valid) throw new Error('Detached hardware instance')
     return this.tree.slotOf(this.id)
   }
   get parent(): Device | string {
-    const parent = parentOf(this.mount)
-    return parent ? this.tree.at(parent)! : this.mount
+    const slot = this.mount
+    if (this.tree.blockAt(slot) === this) return this.tree.at(slot)!
+    const parent = parentOf(slot)
+    if (!parent) return slot
+    if (slot.endsWith('+')) return this.tree.blockAt(parent) ?? this.tree.at(parent)!
+    return this.tree.at(parent)!
   }
-  get children() { return this.tree.children(this.mount) }
-  get usbPort() { return usbPort(this.tree.assembly, this.mount) }
-  get state() { return this.tree.stateOf(this) }
+  get children(): Device[] {
+    return this.tree.children(this)
+  }
+  get usbPort() {
+    const slot = this.mount
+    return this.part === 'magnetic' ? undefined : usbPort(this.tree.assembly, slot)
+  }
+  get state() {
+    return this.tree.stateOf(this)
+  }
 }
 
 export type DeviceFactory = (tree: Devices, id: string, part: string) => Device
@@ -83,28 +119,48 @@ export class Devices {
   private instances = new Map<string, Device>()
   private slots = new Map<string, string>()
   private states = new Map<Device, MechanicalState>()
+  private blocks = new Map<Device, Device>()
   private readonly factory: DeviceFactory
   constructor(factory: DeviceFactory = (t, id, part) => new Device(t, id, part)) {
     this.factory = factory
   }
-  get assembly() { return this.current }
+  get assembly() {
+    return this.current
+  }
   reconcile(next: Assembly) {
     if (next === this.current) return
     const instances = new Map<string, Device>()
     const slots = new Map<string, string>()
     const states = new Map<Device, MechanicalState>()
+    const blocks = new Map<Device, Device>()
+    const register = (slot: string, id: string, part: string, old?: Device) => {
+      if (instances.has(id)) throw new Error('Duplicate instance ID')
+      const obj = old?.part === part && old.id === id ? old : this.factory(this, id, part)
+      slots.set(id, slot)
+      instances.set(id, obj)
+      states.set(obj, this.states.get(obj) ?? Object.freeze(initialState(obj.part)))
+      return obj
+    }
     for (const [slot, item] of Object.entries(next)) {
       if (!item) continue
-      if (instances.has(item.id)) throw new Error('Duplicate instance ID')
       const old = this.instances.get(item.id)
-      const obj = old?.part === item.part ? old : this.factory(this, item.id, item.part)
-      slots.set(item.id,slot)
-      instances.set(item.id,obj)
-      states.set(obj,this.states.get(obj) ?? Object.freeze(initialState(obj.part)))
+      const previous = old && this.at(old.mount) === old ? old : undefined
+      register(slot, item.id, carrierPart(item.part), previous)
+    }
+    // Real assembly IDs have priority over derived child IDs, including IDs
+    // imported from old saves. A removed child handle never reattaches itself.
+    for (const [slot, item] of Object.entries(next)) {
+      if (item?.part !== 'stackerMagnetic' && item?.part !== 'stagingMagnetic') continue
+      const carrier = instances.get(item.id)!
+      const previous = this.blocks.get(carrier)
+      let id = previous?.id ?? item.id + '/magnetic'
+      while (instances.has(id)) id += '/'
+      blocks.set(carrier, register(slot, id, 'magnetic', previous))
     }
     this.instances = instances
     this.slots = slots
     this.states = states
+    this.blocks = blocks
     this.current = next
   }
   stateOf(obj: Device) {
@@ -113,26 +169,43 @@ export class Devices {
     return value
   }
   commit(obj: Device, changes: MechanicalState) {
-    this.states.set(obj,Object.freeze({...this.stateOf(obj), ...changes}))
+    this.states.set(obj, Object.freeze({ ...this.stateOf(obj), ...changes }))
   }
-  slotOf(id: string) { return this.slots.get(id)! }
-  byId(id: string) { return this.instances.get(id) }
+  slotOf(id: string) {
+    return this.slots.get(id)!
+  }
+  byId(id: string) {
+    return this.instances.get(id)
+  }
   at(slot: string) {
     const item = this.current[slot]
     return item && this.instances.get(item.id)
   }
-  children(slot: string) {
-    return [...this.instances.values()].filter(obj => parentOf(obj.mount) === slot)
+  blockAt(slot: string) {
+    const carrier = this.at(slot)
+    return carrier && this.blocks.get(carrier)
   }
-  get all() { return [...this.instances.values()] }
-  get modules() { return this.all.filter(d => d.definition?.kind === 'module' || d.part.startsWith('stacker')) }
+  children(owner: string | Device): Device[] {
+    const parent = typeof owner === 'string' ? this.at(owner) : owner
+    if (parent && !parent.valid) throw new Error('Detached hardware instance')
+    return parent ? this.all.filter((obj) => obj.parent === parent) : []
+  }
+  get all() {
+    return [...this.instances.values()]
+  }
+  get modules() {
+    return this.all.filter((d) => d.definition?.kind === 'module')
+  }
   get deck() {
-    return Object.fromEntries(deck.map(slot => {
-      const owner = reservedBy(this.current,slot)
-      const item = this.at(slot)
-      const component = this.at(owner ?? slot)
-      const module = component && this.modules.includes(component) ? component : undefined
-      return [slot, { slot, item, module, reservedBy: owner }]
-    })) as Record<string, { slot: string; item?: Device; module?: Device; reservedBy?: string }>
+    return Object.fromEntries(
+      deck.map((slot) => {
+        const owner = reservedBy(this.current, slot)
+        const item = this.at(slot)
+        const outer = /^[A-D]4$/.test(slot) ? this.at(slot[0] + '3') : undefined
+        const component = outer?.part === 'stacker' ? outer : (this.blockAt(slot) ?? this.at(owner ?? slot))
+        const module = component?.definition?.kind === 'module' ? component : undefined
+        return [slot, { slot, item, module, reservedBy: owner }]
+      }),
+    ) as Record<string, { slot: string; item?: Device; module?: Device; reservedBy?: string }>
   }
 }
