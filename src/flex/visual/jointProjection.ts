@@ -34,10 +34,9 @@ function trackPose(model: Object3D, name: string): Project {
 
 function readerTransfer(group: Group): Project {
   const lid = required(group, registration.reader.lid)
-  const point = (name: string) =>
-    lid.parent!.worldToLocal(required(group, name).getWorldPosition(new Vector3()))
-  const seat = point(registration.reader.seat)
-  const dock = point(registration.reader.dock)
+  const local = ([x, y, z]: number[]) => new Vector3(x / 1000, z / 1000, -y / 1000)
+  const seat = local(anchors.parts.reader.anchors.labwareSeat)
+  const dock = local(anchors.parts.reader.anchors.lidDock)
   return (phase) => {
     // Match the 50 mm visual clearance of the installation preview. Both
     // positions are module-local, so moving the assembly never moves the dock.
@@ -57,7 +56,7 @@ function bind(group: Group, joint: Joint): Project {
   if (group.name === 'grip' && joint === 'jaws') {
     const front = required(group, 'jawLeft')
     const rear = required(group, 'jawRight')
-    const center = (front.position.z + rear.position.z) / 2
+    const center = -(grip.anchors.jawCenter[1] + registration.grip.jawCenterCorrectionMm[1]) / 1000
     const [min, max] = grip.joints.jaws.rangeMm
     return (width) => {
       const half = MathUtils.clamp(width, min, max) / 2000

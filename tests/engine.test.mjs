@@ -98,7 +98,8 @@ test('pause, skip, cancellation, and projection failure preserve transaction bou
     ['axes', 'joint'],
   )
   assert.equal(player.steps[0].path.end.x, 0)
-  engine.tick(150)
+  // The motion plan owns time even when this test maps each clip to 100 ms.
+  engine.tick(player.steps[0].path.duration + player.steps[1].duration / 2)
   engine.pause()
   engine.tick(100)
   assert.equal(player.value, 0.5)

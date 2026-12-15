@@ -316,7 +316,15 @@ export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
     }
   }
 
+  let railLights = true
+  function setRailLights(on:boolean){
+    railLights=on
+    for(const room of rooms.values())room.chamber.visible=on
+    renderer.shadowMap.needsUpdate=true
+  }
+
   function bind(room: Awaited<ReturnType<typeof prepare>>) {
+    room.chamber.visible=railLights
     renderer.toneMappingExposure = room.p.exposure * (quality.exposure / 100)
     scene.environment = room.reflection.texture
     scene.environmentRotation.set(0, Math.PI / 2, 0)
@@ -387,6 +395,7 @@ export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
     configure,
     restore,
     setChute,
+    setRailLights,
     setPlan: plan.set,
     setFocus: plan.setFocus,
     get active() {

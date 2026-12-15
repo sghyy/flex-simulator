@@ -1,0 +1,62 @@
+/** Deterministic device time in milliseconds. Browser frame time never enters a state reducer. */
+export type Task = Readonly<{
+  id: string
+  runId?: string
+  start: number
+  end: number
+  status: 'running' | 'completed' | 'cancelled'
+}>
+export class SimulationClock {
+  private time = 0
+  private factor = 1
+  private serial = 0
+  private timers = new Map<string, Task>()
+  get now() {
+    return this.time
+  }
+  get speed() {
+    return this.factor
+  }
+  set speed(value: number) {
+    if (!Number.isFinite(value) || value <= 0) throw new RangeError('Invalid playback speed')
+    this.factor = value
+  }
+  get tasks() {
+    return [...this.timers.values()]
+  }
+  create(duration: number, runId?: string) {
+    if (!Number.isFinite(duration) || duration < 0) throw new RangeError('Invalid task duration')
+    const id = 'timer-' + ++this.serial
+    this.timers.set(
+      id,
+      Object.freeze({
+        id,
+        runId,
+        start: this.time,
+        end: this.time + duration,
+        status: duration ? 'running' : 'completed',
+      }),
+    )
+    return id
+  }
+  remaining(ids: readonly string[], runId?: string) {
+    let remaining = 0
+    for (const id of ids) {
+      const task = this.timers.get(id)
+      if (!task || task.runId !== runId || task.status === 'cancelled')
+        throw new Error('Unknown or expired task')
+      remaining = Math.max(remaining, task.end - this.time)
+    }
+    return remaining
+  }
+  release(runId: string) {
+    for (const [id, task] of this.timers) if (task.runId === runId) this.timers.delete(id)
+  }
+  advance(ms: number) {
+    if (!Number.isFinite(ms) || ms < 0) throw new RangeError('Invalid simulation time')
+    this.time += ms
+    for (const [id, task] of this.timers)
+      if (task.status === 'running' && this.time >= task.end)
+        this.timers.set(id, Object.freeze({ ...task, status: 'completed' }))
+  }
+}

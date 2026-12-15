@@ -1,0 +1,26 @@
+{
+  "source": "public/models/local/mod-readerLid.glb",
+  "coordinates": "Device XYZ, mm relative to seated lid origin, Z up. Visual contact estimates only.",
+  "markers": {
+    "GRIPPER_PICKUP_CENTER_ANCHOR": [
+      72.9,
+      42.75,
+      48
+    ],
+    "GRIPPER_DROP_CENTER_ANCHOR": [
+      72.9,
+      42.75,
+      47.25
+    ],
+    "GRIPPER_FRONT_CONTACT_ANCHOR": [
+      72.9,
+      -0.2,
+      48
+    ],
+    "GRIPPER_REAR_CONTACT_ANCHOR": [
+      72.9,
+      85.7,
+      48
+    ]
+  }
+}

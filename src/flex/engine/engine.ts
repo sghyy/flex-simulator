@@ -2,8 +2,13 @@ import { Device, Devices, type MechanicalState } from '../runtime/devices.ts'
 import { heads, type Assembly } from '../runtime/assembly.ts'
 import { home, travel, type RigPose } from '../motion/gantry.ts'
 
+import { SimulationClock } from './clock.ts'
+import { planReaderTransfer, type ReaderTransferPlan } from '../motion/readerTransfer.ts'
+
 export type Joint = 'lid' | 'latch' | 'jaws' | 'door'
 export type Step =
+  | { kind: 'reader'; target: Device; plan: ReaderTransferPlan }
+  | { kind: 'wait'; duration: number }
   | { kind: 'axes'; path: ReturnType<typeof travel> }
   | { kind: 'joint'; target?: Device; joint: Joint; from: number; to: number; duration: number }
 export type Animation = { duration: number; sample(ms: number): void }
@@ -20,6 +25,8 @@ type Trace = {
 }
 type Pending = {
   trace: Trace
+  steps: Step[]
+  duration: number
   clips: Animation[]
   elapsed: number
   paused: boolean
@@ -48,11 +55,26 @@ const mechanics = {
 } as const
 export const supportedCommands = Object.freeze([
   ...Object.keys(mechanics),
+  'waitForDuration',
+  'createTimer',
+  'waitForTasks',
+  'comment',
+  'setRailLights',
   'home',
   'calibration/moveToMaintenancePosition',
 ])
 type Service = 'front' | 'front96' | 'lower96'
-export type Command = { commandType: string; id?: string; position?: Service; message?: string }
+export type Command = {
+  commandType: string
+  id?: string
+  position?: Service
+  message?: string
+  durationMs?: number
+  taskIds?: readonly string[]
+  on?: boolean
+  value?: number
+  destination?: string
+}
 
 export function jointValue(device: Device) {
   const state = device.state
@@ -60,6 +82,12 @@ export function jointValue(device: Device) {
   if (device.part === 'cycler') return Number(state.lid_position === 'open')
   if (device.part === 'reader') return Number(!state.is_lid_on)
   return Number(state.labware_latch_status === 'open')
+}
+
+function durationOf(step: Step) {
+  if (step.kind === 'axes') return step.path.duration
+  if (step.kind === 'reader') return step.plan.duration
+  return step.duration
 }
 
 // No wall clock, Three.js objects or I/O in the engine. Only completed
@@ -74,12 +102,62 @@ export class Engine {
   private locationRevision = 0
   private layoutRevision = 0
   private owner?: string
-  private elapsed = 0
+  readonly clock = new SimulationClock()
+  private manualTime = false
+  setManualTime(enabled: boolean) {
+    if (this.busy) throw new CommandError('DeviceBusy')
+    this.manualTime = enabled
+  }
+  commitManualDoor(open: boolean) {
+    if (this.reserved || this.busy) throw new CommandError('DeviceBusy')
+    const value = Number(open)
+    if (value === this.door) return
+    this.door = value
+    this.record({
+      commandType: open ? 'simulator/openDoor' : 'simulator/closeDoor',
+      params: Object.freeze({}),
+      status: 'succeeded',
+    })
+  }
+  private record(trace: Trace) {
+    this.log.push(Object.freeze(trace))
+    if (this.log.length > 256) this.log.shift()
+  }
+  step(ms: number) {
+    if (!Number.isFinite(ms) || ms < 0) throw new RangeError('Invalid simulation time')
+    const job = this.pending
+    if (!job || !job.paused) throw new CommandError('NotPaused')
+    job.paused = false
+    try {
+      this.tick(ms / this.clock.speed)
+    } finally {
+      if (this.pending === job) job.paused = true
+    }
+    this.projection?.changed()
+  }
+  private lights = true
+  get railLights() {
+    return this.lights
+  }
+  get progress() {
+    const job = this.pending
+    if (!job) return
+    let ms = job.elapsed
+    for (const step of job.steps) {
+      const duration = durationOf(step)
+      if (ms < duration) {
+        if (step.kind === 'reader') return { kind: step.kind, ...step.plan.at(ms) }
+        if (step.kind === 'axes') return { kind: step.kind, pose: step.path.at(ms) }
+        return { kind: step.kind, fraction: ms / duration }
+      }
+      ms -= duration
+    }
+  }
   get revision() {
     return this.layoutRevision
   }
   get now() {
-    return this.elapsed
+    return this.clock.now
   }
   get reserved() {
     return !!this.owner
@@ -92,12 +170,14 @@ export class Engine {
   }
   release(runId: string) {
     if (this.owner !== runId) throw new CommandError('NotRunOwner')
+    this.clock.release(runId)
     this.owner = undefined
     this.projection?.changed()
   }
   constructor(devices: Devices, projection?: Projection) {
     this.devices = devices
     this.projection = projection
+    this.devices.setPoseSource(() => this.progress?.pose ?? this.pose)
   }
   get busy() {
     return !!this.pending
@@ -140,7 +220,7 @@ export class Engine {
   }
   // Import the stable endpoints of the existing manual and maintenance workflows.
   observe(door: number, pose?: RigPose) {
-    if (this.busy) return
+    if (this.busy || this.reserved) return
     this.door = door
     if (pose) this.pose = { ...pose }
   }
@@ -184,8 +264,7 @@ export class Engine {
       job.trace.error = error.name
     }
     this.pending = undefined
-    this.log.push(Object.freeze(job.trace))
-    if (this.log.length > 256) this.log.shift()
+    this.record(job.trace)
     if (error) job.reject(error)
     else job.resolve()
     this.projection?.changed()
@@ -194,13 +273,18 @@ export class Engine {
     const job = this.pending
     if (!job || job.paused) return
     if (!(deltaMs >= 0)) throw new RangeError('Invalid simulation time')
-    job.elapsed += deltaMs
+    const previous = job.elapsed
+    job.elapsed = Math.min(job.duration, job.elapsed + deltaMs * this.clock.speed)
+    this.clock.advance(job.elapsed - previous)
     let remaining = job.elapsed
     try {
-      for (const clip of job.clips) {
-        clip.sample(Math.min(remaining, clip.duration))
-        if (remaining < clip.duration) return
-        remaining -= clip.duration
+      for (const [i, step] of job.steps.entries()) {
+        const length = durationOf(step)
+        const clip = job.clips[i]
+        // The plan sets logical time. A projection may use a differently scaled clip.
+        if (clip) clip.sample(length ? clip.duration * Math.min(1, remaining / length) : clip.duration)
+        if (remaining < length) return
+        remaining -= length
       }
     } catch (e) {
       this.finish(e as Error)
@@ -209,7 +293,8 @@ export class Engine {
     this.finish()
   }
 
-  async execute({ commandType, id, position }: Command, runId?: string) {
+  async execute(command: Command, runId?: string) {
+    const { commandType, id, position } = command
     if (this.owner !== runId || this.busy || this.projection?.blocked()) throw new CommandError('DeviceBusy')
     const target = id === undefined ? undefined : this.devices.byId(id)
     if (id !== undefined && !target) throw new CommandError('ModuleNotLoadedError')
@@ -227,7 +312,32 @@ export class Engine {
       nextPose = path.end
       resetLocations = true
     }
-    if (commandType === 'home' || commandType === 'calibration/moveToMaintenancePosition') {
+    let sideEffect: undefined | (() => void)
+    if (commandType === 'waitForDuration' || commandType === 'createTimer') {
+      const duration = command.durationMs
+      if (duration === undefined || !Number.isFinite(duration) || duration < 0 || id !== undefined)
+        throw new CommandError('InvalidDuration')
+      params.durationMs = String(duration)
+      if (commandType === 'createTimer')
+        sideEffect = () => {
+          result = this.clock.create(duration, runId)
+        }
+      else steps.push({ kind: 'wait', duration })
+    } else if (commandType === 'waitForTasks') {
+      if (!Array.isArray(command.taskIds) || id !== undefined) throw new CommandError('InvalidTasks')
+      const duration = this.clock.remaining(command.taskIds, runId)
+      steps.push({ kind: 'wait', duration })
+    } else if (commandType === 'comment') {
+      if (typeof command.message !== 'string' || id !== undefined) throw new CommandError('InvalidComment')
+      params.message = command.message
+    } else if (commandType === 'setRailLights') {
+      const on = command.on
+      if (typeof on !== 'boolean' || id !== undefined) throw new CommandError('InvalidLights')
+      params.on = String(on)
+      sideEffect = () => {
+        this.lights = on
+      }
+    } else if (commandType === 'home' || commandType === 'calibration/moveToMaintenancePosition') {
       if (id !== undefined) throw new CommandError('InvalidTarget')
       if (commandType === 'home') move('home')
       else {
@@ -268,7 +378,14 @@ export class Engine {
           changes = { jawWidthMm: to }
         }
         const from = jointValue(target)
-        if (from !== to)
+        if (from !== to && part === 'reader') {
+          const initial = this.devices.at('extension')!.state.jawWidthMm!
+          steps.push({
+            kind: 'reader',
+            target,
+            plan: planReaderTransfer(target.mount, open, initial, linked),
+          })
+        } else if (from !== to)
           steps.push({
             kind: 'joint',
             target,
@@ -280,8 +397,9 @@ export class Engine {
       }
     }
     const commit = () => {
+      sideEffect?.()
       if (target && changes) this.devices.commit(target, changes)
-      if (target?.part === 'reader' && steps.some((s) => s.kind === 'joint')) {
+      if (target?.part === 'reader' && steps.some((s) => s.kind === 'reader')) {
         const grip = this.devices.at('extension')!
         this.devices.commit(grip, { jawWidthMm: grip.joints.jaws.rangeMm![0] })
       }
@@ -291,7 +409,17 @@ export class Engine {
     }
     await new Promise<void>((resolve, reject) => {
       const trace: Trace = { commandType, params: Object.freeze(params), status: 'succeeded' }
-      this.pending = { trace, clips: [], elapsed: 0, paused: false, commit, resolve, reject }
+      this.pending = {
+        trace,
+        steps,
+        duration: steps.reduce((n, s) => n + durationOf(s), 0),
+        clips: [],
+        elapsed: 0,
+        paused: false,
+        commit,
+        resolve,
+        reject,
+      }
       try {
         if (this.projection) {
           for (const step of steps) this.pending.clips.push(this.projection.begin(step))
@@ -301,7 +429,7 @@ export class Engine {
         this.finish(e as Error)
         return
       }
-      if (this.pending?.clips.length === 0) this.finish()
+      if ((!this.projection && !this.manualTime) || this.pending?.duration === 0) this.tick(Infinity)
     })
     return result
   }

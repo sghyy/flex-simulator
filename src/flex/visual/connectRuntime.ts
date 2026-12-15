@@ -16,6 +16,7 @@ export function connectRuntime(
   invalidate: () => void,
   shadow: () => void,
   announce: (text: string) => void,
+  setRailLights: (on: boolean) => void = () => {},
 ) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   let last: number | undefined
@@ -24,27 +25,16 @@ export function connectRuntime(
       const rig = createGantry(machine)
       return { duration: step.path.duration, sample: (ms) => rig.apply(step.path.at(ms)) }
     }
+    if (step.kind === 'reader') {
+      const reader = machine.installed.get(step.target.id)
+      const grip = machine.installed.get(flex.gripper!.id)
+      if (!grip || !reader) throw new Error('Missing reader or gripper model')
+      return readerTransfer(machine, reader, grip, step.plan)
+    }
+    if (step.kind === 'wait') return { duration: step.duration, sample() {} }
     const { target, joint, from, to, duration } = step
     const group = target && machine.installed.get(target.id)
     if (joint !== 'door' && !group) throw new Error('Missing installed model')
-    if (target?.part === 'reader') {
-      const grip = machine.installed.get(flex.gripper!.id)
-      if (!grip) throw new Error('Missing gripper model')
-      // Engine.tick reads this clip's duration only after sampling the home
-      // endpoint. Measuring the grip sooner would bake in the service offset.
-      let transfer: ReturnType<typeof readerTransfer> | undefined
-      const atHome = () => (transfer ??= readerTransfer(machine, group!, grip, to === 1))
-      return {
-        get duration() {
-          return atHome().duration
-        },
-        sample(ms) {
-          // A rollback also samples unstarted clips at zero.
-          if (ms === 0 && !transfer) return
-          atHome().sample(ms)
-        },
-      }
-    }
     return {
       duration,
       sample(ms) {
@@ -71,6 +61,7 @@ export function connectRuntime(
         if (open !== menu.open || machine.manual.openness !== Number(open)) machine.setDoor(open)
         menu.open = open
       }
+      setRailLights(flex.engine.railLights)
       machine.screen.refreshModules()
       shadow()
       update()

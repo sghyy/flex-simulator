@@ -7,6 +7,7 @@ import { buildModule } from '../src/flex/visual/modules.ts'
 import hw from '../src/flex/data/hardware.ts'
 import { projectJoint } from '../src/flex/visual/jointProjection.ts'
 import { readerTransfer } from '../src/flex/visual/readerTransfer.ts'
+import { planReaderTransfer } from '../src/flex/motion/readerTransfer.ts'
 import { connectRuntime } from '../src/flex/visual/connectRuntime.ts'
 
 const files = new Map()
@@ -89,7 +90,8 @@ for (const slot of ['A3', 'B3', 'C3', 'D3']) {
       const target = lid.position.clone()
       projectJoint(reader, 'lid', opening ? 0 : 1)
       const source = lid.position.clone()
-      const motion = readerTransfer(machine, reader, grip, opening)
+      const plan = planReaderTransfer(slot, opening, 60, false)
+      const motion = readerTransfer(machine, reader, grip, plan)
       assert.ok(motion.duration > 0 && Number.isFinite(motion.duration))
       let held = 0
       let dropped = false
@@ -135,7 +137,8 @@ test('读板仪盖缺少已装配夹爪时拒绝移动', async () => {
   const { machine, reader, grip, lid } = await fixture('B3')
   machine.installed.delete('gripper-id')
   const pose = lid.position.clone()
-  assert.throws(() => readerTransfer(machine, reader, grip, false), /mounted Flex gripper/)
+  const plan = planReaderTransfer('B3', false, 60, false)
+  assert.throws(() => readerTransfer(machine, reader, grip, plan), /mounted Flex gripper/)
   assert.deepEqual(lid.position, pose)
 })
 
