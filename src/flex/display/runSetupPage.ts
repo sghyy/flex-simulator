@@ -1,3 +1,5 @@
+import type { RunRequirements } from '../runtime/runSetup.ts'
+
 // Simulator-only preparation view. The runtime owns the requirements and the live comparison.
 export type RunSetupView = {
   profiles: readonly { id: string; title: string }[]
@@ -5,6 +7,10 @@ export type RunSetupView = {
   strategy: 'verify' | 'simulate'
   rows: readonly { slot: string; actual: string; required: string; match: boolean }[]
   ready: boolean
+  matched?: boolean
+  scope?: RunRequirements['scope']
+  analysis?: RunRequirements['analysis']
+  revision?: number
   busy: boolean
   canUndo: boolean
   confirmRemoval?: boolean
@@ -45,7 +51,17 @@ const choicesPerPage = 5
 
 // A touch may arrive after another input has changed hardware, strategy or target.
 function comparison(view: RunSetupView) {
-  return JSON.stringify([view.selected, view.strategy, view.rows, view.ready, !!view.confirmRemoval])
+  return JSON.stringify([
+    view.revision,
+    view.selected,
+    view.strategy,
+    view.scope,
+    view.analysis,
+    view.rows,
+    view.matched,
+    view.ready,
+    !!view.confirmRemoval,
+  ])
 }
 
 export function createRunSetupPage({ box, label, clearHits }: Painter) {
@@ -65,6 +81,8 @@ export function createRunSetupPage({ box, label, clearHits }: Painter) {
     const current = profiles.findIndex((item) => item.id === selected)
     const profile = profiles[current]
     const verify = strategy === 'verify'
+    const dependencies = view.scope === 'dependencies'
+    const awaitingAnalysis = view.analysis === 'pending' || view.analysis === 'failed'
     const key = comparison(view)
     if (key !== previous) page = 0
     previous = key
@@ -108,7 +126,8 @@ export function createRunSetupPage({ box, label, clearHits }: Painter) {
     }
 
     const count = rows.filter((row) => !row.match).length
-    label(zh ? '运行前准备 · 模拟器' : 'Run setup · Simulator', 40, 216, 24, ink)
+    const title = dependencies ? (zh ? '运行依赖' : 'Required hardware') : zh ? '完整配置' : 'Full layout'
+    label((zh ? '运行前准备 · ' : 'Run setup · ') + title, 40, 216, 24, ink)
     if (count) {
       const summary = zh ? `${count} 处差异` : `${count} ${count === 1 ? 'difference' : 'differences'}`
       label(summary, 979, 216, 23, '#955000', 600, 'right')
@@ -131,15 +150,22 @@ export function createRunSetupPage({ box, label, clearHits }: Painter) {
       label(row.match ? '✓' : '!', 948, y, 20, color, 700, 'center')
     })
     if (!rows.length) {
-      label(zh ? '没有待核对的硬件' : 'No hardware to check', 512, 366, 26, muted, 500, 'center')
+      let text = zh ? '没有待核对的硬件' : 'No hardware to check'
+      if (view.analysis === 'pending') text = zh ? '分析中' : 'Analyzing'
+      if (view.analysis === 'failed') text = zh ? '分析失败' : 'Analysis failed'
+      label(text, 512, 366, 26, muted, 500, 'center')
     }
-    const hint = verify
+    const hint = dependencies
       ? zh
-        ? '仅校验当前配置。如需调整，请前往「硬件」或「甲板配置」。'
-        : 'Check only. Make changes in Instruments or Deck configuration.'
-      : zh
-        ? '按表中要求替换硬件，替换后可撤销。'
-        : 'Replace hardware to match the table. You can undo this change.'
+        ? '仅核对运行所需硬件，其余无冲突的设备将保留。'
+        : 'Only required hardware is checked. Compatible extras stay installed.'
+      : verify
+        ? zh
+          ? '仅校验当前配置。如需调整，请前往「硬件」或「甲板配置」。'
+          : 'Check only. Make changes in Instruments or Deck configuration.'
+        : zh
+          ? '按表中要求替换硬件，替换后可撤销。'
+          : 'Replace hardware to match the table. You can undo this change.'
     label(view.message || (ready || busy || !profile ? '' : hint), 40, 492, 22, muted, 500, 'left', 944)
     pager(40, 522, page, pages, (next) => {
       page = next
@@ -171,13 +197,23 @@ export function createRunSetupPage({ box, label, clearHits }: Painter) {
       box(700, 522, 284, 64, '#cdf4d9', 32)
       label(zh ? '准备就绪' : 'Ready', 842, 554, 26, '#11663d', 600, 'center')
     } else {
-      const action = verify ? (zh ? '校验配置' : 'Check setup') : zh ? '一键替换' : 'Replace hardware'
+      const action = view.matched
+        ? zh
+          ? '确认准备'
+          : 'Confirm setup'
+        : verify
+          ? zh
+            ? '校验配置'
+            : 'Check setup'
+          : zh
+            ? '一键替换'
+            : 'Replace hardware'
       button(
         700,
         522,
         284,
         busy ? (zh ? '处理中…' : 'Updating…') : action,
-        profile && rows.length ? submit : undefined,
+        profile && !awaitingAnalysis && (rows.length || view.matched) ? submit : undefined,
         true,
       )
     }

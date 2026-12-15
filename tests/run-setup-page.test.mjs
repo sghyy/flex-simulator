@@ -139,3 +139,43 @@ test('verification is read-only and an unavailable comparison has no submit acti
   tap(850, 554)
   assert.deepEqual(calls, [])
 })
+
+test('hardware matches can be confirmed explicitly without starting a session', () => {
+  const { labels, calls, view, paint, tap } = setup({
+    scope: 'dependencies',
+    matched: true,
+    ready: false,
+    rows: [],
+  })
+  assert.ok(labels.includes('Confirm setup'))
+  assert.ok(!labels.includes('Ready'))
+  tap(850, 554)
+  assert.deepEqual(calls, ['verify'])
+  view.ready = true
+  paint(true)
+  assert.ok(labels.includes('准备就绪'))
+  assert.ok(!labels.includes('确认准备'))
+  tap(850, 554)
+  assert.deepEqual(calls, ['verify'])
+})
+
+test('pending and failed analyses are blocked even for an empty incoming layout', () => {
+  const { view, labels, paint, tap, calls } = setup({ scope: 'dependencies', analysis: 'pending', rows: [] })
+  assert.ok(labels.includes('Analyzing'))
+  tap(850, 554)
+  tap(882, 156)
+  tap(850, 554)
+  view.analysis = 'failed'
+  paint(true)
+  assert.ok(labels.includes('分析失败'))
+  tap(850, 554)
+  assert.deepEqual(calls, [])
+})
+
+test('a new target with identical labels invalidates the old removal confirmation', () => {
+  const { view, tap, calls } = setup({ revision: 1, strategy: 'simulate', confirmRemoval: true })
+  tap(850, 554)
+  view.revision = 2
+  tap(676, 390)
+  assert.deepEqual(calls, [])
+})

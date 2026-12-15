@@ -69,6 +69,20 @@ test('分别声明第三、四列与直接声明六种组合板得到相同的�
   }
 })
 
+test('运行依赖可按第四列逻辑地址指定堆栈，允许要求真空主件而不预设围框', () => {
+  assert.deepEqual(hardwareTarget({ C4: 'flexStackerModuleV1' }, { C4: 7 }, 'dependencies'), {
+    scope: 'dependencies',
+    positions: { C3: 'stacker' },
+    usbPorts: { C3: 7 },
+  })
+  assert.deepEqual(hardwareTarget({ A3: 'vacuumModuleV1' }, undefined, 'dependencies'), {
+    scope: 'dependencies',
+    positions: { A3: 'vacuum' },
+  })
+  assert.throws(() => hardwareTarget({ A3: 'vacuumModuleV1' }, undefined, 'exact'))
+  assert.throws(() => hardwareTarget({ left: 'single50' }, undefined, 'typo'))
+})
+
 test('无效型号、挂载冲突、错误接口和非清单输入都明确拒绝', () => {
   for (const args of [
     [{ A1: 'temperatureModuleV1' }],

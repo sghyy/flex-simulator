@@ -16,11 +16,20 @@ import {
   type Assembly,
   type Instance,
 } from './assembly.ts'
+import { completeFixture } from './sharedFixtures.ts'
 
 export type RunStrategy = 'verify' | 'simulate'
 export type RunRequirements = {
   readonly positions: Readonly<Record<string, string>>
   readonly usbPorts?: Readonly<Record<string, number>>
+  readonly scope?: 'exact' | 'dependencies'
+  readonly analysis?: 'completed' | 'pending' | 'failed'
+}
+export class SetupAnalysisError extends Error {
+  constructor(status: 'pending' | 'failed') {
+    super(status === 'pending' ? '运行分析尚未完成' : '运行分析失败')
+    this.name = status === 'pending' ? 'AnalysisPending' : 'AnalysisFailed'
+  }
 }
 export type HardwareDifference = Readonly<{
   slot: string
@@ -39,7 +48,7 @@ export type HardwarePlan = {
 
 type Draft = Record<string, Instance | undefined>
 
-// A run describes the entire hardware layout. An omitted port is unconstrained.
+// A saved snapshot describes the entire layout. An omitted port is unconstrained.
 export function hardwareRequirements(state: Assembly, includeUsb = false): RunRequirements {
   const positions: Record<string, string> = {}
   const usbPorts: Record<string, number> = {}
@@ -71,25 +80,46 @@ export function isSetupRecord(value: unknown) {
 function requestedHardware(state: Assembly, target: RunRequirements) {
   if (
     !isSetupRecord(target) ||
-    Object.keys(target).some((k) => k !== 'positions' && k !== 'usbPorts') ||
+    Object.keys(target).some((k) => !['positions', 'usbPorts', 'scope', 'analysis'].includes(k)) ||
+    (target.scope !== undefined && target.scope !== 'exact' && target.scope !== 'dependencies') ||
+    (target.analysis !== undefined && !['completed', 'pending', 'failed'].includes(target.analysis)) ||
     !isSetupRecord(target.positions) ||
     (target.usbPorts !== undefined && !isSetupRecord(target.usbPorts))
   )
     throw new Error('运行前硬件要求无效')
+  if (target.analysis === 'pending' || target.analysis === 'failed')
+    throw new SetupAnalysisError(target.analysis)
   for (const [slot, part] of Object.entries(target.positions)) {
     if (!slots.includes(slot) || !(tools.includes(slot) ? options(slot) : hardware).includes(part))
       throw new Error('无效的硬件或位置 ' + slot)
   }
+  for (const slot of Object.keys(target.usbPorts ?? {})) {
+    const requested = target.positions[slot]
+    if (!Object.hasOwn(target.positions, slot) || !(directUSB(requested) || requested.startsWith('stacker')))
+      throw new Error('USB 配置无效 ' + slot)
+  }
   // Build in stable slot order so JSON property order cannot change auto-wiring.
+  const dependencies = target.scope === 'dependencies'
   const draft: Draft = {}
   for (const slot of slots) {
-    const part = target.positions[slot]
-    if (!part) continue
+    const required = target.positions[slot]
+    if (!required) continue
     const old = state[slot]
+    const part = dependencies && old ? completeFixture(slot, old.part, required) : required
     if (old?.part === part) draft[slot] = old
     else if (old && hardware.includes(old.part) && hardwareImpact(state, slot, part).sameUnit)
       draft[slot] = Object.freeze({ ...old, part })
     else draft[slot] = create(part)
+  }
+  if (dependencies) {
+    // Keep unrelated equipment unless it occupies a requested seat or is
+    // itself inside a requested footprint (96-channel, cycler, vacuum).
+    const conflicts = new Set(Object.keys(draft).map((slot) => reservedBy(state, slot)))
+    for (const slot of slots) {
+      const old = state[slot]
+      if (!old || draft[slot] || conflicts.has(slot) || reservedBy(draft, slot)) continue
+      if (tools.includes(slot) || hardware.includes(old.part)) draft[slot] = old
+    }
   }
   return draft
 }
@@ -167,9 +197,10 @@ export function planHardware(state: Assembly, target: RunRequirements): Hardware
     else draft[slot] = item
   }
   const next = validate(draft)
+  const planned = hardwareRequirements(next).positions
   for (const slot of slots) {
     const actual = current[slot]
-    const required = target.positions[slot]
+    const required = planned[slot]
     if (!actual && !required) continue
     if (!actual) changes.push({ slot, kind: 'missing', required })
     else if (!required) changes.push({ slot, kind: 'extra', actual })

@@ -6,6 +6,117 @@ import { hardwareRequirements, planHardware } from '../src/flex/runtime/runSetup
 const preset = (name) => change({}, { kind: 'preset', name })
 const prepare = (positions, usbPorts) => planHardware({}, { positions, usbPorts }).next
 const add = (state, slot, part) => change(state, { kind: 'set', slot, part })
+const need = (positions, usbPorts) => ({ scope: 'dependencies', positions, usbPorts })
+const requiredPlan = (state, positions, usbPorts) => planHardware(state, need(positions, usbPorts))
+
+test('运行依赖保留额外硬件、端口和无冲突耗材，空依赖与明确空配置完全不同', () => {
+  const state = preset('full')
+  for (const positions of [{}, { B1: 'cycler' }, { B2: 'magnetic', C1: 'temperature' }]) {
+    const plan = requiredPlan(state, positions)
+    assert.equal(plan.next, state)
+    assert.equal(plan.ready, true)
+    assert.deepEqual(plan.changes, [])
+  }
+  assert.equal(planHardware(state, { positions: {}, scope: 'exact' }).ready, false)
+  const plan = requiredPlan(state, { left: 'single50' })
+  assert.deepEqual(plan.changes, [
+    { slot: 'left', kind: 'different', actual: 'head1000', required: 'single50' },
+  ])
+  for (const [slot, item] of Object.entries(state)) if (slot !== 'left') assert.equal(plan.next[slot], item)
+  assert.equal(requiredPlan(plan.next, { left: 'single50' }).ready, true)
+})
+
+test('指定依赖释放联占冲突，反方向变更也只影响实际覆盖的槽位', () => {
+  for (const [large, small] of [
+    [{ left: 'head200' }, { right: 'eight50' }],
+    [{ B1: 'cycler' }, { A1: 'temperature' }],
+    [{ A3: 'vacuumShort' }, { B3: 'reader' }],
+  ]) {
+    for (const [original, wanted] of [
+      [large, small],
+      [small, large],
+    ]) {
+      const state = prepare({ extension: 'grip', D1: 'trash', ...original })
+      const { next, changes } = requiredPlan(state, wanted)
+      assert.deepEqual(hardwareRequirements(next).positions, { extension: 'grip', D1: 'trash', ...wanted })
+      assert.equal(next.extension, state.extension)
+      assert.equal(next.D1, state.D1)
+      assert.deepEqual(changes.map((c) => c.kind).sort(), ['extra', 'missing'])
+    }
+  }
+  assert.throws(() => requiredPlan({}, { left: 'head200', right: 'single50' }))
+  assert.throws(() => requiredPlan({}, { A1: 'trash', B1: 'cycler' }))
+  assert.throws(() => requiredPlan({}, { A3: 'vacuum', B3: 'reader' }))
+  const custom = prepare({ A3: 'vacuumTall' })
+  assert.equal(requiredPlan(custom, { A3: 'vacuum' }).next, custom)
+  assert.equal(requiredPlan(custom, { A3: 'vacuumShort' }).next.A3.part, 'vacuumShort')
+})
+
+test('组合板可分别满足对应的第三、四列依赖，只替换冲突的一半', () => {
+  for (const [inner, tower, staging] of [
+    ['magnetic', 'stackerMagnetic', 'stagingMagnetic'],
+    ['chute', 'stackerChute', 'chuteStaging'],
+    ['chuteCovered', 'stackerChuteCovered', 'chuteStagingCovered'],
+  ]) {
+    for (const [outer, combined] of [
+      ['stacker', tower],
+      ['staging', staging],
+    ]) {
+      const both = prepare({ D3: combined })
+      for (const part of [inner, outer, combined]) assert.equal(requiredPlan(both, { D3: part }).next, both)
+      const bare = add(prepare({ D3: outer }), 'D4', 'rack')
+      const { next, changes } = requiredPlan(bare, { D3: inner })
+      assert.equal(next.D3.id, bare.D3.id)
+      assert.equal(next.D3.part, combined)
+      assert.equal(next.D4, bare.D4)
+      assert.deepEqual(changes, [{ slot: 'D3', kind: 'different', actual: outer, required: combined }])
+      assert.equal(requiredPlan(prepare({ D3: inner }), { D3: outer }).next.D3.part, combined)
+    }
+  }
+  const previous = prepare({ D3: 'stackerChuteCovered' }, { D3: 7 })
+  const magnetic = requiredPlan(previous, { D3: 'magnetic' }).next
+  assert.equal(magnetic.D3.part, 'stackerMagnetic')
+  assert.equal(magnetic.D3.id, previous.D3.id)
+  assert.equal(magnetic.D3.usbPort, 7)
+  assert.equal(requiredPlan(previous, { D3: 'chute' }).next.D3.part, 'stackerChute')
+  assert.equal(requiredPlan(previous, { D3: 'staging' }).next.D3.part, 'chuteStagingCovered')
+  assert.equal(requiredPlan(previous, { D3: 'reader' }).next.D3.part, 'reader')
+})
+
+test('依赖中的显式 USB 约束只释放冲突连接，不得借用未声明的额外硬件', () => {
+  const state = prepare(
+    { A1: 'temperature', B1: 'shaker', A3: 'stackerMagnetic', B3: 'stacker' },
+    { A1: 1, B1: 3, A3: 5 },
+  )
+  const { next, changes } = requiredPlan(state, { A1: 'temperature' }, { A1: 5 })
+  assert.equal(next.A1.usbPort, 5)
+  assert.equal(next.B1, state.B1)
+  assert.equal(next.A3.usbPort, next.B3.usbPort)
+  assert.ok(next.A3.usbPort >= 6)
+  assert.deepEqual(changes.map((c) => c.slot).sort(), ['A1', 'A3', 'B3'])
+  for (const slot of Object.keys(next)) assert.equal(next[slot].id, state[slot].id)
+  assert.throws(() => requiredPlan(state, { A3: 'magnetic' }, { A3: 7 }), /USB/)
+  assert.throws(() => requiredPlan(state, {}, { A1: 2 }), /USB/)
+  assert.equal(requiredPlan(next, { A1: 'temperature' }, { A1: 5 }).next, next)
+})
+
+test('未完成的分析不能作为空布局执行；无效的范围与状态不得退回默认值', () => {
+  const state = preset('full')
+  const initial = serialize(state)
+  for (const scope of ['exact', 'dependencies']) {
+    for (const [analysis, name] of [
+      ['pending', 'AnalysisPending'],
+      ['failed', 'AnalysisFailed'],
+    ]) {
+      assert.throws(() => planHardware(state, { scope, positions: {}, analysis }), { name })
+    }
+  }
+  assert.throws(() => planHardware(state, { scope: 'dependency', positions: {} }))
+  assert.throws(() => planHardware(state, { analysis: 'ready', positions: {} }))
+  assert.throws(() => planHardware(state, { scope: 'dependencies', analysis: 'completed' }))
+  assert.equal(planHardware(state, { ...need({}), analysis: 'completed' }).next, state)
+  assert.equal(serialize(state), initial)
+})
 
 test('所有预设互换后都满足硬件目标，检查不改原机，重复准备不重建实例', () => {
   const states = Object.keys(presets).map(preset)

@@ -84,11 +84,13 @@ try {
   assert.deepEqual(await state(), initial)
   await tap(850, 554)
   const single = await state()
+  assert.equal(await read(() => flexDebug.flex.runSession?.ready), true)
   assert.equal(single.state.C1.part, 'temperature')
   for (const [slot, item] of Object.entries(initial.state)) assert.deepEqual(single.state[slot], item)
   assert.deepEqual(single.stock, initial.stock)
   await capture('03-ready')
   await tap(580, 554)
+  assert.equal(await read(() => !!flexDebug.flex.runSession?.ready), false)
   assert.deepEqual(await state(), initial)
   await tap(270, 156)
   await capture('04-targets')
@@ -120,10 +122,13 @@ try {
   await mode('lab')
   await tap(360, 56)
   await capture('07-manual')
+  assert.equal(await read(() => !!flexDebug.flex.runSession?.ready), false)
   await tap(850, 554)
+  assert.equal(await read(() => flexDebug.flex.runSession?.ready), true)
   assert.deepEqual(await state(), manual)
   await tap(270, 156)
   await tap(500, 476)
+  assert.equal(await read(() => !!flexDebug.flex.runSession?.ready), false)
   await tap(882, 156)
   await tap(850, 554)
   await tap(676, 390)
@@ -233,6 +238,37 @@ try {
   await tap(850, 554)
   assert.deepEqual(await state(), byHand)
   await capture('10-verified-by-hand')
+  const verified = await read(() => flexDebug.flex.runSession?.id)
+  assert.ok(verified)
+  for (const analysis of ['pending', 'failed']) {
+    await read(
+      (analysis) => flexDebug.actions.setRunTarget({ scope: 'dependencies', analysis, positions: {} }),
+      analysis,
+    )
+    await tap(882, 156)
+    await tap(850, 554)
+    assert.deepEqual(await state(), byHand)
+    assert.equal(await read(() => !!flexDebug.flex.runSession?.ready), false)
+    await capture('11-analysis-' + analysis)
+  }
+  await read(() =>
+    flexDebug.actions.setRunTarget({
+      scope: 'dependencies',
+      analysis: 'completed',
+      positions: { C1: 'temperature' },
+    }),
+  )
+  assert.equal(await read(() => !!flexDebug.flex.runSession?.ready), false)
+  await capture('12-matched')
+  await tap(850, 554)
+  const confirming = await read(() => flexDebug.flex.runSession?.id)
+  assert.ok(confirming)
+  assert.notEqual(confirming, verified)
+  assert.equal(await read(() => flexDebug.flex.runSession?.ready), true)
+  await tap(850, 554)
+  assert.equal(await read(() => flexDebug.flex.runSession?.id), confirming)
+  assert.deepEqual(await state(), byHand)
+  await capture('13-ready')
   assert.deepEqual(errors, [])
   console.log(
     'PASS: physical screen taps, verify, preview, replace, undo, consumable consent, saved and custom targets, manual recheck, loader rollback, API and mesh identity',
