@@ -275,6 +275,11 @@ export function manualAction(
     releaseTool,
     doorPoint,
     setDoor,
+    previewDoor(value:number) {
+      if (sweep) throw new Error('Manual door already moving')
+      openness = MathUtils.clamp(value,0,1)
+      moveDoor(openness)
+    },
     tick,
     hit,
     activate,

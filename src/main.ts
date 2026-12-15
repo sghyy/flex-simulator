@@ -17,6 +17,7 @@ import { makeStudio } from './world/studio'
 import { benchCamera, viewController } from './world/camera'
 import { change } from './flex/runtime/assembly'
 import { buildMachine } from './flex/visual/machine'
+import { connectRuntime } from './flex/visual/connectRuntime'
 import { connectInstallation } from './installation'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!
@@ -114,6 +115,7 @@ async function start() {
     if (menu.wizard !== !!machine.screen.instrumentStep) update()
     work?.resetCamera()
     installation.tick(t)
+    runtime.tick(t)
     graphics.setInstalling(!!menu.installation)
     if (view.animate(t, installation.suspendWalk)) invalidate()
     work?.tick(t, installation.transfer)
@@ -368,6 +370,7 @@ async function start() {
   }))
   const guide = operatorGuide(camera, canvas, machine, view, menu, update, hands)
   const mouse = mouseLook(canvas, menu, update, (message) => actions.announce(message))
+  const runtime = connectRuntime(machine,menu,update,invalidate,()=>{renderer.shadowMap.needsUpdate=true},message=>actions.announce(message))
   const actions = commands(
     menu,
     machine,
@@ -385,6 +388,7 @@ async function start() {
     mouse,
     () => preferences.getEffectiveSettings().general.mouseLook === 'capture',
     () => work,
+    runtime,
   )
   const thumbnail = createShowroomThumbnails(renderer, machine.showroomPiece, bench.thumbnail)
   const hud = makeHud(
@@ -473,6 +477,7 @@ async function start() {
   status.textContent = t('正在准备工具和甲板', 'Preparing the deck and instruments')
   const readyBench = await bench.prepare(menu, menu.environment)
   await machine.apply(menu.state)
+  runtime.refresh()
   readyBench.commit()
   syncReceptacle()
   studio.setPlan(menu.zones, locale())
@@ -544,6 +549,7 @@ async function start() {
   if (import.meta.env.DEV)
     Object.assign(window, {
       flexDebug: {
+        flex: runtime.flex,
         work,
         hands,
         pad: hud.walking.pad,

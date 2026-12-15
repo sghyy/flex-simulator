@@ -7,6 +7,7 @@ import { loadDisplayFonts } from './displayFonts'
 import { emptyArt, icon, type Glyph } from './art'
 import type { DeckControls } from './deck'
 import { instrumentLabel, languages, messages, type DisplayLanguage, type Message } from './messages'
+import { modulePage, type ModuleControls } from './moduleControls'
 
 const W = 1024
 const H = 600
@@ -29,7 +30,7 @@ const tabs = [NAME, 'Protocols', 'Instruments', 'Settings'] as const
 type Tab = (typeof tabs)[number]
 type Mount = 'Left' | 'Right' | 'Extension'
 const mountIds: Record<Mount, InstrumentMount> = { Left: 'left', Right: 'right', Extension: 'extension' }
-type View = Tab | 'Version' | 'Language' | 'Deck' | Mount
+type View = Tab | 'Version' | 'Language' | 'Deck' | 'Modules' | Mount
 function isMount(view: View): view is Mount {
   return view === 'Left' || view === 'Right' || view === 'Extension'
 }
@@ -91,6 +92,8 @@ export function createScreen(onChange: () => void) {
   let previousInstrument: string | null = null
   let instrumentControls: InstrumentControls | undefined
   let instrumentMenu = false
+  let modules: ModuleControls | undefined
+  let moduleIndex = 0
   let controls: DeckControls | undefined
   let fromDeck: Tab = NAME
   const editor = createDeckEditor(ctx)
@@ -233,6 +236,50 @@ export function createScreen(onChange: () => void) {
       label(instrumentLabel(name, language), nameX, y + 48, 28, MUTED, 400, 'left', 902 - nameX)
       icon(ctx, 'next', 936, y + 48, 42, open ? INK : GREY)
     })
+    if (showroom || !modules || !modulePage(modules, 0, language === 'zh-CN')) return
+    box(40, 464, 944, 96, PANEL, 12, () => {
+      moduleIndex = 0
+      show('Modules')
+    })
+    icon(ctx, 'deck', 83, 512, 38, MUTED)
+    label(moduleTitle(), 124, 512, 28)
+    icon(ctx, 'next', 936, 512, 42, INK)
+  }
+
+  function moduleTitle() {
+    return language === 'zh-CN' ? '模块控制 · 模拟' : 'Module controls · Simulation'
+  }
+
+  function moduleDetail() {
+    const zh = language === 'zh-CN'
+    const panel = modules && modulePage(modules, moduleIndex, zh)
+    if (!panel) {
+      show('Instruments')
+      navigation()
+      mounts()
+      return
+    }
+    moduleIndex = panel.page
+    subHeader(moduleTitle(), 'Instruments')
+    panel.rows.forEach(({ name, slot, state, action, run }, index) => {
+      const y = HEADER + 112 * index
+      box(40, y, 944, 100, PANEL)
+      label(slot, 72, y + 50, 31)
+      label(name, 154, y + 33, 28, INK, 600, 'left', 520)
+      label(state, 154, y + 70, 25, MUTED, 400)
+      box(710, y + 12, 258, 76, run ? BLUE : GREY, 38, run)
+      label(action, 839, y + 50, 26, WHITE, 600, 'center', 236)
+    })
+    if (panel.pages === 1) return
+    label(`${panel.page + 1} / ${panel.pages}`, 512, 522, 28, MUTED, 600, 'center')
+    for (const step of [-1, 1]) {
+      const next = panel.page + step
+      const active = next >= 0 && next < panel.pages
+      const x = step < 0 ? 40 : 728
+      const title = step < 0 ? (zh ? '上一页' : 'Previous') : (zh ? '下一页' : 'Next')
+      box(x, 484, 256, 76, active ? LIGHT_BLUE : PANEL, 38, active ? () => { moduleIndex = next } : undefined)
+      label(title, x + 128, 522, 26, active ? INK : GREY, 600, 'center')
+    }
   }
 
   function instrumentDetail(slot: Mount) {
@@ -444,6 +491,8 @@ export function createScreen(onChange: () => void) {
       hits.push(...editor.paint(controls, language, () => show(fromDeck), installing))
     } else if (view === 'Language') {
       languagePicker()
+    } else if (view === 'Modules') {
+      moduleDetail()
     } else if (view === 'Version') {
       detail(copy.version, robotSoftwareVersion, 'Settings', copy.currentVersion, 192)
       label(
@@ -481,13 +530,20 @@ export function createScreen(onChange: () => void) {
       instrumentMenu = false
       editor.close()
       overlay = null
-      if (isMount(view)) show('Instruments')
+      if (isMount(view) || view === 'Modules') show('Instruments')
       refresh()
     },
     get language() {
       return language
     },
     setLanguage,
+    setModuleControls(actions: ModuleControls) {
+      modules = actions
+      if (!showroom && (view === 'Instruments' || view === 'Modules')) refresh()
+    },
+    refreshModules() {
+      if (!showroom && (view === 'Instruments' || view === 'Modules')) refresh()
+    },
     bindInstruments(actions: InstrumentControls) {
       instrumentControls = actions
       wizard = createInstrumentFlow(actions, refresh, () => show('Instruments'))

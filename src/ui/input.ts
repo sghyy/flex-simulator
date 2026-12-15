@@ -12,7 +12,6 @@ import type { PerspectiveCamera } from 'three'
 import { benchCamera, type viewController } from '../world/camera'
 import type { buildMachine } from '../flex/visual/machine'
 import {
-  change,
   type Change,
   presets,
   options,
@@ -46,6 +45,7 @@ export function commands(
   mouse: MouseLook,
   captureOnImmersion: () => boolean,
   handwork: () => Handwork | undefined,
+  runtime: ReturnType<typeof import('../flex/visual/connectRuntime').connectRuntime>,
 ): Command {
   const hint = document.getElementById('hint')!
   let timer: number
@@ -61,6 +61,7 @@ export function commands(
   }
   let ticket = 0
   function cancel() {
+    if (runtime.flex.engine.busy) runtime.flex.engine.cancel()
     if (s.busy) {
       ticket++
       machine.cancel()
@@ -105,10 +106,11 @@ export function commands(
         command.kind === 'install' ||
         command.kind === 'replace'
       )
-        result = { ...previous, state: change(s.state, command) }
+        result = { ...previous, state: runtime.flex.prepare(command) }
       else result = transact(previous, s.environment, command)
       if (!result || (result.state === previous.state && result.stock === previous.stock)) return
       const next = result.state
+      runtime.flex.engine.validateAssembly(next)
       s.busy = true
       update()
       prepared = await bench.prepare(result, s.environment)
@@ -126,6 +128,7 @@ export function commands(
         else future.length = 0
       }
       s.state = next
+      runtime.refresh()
       machine.screen.refreshDeck()
       machine.screen.refreshInstruments()
       s.canUndo = !!history.length
@@ -164,7 +167,9 @@ export function commands(
     } catch (e) {
       if (id !== ticket) return
       s.busy = false
-      announce(e instanceof Error ? e.message : '配置未更新，请重试')
+      if (e instanceof Error && e.name === 'ReaderLidClosed')
+        announce(t('请先在实验室打开读板仪上盖', 'Open the reader lid in the lab first'))
+      else announce(e instanceof Error ? e.message : '配置未更新，请重试')
     } finally {
       prepared?.discard()
     }
