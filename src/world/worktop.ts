@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { createToolDrawer, metalwork } from './toolDrawer.ts'
+import { enamelFace, enamelFinish } from './benchFinish.ts'
 
 // All receivers and furniture use the original lighting probe as local frame.
 // +Z is towards the user. The deck, camera and light field never move.
@@ -79,12 +80,16 @@ export function furniture(parent: T.Group, show: boolean) {
     parent.add(new T.Mesh(new T.TubeGeometry(curve, 400, 0.003, 10, true), steel))
     return
   }
-  const enamel = mat(0x899899, 0.44, 0.12)
+  const enamel = mat(0x95a4a5, 0.48, 0.09)
+  enamel.map = enamelFinish()
+  const fascia = mat(0x64767a, 0.51, 0.11)
+  steel.color.setHex(0x99a1a3)
+  steel.roughness = 0.37
   const panels = metalwork(parent)
   const { block } = panels
   const middle = (front + rear) / 2
   const depth = front - rear
-  block(mat(0x778385, 0.44), 3.6, 0.051, depth, 0, -0.026, middle)
+  block(mat(0x8e989a, 0.4), 3.6, 0.051, depth, 0, -0.026, middle, 0.003)
   // Keep the worktop and its baked illumination fixed. The front-left
   // drawer needs a real cavity through the formerly solid island.
   const leftmost = -2.5 * 0.589
@@ -97,20 +102,23 @@ export function furniture(parent: T.Group, show: boolean) {
   block(dark, 3.43, 0.132, depth - 0.19, 0, -0.834, middle)
   for (const sign of [-1, 1]) {
     const face = middle + (depth / 2 - 0.034) * sign
-    block(steel, 3.582, 0.004, 0.003, 0, -0.042, face + 0.034 * sign)
+    // A continuous, softly rounded nosing and recessed rubber seal avoid
+    // hairline intersections between the quartz and its metal edge.
+    block(steel, 3.585, 0.008, 0.005, 0, -0.043, face + 0.034 * sign)
+    block(dark, 3.579, 0.005, 0.005, 0, -0.049, face + 0.033 * sign, 0.001)
     block(dark, 3.559, 0.022, 0.017, 0, -0.063, face - 0.008 * sign)
     for (let i = 0; i < 6; i++) {
       const x = (i - 2.5) * 0.589
       // Fixed fascia behind the external receiver. No drawer opens into it.
       if (sign === 1 && i === 3) {
-        block(enamel, 0.585, 0.705, 0.025, x, -0.4375, face)
+        block(fascia, 0.585, 0.705, 0.025, x, -0.4375, face)
         continue
       }
       if (sign !== 1 || i !== 0) {
-        block(enamel, 0.585, 0.19, 0.025, x, -0.18, face, 0.003)
+        enamelFace(block(enamel, 0.585, 0.19, 0.025, x, -0.18, face, 0.003), false, sign)
         panels.pull(steel, x, -0.123, face, sign)
       }
-      block(enamel, 0.585, 0.5, 0.025, x, -0.54, face)
+      enamelFace(block(enamel, 0.585, 0.5, 0.025, x, -0.54, face), true, sign)
       panels.pull(steel, x, -0.338, face, sign)
     }
   }

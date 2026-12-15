@@ -1,13 +1,15 @@
 import * as T from 'three'
 import { bytes, texture } from './assets'
+import { labFittings } from './labFittings'
 
-// Printed cabinet indices are sampled only on the front laminate. The
-// built-in cabinets retain their baked contact and need no decal passes.
-function cabinetIndices() {
+// One filtered sheet for the cabinet labels and etched room number.
+// Both prints inherit the baked light. No coplanar decal geometry.
+function roomMarkings() {
   const canvas = document.createElement('canvas')
   canvas.width = 1536
-  canvas.height = 96
+  canvas.height = 384
   const c = canvas.getContext('2d')!
+  c.save()
   for (let i = 0; i < 6; i++) {
     c.fillStyle = '#253b42'
     c.beginPath()
@@ -20,6 +22,22 @@ function cabinetIndices() {
     c.fillText('B – 0' + (i + 1), 45, 68)
     c.translate(256, 0)
   }
+  c.restore()
+  c.translate(0, 112)
+  c.fillStyle = '#cde2de'
+  c.font = 'bold 202px sans-serif'
+  c.fillText('01', 45, 205)
+  c.fillRect(341, 42, 7, 174)
+  c.font = 'bold 76px sans-serif'
+  c.fillText('L A B', 405, 157)
+  // Ceramic frit fades into the clear region of the pane.
+  for (let y = 0; y < 7; y++)
+    for (let x = 0; x < 24; x++) {
+      const size = (1 - x / 25) * 11
+      c.beginPath()
+      c.arc(738 + x * 32, 34 + y * 32, size, 0, Math.PI * 2)
+      c.fill()
+    }
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
@@ -50,7 +68,7 @@ export async function laboratory(surface: Promise<T.Texture>): Promise<T.Group> 
   geometry.setIndex(new T.BufferAttribute(triangles, 1))
   atlas.anisotropy = 4
   const material = new T.ShaderMaterial({
-    uniforms: { baked: { value: atlas }, finish: { value: grain }, labels: { value: cabinetIndices() } },
+    uniforms: { baked: { value: atlas }, finish: { value: grain }, labels: { value: roomMarkings() } },
     vertexShader: `
       varying vec2 coords;
       varying float clearance;
@@ -90,8 +108,8 @@ export async function laboratory(surface: Promise<T.Texture>): Promise<T.Group> 
         vec2 panel = abs(abs(roomP.xz + t * ray.xz) - 1.2);
         vec2 spread = vec2(.07 + blur * t);
         vec2 overhead = 1. - smoothstep(vec2(.60, .18) - spread, vec2(.60, .18) + spread, panel);
-        return vec3(.79,.89,1.) * daylight.x * daylight.y * step(0., x)
-          + vec3(.65,.65,.61) * overhead.x * overhead.y;
+        return vec3(.79,.89,1.) * daylight.x * daylight.y * step(0., x) * smoothstep(.0,.05,-ray.x)
+          + vec3(.65,.65,.61) * overhead.x * overhead.y * smoothstep(.0,.05,ray.y);
       }
 
       void main() {
@@ -120,10 +138,26 @@ export async function laboratory(surface: Promise<T.Texture>): Promise<T.Group> 
           if (counter) {
             float falloff = smoothstep(-3.36, -2.75, roomP.z);
             radiance += vec3(.024,.019,.012) * (1. - falloff) * smoothstep(.006,.026,radiance.g);
+            vec2 book = abs(uv - vec2(-1.972,-3.08)) - vec2(.117,.152);
+            radiance *= .36 + .64 * smoothstep(.0,.038,length(max(book,0.)));
+            radiance *= .4 + .6 * smoothstep(.032,.072,distance(uv,vec2(-1.733,-3.149)));
           }
           if (splash) {
             float wash = smoothstep(.31,.91,roomP.y) * (.86 - .14 * cos(roomP.x * 6.28318));
             radiance *= 1. + vec3(.25,.13,.04) * wash;
+            // Fixed rail and dispenser are part of the wall, so their
+            // contact can live here without shadows on movable tools.
+            vec2 rail = abs(uv - vec2(-2.498,.566)) - vec2(.231,.155);
+            vec2 box = abs(uv - vec2(2.538,.552)) - vec2(.15,.14);
+            radiance *= .55 + .45 * smoothstep(0.,.021,length(max(rail,0.)));
+            radiance *= .43 + .57 * smoothstep(0.,.075,length(max(box,0.)));
+          }
+          if (east) {
+            vec2 tag = (uv-vec2(.545,.87)) / vec2(.926,.164) + .5;
+            if (all(lessThan(abs(tag-.5),vec2(.5)))) {
+              vec4 ink = texture2D(labels, vec2(tag.x, (tag.y*272.)/384.));
+              radiance = mix(radiance, ink.rgb * (.29 + .44 * radiance.g), ink.a * .8);
+            }
           }
           if (door) {
             // Six pairs of 490 mm doors on the storage wall. Put a tag
@@ -131,7 +165,7 @@ export async function laboratory(surface: Promise<T.Texture>): Promise<T.Group> 
             float bay = (2.94-roomP.x)/.98;
             vec2 tag = vec2((fract(bay) - .25) * .98,roomP.y - .67)/vec2(.176,.066) + .5;
             if (all(lessThan(abs(tag-.5),vec2(.5)))) {
-              vec4 ink = texture2D(labels,vec2((tag.x + floor(bay))/6.,tag.y));
+              vec4 ink = texture2D(labels,vec2((tag.x + floor(bay))/6.,.75 + .25*tag.y));
               radiance = mix(radiance, ink.rgb * (.21 + .62 * radiance.g), ink.a);
             }
           }
@@ -140,6 +174,9 @@ export async function laboratory(surface: Promise<T.Texture>): Promise<T.Group> 
             // the cabinet to the vinyl without stamping shadows onto doors.
             vec2 edge = abs(roomP.xz - vec2(0., -.183)) - vec2(1.71, .439);
             radiance *= .63 + .37 * smoothstep(0., .205, length(max(edge, 0.)));
+            float west = smoothstep(-3.48,-2.9,roomP.x) * (1.-smoothstep(-2.83,-1.75,roomP.x));
+            float falloff = 1. - smoothstep(1.15,2.6,abs(roomP.z+.31));
+            radiance += west * falloff * vec3(.012,.015,.018) * (1. + .24*cos(30.*(roomP.x+.22*roomP.z)));
           }
         }
         gl_FragColor = vec4(.76 * radiance, 1.);
@@ -151,6 +188,6 @@ export async function laboratory(surface: Promise<T.Texture>): Promise<T.Group> 
   const group = new T.Group()
   const room = new T.Mesh(geometry, material)
   room.name = 'Baked laboratory interior'
-  group.add(room)
+  group.add(room, labFittings())
   return group
 }

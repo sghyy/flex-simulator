@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { enamelFace, faceUV, finishMap, insertFinish } from './benchFinish.ts'
 
 type Material = T.MeshStandardMaterial
 type Rest = 'tray' | 'pad'
@@ -24,6 +25,7 @@ export function metalwork(parent: T.Group) {
     const batch = batches.get(m) ?? []
     batch.push(g.translate(x, y, z))
     batches.set(m, batch)
+    return g
   }
   function pull(m: Material, x: number, y: number, face: number, sign = 1) {
     for (const end of [-1, 1]) {
@@ -94,35 +96,49 @@ function rim(w: number, d: number, r: number, inset: number, depth: number) {
 // One etched graphic, reused on both silicone liners. No dependence on
 // the display language or page fonts. The dimensions are millimetres.
 function marking() {
-  if (typeof document === 'undefined') return
-  const canvas = document.createElement('canvas')
-  canvas.width = 1040
-  canvas.height = 320
-  const c = canvas.getContext('2d')!
-  c.scale(4, 4)
-  c.translate(130, 40)
-  c.fillStyle = '#d1dedf'
-  c.strokeStyle = '#90aaa9'
-  c.lineWidth = 0.6
-  c.beginPath()
-  c.roundRect(-95, -5.5, 88, 11, 4)
-  c.roundRect(-17, -15.5, 113, 31, 12)
-  c.stroke()
-  c.font = 'bold 6.5px sans-serif'
-  c.fillText('HEX  2.5', -91, -17)
-  c.beginPath()
-  for (let i = 0; i <= 6; i++) {
-    const a = (i * Math.PI) / 3
-    c.lineTo(-109 + 6 * Math.cos(a), 6 * Math.sin(a))
-  }
-  c.stroke()
-  for (const y of [-23, 23]) {
-    for (let i = 0; i < 11; i++) c.fillRect(43 + i * 5, y - 0.5, i % 5 === 0 ? 2.2 : 0.8, 1)
-  }
-  const map = new T.CanvasTexture(canvas)
-  map.colorSpace = T.SRGBColorSpace
-  map.anisotropy = 4
-  return new T.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.84 })
+  return finishMap(1040, 320, (c) => {
+    c.scale(4, 4)
+    c.translate(130, 40)
+    c.fillStyle = '#1a3034'
+    c.fillRect(-130, -40, 260, 80)
+    c.fillStyle = '#2c4547'
+    c.beginPath()
+    c.roundRect(-124, -34, 248, 68, 6)
+    c.fill()
+    // Recessed dot texture in the silicone. Mipmaps integrate the dimples
+    // at oblique angles without leaving a second translucent quad.
+    c.fillStyle = '#294245'
+    c.beginPath()
+    for (let x = -120; x <= 120; x += 3)
+      for (let y = -30; y <= 30; y += 3) {
+        c.moveTo(x + 0.67, y)
+        c.arc(x, y, 0.67, 0, Math.PI * 2)
+      }
+    c.fill()
+    c.fillStyle = '#203639'
+    c.strokeStyle = '#64878a'
+    c.lineWidth = 0.86
+    c.beginPath()
+    c.roundRect(-95, -5.5, 73, 11, 4)
+    c.roundRect(-18, -15.5, 114, 31, 12)
+    c.fill()
+    c.stroke()
+    c.fillStyle = '#c1cfcf'
+    c.font = 'bold 7px sans-serif'
+    c.fillText('HEX  2.5', -94, -17)
+    c.fillStyle = '#709e97'
+    c.fillRect(-94, -13, 29, 1)
+    c.beginPath()
+    for (let i = 0; i <= 6; i++) {
+      const a = (i * Math.PI) / 3
+      c.lineTo(-109 + 6 * Math.cos(a), 6 * Math.sin(a))
+    }
+    c.stroke()
+    c.fillStyle = '#4d6e70'
+    for (const y of [-23, 23]) {
+      for (let i = 0; i < 8; i++) c.fillRect(43 + i * 6, y - 1.2, 2.5, 2.4)
+    }
+  })
 }
 
 // A small enamel bin tag makes this drawer distinguishable even after the
@@ -179,32 +195,32 @@ function inside(color: number, roughness: number, metalness = 0) {
   return material
 }
 
-function makeRest(parent: T.Group, name: Rest, centre: T.Vector3, ink: Material | undefined) {
+function makeRest(parent: T.Group, name: Rest, centre: T.Vector3, ink: T.Texture | null) {
   const base = new T.Group()
   base.name = 'Hex ' + name
   base.position.copy(centre)
   parent.add(base)
   // Local origin is the tool axis. The handle's largest radius is 11.5 mm.
-  const rubber = paint(0x223634, 0.72)
-  const edge = paint(0x598a83, 0.52)
+  const rubber = paint(ink ? 0xffffff : 0x223634, 0.72)
+  rubber.map = ink
+  const edge = paint(0x507b76, 0.58)
   const lip = new T.Mesh(rim(0.259, 0.079, 0.009, 0.003, 0.0017), edge)
   lip.position.y = -0.0116
   base.add(lip)
   const parts = metalwork(base)
-  parts.block(rubber, 0.26, 0.0045, 0.08, 0, -0.01375, 0)
+  faceUV(parts.block(rubber, 0.26, 0.0045, 0.08, 0, -0.01375, 0), 'top')
+  function stop(w: number, h: number, d: number, x: number, y: number, z: number) {
+    const { uv } = parts.block(rubber, w, h, d, x, y, z).attributes
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0, 1)
+  }
   // Two shallow ribs prevent rolling, with a broad cutout for the fingers.
   for (const side of [-1, 1]) {
-    parts.block(rubber, 0.026, 0.005, 0.005, -0.062, -0.0092, side * 0.007)
-    parts.block(rubber, 0.021, 0.005, 0.005, 0.071, -0.0092, side * 0.015)
+    stop(0.026, 0.005, 0.005, -0.062, -0.0092, side * 0.007)
+    stop(0.021, 0.005, 0.005, 0.071, -0.0092, side * 0.015)
   }
-  parts.block(rubber, 0.009, 0.01005, 0.01, -0.062, -0.006475, 0)
-  parts.block(rubber, 0.009, 0.0031, 0.012, -0.006, -0.00995, 0)
+  stop(0.009, 0.01005, 0.01, -0.062, -0.006475, 0)
+  stop(0.009, 0.0031, 0.012, -0.006, -0.00995, 0)
   parts.finish()
-  if (ink) {
-    const label = new T.Mesh(new T.PlaneGeometry(0.26, 0.08).rotateX(-Math.PI / 2), ink)
-    label.position.y = -0.01136
-    base.add(label)
-  }
   const handle = shade(base, 0.119, 0.036, 0.039, -0.01118, 0.001, 0.67)
   const shaft = shade(base, 0.096, 0.012, -0.052, -0.01118, 0.001, 0.55)
   return {
@@ -225,9 +241,10 @@ export function createToolDrawer(x: number, face: number, steel: Material, ename
   const bar = steel.clone()
   const well = inside(0x364748, 0.58)
   const liner = inside(0x657976, 0.68)
+  liner.map = insertFinish()
   const inner = inside(0xabb7b6, 0.44, 0.13)
   const parts = metalwork(slide)
-  parts.block(enamel, width, 0.19, 0.025, 0, -0.18, 0, 0.003)
+  enamelFace(parts.block(enamel, width, 0.19, 0.025, 0, -0.18, 0, 0.003), false, 1)
   parts.pull(bar, 0, -0.123, 0)
   parts.block(steel, 0.093, 0.034, 0.0025, -0.215, -0.123, 0.01375)
   label(slide)
@@ -241,18 +258,21 @@ export function createToolDrawer(x: number, face: number, steel: Material, ename
       parts.block(steel, 0.002, 0.005, 0.005, side * 0.275, -0.208, z)
   }
   parts.block(well, 0.514, 0.072, 0.44, 0, -0.1975, -0.234)
-  parts.block(liner, 0.507, 0.0045, 0.432, 0, -0.15925, -0.234)
+  faceUV(parts.block(liner, 0.507, 0.0045, 0.432, 0, -0.15925, -0.234), 'top')
+  function rib(w: number, x: number, z: number) {
+    const { uv } = parts.block(liner, w, 0.002, 0.004, x, -0.154, z).attributes
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.88)
+  }
   for (const side of [-1, 1]) {
     parts.block(inner, 0.006, 0.027, 0.425, side * 0.156, -0.144, -0.234)
     parts.block(inner, 0.098, 0.027, 0.006, side * 0.208, -0.144, -0.19)
     parts.block(well, 0.087, 0.002, 0.149, side * 0.207, -0.156, -0.1)
-    for (let i = 0; i < 10; i++)
-      parts.block(liner, 0.069, 0.002, 0.004, side * 0.207, -0.154, -0.037 - i * 0.014)
+    for (let i = 0; i < 10; i++) rib(0.069, side * 0.207, -0.037 - i * 0.014)
   }
   parts.block(inner, 0.306, 0.027, 0.006, 0, -0.144, -0.19)
   parts.block(inner, 0.306, 0.027, 0.006, 0, -0.144, -0.302)
   parts.block(well, 0.292, 0.002, 0.093, 0, -0.156, -0.246)
-  for (let i = 0; i < 5; i++) parts.block(liner, 0.274, 0.002, 0.004, 0, -0.154, -0.218 - i * 0.014)
+  for (let i = 0; i < 5; i++) rib(0.274, 0, -0.218 - i * 0.014)
   parts.finish()
   const ink = marking()
   const tray = makeRest(slide, 'tray', new T.Vector3(0, -0.141, -0.1), ink)

@@ -45,12 +45,12 @@ const settings: Record<Environment, Preset> = {
     ambient: 0.83,
     background: 0.84,
     lightmap: 1.04,
-    top: 0x9da3a2,
-    roughness: 0.45,
+    top: 0x9ea4a3,
+    roughness: 0.41,
     key: [-3.6, 1.76, 0.05],
-    power: 14.3,
+    power: 14.8,
     rim: [1.25, 2.12, -1.15],
-    edge: 4.1,
+    edge: 4.4,
     interior: 35,
     blur: 0,
   },
@@ -136,6 +136,7 @@ function workSurface(bake: T.Texture, grain: T.Texture, show: boolean, p: Preset
     roughness: p.roughness,
     envMapIntensity: show ? 0.55 : 0.72,
   })
+  if (!show) mat.defines = { ...mat.defines, LAB_QUARTZ: 1 }
   mat.onBeforeCompile = (program) => {
     program.uniforms.irrMap = { value: bake }
     program.uniforms.grade = { value: p.lightmap }
@@ -172,6 +173,18 @@ function workSurface(bake: T.Texture, grain: T.Texture, show: boolean, p: Preset
           `
       vec2 coords=vec2(surfaceP.x,-surfaceP.z)/spacing+.5;
       vec3 response=texture2D(irrMap,coords).rgb;
+      #ifdef LAB_QUARTZ
+        // Fine stone aggregate shares the mip-filtered finish sampler.
+        // The broader component breaks the tiled pattern in the polish.
+        vec3 stone = texture2D(grainMap, surfaceP.xz * mat2(2.,-1.,1.,2.)).rgb - .5;
+        float speckle = dot(stone, vec3(.12,.105,.095));
+        response *= 1. + speckle;
+        // Keep the directional component of the window's soft spill
+        // near the exposed end of the island, out of the machine shadow.
+        float west = 1. - smoothstep(-1.79,-.65,surfaceP.x);
+        float slat = surfaceP.x + .22 * surfaceP.z;
+        response *= 1. + west * (.046 * cos(slat * 30.) + .019 * cos(slat * 60.));
+      #endif
       outgoingLight=diffuseColor.rgb*(1.-metalnessFactor)*grade*response+totalSpecular*smoothstep(.0,.38,response.g)*.46;
       #include <opaque_fragment>
     `,
@@ -179,7 +192,7 @@ function workSurface(bake: T.Texture, grain: T.Texture, show: boolean, p: Preset
   }
   // Crop in the original local frame. Keep the irradiance bake at its
   // original texel scale and keep the contact patch aligned to the feet.
-  const mesh = new T.Mesh(worktopGeometry(show).rotateX(-Math.PI / 2), mat)
+  const mesh = new T.Mesh(worktopGeometry(show, show ? 0 : 0.0025).rotateX(-Math.PI / 2), mat)
   mesh.name = 'Baked worktop'
   return mesh
 }
@@ -248,7 +261,7 @@ export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
     rim.shadow.bias = -0.00008
     group.add(key, key.target, rim, rim.target)
     // Match the front bounce and strip rectangles used by the worktop bake.
-    const fill = new T.RectAreaLight(show ? 0xeaf5ff : 0xfff6eb, show ? 4.6 : 2.52, show ? 0.7 : 1.6, 2.18)
+    const fill = new T.RectAreaLight(show ? 0xeaf5ff : 0xfff1e1, show ? 4.6 : 2.65, show ? 0.7 : 1.6, 2.18)
     fill.position.set(1.42, 0.9, 2.08)
     fill.lookAt(0, 0.47, 0)
     const strip = new T.RectAreaLight(0xe8f5ff, show ? 2.35 : 2.85, 0.36, 1.7)
