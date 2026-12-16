@@ -1,7 +1,7 @@
 import { ejectorRiseMm, tipFit } from '../data/tipFit.ts'
 import { base, heads, parentOf, support, tips } from '../runtime/assembly.ts'
 import type { Devices } from '../runtime/devices.ts'
-import { isNozzle, type PointMm } from '../runtime/spatial.ts'
+import { isNozzle, type PointMm, type TipMatch } from '../runtime/spatial.ts'
 import { home, leg } from './gantry.ts'
 
 export type TipPlan = ReturnType<typeof planTip>
@@ -21,6 +21,7 @@ export function planTip(
   well: string,
   nozzle: string,
   attach: boolean,
+  requestedLayout?: string,
 ) {
   if (typeof slot !== 'string' || typeof well !== 'string' || typeof attach !== 'boolean')
     reject('InvalidTipPreview')
@@ -42,7 +43,22 @@ export function planTip(
   )
     reject('InaccessibleTipRack')
   const linked = heads.includes(tool.part)
-  if (linked && initial[parentOf(slot) ?? '']?.part !== 'adapter') reject('MissingTipRackAdapter')
+  const available = tool.definition?.nozzleLayouts
+  const held = spatial.heldTips(tool)
+  const current = held.length ? spatial.attachment(held[0].tip)?.layout : undefined
+  const layout =
+    requestedLayout ??
+    (attach ? undefined : current) ??
+    (tool.definition?.channels === 1 ? 'SingleA1' : 'Full')
+  if (!available || typeof layout !== 'string' || !Object.hasOwn(available, layout))
+    reject('UnknownNozzleLayout')
+  const selected = new Set(available[layout])
+  if (!selected.has(nozzle)) reject('InactiveNozzle')
+  if (linked) {
+    const adapter = initial[parentOf(slot) ?? '']?.part === tipFit(tool).adapter
+    if (adapter !== (selected.size === tool.definition?.channels))
+      reject(adapter ? 'UnexpectedTipRackAdapter' : 'MissingTipRackAdapter')
+  }
   const { definition } = tool
   if (
     !('compatibleTipRackUris' in definition) ||
@@ -56,23 +72,31 @@ export function planTip(
   const tip = attach ? seat.tip : spatial.tipAt(tool, nozzle)
   if (!tip || tip.origin !== seat) reject(attach ? 'TipNotPresent' : 'TipNotAttached')
   if (attach && spatial.tipAt(tool, nozzle)) reject('OccupiedNozzle')
-  // An isolated nozzle is only drawn if the other markers on its head line
-  // up with real seats. Partial arrays and multiple simultaneous contacts need
-  // their own plan; never force the other nozzles through a rack.
-  const anchors = Object.entries(tool.anchors)
-  for (const [key, anchor] of anchors) {
+  if (attach && held.length) reject('OccupiedNozzle')
+  if (!attach && ((current && layout !== current) || held.length !== selected.size)) reject('StaleAttachment')
+  // Layout order and instance order differ. Match in model space and keep
+  // the user's chosen visual reference first, even on a non-corner pick.
+  const matches: TipMatch[] = [Object.freeze({ tip, nozzle })]
+  const offset = tool.anchors[nozzle]
+  for (const [key, anchor] of Object.entries(tool.anchors)) {
     if (key === nozzle || !isNozzle(tool, key)) continue
-    if (spatial.tipAt(tool, key)) reject('UnsupportedTipArray')
-    const offset = tool.anchors[nozzle]
-    if (
-      !rack
-        .wells()
-        .some((w) =>
-          w.seatMm?.every((v, i) => Math.abs(v - (seat.seatMm![i] + anchor[i] - offset[i])) < 0.00001),
-        )
-    )
-      reject('UnsupportedTipArray')
+    const peer = rack
+      .wells()
+      .find((w) =>
+        w.seatMm?.every((v, i) => Math.abs(v - (seat.seatMm![i] + anchor[i] - offset[i])) < 0.00001),
+      )
+    if (!selected.has(key)) {
+      if (peer?.has_tip) reject('BlockedNozzleLayout')
+      continue
+    }
+    if (!peer) reject('UnsupportedTipArray')
+    const member = attach ? peer.tip : spatial.tipAt(tool, key)
+    if (!member || member.origin !== peer) reject(attach ? 'TipNotPresent' : 'StaleAttachment')
+    matches.push(Object.freeze({ tip: member, nozzle: key }))
   }
+  if (matches.length !== selected.size || new Set(matches.map((m) => m.tip)).size !== selected.size)
+    reject('UnsupportedTipArray')
+  Object.freeze(matches)
   const rackPosition = rack.worldMm(home)
   const seatMm = seat.seatMm.map((v, i) => v + rackPosition[i])
   const positionMm: PointMm = Object.freeze([seatMm[0], seatMm[1], seatMm[2]])
@@ -108,6 +132,8 @@ export function planTip(
     const overlapMm = attached ? overlap : Math.min(overlap, Math.max(0, entry[mount] - pose[mount]))
     return {
       pose: { ...pose },
+      count: matches.length,
+      layout,
       overlapMm,
       ejectorMm: ejectorRiseMm(tool, overlapMm),
       attached,
@@ -119,11 +145,7 @@ export function planTip(
   const commit = () => {
     if (done) return
     if (devices.assembly !== initial || !tip.valid || !tool.valid) reject('StaleLayout')
-    if (attach) spatial.attachTip(tip, tool, nozzle)
-    else {
-      if (spatial.tipAt(tool, nozzle) !== tip) reject('StaleAttachment')
-      spatial.returnTip(tip)
-    }
+    spatial.applyTips(tool, matches, attach, layout)
     done = true
   }
   return Object.freeze({
@@ -131,6 +153,8 @@ export function planTip(
     contactMs,
     entryMs,
     seatedMs,
+    layout,
+    matches,
     tip,
     tool,
     rack,

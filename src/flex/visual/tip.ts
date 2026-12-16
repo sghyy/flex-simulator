@@ -2,13 +2,13 @@ import { tipMouthMm, ejectorRiseMm } from '../data/tipFit.ts'
 import { Group, InstancedMesh, Matrix4, Mesh } from 'three'
 import type { TipPlan } from '../motion/tip.ts'
 import type { Device, Devices } from '../runtime/devices.ts'
-import type { Tip } from '../runtime/spatial.ts'
+import type { TipMatch } from '../runtime/spatial.ts'
 import { createGantry } from './gantry.ts'
 import type { buildMachine } from './machine.ts'
 
 type Machine = Pick<ReturnType<typeof buildMachine>, 'root' | 'anchors' | 'installed'>
 type TipView = ReturnType<typeof createTipView>
-const mounted = new WeakMap<Machine['installed'], Map<Tip, TipView>>()
+const mounted = new WeakMap<Machine['installed'], Map<Device, TipView>>()
 
 function views(machine: Machine) {
   let cache = mounted.get(machine.installed)
@@ -38,22 +38,28 @@ function ejector(machine: Machine, tool: Device) {
   }
 }
 
-// Each rack may use several instancing batches, e.g. shell and filter. Reuse
-// their geometry/material but preserve the exact original matrix for undo.
-function createTipView(machine: Machine, tip: Tip, tool: Device, nozzle: string) {
-  const rack = tip.origin.parent
+// Preserve the original instance matrices. One instanced draw per shell or
+// filter pass is sufficient even when all 96 meshes move to the instrument.
+function createTipView(machine: Machine, tool: Device, matches: readonly TipMatch[]) {
+  const rack = matches[0].tip.origin.parent
   const source = machine.installed.get(rack.id)
   const owner = machine.installed.get(tool.id)
-  const anchor = tipMouthMm(tool, nozzle)
-  const seat = tip.origin.seatMm
-  if (!source || !owner || !anchor || !seat) throw new Error('Missing tip asset')
+  if (!source || !owner || matches.some((m) => m.tip.origin.parent !== rack))
+    throw new Error('Missing tip asset')
   const node = new Group()
-  node.name = 'mounted-tip.' + nozzle
-  node.userData.tipId = tip.id
+  const single = matches.length === 1
+  node.name = single ? 'mounted-tip.' + matches[0].nozzle : 'mounted-tips'
+  node.userData.tipIds = matches.map((m) => m.tip.id)
+  if (single) node.userData.tipId = matches[0].tip.id
   node.userData.slot = tool.mount
-  node.position.set(anchor[0], anchor[2], -anchor[1]).multiplyScalar(0.001)
-  const index = tip.origin.index
-  const inverseSeat = new Matrix4().makeTranslation(-seat[0] / 1000, -seat[2] / 1000, seat[1] / 1000)
+  const moves = matches.map(({ tip, nozzle }) => {
+    const [x, y, z] = tipMouthMm(tool, nozzle)
+    const [sx, sy, sz] = tip.origin.seatMm!
+    if (single) node.position.set(x, z, -y).multiplyScalar(0.001)
+    const shift = new Matrix4().makeTranslation(-sx / 1000, -sz / 1000, sy / 1000)
+    if (!single) shift.premultiply(new Matrix4().makeTranslation(x / 1000, z / 1000, -y / 1000))
+    return { index: tip.origin.index, shift }
+  })
   const hidden = new Matrix4().makeScale(0, 0, 0)
   const pieces = source.children
     .filter(
@@ -61,28 +67,38 @@ function createTipView(machine: Machine, tip: Tip, tool: Device, nozzle: string)
         child instanceof InstancedMesh && child.name === 'tips.' + rack.device.part,
     )
     .map((batch) => {
-      if (index >= batch.count) throw new Error('Tip instance not available')
-      const saved = new Matrix4()
-      batch.getMatrixAt(index, saved)
-      const mesh = new Mesh(batch.geometry, batch.material)
+      const mesh = single
+        ? new Mesh(batch.geometry, batch.material)
+        : new InstancedMesh(batch.geometry, batch.material, matches.length)
       mesh.layers.mask = batch.layers.mask
       mesh.castShadow = batch.castShadow
       mesh.receiveShadow = batch.receiveShadow
       mesh.userData.slot = tool.mount
       mesh.matrixAutoUpdate = false
-      mesh.matrix.multiplyMatrices(inverseSeat, saved)
+      const originals = moves.map(({ index, shift }, i) => {
+        if (index >= batch.count) throw new Error('Tip instance not available')
+        const saved = new Matrix4()
+        batch.getMatrixAt(index, saved)
+        if (!saved.determinant()) throw new Error('Missing tip instance')
+        const local = new Matrix4().multiplyMatrices(shift, saved)
+        if (mesh instanceof InstancedMesh) mesh.setMatrixAt(i, local)
+        else mesh.matrix.copy(local)
+        return { index, saved }
+      })
+      if (mesh instanceof InstancedMesh) mesh.computeBoundingSphere()
       mesh.matrixWorldNeedsUpdate = true
       mesh.name = batch.name
       node.add(mesh)
-      return { batch, saved }
+      return { batch, originals, mesh }
     })
   if (!pieces.length) throw new Error('Missing rack batches')
   let active = false
   function show(onTool: boolean) {
     if (active === onTool) return
-    for (const { batch, saved } of pieces) {
-      batch.setMatrixAt(index, onTool ? hidden : saved)
+    for (const { batch, originals, mesh } of pieces) {
+      for (const { index, saved } of originals) batch.setMatrixAt(index, onTool ? hidden : saved)
       batch.instanceMatrix.needsUpdate = true
+      if (!onTool && mesh instanceof InstancedMesh) mesh.dispose()
     }
     if (onTool) {
       owner!.add(node)
@@ -90,54 +106,57 @@ function createTipView(machine: Machine, tip: Tip, tool: Device, nozzle: string)
     } else node.removeFromParent()
     active = onTool
   }
-  const valid = (current: Machine) =>
-    current.installed.get(tool.id) === owner && current.installed.get(rack.id) === source
-  return { show, valid, tool, nozzle }
+  const members = new Map(matches.map((m) => [m.nozzle, m.tip]))
+  function valid(current: Machine, group: readonly TipMatch[]) {
+    return (
+      current.installed.get(tool.id) === owner &&
+      current.installed.get(rack.id) === source &&
+      matches.length === group.length &&
+      (matches === group || group.every((m) => members.get(m.nozzle) === m.tip))
+    )
+  }
+  return { show, valid, project: ejector(machine, tool) }
 }
 
 export function syncTipVisuals(machine: Machine, devices: Devices) {
   const cache = views(machine)
-  for (const [tip, view] of cache) {
-    const attachment = devices.spatial.attachment(tip)
-    if (!view.valid(machine) || attachment?.tool !== view.tool || attachment.nozzle !== view.nozzle) {
+  for (const [tool, view] of cache) {
+    if (!tool.valid || !view.valid(machine, devices.spatial.heldTips(tool))) {
       view.show(false)
-      cache.delete(tip)
+      view.project(0)
+      cache.delete(tool)
     }
   }
   for (const mount of ['left', 'right']) {
     const tool = devices.at(mount)
     if (!tool || tool.definition?.kind !== 'pipette') continue
-    const held = Object.keys(tool.anchors).some((key) => devices.spatial.tipAt(tool, key))
-    ejector(machine, tool)(held ? ejectorRiseMm(tool) : 0)
-    for (const nozzle of Object.keys(tool.anchors)) {
-      const tip = devices.spatial.tipAt(tool, nozzle)
-      if (!tip || cache.has(tip)) continue
-      const view = createTipView(machine, tip, tool, nozzle)
+    const held = devices.spatial.heldTips(tool)
+    if (held.length && !cache.has(tool)) {
+      const view = createTipView(machine, tool, held)
       view.show(true)
-      cache.set(tip, view)
+      cache.set(tool, view)
     }
+    ejector(machine, tool)(held.length ? ejectorRiseMm(tool) : 0)
   }
 }
 
 export function tipMotion(machine: Machine, plan: TipPlan) {
   const rig = createGantry(machine)
   const cache = views(machine)
-  const { tip, tool, nozzle, duration } = plan
-  const project = ejector(machine, tool)
-  const view = cache.get(tip) ?? createTipView(machine, tip, tool, nozzle)
-  if (view.nozzle !== nozzle || view.tool !== tool || !view.valid(machine))
-    throw new Error('Stale tip preview')
+  const { tool, matches, duration } = plan
+  const view = cache.get(tool) ?? createTipView(machine, tool, matches)
+  if (!view.valid(machine, matches)) throw new Error('Stale tip preview')
   function sample(ms: number) {
-    if (!view.valid(machine)) throw new Error('Stale tip preview')
+    if (!view.valid(machine, matches)) throw new Error('Stale tip preview')
     const frame = plan.at(ms)
     rig.apply(frame.pose)
     view.show(frame.attached)
-    project(frame.ejectorMm)
+    view.project(frame.ejectorMm)
   }
   function finish(ms: number, attached: boolean) {
     sample(ms)
-    if (attached) cache.set(tip, view)
-    else cache.delete(tip)
+    if (attached) cache.set(tool, view)
+    else cache.delete(tool)
   }
   return {
     duration,

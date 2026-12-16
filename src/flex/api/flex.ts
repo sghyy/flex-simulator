@@ -190,6 +190,7 @@ export class VacuumModuleContext extends ModuleContext {
   }
 }
 
+type TipSelection = { nozzle?: string; layout?: string }
 export class InstrumentContext extends Device {
   protected readonly engine: Engine
   constructor(engine: Engine, tree: Devices, id: string, part: string) {
@@ -207,15 +208,16 @@ export class InstrumentContext extends Device {
     if (!this.valid || !device) throw new CommandError('InstrumentNotLoadedError')
     return this.tree.spatial.tipAt(device, nozzle)
   }
+  private held() {
+    const device = this.tree.byId(this.id)
+    if (!this.valid || !device) throw new CommandError('InstrumentNotLoadedError')
+    return this.tree.spatial.heldTips(device)
+  }
   get has_tip() {
-    return Object.keys(this.anchors).some((n) => !!this.tip(n))
+    return this.held().length > 0
   }
   current_tip_source_well() {
-    for (const nozzle of Object.keys(this.anchors)) {
-      const tip = this.tip(nozzle)
-      if (tip) return tip.origin
-    }
-    return null
+    return this.held()[0]?.tip.origin ?? null
   }
   private location(well: Well, nozzle: string) {
     if (
@@ -226,22 +228,29 @@ export class InstrumentContext extends Device {
       throw new CommandError('InvalidWell')
     return { slot: well.parent.mount, well: well.well_name, nozzle }
   }
-  // The visual preview attaches one mesh. Unmodelled disposal destinations
-  // cannot be represented by a successful return to a different seat.
-  async pick_up_tip(location: Well, { nozzle = 'A1' } = {}) {
-    await this.run('pickUpTip', this.location(location, nozzle))
+  // A named mesh layout describes one atomic group. In the absence of a
+  // selection, all registered nozzles on the mounted model participate.
+  async pick_up_tip(location: Well, { nozzle, layout }: TipSelection = {}) {
+    const layouts = this.definition?.nozzleLayouts
+    if (layout !== undefined && (typeof layout !== 'string' || !layouts || !Object.hasOwn(layouts, layout)))
+      throw new CommandError('UnknownNozzleLayout')
+    const anchor = nozzle ?? (layout?.startsWith('H1to') ? 'H1' : layout ? layouts?.[layout][0] : 'A1')
+    await this.run('pickUpTip', { ...this.location(location, anchor ?? 'A1'), layout })
     return this
   }
-  async drop_tip(location: Well, { nozzle = 'A1' } = {}) {
-    if (!location || this.tip(nozzle)?.origin !== location)
+  async drop_tip(location: Well, { nozzle, layout }: TipSelection = {}) {
+    const anchor = nozzle ?? this.held().find((m) => m.tip.origin === location)?.nozzle
+    if (!anchor || !location || this.tip(anchor)?.origin !== location)
       throw new CommandError('UnsupportedTipDestination')
-    await this.run('dropTip', this.location(location, nozzle))
+    await this.run('dropTip', { ...this.location(location, anchor), layout })
     return this
   }
-  async return_tip({ nozzle = 'A1' } = {}) {
-    const location = this.tip(nozzle)?.origin
+  async return_tip({ nozzle, layout }: TipSelection = {}) {
+    const anchor = nozzle ?? this.held()[0]?.nozzle
+    if (!anchor) throw new CommandError('TipNotAttached')
+    const location = this.tip(anchor)?.origin
     if (!location) throw new CommandError('TipNotAttached')
-    return this.drop_tip(location, { nozzle })
+    return this.drop_tip(location, { nozzle: anchor, layout })
   }
   // Preview horizontal alignment only, at the retracted height.
   async move_to(location: Well, { nozzle = 'A1' } = {}) {
@@ -249,7 +258,7 @@ export class InstrumentContext extends Device {
     return this
   }
   get active_channels() {
-    return this.channels
+    return this.held().length || this.channels
   }
   protected async run(commandType: string, fields: Partial<Command> = {}) {
     if (!this.valid) throw new CommandError('InstrumentNotLoadedError')

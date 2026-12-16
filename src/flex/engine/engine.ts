@@ -15,7 +15,7 @@ export type Step =
   | { kind: 'carry'; plan: CarryPlan }
   | { kind: 'tip'; plan: TipPlan }
   | { kind: 'reader'; target: Device; plan: ReaderTransferPlan }
-  | { kind: 'wait'; duration: number }
+  | { kind: 'wait'; duration: number; stopOrbitId?: string }
   | { kind: 'axes'; path: ReturnType<typeof travel> }
   | { kind: 'joint'; target?: Device; joint: Joint; from: number; to: number; duration: number }
 export type Animation = { duration: number; sample(ms: number): void; reset?(): void; commit?(): void }
@@ -92,6 +92,7 @@ export type Command = {
   slot?: string
   well?: string
   nozzle?: string
+  layout?: string
 }
 
 export function jointValue(device: Device) {
@@ -424,17 +425,25 @@ export class Engine {
         command.well,
         command.nozzle,
         commandType === 'pickUpTip',
+        command.layout,
       )
       move('home')
       params.pipetteId = target.id
       params.rackId = plan.rack.id
       params.nozzle = command.nozzle
+      params.layout = plan.layout
+      params.count = plan.matches.length
       params.well = command.well
       steps.push({ kind: 'tip', plan })
       sideEffect = plan.commit
     } else if (moduleCommands.includes(commandType)) {
       const effect = this.effects.plan(commandType, target, command.value, this.now)
-      if (effect.duration) steps.push({ kind: 'wait', duration: effect.duration })
+      if (effect.duration)
+        steps.push({
+          kind: 'wait',
+          duration: effect.duration,
+          ...(commandType === 'heaterShaker/deactivateShaker' ? { stopOrbitId: target!.id } : {}),
+        })
       changes = effect.changes
       sideEffect = effect.commit
       params.moduleId = target!.id

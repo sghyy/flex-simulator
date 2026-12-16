@@ -209,7 +209,8 @@ export class Tip {
   }
 }
 
-type Attachment = Readonly<{ tool: Device; nozzle: string }>
+export type TipMatch = Readonly<{ tip: Tip; nozzle: string }>
+type Attachment = Readonly<{ tool: Device; nozzle: string; layout?: string }>
 export class SpatialIndex {
   readonly #tree: Devices
   readonly #wares = new WeakMap<Device, Labware>()
@@ -263,18 +264,47 @@ export class SpatialIndex {
     for (const [tip, item] of this.#attached) if (item.tool === tool && item.nozzle === nozzle) return tip
     return undefined
   }
-  attachTip(tip: Tip, tool: Device, nozzle: string) {
+  heldTips(tool: Device): readonly TipMatch[] {
     this.#assert(tool)
-    const rack = this.labware(tip.origin.parent.device)
-    if (rack !== tip.origin.parent || rack.wells()[tip.origin.index]?.tip !== tip)
-      throw new Error('Unavailable tip')
-    if ((tool.mount !== 'left' && tool.mount !== 'right') || !isNozzle(tool, nozzle))
-      throw new Error('Missing nozzle')
-    if (this.tipAt(tool, nozzle)) throw new Error('Occupied nozzle')
-    this.#attached.set(tip, Object.freeze({ tool, nozzle }))
+    const held: TipMatch[] = []
+    for (const [tip, a] of this.#attached)
+      if (a.tool === tool) held.push(Object.freeze({ tip, nozzle: a.nozzle }))
+    return Object.freeze(held)
+  }
+  // Validate the entire group again at commit. No map entry changes until all
+  // identities, seats and nozzle claims still match the prepared snapshot.
+  applyTips(tool: Device, matches: readonly TipMatch[], attach: boolean, layout?: string) {
+    this.#assert(tool)
+    if (
+      !matches.length ||
+      new Set(matches.map((m) => m.tip)).size !== matches.length ||
+      new Set(matches.map((m) => m.nozzle)).size !== matches.length
+    )
+      throw new Error('Invalid tip group')
+    for (const { tip, nozzle } of matches) {
+      const rack = this.labware(tip.origin.parent.device)
+      if (rack !== tip.origin.parent || !tip.valid || (attach && rack.wells()[tip.origin.index]?.tip !== tip))
+        throw new Error('Unavailable tip')
+      if ((tool.mount !== 'left' && tool.mount !== 'right') || !isNozzle(tool, nozzle))
+        throw new Error('Missing nozzle')
+      const held = this.tipAt(tool, nozzle)
+      if (attach && held) throw new Error('Occupied nozzle')
+      if (!attach && held !== tip) throw new Error('Tip not attached')
+    }
+    if (layout && this.heldTips(tool).length !== (attach ? 0 : matches.length))
+      throw new Error('Changed attachment group')
+    for (const { tip, nozzle } of matches) {
+      if (attach) this.#attached.set(tip, Object.freeze({ tool, nozzle, layout }))
+      else this.#attached.delete(tip)
+    }
+  }
+  attachTip(tip: Tip, tool: Device, nozzle: string) {
+    this.applyTips(tool, [{ tip, nozzle }], true)
   }
   returnTip(tip: Tip) {
-    if (!this.#attached.delete(tip)) throw new Error('Tip not attached')
+    const current = this.#attached.get(tip)
+    if (!current) throw new Error('Tip not attached')
+    this.applyTips(current.tool, [{ tip, nozzle: current.nozzle }], false, current.layout)
   }
   #gripper(ware: Labware) {
     if (this.labware(ware.device) !== ware) throw new Error('Invalid labware')

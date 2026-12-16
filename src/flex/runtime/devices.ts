@@ -18,6 +18,8 @@ type Definition = Readonly<{
   model: string
   hardwareRevision: string | null
   displayName: string
+  channels?: number
+  nozzleLayouts?: Readonly<Record<string, readonly string[]>>
   dimensionsMm?: Readonly<Record<string, number>> | readonly number[]
   sources: readonly string[]
 }>

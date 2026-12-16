@@ -90,7 +90,9 @@ test('multi-channel assets expose individual registered markers and reject unsup
   const plan = run(true, 'C2', 'C1')
   plan.commit()
   assert.equal(plan.tip.nozzle, 'C1')
-  assert.throws(() => run(true, 'A1', 'A1'), { name: 'UnsupportedTipArray' })
+  assert.equal(plan.matches.length, 8)
+  assert.equal(plan.matches[0].tip.origin.well_name, 'C2')
+  assert.throws(() => run(true, 'A1', 'A1'), { name: 'OccupiedNozzle' })
   run(false, 'C2', 'C1').commit()
   const head = setup('head1000', 'plain-1000ul')
   assert.throws(() => head.run(), { name: 'MissingTipRackAdapter' })
@@ -104,6 +106,7 @@ test('multi-channel assets expose individual registered markers and reject unsup
   const f = p.at(p.contactMs)
   assert.equal(f.pose.left, f.pose.right)
   assert.equal(p.tip.origin.index, 95)
+  assert.equal(p.matches.length, 96)
 })
 
 // Mirror the mount hierarchy and all instancing passes (two shell primitives
