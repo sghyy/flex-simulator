@@ -1,6 +1,6 @@
 {
   "name": "flex-simulator",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -20,6 +20,8 @@
     "test": "node --experimental-strip-types --test tests/*.test.mjs tests/definitions/*.test.mjs",
     "test:core": "node tests/core-browser.mjs",
     "test:setup": "node tests/run-setup-browser.mjs",
+    "test:protocol": "node tests/protocol-browser.mjs",
+    "test:protocol-input": "node tests/protocol-input-browser.mjs",
     "test:showroom": "node tests/showroom-cards-browser.mjs",
     "test:prewarm": "node tests/prewarm-browser.mjs",
     "test:manual": "node tests/manual-browser.mjs",

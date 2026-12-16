@@ -177,6 +177,35 @@ test('verified scene and applied scene end with the same configuration on a chan
   assert.deepEqual(...snapshots)
 })
 
+test('every enabled variation terminates at its own analyzed length and restores the scene', async () => {
+  const seen = new Set()
+  for (const plate_reader of [false, true]) {
+    for (let reps = 1; reps <= 4; reps++) {
+      const { flex, send, set, read } = agent()
+      await set('plate_reader', plate_reader)
+      await set('reps', reps)
+      await send('analyze')
+      await send('apply')
+      const initial = flex.assembly
+      await send('play')
+      await flush()
+      for (let i = 0; i < (plate_reader ? reps : 0); i++) {
+        assert.equal(read().phase, 'waiting')
+        await send('resume')
+        await flush()
+      }
+      assert.equal(read().phase, 'completed', read().message)
+      const record = read().history[0]
+      seen.add(record.analysisId)
+      assert.equal(record.completed, reps * (plate_reader ? 49 : 42))
+      assert.equal(record.total, read().steps.length)
+      assert.deepEqual(flex.assembly, initial)
+      assert.equal(flex.engine.reserved, false)
+    }
+  }
+  assert.equal(seen.size, 8)
+})
+
 test('failed projection stops advancing, reports failure, and permits a new analysis', async () => {
   const { flex, send, read } = agent()
   await send('analyze')

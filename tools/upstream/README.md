@@ -1,6 +1,6 @@
 # Flex 数据同步与虚拟设备
 
-0.8.1 采用[机器人软件 10.1.0](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5)作为参照。机器人软件、[Protocol API 等级](https://docs.opentrons.com/python-api/versioning/)、命令 Schema、数据契约和硬件修订分别管理。上游索引涉及 API 2.15–2.31，TypeScript 运行时按 2.31 实现部分虚拟设备行为。参见[运行核心、上游对应关系和覆盖审计](runtime.md)。
+0.8.2 采用[机器人软件 10.1.0](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5)作为参照。机器人软件、[Protocol API 等级](https://docs.opentrons.com/python-api/versioning/)、命令 Schema、数据契约和硬件修订分别管理。上游索引涉及 API 2.15–2.31，TypeScript 运行时按 2.31 实现部分虚拟设备行为。参见[运行核心、上游对应关系和覆盖审计](runtime.md)。
 
 ## 选择运行前的硬件准备策略
 
@@ -88,7 +88,13 @@ console.log(flex.engine.history.map(entry => entry.commandType))
 | 官方虚拟执行 | [Python 环境与样例](reference/README.md)、[对照器](compare.mjs) | 同一组空载机械操作按实例槽位归一化后比较。逐项检查命令、参数、结果、异常及 Engine State，单列公开属性差异 |
 | 机载系统及服务 | [来源清单](../../data/upstream.lock.json)、[显示面](../../src/flex/display/screen.ts) | 对选择的机载与服务端目录做版本追踪。保留装卸向导，在实验室扩展模块控制页。没有实机连接或后台服务 |
 
-## 0.8.1 的虚拟动作范围
+## 0.8.2 的内置演示
+
+[目录](../../data/protocols/README.md)记录条目的来源。[展示分析](../../src/flex/runtime/protocolCatalog.ts)按已支持的参数生成装配要求与动作键。[运行控制](../../src/flex/runtime/protocolRun.ts)复用当前 Flex 的装配事务和 RunSession。机载显示读取同一份分析和执行状态。变化的参数、内容修订和来源 API 等级参与分析标识。每次运行单独分配身份。
+
+[浏览器复测](../../tests/protocol-browser.mjs)用投影到真实显示面的点击验证默认与对照分支。测试为节省时间调快虚拟时钟。表面靠近、落入废弃口及模拟等待只用于本地三维表现。展示条目不提供通用脚本执行或新增的完整上游命令兼容性。
+
+## 虚拟对象接口范围
 
 公开对象沿用部分上游名称。异步动作用 `await`，命名参数用对象。下表列出能调用的主要动作。机载模块控制页只开放部分盖体和锁扣操作，其他动作由前端代码调用。
 
