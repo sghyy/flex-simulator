@@ -65,7 +65,7 @@ export function leg(a: RigPose, b: RigPose, hasHead: boolean) {
   return { duration, at }
 }
 
-export function travel(start: RigPose, name: Move, loaded: boolean, linked = loaded) {
+export function travel(start: RigPose, name: Move | 'retract', loaded: boolean, linked = loaded) {
   let end = { ...start }
   const steps: NonNullable<ReturnType<typeof leg>>[] = []
   function move(change: Partial<RigPose>) {
@@ -77,16 +77,18 @@ export function travel(start: RigPose, name: Move, loaded: boolean, linked = loa
     if (step) steps.push(step)
     end = next
   }
-  if (name === 'home' || name === 'front' || name === 'front96' || name === 'lower96') {
+  if (name === 'retract' || name === 'home' || name === 'front' || name === 'front96' || name === 'lower96') {
     // ot3api.AXES_IN_HOMING_ORDER, for the five axes drawn here.
     move({ right: 0 })
     move({ left: 0 })
     move({ extension: 0 })
-    move({ x: 0 })
-    move({ y: 0 })
+    if (name !== 'retract') {
+      move({ x: 0 })
+      move({ y: 0 })
+    }
   }
   if (name === 'plateReady' || name === 'lockCarriage') move({ right: 0 })
-  if (name !== 'home' && name !== 'lockCarriage') {
+  if (name !== 'retract' && name !== 'home' && name !== 'lockCarriage') {
     move({ left: 0 })
     move(front)
     if (name === 'front96' || name === 'plateRelease') {
