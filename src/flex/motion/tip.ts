@@ -3,6 +3,7 @@ import { base, heads, parentOf, support, tips } from '../runtime/assembly.ts'
 import type { Devices } from '../runtime/devices.ts'
 import { isNozzle, type PointMm, type TipMatch } from '../runtime/spatial.ts'
 import { home, leg } from './gantry.ts'
+import { checkTipPath } from './tipClearance.ts'
 
 export type TipPlan = ReturnType<typeof planTip>
 
@@ -108,6 +109,7 @@ export function planTip(
   if (linked) target.right = target.left
   if (!Object.values(target).every(Number.isFinite) || target[mount] >= 0 || above.x > 0 || above.y > 0)
     reject('UnreachablePreview')
+  checkTipPath(devices, above, { tool, slot, matches, target })
   const approach = leg(home, above, linked)
   const descend = leg(above, entry, linked)
   const fit = leg(entry, target, linked)

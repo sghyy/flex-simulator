@@ -9,6 +9,7 @@ import { planReaderTransfer, type ReaderTransferPlan } from '../motion/readerTra
 
 import { planCarry, type CarryPlan } from '../motion/carry.ts'
 import { planTip, type TipPlan } from '../motion/tip.ts'
+import { checkTipPath } from '../motion/tipClearance.ts'
 
 export type Joint = 'lid' | 'latch' | 'jaws' | 'door'
 export type Step =
@@ -411,6 +412,7 @@ export class Engine {
       const [x, y] = ware.wells_by_name()[well].worldMm(home)
       move('home')
       const end = { ...home, x: x - marker[0], y: y - marker[1] }
+      checkTipPath(this.devices, end)
       const path = leg(home, end, linked)
       if (path) steps.push({ kind: 'axes', path: { ...path, end } })
       nextPose = end
