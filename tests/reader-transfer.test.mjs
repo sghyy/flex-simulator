@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { Group, Vector3, Box3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { buildModule } from '../src/flex/visual/modules.ts'
+import { buildModule, moduleFiles } from '../src/flex/visual/modules.ts'
 import hw from '../src/flex/data/hardware.ts'
 import { projectJoint } from '../src/flex/visual/jointProjection.ts'
 import { readerTransfer } from '../src/flex/visual/readerTransfer.ts'
@@ -140,6 +140,84 @@ test('读板仪盖缺少已装配夹爪时拒绝移动', async () => {
   const plan = planReaderTransfer('B3', false, 60, false)
   assert.throws(() => readerTransfer(machine, reader, grip, plan), /mounted Flex gripper/)
   assert.deepEqual(lid.position, pose)
+})
+
+test('读板仪盖 · 模型替换后旧动画不能继续驱动新的夹爪', async () => {
+  const { machine, reader, grip, lid, gantry } = await fixture('B3')
+  const plan = planReaderTransfer('B3', false, 60, false)
+  const motion = readerTransfer(machine, reader, grip, plan)
+  const replacement = grip.clone()
+  grip.parent.add(replacement)
+  grip.removeFromParent()
+  machine.installed.set('gripper-id', replacement)
+  const before = [lid, gantry, replacement.getObjectByName('jawLeft')].map(world)
+  assert.throws(() => motion.sample(plan.duration / 2), /attachment changed/)
+  ;[lid, gantry, replacement.getObjectByName('jawLeft')].forEach((n, i) =>
+    near(world(n).distanceTo(before[i]), 0),
+  )
+})
+
+test('B3 · 两侧堆栈高塔、读板仪机身与夹爪持盖全程逐网格间隙', async (t) => {
+  const { machine, reader, grip, lid } = await fixture('B3')
+  machine.root.rotation.y = 0
+  machine.root.position.set(0, 0, 0)
+  await Promise.all(moduleFiles('stacker', 'A3').map(model))
+  function meshes(group) {
+    const nodes = []
+    group.traverseVisible((node) => {
+      if (node.isMesh) nodes.push(node)
+    })
+    assert.ok(nodes.length)
+    return nodes
+  }
+  const obstacles = ['A3', 'C3'].map((slot) => {
+    const stacker = buildModule('stacker', slot, files)
+    stacker.position.copy(mm(...hw.mounts[slot]))
+    stacker.updateMatrixWorld(true)
+    return meshes(stacker.getObjectByName('mod-tower')).map((node) => new Box3().setFromObject(node, true))
+  })
+  machine.root.updateMatrixWorld(true)
+  const fixed = meshes(reader.getObjectByName('mod-reader')).map((node) =>
+    new Box3().setFromObject(node, true),
+  )
+  const jaws = meshes(grip)
+  const moving = [...jaws, ...meshes(lid)]
+  const dock = lid.position.x
+  projectJoint(reader, 'lid', 0)
+  const seat = lid.position.x
+  const gaps = [Infinity, Infinity]
+  const box = new Box3()
+  for (const opening of [false, true]) {
+    const plan = planReaderTransfer('B3', opening, 60, false)
+    const motion = readerTransfer(machine, reader, grip, plan)
+    for (let i = 0; i <= 128; i++) {
+      motion.sample((i / 128) * motion.duration)
+      machine.root.updateMatrixWorld(true)
+      for (const node of moving) {
+        box.setFromObject(node)
+        // Both GLB seats have alignment pins recessed into the housing.
+        // Test the lid against the reader body throughout lateral flight,
+        // and the gripper against it during every approach and departure.
+        if (jaws.includes(node) || (lid.position.x > seat + 1e-8 && lid.position.x < dock - 1e-8))
+          for (const body of fixed) assert.ok(!box.intersectsBox(body), node.name)
+        for (const [idx, tower] of obstacles.entries()) {
+          for (const b of tower) {
+            const gap = Math.max(
+              b.min.z - box.max.z,
+              box.min.z - b.max.z,
+              b.min.x - box.max.x,
+              box.min.x - b.max.x,
+              b.min.y - box.max.y,
+              box.min.y - b.max.y,
+            )
+            gaps[idx] = Math.min(gaps[idx], gap)
+          }
+        }
+      }
+    }
+  }
+  t.diagnostic('A3 / C3 minimum AABB separation (mm): ' + gaps.map((n) => (n * 1000).toFixed(3)).join(' / '))
+  assert.ok(gaps.every((gap) => gap > 0))
 })
 
 test('D3 · 从维护位归位后取盖，取消恢复原姿态，开爪入场连续', async (t) => {

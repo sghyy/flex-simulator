@@ -41,7 +41,10 @@ export function connectRuntime(
       if (!grip || !reader) throw new Error('Missing reader or gripper model')
       return readerTransfer(machine, reader, grip, step.plan)
     }
-    if (step.kind === 'wait') return { duration: step.duration, sample() {} }
+    if (step.kind === 'wait')
+      return step.stopOrbitId
+        ? orbit.stop(step.stopOrbitId, step.duration)
+        : { duration: step.duration, sample() {} }
     const { target, joint, from, to, duration } = step
     const group = target && machine.installed.get(target.id)
     if (joint !== 'door' && !group) throw new Error('Missing installed model')

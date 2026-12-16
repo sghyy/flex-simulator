@@ -11,12 +11,17 @@ type Machine = Pick<ReturnType<typeof buildMachine>, 'root' | 'anchors' | 'insta
 /** The plan owns the moving lid's logical parent. Keep the asset under its reader
  * so seeking, skipping or cancelling never changes the GLB hierarchy. */
 export function readerTransfer(machine: Machine, reader: Group, grip: Group, plan: ReaderTransferPlan) {
-  const installed = [...machine.installed.values()]
+  const installed = [...machine.installed]
+  const gripId = installed.find(([, model]) => model === grip)?.[0]
+  const readerId = installed.find(([, model]) => model === reader)?.[0]
   if (
-    !installed.includes(grip) ||
-    !installed.includes(reader) ||
+    !gripId ||
+    !readerId ||
     grip.name !== 'grip' ||
-    reader.name !== 'reader'
+    reader.name !== 'reader' ||
+    grip.parent !== machine.anchors.get('extension') ||
+    !grip.getObjectByName('jawLeft') ||
+    !grip.getObjectByName('jawRight')
   )
     throw new Error('Reader transfer requires a mounted Flex gripper and reader')
   if (reader.userData.slot && reader.userData.slot !== plan.slot) throw new Error('Reader position changed')
@@ -26,6 +31,15 @@ export function readerTransfer(machine: Machine, reader: Group, grip: Group, pla
   const [x, y, z] = hw.mounts[plan.slot as keyof typeof hw.mounts]
 
   const sample = (ms: number) => {
+    // A stale clip must never apply its rig pose to a replacement gripper.
+    if (
+      machine.installed.get(gripId) !== grip ||
+      machine.installed.get(readerId) !== reader ||
+      grip.parent !== machine.anchors.get('extension') ||
+      lid.parent !== reader ||
+      (reader.userData.slot && reader.userData.slot !== plan.slot)
+    )
+      throw new Error('Reader transfer attachment changed')
     const { pose, jawWidthMm, lidMm } = plan.at(ms)
     rig.apply(pose)
     projectJoint(grip, 'jaws', jawWidthMm)

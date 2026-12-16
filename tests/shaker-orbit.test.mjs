@@ -8,6 +8,7 @@ import { Devices } from '../src/flex/runtime/devices.ts'
 import { projectJoint } from '../src/flex/visual/jointProjection.ts'
 import { buildModule } from '../src/flex/visual/modules.ts'
 import { createShakerOrbit } from '../src/flex/visual/shakerOrbit.ts'
+import { connectRuntime } from '../src/flex/visual/connectRuntime.ts'
 
 const loader = new GLTFLoader().register(() => ({
   name: 'NO_TEXTURES',
@@ -50,19 +51,24 @@ function fixture() {
     const payloadOffset = world(load).sub(world(platform))
     const fixed = world(frame)
     const set = (shakeSpeedRpm) => devices.commit(device, { shakeSpeedRpm })
-    function check(key) {
-      near(platform.position, new Vector3().fromArray(track.values, key * 3))
+    function follows() {
       near(world(load).sub(world(platform)), payloadOffset)
       near(world(frame), fixed)
+    }
+    function check(key) {
+      near(platform.position, new Vector3().fromArray(track.values, key * 3))
+      follows()
     }
     function stopped() {
       assert.deepEqual(platform.position, rest)
       assert.deepEqual(load.position, seat)
     }
-    return { set, check, stopped, latch, group, load, platform, device }
+    return { set, check, stopped, follows, rest, latch, group, load, platform, device }
   }
   const orbit = createShakerOrbit({ installed })
   return {
+    assembly,
+    stop: (target) => orbit.stop(target.device.id, 350),
     installed,
     make,
     left: make('D1'),
@@ -123,4 +129,118 @@ test('振荡平台 · 改速连续，减少动态、停止和移除恢复原位�
   assert.equal(at(960), false)
   assert.deepEqual(replacement.load.position.toArray(), [3, 4, 5])
   near(replacement.platform.position, new Vector3().fromArray(track.values))
+})
+
+test('振荡尾段 · 从任意相位收回，负载相随，暂停、倒放、取消与独立实例', () => {
+  for (const start of [25, 125, 173]) {
+    const { left, right, at, stop } = fixture()
+    left.set(300)
+    right.set(600)
+    at(0)
+    at(start)
+    const { platform, rest } = right
+    const initial = platform.position.clone()
+    const radius = initial.distanceTo(rest)
+    const motion = stop(right)
+    const reference = (k) => new Vector3().fromArray(track.values, 3 * (160 + k)).distanceTo(rest)
+    let previous = initial
+    for (let k = 0; k <= 32; k++) {
+      const elapsed = (motion.duration * k) / 32
+      motion.sample(elapsed)
+      assert.ok(Math.abs(platform.position.distanceTo(rest) - (radius * reference(k)) / reference(0)) < 1e-8)
+      assert.ok(platform.position.distanceTo(previous) < 0.0007)
+      right.follows()
+      previous = platform.position.clone()
+      at(start + elapsed)
+      near(platform.position, previous)
+    }
+    near(platform.position, rest)
+    motion.sample(125)
+    const pose = platform.position.clone()
+    motion.sample(85)
+    motion.sample(125)
+    near(platform.position, pose)
+    at(1000)
+    near(platform.position, pose)
+    left.check(32)
+    motion.reset()
+    near(platform.position, initial)
+    at(1000)
+    near(platform.position, initial)
+    at(1025)
+    assert.ok(platform.position.distanceTo(initial) > 0.0001)
+    right.follows()
+    const next = stop(right)
+    const restarted = platform.position.clone()
+    motion.sample(350)
+    motion.commit()
+    near(platform.position, restarted)
+    next.sample(Infinity)
+    near(platform.position, rest)
+    next.commit()
+    right.set(0)
+    at(1100)
+    right.stopped()
+  }
+})
+
+test('振荡尾段 · 取消、暂停、跳过及减少动态经过实际渲染入口，负载与平台同时归位', async (t) => {
+  const { assembly, installed, left } = fixture()
+  const noop = () => {}
+  const pref = { matches: false }
+  const old = globalThis.matchMedia
+  globalThis.matchMedia = () => pref
+  t.after(() => {
+    if (old === undefined) delete globalThis.matchMedia
+    else globalThis.matchMedia = old
+  })
+  const machine = {
+    installed,
+    manual: { openness: 0 },
+    screen: { setModuleControls: noop, refreshModules: noop, refreshRunSetup: noop },
+  }
+  const menu = { state: assembly, open: false }
+  const { flex, tick } = connectRuntime(machine, menu, noop, noop, noop, noop)
+  const { engine } = flex
+  const target = flex.deck.D1.module
+  const radius = () => left.platform.position.distanceTo(left.rest)
+  const start = (ms) => {
+    engine.devices.commit(target, { shakeSpeedRpm: 600 })
+    tick(ms)
+    tick(ms + 100)
+    tick(ms + 125)
+    assert.ok(radius() > 0.00099)
+    left.follows()
+    return target.deactivate_shaker()
+  }
+  const cancelled = start(0)
+  const entry = left.platform.position.clone()
+  tick(135)
+  tick(235)
+  assert.ok(radius() > 0 && radius() < 0.00099)
+  engine.pause()
+  const held = left.platform.position.clone()
+  tick(520)
+  near(left.platform.position, held)
+  engine.cancel()
+  await assert.rejects(cancelled, { name: 'Cancelled' })
+  near(left.platform.position, entry)
+  const skip = target.deactivate_shaker()
+  engine.skip()
+  await skip
+  left.stopped()
+  const reduced = start(600)
+  tick(735)
+  pref.matches = true
+  tick(765)
+  await reduced
+  left.stopped()
+  pref.matches = false
+  const finished = start(800)
+  for (let elapsed = 0; elapsed <= 360; elapsed += 10) {
+    tick(925 + elapsed)
+    left.follows()
+  }
+  await finished
+  left.stopped()
 })
