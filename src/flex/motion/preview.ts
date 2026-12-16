@@ -1,9 +1,10 @@
 import geometry from '../../../data/visual/carry.json' with { type: 'json' }
+import openings from '../../../data/visual/well-openings.json' with { type: 'json' }
 import hardware from '../data/hardware.ts'
 import { ejectorRiseMm, tipFit } from '../data/tipFit.ts'
 import { heads } from '../runtime/assembly.ts'
 import type { Device, Devices } from '../runtime/devices.ts'
-import type { Labware, PointMm } from '../runtime/spatial.ts'
+import type { Labware, PointMm, TipMatch, Well } from '../runtime/spatial.ts'
 import { home, leg, type RigPose } from './gantry.ts'
 import { checkTipPath } from './tipClearance.ts'
 
@@ -18,8 +19,46 @@ function lower(tool: Device, above: RigPose, delta: number) {
   return target
 }
 
-// Framing a visit to a visible surface only. There is no liquid model.
-// The registration comes from the displayed mesh, never a user-supplied depth.
+// Only silhouettes verified against the GLBs in well-visual.test.mjs can
+// overlap. Check the entire displayed group, including the unlabelled ends
+// of a shared opening. A missed marker keeps the whole group above the rim.
+function mouthContact(marker: Well, matches: readonly TipMatch[], nozzle: string, above: RigPose) {
+  if (!matches.length) return 'hover:no-tip'
+  const ware = marker.parent
+  const trough = ware.device.part === openings.trough
+  if (
+    (!trough && !openings.plates.includes(ware.device.part)) ||
+    matches.some(({ tip }) => tip.origin.parent.device.part !== openings.shell)
+  )
+    return 'hover:unverified'
+
+  const [ox, oy] = ware.worldMm(above)
+  const claimed = new Set<Well>()
+  const epsilon = 1e-5
+  for (const match of matches) {
+    const [x, y] = match.tip.outletWorldMm(above)
+    if (trough) {
+      if (
+        Math.abs(x - ox - marker.localMm[0]) > epsilon ||
+        Math.abs(y - oy - marker.localMm[1]) > (ware.sizeMm![1] * openings.centralSpanFraction) / 2
+      )
+        return 'hover:misaligned'
+    } else {
+      const entry = ware
+        .wells()
+        .find(
+          ({ localMm }) => Math.abs(x - ox - localMm[0]) < epsilon && Math.abs(y - oy - localMm[1]) < epsilon,
+        )
+      if (!entry || claimed.has(entry) || (match.nozzle === nozzle && entry !== marker))
+        return 'hover:misaligned'
+      claimed.add(entry)
+    }
+  }
+  return 'mesh-mouth'
+}
+
+// Art direction only. The occluded fraction refers to the visible shell,
+// never a liquid surface, a calibrated position or a user-supplied depth.
 export function surfacePreview(
   devices: Devices,
   tool: Device,
@@ -35,7 +74,8 @@ export function surfacePreview(
   const tip = spatial.tipAt(tool, nozzle)
   if (matches.length && !tip) reject('InactiveNozzle')
   const outlet = tip?.outletWorldMm(home) ?? anchor
-  const [x, y] = ware.wells_by_name()[well].worldMm(home)
+  const marker = ware.wells_by_name()[well]
+  const [x, y] = marker.worldMm(home)
   const above = { ...home, x: x - anchor[0], y: y - anchor[1] }
   // A single long row or column has no per-tip markers. Frame the whole
   // visible group on its centre rather than hanging it over the next object.
@@ -47,15 +87,21 @@ export function surfacePreview(
     }
   }
   const level = ware.worldMm(home)[2] + ware.sizeMm[2] - outlet[2]
+  const contact = mouthContact(marker, matches, nozzle, above)
+  const inside = contact === 'mesh-mouth'
+  const target = lower(tool, above, inside && tip ? level - tip.lengthMm * openings.occludedFraction : level)
   const clearance = checkTipPath(
     devices,
     above,
-    { tool, matches, slot: ware.mount, target: lower(tool, above, level), hover: true },
+    { tool, matches, slot: ware.mount, target, preview: inside ? 'mouth' : 'hover' },
     start,
   )
-  // Visual separation at closest approach; this is not a hardware offset.
-  const target = lower(tool, above, Math.max(clearance, level) + 2)
-  return { above, target }
+  if (inside && clearance === -Infinity) return { above, target, contact }
+  return {
+    above,
+    target: lower(tool, above, Math.max(clearance, level) + 2),
+    contact: inside ? 'hover:obstructed' : contact,
+  }
 }
 
 // The first large, sloping face inside the open chute in mod-chute.glb.

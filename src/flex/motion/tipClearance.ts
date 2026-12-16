@@ -7,7 +7,13 @@ import { home, type RigPose } from './gantry.ts'
 import { obstacles, intersectsSweep, shift, type Box } from './obstacles.ts'
 
 const mesh: Record<string, Box[]> = envelope
-type Pickup = { tool: Device; slot: string; matches: readonly TipMatch[]; target: RigPose; hover?: boolean }
+type Pickup = {
+  tool: Device
+  slot: string
+  matches: readonly TipMatch[]
+  target: RigPose
+  preview?: 'hover' | 'mouth'
+}
 
 // Each straight segment is reversible, including the parent switch. Sweep
 // both the empty and loaded silhouettes in one pass. Include a second
@@ -36,18 +42,21 @@ export function checkTipPath(devices: Devices, above: RigPose, pickup?: Pickup, 
     })
     for (const { box, slot } of scene) {
       // Exclude only the intentional rack/adapter contact, only on descent.
-      const seat = active && !active.hover && (slot === active.slot || slot === parentOf(active.slot))
+      const seat = active && !active.preview && (slot === active.slot || slot === parentOf(active.slot))
       for (const [part, boxes] of [
         ['instrument', bodies],
         ['tips', tips],
       ] as const) {
+        // A verified opening replaces just the solid target box for the
+        // displayed tips. Keep the carrier, tool and lateral checks intact.
+        const aperture = active?.preview === 'mouth' && slot === active.slot && part === 'tips'
         for (const b of boxes) {
           if (b[2] + (bottom?.[2] ?? approach[2]) >= box[5]) continue
           const horizontal = intersectsSweep(b, origin, approach, box)
-          if (horizontal || (!seat && bottom && intersectsSweep(b, approach, bottom, box))) {
+          if (horizontal || (!seat && !aperture && bottom && intersectsSweep(b, approach, bottom, box))) {
             // Surface previews deliberately stop above the first visible
             // obstruction. Never shorten a pickup or bypass a lateral clash.
-            if (!horizontal && active?.hover) {
+            if (!horizontal && active?.preview) {
               vertical = Math.max(vertical, box[5] - b[2] - approach[2])
               continue
             }

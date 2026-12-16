@@ -1,0 +1,7 @@
+{
+  "shell": "filter-200ul",
+  "occludedFraction": 0.05,
+  "plates": ["opentrons_96_wellplate_200ul_pcr_full_skirt", "nest_96_wellplate_2ml_deep"],
+  "trough": "nest_12_reservoir_15ml",
+  "centralSpanFraction": 0.75
+}

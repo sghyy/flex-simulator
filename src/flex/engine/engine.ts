@@ -514,6 +514,7 @@ export class Engine {
         steps.push({ kind: 'wait', duration: 250, pose: visit.target })
         axes(visit.above)
         params.surface = true
+        params.contact = visit.contact
       } else {
         const marker = this.devices.spatial.anchorMm(target, nozzle, home)!
         const [x, y] = ware.wells_by_name()[well].worldMm(home)

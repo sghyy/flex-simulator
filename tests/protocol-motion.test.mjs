@@ -9,7 +9,7 @@ import { Devices } from '../src/flex/runtime/devices.ts'
 import { Engine } from '../src/flex/engine/engine.ts'
 import { home } from '../src/flex/motion/gantry.ts'
 import { planTip } from '../src/flex/motion/tip.ts'
-import { planDiscard } from '../src/flex/motion/preview.ts'
+import { planDiscard, surfacePreview } from '../src/flex/motion/preview.ts'
 import { tipMotion, discardMotion, syncTipVisuals } from '../src/flex/visual/tip.ts'
 
 const scene = {
@@ -88,7 +88,7 @@ test('discard retires only the carried identities, return preserves them and res
   assert.equal(engine.hasMissingTips, false)
 })
 
-test('surface previews approach visible nested meshes then retract in place', async () => {
+test('surface previews overlap verified openings on nested meshes then retract in place', async () => {
   const { ['B1+']: plate, ...base } = scene
   for (const slot of ['C1++', 'D1+', 'B1+', 'B2', 'D2']) {
     const { engine, devices, call, held } = fixture(slot.endsWith('+') ? { ...base, [slot]: plate } : scene)
@@ -99,28 +99,60 @@ test('surface previews approach visible nested meshes then retract in place', as
     assert.deepEqual(devices.pose, start)
     const ware = devices.at(slot).labware
     const surface = ware.worldMm()[2] + ware.sizeMm[2]
-    let hover
+    let contact
     while (engine.busy) {
       const p = devices.pose
       if (engine.progress.kind === 'wait') {
-        hover = p
-        const bottom = held()[0].tip.outletWorldMm()[2]
-        assert.ok(bottom > surface && bottom < surface + 3)
+        contact = p
+        for (const { tip } of held()) {
+          const hidden = (surface - tip.outletWorldMm()[2]) / tip.lengthMm
+          assert.ok(hidden > 0 && hidden < 0.1)
+        }
       }
       assert.notDeepEqual(p, home)
       engine.tick(30)
     }
     await visit
-    assert.ok(hover)
+    assert.ok(contact)
     assert.equal(devices.pose.left, 0)
-    assert.equal(devices.pose.x, hover.x)
-    assert.equal(devices.pose.y, hover.y)
+    assert.equal(devices.pose.x, contact.x)
+    assert.equal(devices.pose.y, contact.y)
     const discard = call('dropTip', chute)
-    assert.deepEqual(devices.pose, { ...hover, left: 0 })
+    assert.deepEqual(devices.pose, { ...contact, left: 0 })
     engine.skip()
     await discard
     assert.equal(held().length, 0)
   }
+})
+
+test('missing or misaligned shells and unverified artwork retain the hover fallback', async () => {
+  const { devices, tool, call, held } = fixture()
+  const inspect = (slot, name = 'A1') =>
+    surfacePreview(devices, tool, devices.at(slot).labware, name, 'A1', devices.pose)
+  assert.equal(inspect('D2').contact, 'hover:no-tip')
+  await call('pickUpTip', full)
+  const partialMiss = inspect('D2', 'B1')
+  assert.equal(partialMiss.contact, 'hover:misaligned')
+  const ware = devices.at('D2').labware
+  assert.ok(
+    held().every(({ tip }) => tip.outletWorldMm(partialMiss.target)[2] > ware.worldMm()[2] + ware.sizeMm[2]),
+  )
+  assert.equal(inspect('C3+').contact, 'hover:unverified')
+})
+
+test('a neighbouring rack may interrupt a visit but cannot shift the selected marker', async () => {
+  const { C2, ...clear } = scene
+  async function inspect(layout) {
+    const { devices, tool, call } = fixture(layout)
+    await call('pickUpTip', { ...single, slot: 'B3' })
+    return surfacePreview(devices, tool, devices.at('B2').labware, 'A1', 'A1', devices.pose)
+  }
+  const open = await inspect(clear)
+  const blocked = await inspect(scene)
+  assert.equal(open.contact, 'mesh-mouth')
+  assert.equal(blocked.contact, 'hover:obstructed')
+  assert.deepEqual(blocked.above, open.above)
+  assert.ok(blocked.target.left > open.target.left)
 })
 
 test('cancellation before contact, paused settlement after contact, and stale discard are atomic', async () => {
