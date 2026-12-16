@@ -1,5 +1,5 @@
 import { Device, Devices, type MechanicalState } from '../runtime/devices.ts'
-import { heads, type Assembly } from '../runtime/assembly.ts'
+import { base, heads, type Assembly } from '../runtime/assembly.ts'
 import { isNozzle } from '../runtime/spatial.ts'
 import { home, leg, travel, type RigPose } from '../motion/gantry.ts'
 
@@ -28,12 +28,24 @@ export type Projection = {
   blocked(): boolean
 }
 type TraceFields = Record<string, string | number | boolean | readonly string[]>
+type MotionReason =
+  | 'explicit'
+  | 'maintenance'
+  | 'cycler-lid'
+  | 'latch'
+  | 'shake'
+  | 'tool'
+  | 'carry'
+  | 'reader'
+  | 'cycler-lifter'
+  | 'run-start'
+type MotionIntent = Readonly<{ kind: 'home' | 'retract'; reason: MotionReason }>
 type Trace = {
   commandType: string
   key?: string
   // Planned display endpoints, separate from command parameters. Only a
   // succeeded trace commits the endpoint to the device.
-  motion?: Readonly<{ start: Readonly<RigPose>; end: Readonly<RigPose> }>
+  motion?: Readonly<{ start: Readonly<RigPose>; end: Readonly<RigPose>; intent?: MotionIntent }>
   params: Readonly<TraceFields>
   result?: Readonly<TraceFields>
   status: 'succeeded' | 'failed' | 'cancelled'
@@ -89,6 +101,7 @@ type Service = 'front' | 'front96' | 'lower96'
 export type Command = {
   commandType: string
   key?: string
+  /** @deprecated All previews now continue from the visible rig pose. */
   continuous?: boolean
   surface?: boolean
   id?: string
@@ -113,6 +126,16 @@ export function jointValue(device: Device) {
   return Number(state.labware_latch_status === 'open')
 }
 
+// Flex 10.1.0 state/motion.py distinguishes the latch from the orbit.
+// Losing the logical target is conservative for the slides only, never XY.
+export function shakerConflict(mount: string, last: string | undefined, action: 'latch' | 'shake') {
+  if (!last) return true
+  if (last[1] === '4') return false
+  const row = Math.abs(last.charCodeAt(0) - mount.charCodeAt(0))
+  const column = Math.abs(Number(last[1]) - Number(mount[1]))
+  return row + column <= 1 && (action === 'shake' || row === 0)
+}
+
 function durationOf(step: Step) {
   if (step.kind === 'axes') return step.path.duration
   if ('plan' in step) return step.plan.duration
@@ -129,6 +152,7 @@ export class Engine {
   private pose: RigPose = home
   private door = 0
   private locationRevision = 0
+  private lastSlot?: string
   private layoutRevision = 0
   private owner?: string
   // A synchronous command may already have committed before its promise's
@@ -199,7 +223,7 @@ export class Engine {
       // Hold the last sampled endpoint across a following joint or wait.
       // The committed pose is still needed if the command is cancelled.
       if (step.kind === 'axes') pose = step.path.end
-      else if ('plan' in step) pose = step.plan.at(duration).pose
+      else if ('plan' in step) pose = step.plan.end
       ms -= duration
     }
   }
@@ -278,6 +302,7 @@ export class Engine {
     this.validateAssembly(next)
     if (this.busy) this.cancel()
     this.devices.reconcile(next)
+    this.lastSlot = undefined
     this.effects.reconcile()
     this.layoutRevision++
   }
@@ -285,7 +310,10 @@ export class Engine {
   observe(door: number, pose?: RigPose) {
     if (this.busy || this.reserved) return
     this.door = door
-    if (pose) this.pose = { ...pose }
+    if (pose) {
+      this.pose = { ...pose }
+      this.lastSlot = undefined
+    }
   }
   pause() {
     if (this.reserved) this.hold = true
@@ -407,11 +435,16 @@ export class Engine {
     let nextDoor = this.door
     let changes: MechanicalState | undefined
     let result: string | undefined
-    const move = (name: 'home' | Service) => {
-      const path = travel(this.pose, name, linked)
-      steps.push({ kind: 'axes', path })
+    let nextSlot = this.lastSlot
+    let intent: MotionIntent | undefined
+    const move = (name: 'home' | 'retract' | Service, reason: MotionReason) => {
+      const path = travel(nextPose, name, linked)
+      intent = Object.freeze({ kind: name === 'retract' ? 'retract' : 'home', reason })
+      if (path.duration) steps.push({ kind: 'axes', path })
       nextPose = path.end
+      nextSlot = undefined
       resetLocations = true
+      return nextPose
     }
     const axes = (end: RigPose) => {
       const path = leg(nextPose, end, linked)
@@ -419,14 +452,7 @@ export class Engine {
       nextPose = end
       resetLocations = true
     }
-    const startPreview = () => {
-      if (!command.continuous) {
-        move('home')
-        return
-      }
-      axes({ ...home, x: this.pose.x, y: this.pose.y })
-      return nextPose
-    }
+    const startPreview = () => move('retract', 'tool')
     let sideEffect: undefined | (() => void)
     if (commandType === 'waitForDuration' || commandType === 'createTimer') {
       const duration = command.durationMs
@@ -449,9 +475,13 @@ export class Engine {
       steps.push({ kind: 'wait', duration })
     } else if (commandType === 'moveLabware') {
       if (!target || !command.destination) throw new CommandError('InvalidDestination')
-      const plan = planCarry(this.devices, target.id, command.destination)
+      // The Gen2 lifter branch requests full home. Other transfers only
+      // withdraw vertical mounts before approaching the object from here.
+      const lifter = target.mount.endsWith('+') && this.devices.at(base(target.mount))?.part === 'cycler'
+      const start = lifter ? move('home', 'cycler-lifter') : move('retract', 'carry')
+      const plan = planCarry(this.devices, target.id, command.destination, start)
       this.validateAssembly(plan.next)
-      move('home')
+      nextPose = plan.end
       params.labwareId = target.id
       params.to = command.destination
       steps.push({ kind: 'carry', plan })
@@ -475,7 +505,8 @@ export class Engine {
       const ware = this.devices.spatial.labware(slot)
       if (!ware || ware.children.length || !Object.hasOwn(ware.wells_by_name(), well))
         throw new CommandError('InvalidWell')
-      const start = startPreview() ?? home
+      const start = startPreview()
+      nextSlot = base(slot)
       if (command.surface) {
         const visit = surfacePreview(this.devices, target, ware, well, nozzle, start)
         axes(visit.above)
@@ -501,6 +532,7 @@ export class Engine {
       })
       steps.push({ kind: 'discard', plan })
       nextPose = plan.end
+      nextSlot = base(command.destination)
       sideEffect = plan.commit
     } else if (commandType === 'pickUpTip' || commandType === 'dropTip') {
       if (!target || !command.slot || !command.well || !command.nozzle)
@@ -517,6 +549,7 @@ export class Engine {
       )
       nextPose = plan.end
       params.pipetteId = target.id
+      nextSlot = base(plan.rack.mount)
       params.rackId = plan.rack.id
       params.nozzle = command.nozzle
       params.layout = plan.layout
@@ -526,6 +559,13 @@ export class Engine {
       sideEffect = plan.commit
     } else if (moduleCommands.includes(commandType)) {
       const effect = this.effects.plan(commandType, target, command.value, this.now)
+      if (
+        (commandType === 'heaterShaker/setShakeSpeed' ||
+          commandType === 'heaterShaker/setAndWaitForShakeSpeed') &&
+        target &&
+        shakerConflict(target.mount, nextSlot, 'shake')
+      )
+        move('retract', 'shake')
       if (effect.duration)
         steps.push({
           kind: 'wait',
@@ -548,13 +588,13 @@ export class Engine {
       }
     } else if (commandType === 'home' || commandType === 'calibration/moveToMaintenancePosition') {
       if (id !== undefined) throw new CommandError('InvalidTarget')
-      if (commandType === 'home') move('home')
+      if (commandType === 'home') move('home', 'explicit')
       else {
         if (!position || !['front', 'front96', 'lower96'].includes(position))
           throw new CommandError('InvalidPosition')
         if ((position === 'front') === linked) throw new CommandError('WrongInstrumentType')
         params.position = position
-        move(position)
+        move(position, 'maintenance')
       }
     } else {
       if (!Object.hasOwn(mechanics, commandType)) throw new CommandError('UnsupportedCommand', commandType)
@@ -568,20 +608,17 @@ export class Engine {
         if (part !== 'grip') params.moduleId = target.id
         let to = Number(open)
         if (part === 'cycler') {
-          move('home')
+          move('home', 'cycler-lid')
           changes = { lid_position: open ? 'open' : 'closed' }
           result = changes.lid_position
         } else if (part === 'shaker') {
           if (open && target.state.shakeSpeedRpm) throw new CommandError('ShakerActive')
-          // Without a protocol pipette-location tracker, a non-home pose
-          // conservatively withdraws before opening the latch.
-          if (open && Object.values(this.pose).some((v) => v !== 0)) move('home')
+          if (open && shakerConflict(target.mount, nextSlot, 'latch')) move('retract', 'latch')
           changes = { labware_latch_status: open ? 'open' : 'closed' }
         } else if (part === 'reader') {
           const grip = this.devices.at('extension')
           if (!grip || grip.part !== 'grip') throw new CommandError('GripperNotAttached')
           if (!open && this.devices.at(target.mount + '+')) throw new CommandError('OccupiedReader')
-          move('home')
           changes = { is_lid_on: !open }
         } else {
           to = target.joints.jaws.rangeMm![Number(open)]
@@ -590,11 +627,9 @@ export class Engine {
         const from = jointValue(target)
         if (from !== to && part === 'reader') {
           const initial = this.devices.at('extension')!.state.jawWidthMm!
-          steps.push({
-            kind: 'reader',
-            target,
-            plan: planReaderTransfer(target.mount, open, initial, linked),
-          })
+          const plan = planReaderTransfer(target.mount, open, initial, linked, move('retract', 'reader'))
+          nextPose = plan.end
+          steps.push({ kind: 'reader', target, plan })
         } else if (from !== to)
           steps.push({
             kind: 'joint',
@@ -613,6 +648,7 @@ export class Engine {
         const grip = this.devices.at('extension')!
         this.devices.commit(grip, { jawWidthMm: grip.joints.jaws.rangeMm![0] })
       }
+      this.lastSlot = nextSlot
       this.pose = nextPose
       this.door = nextDoor
       if (resetLocations) this.locationRevision++
@@ -621,8 +657,9 @@ export class Engine {
     await new Promise<void>((resolve, reject) => {
       const trace: Trace = { commandType, params: Object.freeze(params), status: 'succeeded' }
       if (command.key !== undefined) trace.key = command.key
-      if (steps.some((s) => s.kind === 'axes' || 'plan' in s))
+      if (intent || steps.some((s) => s.kind === 'axes' || 'plan' in s))
         trace.motion = Object.freeze({
+          intent,
           start: Object.freeze({ ...this.pose }),
           end: Object.freeze({ ...nextPose }),
         })

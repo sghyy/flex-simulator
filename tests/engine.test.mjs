@@ -99,6 +99,7 @@ test('pause, skip, cancellation, and projection failure preserve transaction bou
   const flex = new Flex(layout({ B1: 'cycler' }), player)
   const tc = flex.deck.B1.module
   const { engine } = flex
+  engine.observe(0, { x: -72, y: -120, left: 0, right: 0, extension: 0 })
   const p = tc.close_lid()
   assert.equal(engine.busy, true)
   assert.deepEqual(

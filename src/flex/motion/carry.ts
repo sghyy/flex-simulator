@@ -2,6 +2,7 @@ import geometry from '../../../data/visual/carry.json' with { type: 'json' }
 import { base, heads, localMm, parentOf } from '../runtime/assembly.ts'
 import type { Devices } from '../runtime/devices.ts'
 import type { Labware, PointMm } from '../runtime/spatial.ts'
+import type { RigPose } from './gantry.ts'
 import { jawCenterMm, planGripperTransfer, plus, type TransferFrame } from './gripper.ts'
 import { carryShape, intersectsSweep, obstacles, shift, type Box } from './obstacles.ts'
 
@@ -84,7 +85,7 @@ function checkPath(
   }
 }
 
-export function planCarry(devices: Devices, id: string, destinationSlot: string) {
+export function planCarry(devices: Devices, id: string, destinationSlot: string, start?: RigPose) {
   const device = devices.byId(id)
   const ware = device && devices.spatial.labware(device)
   if (!ware) reject('LabwareNotLoadedError')
@@ -109,6 +110,7 @@ export function planCarry(devices: Devices, id: string, destinationSlot: string)
   const plan = (() => {
     try {
       return planGripperTransfer({
+        start,
         source: fromMm,
         destination: toMm,
         pickup: centerMm,
@@ -144,6 +146,7 @@ export function planCarry(devices: Devices, id: string, destinationSlot: string)
     localStartMm: Object.freeze(localMm(initial, from)),
     localEndMm: Object.freeze(localMm(next, to)),
     duration: plan.duration,
+    end: plan.end,
     stages: plan.stages,
     at,
   })

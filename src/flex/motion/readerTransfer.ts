@@ -1,6 +1,7 @@
 import anchors from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import lid from '../../../data/kinematics/reader-lid.json' with { type: 'json' }
 import hw from '../data/hardware.ts'
+import type { RigPose } from './gantry.ts'
 import { plus, minus, planGripperTransfer, type Point, type TransferFrame } from './gripper.ts'
 
 export type ReaderTransferFrame = Omit<TransferFrame, 'positionMm'> &
@@ -25,6 +26,7 @@ export function planReaderTransfer(
   opening: boolean,
   initialJawWidthMm: number,
   hasHead: boolean,
+  start?: RigPose,
 ) {
   if (!hw.fixtures.reader.slots.includes(slot)) throw new RangeError('Invalid reader slot')
   if (typeof opening !== 'boolean' || typeof hasHead !== 'boolean')
@@ -33,6 +35,7 @@ export function planReaderTransfer(
   const seat = plus(origin, anchors.parts.reader.anchors.labwareSeat)
   const dock = plus(origin, anchors.parts.reader.anchors.lidDock)
   const motion = planGripperTransfer({
+    start,
     source: opening ? seat : dock,
     destination: opening ? dock : seat,
     pickup,
@@ -48,5 +51,6 @@ export function planReaderTransfer(
       frame.hold === 'carried' ? 'extension' : (frame.hold === 'source') === opening ? 'seat' : 'dock'
     return { ...frame, parent, lidMm: positionMm }
   }
-  return Object.freeze({ slot, opening, duration: motion.duration, stages: motion.stages, at })
+  const { duration, end, stages } = motion
+  return Object.freeze({ slot, opening, duration, end, stages, at })
 }

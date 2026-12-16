@@ -25,9 +25,23 @@ test('reader lid stages and custody are deterministic for arbitrary sampling, al
         const first = plan.at(-1),
           final = plan.at(Infinity)
         assert.equal(first.jawWidthMm, 92)
+        assert.equal(first.phase, 'preclose')
+        const approach = plan.at(plan.stages[0].endMs)
+        assert.equal(approach.phase, 'approach')
+        assert.equal(approach.jawWidthMm, 60)
+        assert.deepEqual(approach.pose, first.pose)
         assert.equal(final.jawWidthMm, 60)
         assert.deepEqual(first.pose, home)
-        assert.deepEqual(final.pose, home)
+        assert.equal(final.phase, 'rest')
+        assert.deepEqual(final.pose, plan.end)
+        assert.deepEqual([plan.end.left, plan.end.right, plan.end.extension], [0, 0, 0])
+        const drop = registration.markers.GRIPPER_DROP_CENTER_ANCHOR
+        for (const i of [0, 1])
+          assert.ok(Math.abs(jawCenterMm(plan.end)[i] - final.lidMm[i] - drop[i]) < 1e-8)
+        for (const stage of plan.stages.filter((s) => s.hold === 'destination')) {
+          const { x, y } = plan.at(stage.startMs).pose
+          assert.deepEqual([x, y], [plan.end.x, plan.end.y])
+        }
         assert.equal(first.parent, opening ? 'seat' : 'dock')
         assert.equal(final.parent, opening ? 'dock' : 'seat')
         assert.ok(Math.abs(final.lidMm[0] - first.lidMm[0] - (opening ? 161.075 : -161.075)) < 1e-9)
@@ -75,4 +89,6 @@ test('malformed virtual lid targets fail before rendering', () => {
   for (const initial of [-Infinity, NaN, 0, 59, 93, Infinity]) {
     assert.throws(() => planReaderTransfer('C3', true, initial, false), RangeError)
   }
+  for (const offset of [{ x: NaN }, { y: Infinity }, { left: -1 }, { right: -1 }, { extension: -1 }])
+    assert.throws(() => planReaderTransfer('C3', true, 60, false, { ...home, ...offset }), RangeError)
 })

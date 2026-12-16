@@ -5,6 +5,9 @@ import { Box3, DoubleSide, Group, Raycaster, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import hw from '../src/flex/data/hardware.ts'
 import { planCarry } from '../src/flex/motion/carry.ts'
+import { home } from '../src/flex/motion/gantry.ts'
+import { jawCenterMm } from '../src/flex/motion/gripper.ts'
+import { planReaderTransfer } from '../src/flex/motion/readerTransfer.ts'
 import { intersectsSweep, obstacles } from '../src/flex/motion/obstacles.ts'
 import { change, localMm, options, parentOf, wares } from '../src/flex/runtime/assembly.ts'
 import pairs from './reference/legacy-pairs.json' with { type: 'json' }
@@ -83,6 +86,54 @@ async function scene(devices) {
   return { root, anchors, installed }
 }
 
+test('a carry closes before approaching directly from the last XY and retracts above the destination', () => {
+  const devices = tree({ extension: 'grip', D1: deep })
+  devices.commit(devices.at('extension'), { jawWidthMm: 92 })
+  const start = { ...home, x: -141, y: -96 }
+  const from = { ...start }
+  const plan = planCarry(devices, devices.at('D1').id, 'B2', from)
+  from.x = 0
+  const first = plan.at(0)
+  assert.deepEqual(first.pose, start)
+  assert.equal(first.jawWidthMm, 92)
+  assert.deepEqual(
+    plan.stages.map((s) => s.phase),
+    [
+      'preclose',
+      'approach',
+      'open',
+      'descend',
+      'grasp',
+      'lift',
+      'carry',
+      'lower',
+      'release',
+      'withdraw',
+      'rest',
+    ],
+  )
+  const approach = plan.stages[1]
+  assert.deepEqual(plan.at(approach.startMs).pose, start)
+  assert.equal(plan.at(approach.startMs).jawWidthMm, 60)
+  for (const [pose, position] of [
+    [plan.at(approach.endMs).pose, plan.fromMm],
+    [plan.end, plan.toMm],
+  ]) {
+    assert.deepEqual([pose.left, pose.right, pose.extension], [0, 0, 0])
+    for (const i of [0, 1])
+      assert.ok(Math.abs(jawCenterMm(pose)[i] - position[i] - plan.centerMm[i]) < 1e-8)
+  }
+  const released = plan.stages.find((s) => s.phase === 'release')
+  for (let t = released.startMs; t <= plan.duration; t += 10) {
+    const frame = plan.at(t)
+    assert.deepEqual([frame.pose.x, frame.pose.y], [plan.end.x, plan.end.y])
+    assert.equal(frame.held, false)
+    assert.equal(frame.parentId, 'B2')
+  }
+  assert.deepEqual(plan.at(Infinity).pose, plan.end)
+  assert.equal(plan.at(Infinity).jawWidthMm, 60)
+})
+
 test('virtual carry uses the same plate grip marks as its GLB, independent of world camera and scaling', async () => {
   const devices = tree({ extension: 'grip', D1: deep, B2: 'magnetic' })
   const machine = await scene(devices)
@@ -132,10 +183,16 @@ test('virtual carry uses the same plate grip marks as its GLB, independent of wo
   devices.reconcile(plan.next)
   assert.equal(devices.at('B2+'), device)
   assert.equal(devices.at('D1'), undefined)
-  const reverse = carry(machine, planCarry(devices, device.id, 'D1'))
+  const gripAtDrop = [world(front), world(back)]
+  const inbound = planCarry(devices, device.id, 'D1', plan.end)
+  assert.deepEqual(inbound.at(0).pose, plan.end)
+  assert.equal(inbound.at(0).phase, 'open')
+  const reverse = carry(machine, inbound)
   reverse.sample(reverse.duration / 2)
   reverse.reset()
   near(world(item), end)
+  near(world(front), gripAtDrop[0])
+  near(world(back), gripAtDrop[1])
   assert.equal(item.userData.slot, 'B2+')
   reverse.commit()
   near(world(item), start)
@@ -166,7 +223,7 @@ test('clock-independent carrying preserves nested lid identity and fourth-column
   assert.equal(devices.at('D4+'), lid)
   assert.equal(lidMesh.userData.slot, 'D4+')
   assert.equal(marker.userData.empty, false)
-  const back = carry(machine, planCarry(devices, rack.id, 'B1'))
+  const back = carry(machine, planCarry(devices, rack.id, 'B1', plan.end))
   back.commit()
   assert.equal(lidMesh.userData.slot, 'B1+')
   assert.equal(marker.userData.empty, true)
@@ -379,13 +436,51 @@ test('every legacy mount can round-trip under its original identity or explicitl
       devices.reconcile(outbound.next)
       assert.equal(devices.at(to), item)
       assert.deepEqual(devices.spatial.worldMm(item), outbound.toMm)
-      const inbound = planCarry(devices, item.id, seat)
+      const inbound = planCarry(devices, item.id, seat, outbound.end)
+      assert.deepEqual(inbound.at(0).pose, outbound.end)
       devices.reconcile(inbound.next)
       assert.equal(devices.at(seat), item)
       assert.deepEqual(devices.spatial.worldMm(item), atStart)
       moved++
     }
   assert.deepEqual([moved, rejected], [167, 2])
+})
+
+test('carries and a lid transfer share one pose across cancellation and skipping', async () => {
+  const flex = new Flex(tree({ extension: 'grip', D1: flat, B3: 'reader' }).assembly)
+  const { engine } = flex
+  const { devices } = engine
+  const plate = devices.at('D1')
+  const move = (destination) => engine.execute({ commandType: 'moveLabware', id: plate.id, destination })
+  const outbound = planCarry(devices, plate.id, 'C2')
+  await move('C2')
+  assert.deepEqual(devices.pose, outbound.end)
+  assert.equal(devices.at('C2'), plate)
+  engine.setManualTime(true)
+  const close = flex.deck.B3.module.close_lid()
+  assert.deepEqual(engine.progress.pose, outbound.end)
+  assert.equal(engine.progress.kind, 'reader')
+  engine.skip()
+  await close
+  const reader = planReaderTransfer('B3', false, 60, false, outbound.end)
+  assert.deepEqual(devices.pose, reader.end)
+  const inbound = planCarry(devices, plate.id, 'D1', reader.end)
+  const pending = move('D1')
+  assert.equal(engine.progress.kind, 'carry')
+  assert.deepEqual(engine.progress.pose, reader.end)
+  engine.tick(inbound.stages.find((s) => s.phase === 'carry').startMs + 1)
+  assert.equal(engine.progress.held, true)
+  engine.pause()
+  engine.cancel()
+  await assert.rejects(pending, { name: 'Cancelled' })
+  assert.deepEqual(devices.pose, reader.end)
+  assert.equal(devices.at('C2'), plate)
+  assert.equal(flex.gripper.state.jawWidthMm, 60)
+  const retry = move('D1')
+  engine.skip()
+  await retry
+  assert.deepEqual(devices.pose, inbound.end)
+  assert.equal(devices.at('D1'), plate)
 })
 
 test('linear sweep detects a thin obstruction between frames and allows a tangent or diagonal miss', () => {

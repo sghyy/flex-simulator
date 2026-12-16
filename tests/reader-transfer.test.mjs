@@ -8,6 +8,7 @@ import hw from '../src/flex/data/hardware.ts'
 import { projectJoint } from '../src/flex/visual/jointProjection.ts'
 import { readerTransfer } from '../src/flex/visual/readerTransfer.ts'
 import { planReaderTransfer } from '../src/flex/motion/readerTransfer.ts'
+import { home as neutral } from '../src/flex/motion/gantry.ts'
 import { connectRuntime } from '../src/flex/visual/connectRuntime.ts'
 
 const files = new Map()
@@ -84,13 +85,20 @@ for (const slot of ['A3', 'B3', 'C3', 'D3']) {
     const rightPad = padCenter(back, false)
     const moving = [gantry, carriage, grip.getObjectByName('zLift'), front, back]
     const home = moving.map((item) => item.position.clone())
-    const atHome = () => moving.forEach((n, i) => near(n.position.distanceTo(home[i]), 0))
+    const retractedAt = (pose) => {
+      near(gantry.position.z, home[0].z - pose.y / 1000)
+      near(carriage.position.x, home[1].x + pose.x / 1000)
+      for (const i of [2, 3, 4]) near(moving[i].position.distanceTo(home[i]), 0)
+    }
+    let start = neutral
     for (const opening of [true, false]) {
       projectJoint(reader, 'lid', opening ? 1 : 0)
       const target = lid.position.clone()
       projectJoint(reader, 'lid', opening ? 0 : 1)
       const source = lid.position.clone()
-      const plan = planReaderTransfer(slot, opening, 60, false)
+      const plan = planReaderTransfer(slot, opening, 60, false, start)
+      assert.deepEqual(plan.at(0).pose, start)
+      if (!opening) assert.equal(plan.stages[0].phase, 'open')
       const motion = readerTransfer(machine, reader, grip, plan)
       assert.ok(motion.duration > 0 && Number.isFinite(motion.duration))
       let held = 0
@@ -118,17 +126,18 @@ for (const slot of ['A3', 'B3', 'C3', 'D3']) {
       assert.ok(held > 100 && dropped)
       motion.sample(motion.duration)
       near(lid.position.distanceTo(target), 0)
-      atHome()
+      retractedAt(plan.end)
       motion.sample(0.5 * motion.duration)
       const snapshot = [lid, ...moving].map((n) => n.position.clone())
       motion.reset()
       near(lid.position.distanceTo(source), 0)
-      atHome()
+      retractedAt(start)
       motion.sample(0.5 * motion.duration)
       ;[lid, ...moving].forEach((n, i) => near(n.position.distanceTo(snapshot[i]), 0))
       motion.sample(Infinity)
       near(lid.position.distanceTo(target), 0)
-      atHome()
+      retractedAt(plan.end)
+      start = plan.end
     }
   })
 }
@@ -187,8 +196,10 @@ test('B3 · 两侧堆栈高塔、读板仪机身与夹爪持盖全程逐网格�
   const seat = lid.position.x
   const gaps = [Infinity, Infinity]
   const box = new Box3()
+  let start = neutral
   for (const opening of [false, true]) {
-    const plan = planReaderTransfer('B3', opening, 60, false)
+    const plan = planReaderTransfer('B3', opening, 60, false, start)
+    start = plan.end
     const motion = readerTransfer(machine, reader, grip, plan)
     for (let i = 0; i <= 128; i++) {
       motion.sample((i / 128) * motion.duration)
@@ -220,7 +231,7 @@ test('B3 · 两侧堆栈高塔、读板仪机身与夹爪持盖全程逐网格�
   assert.ok(gaps.every((gap) => gap > 0))
 })
 
-test('D3 · 从维护位归位后取盖，取消恢复原姿态，开爪入场连续', async (t) => {
+test('D3 · 从维护位直接取盖，取消恢复原姿态，松爪后停留在放盖位置上方', async (t) => {
   const { machine, lid, front, back, carriage, gantry } = await fixture('D3')
   const noop = () => {}
   const menu = {
@@ -265,7 +276,11 @@ test('D3 · 从维护位归位后取盖，取消恢复原姿态，开爪入场�
     assert.equal(reader.is_lid_on, false)
     near(flex.gripper.state.jawWidthMm, width())
   }
+  const from = robot.position
   const closing = reader.close_lid()
+  assert.equal(engine.progress.phase, 'preclose')
+  near(engine.progress.pose.x, from.x)
+  near(engine.progress.pose.y, from.y)
   let pos = world(lid)
   let aperture = width()
   for (let n = 0; n < 1500 && engine.busy; n++) {
@@ -282,9 +297,15 @@ test('D3 · 从维护位归位后取盖，取消恢复原姿态，开爪入场�
   await closing
   assert.equal(reader.is_lid_on, true)
   near(width(), 60)
-  near(robot.position.x, 0)
-  near(robot.position.y, 0)
+  const end = planReaderTransfer('D3', false, 92, false).end
+  near(robot.position.x, end.x)
+  near(robot.position.y, end.y)
+  near(carriage.position.x, (hw.mounts.carriage[0] + end.x) / 1000)
+  near(gantry.position.z, -(hw.mounts.gantry[1] + end.y) / 1000)
   await complete(robot.open_gripper_jaw())
   await complete(reader.close_lid())
+  near(width(), 92)
   near(width(), flex.gripper.state.jawWidthMm)
+  near(robot.position.x, end.x)
+  near(robot.position.y, end.y)
 })

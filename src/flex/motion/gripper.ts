@@ -5,6 +5,7 @@ import { home, leg, type RigPose } from './gantry.ts'
 export type Point = readonly [number, number, number]
 type Hold = 'source' | 'carried' | 'destination'
 type Phase =
+  | 'preclose'
   | 'approach'
   | 'open'
   | 'descend'
@@ -16,7 +17,6 @@ type Phase =
   | 'release'
   | 'withdraw'
   | 'rest'
-  | 'home'
 export type TransferStage = Readonly<{ phase: Phase; startMs: number; endMs: number; hold: Hold }>
 export type TransferFrame = Readonly<{
   phase: Phase
@@ -53,6 +53,7 @@ export function jawPose(center: Point): RigPose {
 }
 
 type Transfer = {
+  start?: RigPose
   source: Point
   destination: Point
   pickup: readonly number[]
@@ -63,13 +64,14 @@ type Transfer = {
   travelZ?: number
 }
 
-// Retain the 0.7 preview's doubled leg speed and illustrative jaw transitions.
-const legSpeed = 2
+// The gantry shares its timeline with the other mounts. Speed changes
+// belong to the playback clock. Jaw easing remains a visual approximation.
 const jawMs = 180
 
-/** Deterministic animation plan. Absolute machine XYZ in mm, signed Z from home.
- * Call after the separate home step. No live scene nodes, timers or Three.js. */
+/** Call after the separate vertical retraction. The current XY is preserved.
+ * No live scene nodes, timers or Three.js. */
 export function planGripperTransfer({
+  start = home,
   source,
   destination,
   pickup,
@@ -79,6 +81,15 @@ export function planGripperTransfer({
   hasHead,
   travelZ = 0,
 }: Transfer) {
+  if (
+    !Number.isFinite(start.x) ||
+    !Number.isFinite(start.y) ||
+    start.left !== 0 ||
+    start.right !== 0 ||
+    start.extension !== 0
+  ) {
+    throw new RangeError('Gripper transfer requires a retracted start pose')
+  }
   if (![widthMm, initialJawWidthMm].every((v) => Number.isFinite(v) && v >= rest && v <= wide)) {
     throw new RangeError('Transfer outside gripper range')
   }
@@ -94,13 +105,14 @@ export function planGripperTransfer({
   const stages: TransferStage[] = []
   const sample: Array<(ms: number) => TransferFrame> = []
   let duration = 0
-  let previous = home
+  let previous = { ...home, x: start.x, y: start.y }
   let aperture = initialJawWidthMm
   function stage(phase: Phase, hold: Hold, next: RigPose, nextWidth: number) {
     const move = leg(previous, next, hasHead)
     const fromWidth = aperture
+    if (!move && fromWidth === nextWidth) return
     const startMs = duration
-    const length = move ? move.duration / legSpeed : jawMs
+    const length = move ? move.duration : jawMs
     duration += length
     const endMs = duration
     stages.push(Object.freeze({ phase, hold, startMs, endMs }))
@@ -108,7 +120,7 @@ export function planGripperTransfer({
       const t = ms >= endMs ? length : ms - startMs
       const u = t / length
       const jawWidthMm = fromWidth + (nextWidth - fromWidth) * u * u * (3 - 2 * u)
-      const pose = move ? move.at(t * legSpeed) : next
+      const pose = move ? move.at(t) : next
       const position =
         hold === 'carried' ? minus(jawCenterMm(pose), pickup) : hold === 'source' ? source : destination
       return { phase, pose: { ...pose }, jawWidthMm, hold, positionMm: [...position] }
@@ -117,7 +129,10 @@ export function planGripperTransfer({
     aperture = nextWidth
   }
 
-  stage('approach', 'source', { ...pick, extension: 0 }, aperture)
+  // Flex 10.1.0 execution/labware_movement.py and motion_planning/waypoints.py:
+  // approach closed, release, retract over the destination and idle the jaws.
+  stage('preclose', 'source', previous, rest)
+  stage('approach', 'source', { ...pick, extension: 0 }, rest)
   stage('open', 'source', previous, wide)
   stage('descend', 'source', pick, wide)
   stage('grasp', 'source', previous, widthMm)
@@ -129,7 +144,6 @@ export function planGripperTransfer({
   stage('release', 'destination', previous, wide)
   stage('withdraw', 'destination', { ...release, extension: 0 }, wide)
   stage('rest', 'destination', previous, rest)
-  stage('home', 'destination', home, rest)
 
   function at(ms: number): TransferFrame {
     if (typeof ms !== 'number' || Number.isNaN(ms)) throw new RangeError('Invalid transfer time')
@@ -137,5 +151,5 @@ export function planGripperTransfer({
     const index = stages.findIndex((s) => t < s.endMs)
     return sample[index < 0 ? sample.length - 1 : index](t)
   }
-  return Object.freeze({ duration, stages: Object.freeze(stages), at })
+  return Object.freeze({ duration, end: Object.freeze(previous), stages: Object.freeze(stages), at })
 }
