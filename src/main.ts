@@ -16,6 +16,7 @@ import { handwork, type Handwork } from './world/handwork'
 import { makeStudio } from './world/studio'
 import { benchCamera, viewController } from './world/camera'
 import { change } from './flex/runtime/assembly'
+import { createProtocolRun } from './flex/runtime/protocolRun'
 import { enableReview, reviewAssembly } from './ui/motionReview'
 import { buildMachine } from './flex/visual/machine'
 import { connectRuntime } from './flex/visual/connectRuntime'
@@ -118,6 +119,7 @@ async function start() {
     work?.resetCamera()
     installation.tick(t)
     runtime.tick(t)
+    protocol.tick()
     graphics.setInstalling(!!menu.installation)
     if (view.animate(t, installation.suspendWalk)) invalidate()
     work?.tick(t, installation.transfer)
@@ -304,6 +306,7 @@ async function start() {
     armSwing = g.armSwing
     localizePage(g.language, graphics.platform.panel)
     machine.screen.setLanguage(g.deviceLanguage)
+    if (ready) machine.screen.refreshProtocol()
     view.orbit(g.orbitDampingMs, g.orbitRotation, g.orbitZoom)
     view.roaming(g.eyeHeight, g.headBob, g.lookSpeed, g.walkSpeed)
     if (ready) update()
@@ -406,6 +409,21 @@ async function start() {
     () => work,
     runtime,
   )
+  function browserStore(name: 'localStorage' | 'sessionStorage') {
+    try { return window[name] } catch { return undefined }
+  }
+  const protocol = createProtocolRun(runtime.flex, {
+    zh: () => machine.screen.language === 'zh-CN',
+    strategy: () => preferences.getEffectiveSettings().general.runStrategy,
+    refresh: () => machine.screen.refreshProtocol(),
+    refreshModels: () => { runtime.refresh(); invalidate() },
+    storage: browserStore('localStorage'),
+    tab: browserStore('sessionStorage'),
+    frame: () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    canUndo: actions.canUndoSetup,
+    undo: actions.undoSetup,
+  })
+  machine.screen.bindProtocol(protocol)
   const thumbnail = createShowroomThumbnails(renderer, machine.showroomPiece, bench.thumbnail)
   const hud = makeHud(
     renderer,
@@ -578,6 +596,7 @@ async function start() {
     Object.assign(window, {
       flexDebug: {
         flex: runtime.flex,
+        protocol,
         work,
         hands,
         pad: hud.walking.pad,
