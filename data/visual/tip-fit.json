@@ -1,0 +1,66 @@
+{
+  "source": "8b5ae874f5c72e0be2207954cb5175b6154c7fa9",
+  "units": "mm",
+  "pipettes": {
+    "flex.pipette.1ch.1000ul": {
+      "visualTipOverlapMm": 10.5,
+      "ejectorRestHeightMm": 6.8
+    },
+    "flex.pipette.1ch.50ul": {
+      "visualTipOverlapMm": 10.5,
+      "ejectorRestHeightMm": 6.8
+    },
+    "flex.pipette.8ch.1000ul": {
+      "visualTipOverlapMm": 10.5,
+      "ejectorRestHeightMm": 6.8
+    },
+    "flex.pipette.8ch.50ul": {
+      "visualTipOverlapMm": 10.5,
+      "ejectorRestHeightMm": 6.8
+    },
+    "flex.pipette.96ch.1000ul": {
+      "visualTipOverlapMm": 10.5,
+      "ejectorRestHeightMm": 10.9,
+      "adapter": "adapter"
+    },
+    "flex.pipette.96ch.200ul": {
+      "visualTipOverlapMm": 10.5,
+      "ejectorRestHeightMm": 10.9,
+      "adapter": "adapter"
+    }
+  },
+  "tips": {
+    "filter-1000ul": {
+      "id": "flex.filtertip.1000ul",
+      "lengthMm": 95.6
+    },
+    "filter-200ul": {
+      "id": "flex.filtertip.200ul",
+      "lengthMm": 58.35
+    },
+    "filter-20ul": {
+      "id": "flex.filtertip.20ul",
+      "lengthMm": 52
+    },
+    "filter-50ul": {
+      "id": "flex.filtertip.50ul",
+      "lengthMm": 57.9
+    },
+    "plain-1000ul": {
+      "id": "flex.tip.1000ul",
+      "lengthMm": 95.6
+    },
+    "plain-200ul": {
+      "id": "flex.tip.200ul",
+      "lengthMm": 58.35
+    },
+    "plain-20ul": {
+      "id": "flex.tip.20ul",
+      "lengthMm": 52
+    },
+    "plain-50ul": {
+      "id": "flex.tip.50ul",
+      "lengthMm": 57.9
+    }
+  }
+}

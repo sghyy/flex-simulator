@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["source", "units", "pipettes", "tips"],
+  "properties": {
+    "source": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "units": {
+      "const": "mm"
+    },
+    "pipettes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "flex.pipette.1ch.1000ul",
+        "flex.pipette.1ch.50ul",
+        "flex.pipette.8ch.1000ul",
+        "flex.pipette.8ch.50ul",
+        "flex.pipette.96ch.1000ul",
+        "flex.pipette.96ch.200ul"
+      ],
+      "properties": {
+        "flex.pipette.1ch.1000ul": {
+          "$ref": "#/$defs/pipette"
+        },
+        "flex.pipette.1ch.50ul": {
+          "$ref": "#/$defs/pipette"
+        },
+        "flex.pipette.8ch.1000ul": {
+          "$ref": "#/$defs/pipette"
+        },
+        "flex.pipette.8ch.50ul": {
+          "$ref": "#/$defs/pipette"
+        },
+        "flex.pipette.96ch.1000ul": {
+          "$ref": "#/$defs/head"
+        },
+        "flex.pipette.96ch.200ul": {
+          "$ref": "#/$defs/head"
+        }
+      }
+    },
+    "tips": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "filter-1000ul",
+        "filter-200ul",
+        "filter-20ul",
+        "filter-50ul",
+        "plain-1000ul",
+        "plain-200ul",
+        "plain-20ul",
+        "plain-50ul"
+      ],
+      "properties": {
+        "filter-1000ul": {
+          "$ref": "#/$defs/tip"
+        },
+        "filter-200ul": {
+          "$ref": "#/$defs/tip"
+        },
+        "filter-20ul": {
+          "$ref": "#/$defs/tip"
+        },
+        "filter-50ul": {
+          "$ref": "#/$defs/tip"
+        },
+        "plain-1000ul": {
+          "$ref": "#/$defs/tip"
+        },
+        "plain-200ul": {
+          "$ref": "#/$defs/tip"
+        },
+        "plain-20ul": {
+          "$ref": "#/$defs/tip"
+        },
+        "plain-50ul": {
+          "$ref": "#/$defs/tip"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "pipette": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["visualTipOverlapMm", "ejectorRestHeightMm"],
+      "properties": {
+        "visualTipOverlapMm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "ejectorRestHeightMm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "head": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["visualTipOverlapMm", "ejectorRestHeightMm", "adapter"],
+      "properties": {
+        "visualTipOverlapMm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "ejectorRestHeightMm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "adapter": {
+          "const": "adapter"
+        }
+      }
+    },
+    "tip": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "lengthMm"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^flex\\.(filter)?tip\\.[0-9]+ul$"
+        },
+        "lengthMm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    }
+  }
+}
