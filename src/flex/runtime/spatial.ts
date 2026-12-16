@@ -126,6 +126,7 @@ export class Labware {
   }
 }
 
+const replenish = Symbol('replenish')
 export class Well {
   readonly id: string
   readonly well_name: string
@@ -134,7 +135,7 @@ export class Well {
   readonly depthMm?: number
   readonly seatMm?: PointMm
   readonly index: number
-  readonly #tip?: Tip
+  #tip?: Tip
   constructor(
     index: SpatialIndex,
     owner: Labware,
@@ -161,6 +162,9 @@ export class Well {
   get tip() {
     return this.#tip?.parent === this ? this.#tip : undefined
   }
+  [replenish](index: SpatialIndex, generation: number) {
+    this.#tip = new Tip(index, this, generation)
+  }
   get has_tip() {
     return this.tip !== undefined
   }
@@ -173,22 +177,24 @@ export class Tip {
   readonly id: string
   readonly origin: Well
   readonly #index: SpatialIndex
-  constructor(index: SpatialIndex, origin: Well) {
+  constructor(index: SpatialIndex, origin: Well, generation?: number) {
     this.origin = origin
-    this.id = JSON.stringify([origin.parent.id, 'tip', origin.well_name])
+    this.id = JSON.stringify([origin.parent.id, 'tip', origin.well_name, ...(generation ? [generation] : [])])
     this.#index = index
     Object.freeze(this)
   }
   get valid() {
-    return this.origin.valid
+    return this.origin.valid && !this.#index.retired(this)
   }
-  get parent(): Device | Well {
+  get parent(): Device | Well | undefined {
+    if (!this.valid) return
     return this.#index.attachment(this)?.tool ?? this.origin
   }
   get nozzle() {
     return this.#index.attachment(this)?.nozzle
   }
   get localMm(): PointMm {
+    if (!this.valid) throw new Error('Unavailable tip')
     const attachment = this.#index.attachment(this)
     return attachment
       ? tipMouthMm(attachment.tool, attachment.nozzle)
@@ -202,6 +208,7 @@ export class Tip {
     return point(x, y, z - this.lengthMm)
   }
   worldMm(pose?: RigPose): PointMm {
+    if (!this.valid) throw new Error('Unavailable tip')
     const attachment = this.#index.attachment(this)
     return attachment
       ? sum(this.#index.worldMm(attachment.tool, pose), this.localMm)
@@ -215,6 +222,9 @@ export class SpatialIndex {
   readonly #tree: Devices
   readonly #wares = new WeakMap<Device, Labware>()
   readonly #attached = new Map<Tip, Attachment>()
+  readonly #discarded = new Map<Labware, Set<Well>>()
+  readonly #retired = new WeakSet<Tip>()
+  #generation = 0
   constructor(tree: Devices) {
     this.#tree = tree
   }
@@ -255,6 +265,40 @@ export class SpatialIndex {
   // the temporary binding. Moving a rack without replacing it preserves it.
   reconcile() {
     for (const [tip, { tool }] of this.#attached) if (!tip.valid || !tool.valid) this.#attached.delete(tip)
+    for (const rack of this.#discarded.keys()) if (!rack.valid) this.#discarded.delete(rack)
+  }
+  retired(tip: Tip) {
+    return this.#retired.has(tip)
+  }
+  get hasMissingTips() {
+    return this.#discarded.size > 0
+  }
+  *vacancies() {
+    for (const [rack, wells] of this.#discarded) {
+      yield { rack, indices: Array.from(wells, (well) => well.index) }
+    }
+  }
+  // The vacancy belongs to the original rack identity, even if the rack
+  // moves. A refill creates fresh objects and never revives stale handles.
+  discardTips(tool: Device, matches: readonly TipMatch[]) {
+    if (this.heldTips(tool).length !== matches.length) throw new Error('Changed attachment group')
+    this.applyTips(tool, matches, false)
+    for (const { tip } of matches) {
+      this.#retired.add(tip)
+      const rack = tip.origin.parent
+      const empty = this.#discarded.get(rack) ?? new Set<Well>()
+      empty.add(tip.origin)
+      this.#discarded.set(rack, empty)
+    }
+  }
+  resetTipRacks() {
+    if (this.#attached.size) throw new Error('TipsStillAttached')
+    if (!this.hasMissingTips) return false
+    this.#generation++
+    for (const wells of this.#discarded.values())
+      for (const well of wells) well[replenish](this, this.#generation)
+    this.#discarded.clear()
+    return true
   }
   attachment(tip: Tip) {
     return this.#attached.get(tip)

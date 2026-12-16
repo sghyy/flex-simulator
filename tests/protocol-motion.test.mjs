@@ -1,0 +1,302 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { Box3, Group, InstancedMesh, Matrix4, Vector3 } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import hardware from '../src/flex/data/hardware.ts'
+import { change } from '../src/flex/runtime/assembly.ts'
+import { Devices } from '../src/flex/runtime/devices.ts'
+import { Engine } from '../src/flex/engine/engine.ts'
+import { home } from '../src/flex/motion/gantry.ts'
+import { planTip } from '../src/flex/motion/tip.ts'
+import { planDiscard } from '../src/flex/motion/preview.ts'
+import { tipMotion, discardMotion, syncTipVisuals } from '../src/flex/visual/tip.ts'
+
+const scene = {
+  left: 'eight1000',
+  extension: 'grip',
+  B1: 'cycler',
+  C1: 'shaker',
+  D1: 'magnetic',
+  C3: 'temperature',
+  D3: 'chute',
+  A3: 'reader',
+  'B1+': 'opentrons_96_wellplate_200ul_pcr_full_skirt',
+  'C1+': 'opentrons_96_pcr_adapter',
+  'C3+': 'opentrons_96_well_aluminum_block',
+  B2: 'nest_12_reservoir_15ml',
+  D2: 'nest_96_wellplate_2ml_deep',
+  C2: 'filter-200ul',
+  B3: 'filter-200ul',
+}
+const full = { slot: 'B3', well: 'A1', nozzle: 'A1', layout: 'Full' }
+const partial = { slot: 'C2', well: 'A1', nozzle: 'E1', layout: 'H1toE1' }
+const single = { slot: 'C2', well: 'H1', nozzle: 'A1', layout: 'SingleA1' }
+const chute = { destination: 'D3' }
+function fixture(entries = scene) {
+  const devices = new Devices()
+  for (const [slot, part] of Object.entries(entries))
+    devices.reconcile(change(devices.assembly, { kind: 'set', slot, part }))
+  const engine = new Engine(devices)
+  const tool = devices.at('left')
+  const call = (commandType, params = {}) =>
+    engine.execute({ commandType, id: tool.id, continuous: true, ...params })
+  const held = () => devices.spatial.heldTips(tool)
+  return { engine, devices, tool, call, held }
+}
+
+test('discard retires only the carried identities, return preserves them and restock is explicit', async () => {
+  const { engine, devices, call, held } = fixture()
+  const rack = devices.at('C2').labware
+  const other = devices.at('B3').labware
+  const original = rack.wells()[0].tip
+  const untouched = rack.wells()[15].tip
+  await call('pickUpTip', partial)
+  assert.equal(held().length, 4)
+  assert.equal(rack.tips().length, 92)
+  assert.equal(engine.hasMissingTips, false)
+  assert.throws(() => engine.resetTipRacks(), /TipsStillAttached/)
+  await assert.rejects(call('dropTip', { destination: 'B2' }), { name: 'MissingOpenChute' })
+  assert.equal(held().length, 4)
+  await call('dropTip', chute)
+  assert.equal(engine.hasMissingTips, true)
+  assert.equal(held().length, 0)
+  assert.equal(rack.tips().length, 92)
+  assert.equal(original.valid, false)
+  assert.equal(original.parent, undefined)
+  assert.throws(() => original.worldMm(), /Unavailable tip/)
+  await assert.rejects(call('pickUpTip', partial), { name: 'TipNotPresent' })
+  await assert.rejects(call('dropTip', chute), { name: 'TipNotAttached' })
+  const singleTip = rack.wells_by_name().H1.tip
+  await call('pickUpTip', single)
+  await call('dropTip', single)
+  assert.equal(rack.wells_by_name().H1.tip, singleTip)
+  for (const well of ['A1', 'A2']) {
+    await call('pickUpTip', { ...full, well })
+    await call('dropTip', chute)
+  }
+  assert.equal(other.tips().length, 80)
+  const revision = engine.revision
+  assert.equal(engine.resetTipRacks(), true)
+  assert.equal(engine.revision, revision + 1)
+  assert.equal(engine.resetTipRacks(), false)
+  assert.equal(other.tips().length, 96)
+  assert.equal(rack.tips().length, 96)
+  assert.equal(original.valid, false)
+  assert.notEqual(rack.wells()[0].tip.id, original.id)
+  assert.equal(rack.wells()[15].tip, untouched)
+  assert.equal(engine.hasMissingTips, false)
+})
+
+test('surface previews approach visible nested meshes then retract in place', async () => {
+  const { ['B1+']: plate, ...base } = scene
+  for (const slot of ['C1++', 'D1+', 'B1+', 'B2', 'D2']) {
+    const { engine, devices, call, held } = fixture(slot.endsWith('+') ? { ...base, [slot]: plate } : scene)
+    await call('pickUpTip', full)
+    const start = devices.pose
+    engine.setManualTime(true)
+    const visit = call('moveToWell', { slot, well: 'A1', surface: true })
+    assert.deepEqual(devices.pose, start)
+    const ware = devices.at(slot).labware
+    const surface = ware.worldMm()[2] + ware.sizeMm[2]
+    let hover
+    while (engine.busy) {
+      const p = devices.pose
+      if (engine.progress.kind === 'wait') {
+        hover = p
+        const bottom = held()[0].tip.outletWorldMm()[2]
+        assert.ok(bottom > surface && bottom < surface + 3)
+      }
+      assert.notDeepEqual(p, home)
+      engine.tick(30)
+    }
+    await visit
+    assert.ok(hover)
+    assert.equal(devices.pose.left, 0)
+    assert.equal(devices.pose.x, hover.x)
+    assert.equal(devices.pose.y, hover.y)
+    const discard = call('dropTip', chute)
+    assert.deepEqual(devices.pose, { ...hover, left: 0 })
+    engine.skip()
+    await discard
+    assert.equal(held().length, 0)
+  }
+})
+
+test('cancellation before contact, paused settlement after contact, and stale discard are atomic', async () => {
+  const { engine, devices, call, held, tool } = fixture()
+  engine.setManualTime(true)
+  const before = call('pickUpTip', full)
+  engine.tick(50)
+  engine.pause()
+  assert.equal(engine.settleHandling(), false)
+  engine.cancel()
+  await assert.rejects(before, { name: 'Cancelled' })
+  assert.equal(held().length, 0)
+  const pickup = call('pickUpTip', full)
+  while (engine.busy && !engine.progress.attached) engine.tick(20)
+  engine.pause()
+  assert.equal(engine.settleHandling(), true)
+  await pickup
+  assert.equal(held().length, 8)
+  const cancel = call('dropTip', chute)
+  while (engine.busy && engine.progress.attached) engine.tick(10)
+  engine.pause()
+  const frozen = engine.progress
+  engine.tick(2000)
+  assert.deepEqual(engine.progress, frozen)
+  assert.throws(() => engine.resetTipRacks(), { name: 'DeviceBusy' })
+  engine.cancel()
+  await assert.rejects(cancel, { name: 'Cancelled' })
+  assert.equal(held().length, 8)
+  assert.equal(engine.hasMissingTips, false)
+  const stale = planDiscard(devices, tool.id, 'D3', devices.pose)
+  const discard = call('dropTip', chute)
+  while (engine.busy && engine.progress.attached) engine.tick(20)
+  engine.pause()
+  assert.equal(engine.settleHandling(), true)
+  await discard
+  assert.equal(held().length, 0)
+  assert.equal(engine.hasMissingTips, true)
+  assert.throws(() => stale.commit(), /Changed attachment group/)
+})
+
+test('paused settlement completes a carried mesh or reader lid without submitting another action', async () => {
+  for (const isLid of [false, true]) {
+    const { devices, engine } = fixture({
+      extension: 'grip',
+      left: 'eight1000',
+      A3: 'reader',
+      B2: scene['B1+'],
+    })
+    engine.setManualTime(true)
+    const pending = engine.execute(
+      isLid
+        ? { commandType: 'absorbanceReader/closeLid', id: devices.at('A3').id }
+        : { commandType: 'moveLabware', id: devices.at('B2').id, destination: 'C2' },
+    )
+    while (engine.busy && engine.progress?.hold !== 'carried') engine.tick(30)
+    engine.pause()
+    assert.equal(engine.settleHandling(), true)
+    await pending
+    assert.equal(engine.history.length, 1)
+    if (isLid) assert.equal(devices.at('A3').state.is_lid_on, true)
+    else assert.equal(devices.at('C2').part, scene['B1+'])
+  }
+})
+
+const mm = ([x, y, z]) => new Vector3(x, z, -y).multiplyScalar(0.001)
+async function buildScene(tool, rack) {
+  const root = new Group()
+  const bind = (parent, point) => {
+    const node = new Group()
+    parent.add(node)
+    if (point) node.position.copy(mm(point))
+    return node
+  }
+  const y = bind(root, hardware.mounts.gantry)
+  const x = bind(y, hardware.mounts.carriage)
+  const anchors = new Map(
+    ['left', 'right', 'extension'].map((name) => [
+      name,
+      bind(name === 'extension' ? x : bind(x), hardware.mounts[name]),
+    ]),
+  )
+  const mounted = bind(anchors.get('left'))
+  const ejector = bind(mounted)
+  ejector.name = 'ejector8'
+  const bytes = await readFile(new URL('../public/models/local/tip-filter-200ul.glb', import.meta.url))
+  const { scene } = await new GLTFLoader().parseAsync(new Uint8Array(bytes).buffer, '')
+  scene.updateMatrixWorld(true)
+  const installed = new Map([[tool.id, mounted]])
+  const rebuild = () => {
+    installed.get(rack.id)?.removeFromParent()
+    const source = bind(root, rack.worldMm())
+    installed.set(rack.id, source)
+    scene.traverse((o) => {
+      if (!o.isMesh) return
+      const batch = new InstancedMesh(o.geometry, o.material, 96)
+      batch.name = 'tips.filter-200ul'
+      hardware.seatsMm.forEach((v, i) =>
+        batch.setMatrixAt(i, new Matrix4().makeTranslation(mm(v)).multiply(o.matrixWorld)),
+      )
+      source.add(batch)
+    })
+    root.updateMatrixWorld(true)
+  }
+  rebuild()
+  const empty = () =>
+    installed.get(rack.id).children.map((batch) =>
+      Array.from({ length: 96 }, (_, i) => {
+        const m = new Matrix4()
+        batch.getMatrixAt(i, m)
+        return m.determinant() ? null : i
+      }).filter((i) => i !== null),
+    )
+  return { root, installed, anchors, mounted, ejector, rebuild, empty }
+}
+
+test('mounted GLB falls into the chute, all shell passes stay empty until restock even on a rebuilt rack', async () => {
+  const { engine, devices, tool } = fixture()
+  const rack = devices.at('B3').labware
+  const machine = await buildScene(tool, rack)
+  const pick = planTip(devices, tool.id, 'B3', 'A1', 'A1', true, 'Full', home)
+  tipMotion(machine, pick).commit()
+  pick.commit()
+  const plan = planDiscard(devices, tool.id, 'D3', pick.end)
+  const clip = discardMotion(machine, plan)
+  const group = () => machine.mounted.getObjectByName('mounted-tips')
+  const top = () => new Box3().setFromObject(group()).max.y
+  clip.sample(plan.contactMs)
+  const start = top()
+  const entering = new Box3().setFromObject(group())
+  const centre = entering.getCenter(new Vector3())
+  // Cross-check against the opening in the shipped chute GLB, not a
+  // planner-selected target. The instanced group starts above its rim.
+  const bytes = await readFile(new URL('../public/models/local/mod-chute.glb', import.meta.url))
+  const loader = new GLTFLoader().register(() => ({
+    name: 'GEOMETRY_ONLY',
+    loadTexture: () => Promise.resolve(null),
+  }))
+  const { scene: chute } = await loader.parseAsync(new Uint8Array(bytes).buffer, '')
+  chute.position.copy(mm(hardware.mounts.D3))
+  chute.updateMatrixWorld(true)
+  const rim = new Box3().setFromObject(chute.getObjectByName('FRONT_COLLAR_CROSSBAR_MESH'), true)
+  const baffle = new Box3().setFromObject(chute.getObjectByName('CONTINUOUS_INCLINED_BAFFLE_MESH'), true)
+  assert.ok(entering.min.x > baffle.min.x && entering.max.x < baffle.max.x)
+  assert.ok(entering.min.z > baffle.min.z && entering.max.z < rim.min.z)
+  assert.ok(Math.abs(entering.min.y - rim.max.y) < 0.0005)
+  assert.ok(Math.abs(machine.ejector.position.y - 0.0037) < 1e-8)
+  const dropped = plan.contactMs + 65
+  clip.sample(dropped)
+  assert.ok(top() < start - 0.01)
+  assert.equal(machine.ejector.position.y, 0)
+  clip.sample(plan.clearMs - 0.1)
+  const exiting = new Box3().setFromObject(group())
+  assert.ok(exiting.min.z > baffle.max.z && exiting.max.y < baffle.min.y + 0.001)
+  const delta = exiting.getCenter(new Vector3()).sub(centre)
+  const last = plan.at(plan.clearMs - 0.1)
+  assert.ok(Math.abs(delta.z - last.slideMm / 1000) < 1e-6)
+  assert.ok(Math.abs(delta.y + last.fallMm / 1000) < 1e-6)
+  clip.sample(plan.clearMs)
+  assert.equal(group().visible, false)
+  clip.reset()
+  assert.equal(group().visible, true)
+  assert.ok(Math.abs(machine.ejector.position.y - 0.0037) < 1e-8)
+  clip.sample(plan.contactMs)
+  assert.ok(Math.abs(top() - start) < 1e-8)
+  const snapshot = plan.at(plan.contactMs - 1)
+  clip.commit()
+  plan.commit()
+  assert.deepEqual(plan.at(plan.contactMs - 1), snapshot)
+  assert.equal(group(), undefined)
+  assert.equal(machine.ejector.position.y, 0)
+  const hidden = Array.from({ length: 8 }, (_, i) => i)
+  assert.deepEqual(machine.empty(), [hidden, hidden, hidden])
+  machine.rebuild()
+  syncTipVisuals(machine, devices)
+  assert.deepEqual(machine.empty(), [hidden, hidden, hidden])
+  engine.resetTipRacks()
+  syncTipVisuals(machine, devices)
+  assert.deepEqual(machine.empty(), [[], [], []])
+})

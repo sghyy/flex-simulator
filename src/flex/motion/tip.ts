@@ -2,7 +2,7 @@ import { ejectorRiseMm, tipFit } from '../data/tipFit.ts'
 import { base, heads, parentOf, support, tips } from '../runtime/assembly.ts'
 import type { Devices } from '../runtime/devices.ts'
 import { isNozzle, type PointMm, type TipMatch } from '../runtime/spatial.ts'
-import { home, leg } from './gantry.ts'
+import { home, leg, type RigPose } from './gantry.ts'
 import { checkTipPath } from './tipClearance.ts'
 
 export type TipPlan = ReturnType<typeof planTip>
@@ -23,6 +23,7 @@ export function planTip(
   nozzle: string,
   attach: boolean,
   requestedLayout?: string,
+  previous?: RigPose,
 ) {
   if (typeof slot !== 'string' || typeof well !== 'string' || typeof attach !== 'boolean')
     reject('InvalidTipPreview')
@@ -109,24 +110,30 @@ export function planTip(
   if (linked) target.right = target.left
   if (!Object.values(target).every(Number.isFinite) || target[mount] >= 0 || above.x > 0 || above.y > 0)
     reject('UnreachablePreview')
-  checkTipPath(devices, above, { tool, slot, matches, target })
-  const approach = leg(home, above, linked)
+  const start = previous ?? home
+  checkTipPath(devices, above, { tool, slot, matches, target }, start)
+  const approach = leg(start, above, linked)
+  const approachMs = approach?.duration ?? 0
   const descend = leg(above, entry, linked)
   const fit = leg(entry, target, linked)
-  if (!approach || !descend || !fit) reject('UnreachablePreview')
-  const entryMs = approach.duration + descend.duration
+  if (!descend || !fit) reject('UnreachablePreview')
+  const entryMs = approachMs + descend.duration
   const seatedMs = entryMs + fit.duration
   const contactMs = seatedMs + 90
-  const duration = contactMs * 2
+  // A continuous preview retracts in place. The next command starts there.
+  const end = previous ? above : home
+  const duration = contactMs * 2 - (previous ? approachMs : 0)
   const at = (ms: number) => {
     if (!(ms >= 0)) throw new RangeError('Invalid animation time')
-    const elapsed = Math.min(ms, duration - ms)
+    const elapsed = Math.min(ms, contactMs * 2 - ms)
     const pose =
-      elapsed <= approach.duration
-        ? approach.at(elapsed)
-        : elapsed <= entryMs
-          ? descend.at(elapsed - approach.duration)
-          : fit.at(elapsed - entryMs)
+      ms >= duration
+        ? end
+        : approach && elapsed <= approachMs
+          ? approach.at(elapsed)
+          : elapsed <= entryMs
+            ? descend.at(elapsed - approachMs)
+            : fit.at(elapsed - entryMs)
     const attached = ms < contactMs ? !attach : attach
     const position: PointMm = attached
       ? [marker[0] + pose.x, marker[1] + pose.y, marker[2] + pose[mount] + overlap]
@@ -152,6 +159,7 @@ export function planTip(
   }
   return Object.freeze({
     duration,
+    end,
     contactMs,
     entryMs,
     seatedMs,

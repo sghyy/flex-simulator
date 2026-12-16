@@ -1,6 +1,7 @@
 import { tipMouthMm, ejectorRiseMm } from '../data/tipFit.ts'
 import { Group, InstancedMesh, Matrix4, Mesh } from 'three'
 import type { TipPlan } from '../motion/tip.ts'
+import type { DiscardPlan } from '../motion/preview.ts'
 import type { Device, Devices } from '../runtime/devices.ts'
 import type { TipMatch } from '../runtime/spatial.ts'
 import { createGantry } from './gantry.ts'
@@ -9,6 +10,57 @@ import type { buildMachine } from './machine.ts'
 type Machine = Pick<ReturnType<typeof buildMachine>, 'root' | 'anchors' | 'installed'>
 type TipView = ReturnType<typeof createTipView>
 const mounted = new WeakMap<Machine['installed'], Map<Device, TipView>>()
+
+// Vacancies outlive the mounted mesh. A moved or rebuilt rack can have new
+// batches, so keep the original matrices per batch and reconcile by rack ID.
+const vacancies = new WeakMap<Machine['installed'], Map<InstancedMesh, Map<number, Matrix4>>>()
+const hidden = new Matrix4().makeScale(0, 0, 0)
+
+function vacancyMap(machine: Machine) {
+  let map = vacancies.get(machine.installed)
+  if (!map) {
+    map = new Map()
+    vacancies.set(machine.installed, map)
+  }
+  return map
+}
+
+function conceal(machine: Machine, batch: InstancedMesh, index: number, original?: Matrix4) {
+  const map = vacancyMap(machine)
+  const indices = map.get(batch) ?? new Map<number, Matrix4>()
+  if (indices.has(index)) return
+  const matrix = original ?? new Matrix4()
+  if (!original) batch.getMatrixAt(index, matrix)
+  indices.set(index, matrix)
+  map.set(batch, indices)
+  batch.setMatrixAt(index, hidden)
+  batch.instanceMatrix.needsUpdate = true
+}
+
+function restore(machine: Machine, batch: InstancedMesh, index: number) {
+  const map = vacancyMap(machine)
+  const indices = map.get(batch)
+  const matrix = indices?.get(index)
+  if (!matrix || !indices) return
+  batch.setMatrixAt(index, matrix)
+  batch.instanceMatrix.needsUpdate = true
+  indices.delete(index)
+  if (!indices.size) map.delete(batch)
+}
+
+function syncVacancies(machine: Machine, devices: Devices) {
+  const missing = new Map<InstancedMesh, Set<number>>()
+  for (const { rack, indices } of devices.spatial.vacancies()) {
+    const source = machine.installed.get(rack.id)
+    for (const batch of source?.children ?? []) {
+      if (!(batch instanceof InstancedMesh) || batch.name !== 'tips.' + rack.device.part) continue
+      missing.set(batch, new Set(indices))
+      for (const index of indices) conceal(machine, batch, index)
+    }
+  }
+  for (const [batch, indices] of vacancyMap(machine))
+    for (const index of indices.keys()) if (!missing.get(batch)?.has(index)) restore(machine, batch, index)
+}
 
 function views(machine: Machine) {
   let cache = mounted.get(machine.installed)
@@ -60,7 +112,7 @@ function createTipView(machine: Machine, tool: Device, matches: readonly TipMatc
     if (!single) shift.premultiply(new Matrix4().makeTranslation(x / 1000, z / 1000, -y / 1000))
     return { index: tip.origin.index, shift }
   })
-  const hidden = new Matrix4().makeScale(0, 0, 0)
+  const rest = node.position.clone()
   const pieces = source.children
     .filter(
       (child): child is InstancedMesh =>
@@ -115,7 +167,22 @@ function createTipView(machine: Machine, tool: Device, matches: readonly TipMatc
       (matches === group || group.every((m) => members.get(m.nozzle) === m.tip))
     )
   }
-  return { show, valid, project: ejector(machine, tool) }
+  function fall(fallMm: number, slideMm: number, visible: boolean) {
+    node.position.copy(rest)
+    node.position.y -= fallMm * 0.001
+    node.position.z += slideMm * 0.001
+    node.visible = visible
+    node.updateWorldMatrix(true, true)
+  }
+  function retire(discarded: boolean) {
+    for (const { batch, originals } of pieces) {
+      for (const { index, saved } of originals) {
+        if (discarded) conceal(machine, batch, index, saved)
+        else restore(machine, batch, index)
+      }
+    }
+  }
+  return { show, valid, fall, retire, project: ejector(machine, tool) }
 }
 
 export function syncTipVisuals(machine: Machine, devices: Devices) {
@@ -127,6 +194,7 @@ export function syncTipVisuals(machine: Machine, devices: Devices) {
       cache.delete(tool)
     }
   }
+  syncVacancies(machine, devices)
   for (const mount of ['left', 'right']) {
     const tool = devices.at(mount)
     if (!tool || tool.definition?.kind !== 'pipette') continue
@@ -163,5 +231,36 @@ export function tipMotion(machine: Machine, plan: TipPlan) {
     sample,
     commit: () => finish(duration, plan.attach),
     reset: () => finish(0, !plan.attach),
+  }
+}
+
+export function discardMotion(machine: Machine, plan: DiscardPlan) {
+  const rig = createGantry(machine)
+  const cache = views(machine)
+  const { tool, matches, duration } = plan
+  const view = cache.get(tool) ?? createTipView(machine, tool, matches)
+  if (!view.valid(machine, matches)) throw new Error('Stale tip preview')
+  function sample(ms: number) {
+    if (!view.valid(machine, matches)) throw new Error('Stale tip preview')
+    const frame = plan.at(ms)
+    rig.apply(frame.pose)
+    view.show(true)
+    view.fall(frame.fallMm, frame.slideMm, frame.visible)
+    view.project(frame.ejectorMm)
+  }
+  return {
+    duration,
+    sample,
+    commit() {
+      sample(duration)
+      view.show(false)
+      view.retire(true)
+      cache.delete(tool)
+    },
+    reset() {
+      view.retire(false)
+      sample(0)
+      cache.set(tool, view)
+    },
   }
 }

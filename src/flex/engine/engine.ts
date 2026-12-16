@@ -10,13 +10,15 @@ import { planReaderTransfer, type ReaderTransferPlan } from '../motion/readerTra
 import { planCarry, type CarryPlan } from '../motion/carry.ts'
 import { planTip, type TipPlan } from '../motion/tip.ts'
 import { checkTipPath } from '../motion/tipClearance.ts'
+import { planDiscard, surfacePreview, type DiscardPlan } from '../motion/preview.ts'
 
 export type Joint = 'lid' | 'latch' | 'jaws' | 'door'
 export type Step =
   | { kind: 'carry'; plan: CarryPlan }
   | { kind: 'tip'; plan: TipPlan }
+  | { kind: 'discard'; plan: DiscardPlan }
   | { kind: 'reader'; target: Device; plan: ReaderTransferPlan }
-  | { kind: 'wait'; duration: number; stopOrbitId?: string }
+  | { kind: 'wait'; duration: number; stopOrbitId?: string; pose?: RigPose }
   | { kind: 'axes'; path: ReturnType<typeof travel> }
   | { kind: 'joint'; target?: Device; joint: Joint; from: number; to: number; duration: number }
 export type Animation = { duration: number; sample(ms: number): void; reset?(): void; commit?(): void }
@@ -82,6 +84,9 @@ export const supportedCommands = Object.freeze([
 type Service = 'front' | 'front96' | 'lower96'
 export type Command = {
   commandType: string
+  key?: string
+  continuous?: boolean
+  surface?: boolean
   id?: string
   position?: Service
   message?: string
@@ -106,7 +111,7 @@ export function jointValue(device: Device) {
 
 function durationOf(step: Step) {
   if (step.kind === 'axes') return step.path.duration
-  if (step.kind === 'reader' || step.kind === 'carry' || step.kind === 'tip') return step.plan.duration
+  if ('plan' in step) return step.plan.duration
   return step.duration
 }
 
@@ -180,7 +185,10 @@ export class Engine {
         if (step.kind === 'reader') return { kind: step.kind, ...step.plan.at(ms) }
         if (step.kind === 'carry') return { kind: step.kind, ...step.plan.at(ms) }
         if (step.kind === 'tip') return { kind: step.kind, ...step.plan.at(ms) }
+        if (step.kind === 'discard') return { kind: step.kind, ...step.plan.at(ms) }
         if (step.kind === 'axes') return { kind: step.kind, pose: step.path.at(ms) }
+        if (step.kind === 'wait' && step.pose)
+          return { kind: step.kind, fraction: ms / duration, pose: step.pose }
         return { kind: step.kind, fraction: ms / duration }
       }
       ms -= duration
@@ -235,6 +243,16 @@ export class Engine {
   get assembly() {
     return this.devices.assembly
   }
+  get hasMissingTips() {
+    return this.devices.spatial.hasMissingTips
+  }
+  resetTipRacks() {
+    if (this.blocked) throw new CommandError('DeviceBusy')
+    if (!this.devices.spatial.resetTipRacks()) return false
+    this.layoutRevision++
+    this.projection?.changed()
+    return true
+  }
   validateAssembly(next: Assembly) {
     // A direct showroom edit or restoring a previous tray must not insert
     // a plate through a closed reader lid on a retained instance.
@@ -275,6 +293,28 @@ export class Engine {
   }
   cancel() {
     if (this.pending) this.finish(new CommandError('Cancelled'))
+  }
+  // A stopped run may settle a visible transfer after contact. Pausing the
+  // queue first prevents a second command from starting during settlement.
+  settleHandling() {
+    const job = this.pending
+    if (!job || !job.paused) return false
+    let ms = job.elapsed
+    for (const step of job.steps) {
+      if (step.kind === 'reader' || step.kind === 'carry') {
+        if (step.plan.at(Math.min(ms, step.plan.duration)).hold === 'source') return false
+        this.skip()
+        return true
+      }
+      if (step.kind === 'tip' || step.kind === 'discard') {
+        if (ms < step.plan.contactMs) return false
+        this.skip()
+        return true
+      }
+      ms -= durationOf(step)
+      if (ms < 0) return false
+    }
+    return false
   }
   skip() {
     if (this.pending) {
@@ -364,6 +404,20 @@ export class Engine {
       nextPose = path.end
       resetLocations = true
     }
+    const axes = (end: RigPose) => {
+      const path = leg(nextPose, end, linked)
+      if (path) steps.push({ kind: 'axes', path: { ...path, end } })
+      nextPose = end
+      resetLocations = true
+    }
+    const startPreview = () => {
+      if (!command.continuous) {
+        move('home')
+        return
+      }
+      axes({ ...home, x: this.pose.x, y: this.pose.y })
+      return nextPose
+    }
     let sideEffect: undefined | (() => void)
     if (commandType === 'waitForDuration' || commandType === 'createTimer') {
       const duration = command.durationMs
@@ -401,22 +455,44 @@ export class Engine {
         this.layoutRevision++
       }
     } else if (commandType === 'moveToWell') {
-      const { slot, well, nozzle } = command
+      const { slot, well } = command
+      const nozzle =
+        command.nozzle ??
+        (target && command.surface ? (this.devices.spatial.heldTips(target)[0]?.nozzle ?? 'A1') : undefined)
       if (!target || target.definition?.kind !== 'pipette' || !nozzle || !isNozzle(target, nozzle))
         throw new CommandError('InvalidNozzle')
-      if (!slot || !/^[A-D][123]$/.test(slot) || !well) throw new CommandError('InvalidWell')
+      if (!slot || !(command.surface ? /^[A-D][123]\+*$/ : /^[A-D][123]$/).test(slot) || !well)
+        throw new CommandError('InvalidWell')
       const ware = this.devices.spatial.labware(slot)
       if (!ware || ware.children.length || !Object.hasOwn(ware.wells_by_name(), well))
         throw new CommandError('InvalidWell')
-      const marker = this.devices.spatial.anchorMm(target, nozzle, home)!
-      const [x, y] = ware.wells_by_name()[well].worldMm(home)
-      move('home')
-      const end = { ...home, x: x - marker[0], y: y - marker[1] }
-      checkTipPath(this.devices, end)
-      const path = leg(home, end, linked)
-      if (path) steps.push({ kind: 'axes', path: { ...path, end } })
-      nextPose = end
+      const start = startPreview() ?? home
+      if (command.surface) {
+        const visit = surfacePreview(this.devices, target, ware, well, nozzle, start)
+        axes(visit.above)
+        axes(visit.target)
+        steps.push({ kind: 'wait', duration: 250, pose: visit.target })
+        axes(visit.above)
+        params.surface = true
+      } else {
+        const marker = this.devices.spatial.anchorMm(target, nozzle, home)!
+        const [x, y] = ware.wells_by_name()[well].worldMm(home)
+        const end = { ...home, x: x - marker[0], y: y - marker[1] }
+        checkTipPath(this.devices, end, undefined, start)
+        axes(end)
+      }
       Object.assign(params, { pipetteId: target.id, labwareId: ware.id, well, nozzle })
+    } else if (commandType === 'dropTip' && command.destination !== undefined) {
+      if (!target || command.slot || command.well) throw new CommandError('InvalidTipTarget')
+      const plan = planDiscard(this.devices, target.id, command.destination, startPreview())
+      Object.assign(params, {
+        pipetteId: target.id,
+        destination: command.destination,
+        count: plan.matches.length,
+      })
+      steps.push({ kind: 'discard', plan })
+      nextPose = plan.end
+      sideEffect = plan.commit
     } else if (commandType === 'pickUpTip' || commandType === 'dropTip') {
       if (!target || !command.slot || !command.well || !command.nozzle)
         throw new CommandError('InvalidTipTarget')
@@ -428,8 +504,9 @@ export class Engine {
         command.nozzle,
         commandType === 'pickUpTip',
         command.layout,
+        startPreview(),
       )
-      move('home')
+      nextPose = plan.end
       params.pipetteId = target.id
       params.rackId = plan.rack.id
       params.nozzle = command.nozzle

@@ -7,7 +7,7 @@ import { createGantry } from './gantry.ts'
 import { projectJoint } from './jointProjection.ts'
 import { readerTransfer } from './readerTransfer.ts'
 import { carry } from './carry.ts'
-import { tipMotion, syncTipVisuals } from './tip.ts'
+import { discardMotion, tipMotion, syncTipVisuals } from './tip.ts'
 import { createShakerOrbit } from './shakerOrbit.ts'
 import type { Assembly } from '../runtime/assembly.ts'
 import { t } from '../../i18n.ts'
@@ -29,6 +29,7 @@ export function connectRuntime(
   let orbitLast: number | undefined
   let onMove: ((old: Assembly, next: Assembly) => void) | undefined
   function begin(step: Step): Animation {
+    if (step.kind === 'discard') return discardMotion(machine, step.plan)
     if (step.kind === 'axes') {
       const rig = createGantry(machine)
       return { duration: step.path.duration, sample: (ms) => rig.apply(step.path.at(ms)) }
