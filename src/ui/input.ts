@@ -26,8 +26,9 @@ import type { OperatorGuide } from '../world/installationCamera'
 import type { Handwork } from '../world/handwork'
 import type { OperatorHands } from '../world/operatorHands'
 import type { MouseLook } from './mouseLook'
-import { t } from '../i18n'
+import { locale, t } from '../i18n'
 import { runSetupControls } from './runSetup'
+import { glassGesture } from './glassGesture'
 import { sceneMessage, outOfReach, screenReady, screenBlocked, screenAdjust } from './sceneText'
 
 type Machine = ReturnType<typeof buildMachine>
@@ -217,7 +218,8 @@ export function commands(
           s.busy = false
           update()
         }
-        machine.screen.refreshRunSetup()
+        machine.screen.refreshProtocol()
+        if (s.settingsPage === 'compare') update()
       }
     }
   }
@@ -225,14 +227,16 @@ export function commands(
     (await apply({ kind: 'runSetup', initial, next })) === true,
   )
   const canUndoSetup = () => !!priorSetup && history.at(-1) === priorSetup
+  const undoSetup = async () => canUndoSetup() && (await apply('undo')) === true
   const setup = runSetupControls(runtime.flex, {
-    language: () => machine.screen.language,
-    refresh: () => machine.screen.refreshRunSetup(),
+    language: locale,
+    refresh: () => {
+      if (s.settingsPage === 'compare') update()
+    },
     saved: () => localStorage.getItem(storage),
     canUndo: canUndoSetup,
-    undo: async () => canUndoSetup() && (await apply('undo')) === true,
+    undo: undoSetup,
   })
-  machine.screen.bindRunSetup(setup.controls)
 
   function file(action: 'save' | 'load' | 'export' | 'import') {
     if (s.busy || s.switching || s.environment !== 'show' ||
@@ -293,11 +297,17 @@ export function commands(
   }
   const zones = { show: false, lab: false }
   return {
+    get protocolActive() {
+      return machine.screen.protocolActive && engine.reserved
+    },
     get deviceBusy() {
       return engine.busy || engine.reserved
     },
     announce,
     setRunTarget: setup.setRunTarget,
+    comparison: setup.controls,
+    canUndoSetup,
+    undoSetup,
     capture: mouse.capture,
     immersive: () => void mouse.immersive(captureOnImmersion()),
     commitInstallation: async (command) => (await apply(command, true)) === true,
@@ -384,6 +394,7 @@ export function commands(
     },
     camera(i) {
       if (s.switching || s.installation || s.wizard || handwork()?.busy) return
+      if (engine.reserved && i >= benchCamera) return
       if (i === 3 && s.environment === 'lab' && handwork()?.allowGlass() === false) return
       if (i >= benchCamera) mouse.release()
       if (s.settingsPage === 'workbench') s.settingsPage = null
@@ -424,7 +435,7 @@ export function commands(
       update()
     },
     door() {
-      handwork()?.door()
+      if (!engine.reserved) handwork()?.door()
     },
     preset(name) {
       if (s.environment !== 'show') return
@@ -507,15 +518,16 @@ export function listen(
       1 - (2 * e.clientY) / canvas.clientHeight,
     )
   const objectAt = (e: MouseEvent) =>
-    work.hit((2 * e.clientX) / canvas.clientWidth - 1, 1 - (2 * e.clientY) / canvas.clientHeight)
+    actions.protocolActive ? undefined : work.hit((2 * e.clientX) / canvas.clientWidth - 1, 1 - (2 * e.clientY) / canvas.clientHeight)
   const glassActive = () =>
     s.environment === 'lab' &&
     !s.tray &&
+    s.settingsPage !== 'compare' &&
     !s.switching &&
     !view.transitioning &&
     (!s.installation || ('instrument' in s.installation && s.installation.phase === 'waiting'))
-  function glass(hit: ReturnType<typeof pick>) {
-    if (!hit?.screen || !glassActive() || !work.allowGlass()) return
+  function glass(hit: {x:number;y:number}, key: string, held: boolean) {
+    if (!glassActive() || key !== machine.screen.pressKey || !work.allowGlass()) return
     hud.walking.reset()
     view.halt()
     // A move consumes this click. Never deliver its old screen coordinates
@@ -531,20 +543,39 @@ export function listen(
       actions.announce(result === 'adjust' ? screenAdjust : screenReady)
       return
     }
+    const captured = mouse.owns()
     const tap = () => {
-      if (!glassActive()) return
+      if (!glassActive() || captured !== mouse.owns() || key !== machine.screen.pressKey) return
+      if (captured && (!s.cursor || s.settingsPage)) return
       hud.cues.clearScreen()
-      machine.screen.tap(hit.x, hit.y)
+      machine.screen.tap(hit.x, hit.y, held, key)
       update()
     }
-    if (mouse.owns()) hands.tap(hit.x, hit.y, tap, () => actions.announce(screenBlocked))
+    if (captured) hands.tap(hit.x, hit.y, tap, () => actions.announce(screenBlocked))
     else tap()
   }
+  function beginGlass(hit: {x:number;y:number}, x: number, y: number) {
+    const key = machine.screen.pressKey
+    const captured = mouse.owns()
+    const {readable, width, height} = guide.reach()
+    const page = s.settingsPage
+    const gesture = glassGesture({
+      x, y, width, height,
+      canHold: readable && machine.screen.canHold(hit.x, hit.y),
+      current: () => glassActive() && key === machine.screen.pressKey &&
+          page === s.settingsPage && mouse.owns() === captured,
+      tap: (held) => glass(hit, key, held),
+      scroll: (dy) => { if (readable) machine.screen.scroll(dy) },
+      swipe: (dx) => { if (readable) machine.screen.swipe(dx) },
+    })
+    return { readable, gesture }
+  }
+  type Gesture = ReturnType<typeof glassGesture>
   let press: {
     id: number
     x: number
     y: number
-    prev: number
+    gesture?: Gesture
     drag: boolean
     button?: string
     port?: number
@@ -553,6 +584,11 @@ export function listen(
     travelling: boolean
     mouse: boolean
   } | null = null
+  function cancelPress() {
+    press?.gesture?.cancel()
+    press = null
+  }
+  window.addEventListener('blur', cancelPress)
   document.addEventListener('mousemove', (e) => {
     if (work.inspecting && mouse.owns()) {
       work.rotate(e.movementX, e.movementY)
@@ -563,24 +599,26 @@ export function listen(
     if (Math.hypot(e.movementX, e.movementY) > Math.max(390, canvas.clientWidth * 0.63)) return
     pt.x = Math.max(0, Math.min(canvas.clientWidth - 1, pt.x + e.movementX))
     pt.y = Math.max(0, Math.min(canvas.clientHeight - 1, pt.y + e.movementY))
+    press?.gesture?.move(pt.x, pt.y)
     const control = hud.hit(pt.x, pt.y)
     hud.setHover(control?.title ?? '')
     work.hover(!control && work.hit(2 * pt.x / canvas.clientWidth - 1, 1 - 2 * pt.y / canvas.clientHeight) === 'prompt')
     hud.movePointer()
   })
   document.addEventListener('pointerlockchange', () => {
-    press = null
+    cancelPress()
     work.hover(false)
     hud.setHover('')
   })
   function resume() {
     if (s.wizard || s.installation) return
+    cancelPress()
     mouse.focus(false)
     hud.cues.clearScreen()
     hud.setHover('')
     update()
   }
-  function capturedPress(button: number) {
+  function capturedPress(button: number, id: number) {
     if (hands.pending) return
     if (button === 2) {
       if (work.inspecting) return work.inspect()
@@ -598,12 +636,20 @@ export function listen(
       ny = 1 - (2 * y) / canvas.clientHeight
     const port = s.installation?.pick(nx, ny)
     if (port) return s.installation?.choose(port)
-    const obj = work.hit(nx, ny)
+    const obj = actions.protocolActive ? undefined : work.hit(nx, ny)
     if (obj) return work.activate(obj)
     if (!glassActive()) return
     const hit = machine.pick(nx, ny, camera, false)
-    if (hit?.screen) glass(hit)
-    else if (machine.blockedDisplay(nx, ny, camera)) actions.announce(screenBlocked)
+    if (hit?.screen) {
+      // Keep the captured cursor over the glass throughout the gesture.
+      // Without this, movement between down/up also turns the operator.
+      if (!s.cursor && guide.reach().readable) {
+        mouse.focus(true)
+        update()
+      }
+      const { gesture } = beginGlass(hit, x, y)
+      press = { id, x, y, gesture, drag: false, screen: true, scroll: true, travelling: false, mouse: true }
+    } else if (machine.blockedDisplay(nx, ny, camera)) actions.announce(screenBlocked)
     else if (s.cursor) resume()
   }
   canvas.addEventListener('contextmenu', (e) => {
@@ -618,12 +664,15 @@ export function listen(
     (e) => {
       if (mouse.owns()) {
         block(e)
-        capturedPress(e.button)
+        cancelPress()
+        capturedPress(e.button, e.pointerId)
         return
       }
       if (s.switching) return block(e)
       if (press) {
+        press.gesture?.cancel()
         press.drag = true
+        if (press.scroll) block(e)
         return
       }
       if (e.button !== 0) {
@@ -632,15 +681,18 @@ export function listen(
       }
       const button = hud.hit(e.clientX, e.clientY)?.title
       const port = button === undefined && !view.transitioning ? portAt(e) : undefined
-      const screen = button === undefined && glassActive() && !!pick(e)?.screen
+      const hit = button === undefined && !port && glassActive() && !work.inspecting && !objectAt(e)
+        ? pick(e) : undefined
+      const glassInput = hit?.screen ? beginGlass(hit, e.clientX, e.clientY) : undefined
+      const screen = !!glassInput
       // While the device is distant, a drag starting on its glass still
       // turns the camera. At reading distance the list owns the gesture.
-      const scroll = screen && (e.pointerType !== 'touch' || guide.reach().readable)
+      const scroll = screen && (e.pointerType !== 'touch' || glassInput.readable)
       press = {
         id: e.pointerId,
         x: e.clientX,
         y: e.clientY,
-        prev: e.clientY,
+        gesture: glassInput?.gesture,
         drag: false,
         button,
         screen,
@@ -686,11 +738,7 @@ export function listen(
         block(e)
         return
       }
-      if (p.scroll && p.drag && glassActive()) {
-        const r = guide.reach()
-        if (r.readable) machine.screen.scroll(((p.prev - e.clientY) * 600) / Math.max(1, r.height))
-      }
-      p.prev = e.clientY
+      p.gesture?.move(e.clientX, e.clientY)
       if (p.scroll || p.port || p.button !== undefined) block(e)
     },
     true,
@@ -702,6 +750,11 @@ export function listen(
       const p = press
       press = null
       if (p.scroll || p.port || p.button !== undefined) block(e)
+      if (p.gesture) {
+        const point = mouse.owns() ? s.cursor ?? p : {x:e.clientX, y:e.clientY}
+        p.gesture.finish(point.x, point.y)
+        return
+      }
       if (p.drag || s.switching) return
       const item = hud.hit(e.clientX, e.clientY)
       if (p.button !== undefined) {
@@ -717,7 +770,6 @@ export function listen(
       if (work.inspecting) return work.inspect()
       const obj = objectAt(e)
       if (obj) return work.activate(obj)
-      if (p.screen) return glass(pick(e))
       if (
         glassActive() &&
         !s.settingsPage &&
@@ -759,7 +811,7 @@ export function listen(
     true,
   )
   function clearPress(e: PointerEvent) {
-    if (press?.id === e.pointerId) press = null
+    if (press?.id === e.pointerId) cancelPress()
   }
   canvas.addEventListener('pointercancel', clearPress, true)
   canvas.addEventListener('lostpointercapture', clearPress, true)
@@ -767,6 +819,25 @@ export function listen(
     hud.setHover('')
     work.hover(false)
   })
+  let horizontal = 0
+  let wheelTime = -Infinity
+  let swiped = false
+  function wheel(e: WheelEvent) {
+    if (press || hands.pending) return
+    const unit = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 600 : 1
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return machine.screen.scroll(e.deltaY * unit)
+    const now = performance.now()
+    if (now - wheelTime > 180) {
+      horizontal = 0
+      swiped = false
+    }
+    wheelTime = now
+    horizontal -= e.deltaX * unit
+    if (!swiped && Math.abs(horizontal) >= 48) {
+      machine.screen.swipe(horizontal)
+      swiped = true
+    }
+  }
   canvas.addEventListener(
     'wheel',
     (e) => {
@@ -783,14 +854,14 @@ export function listen(
           )?.screen &&
           guide.reach().readable
         )
-          machine.screen.scroll(e.deltaY * (e.deltaMode === 1 ? 18 : 1))
+          wheel(e)
       } else if (hud.hit(e.clientX, e.clientY)) {
         block(e)
         if (s.selected) hud.wheel(e.deltaY)
       } else if (s.environment === 'lab') {
         block(e)
         if (!mouse.owns() && glassActive() && !s.wizard && pick(e)?.screen && guide.reach().readable)
-          machine.screen.scroll(e.deltaY * (e.deltaMode === 1 ? 18 : 1))
+          wheel(e)
       }
     },
     { capture: true, passive: false },
@@ -814,7 +885,7 @@ export function listen(
         if (!e.repeat) work.inspect()
         return
       }
-      if (k === 't') {
+      if (k === 't' && !actions.protocolActive) {
         if (!e.repeat) work.help()
         return
       }
@@ -848,7 +919,7 @@ export function listen(
       !s.tray &&
       !s.settingsPage &&
       !s.installation &&
-      !s.busy &&
+      (!s.busy || actions.protocolActive) &&
       !e.repeat &&
       !e.ctrlKey &&
       !e.metaKey &&

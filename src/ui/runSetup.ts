@@ -108,7 +108,8 @@ export function runSetupControls(flex: Flex, host: Host) {
   let cache: { target: RunRequirements; state: Assembly; plan?: HardwarePlan } | undefined
 
   function clearPreparation() {
-    if (flex.runSession?.ready) flex.invalidatePreparation()
+    // Settings owns only its own comparison session. Never invalidate an on-device preparation.
+    if (flex.runSession?.ready && flex.runSession.id === prepared?.sessionId) flex.invalidatePreparation()
     prepared = undefined
     feedback = undefined
     revision++

@@ -5,7 +5,9 @@ import { createWalkPad, drawWalkPad, walkPadLayout } from './walkPad'
 
 // Only this small sprite changes during thumb movement. The controls and
 // the rest of the HUD keep their texture, even on high-DPR phones.
-export function walkPadLayer(canvas: HTMLCanvasElement, layer: T.Scene, draw: () => void) {
+export function walkPadLayer(
+  canvas: HTMLCanvasElement, layer: T.Scene, draw: () => void, protocolActive: () => boolean,
+) {
   const pad = createWalkPad()
   const coarse = matchMedia('(pointer:coarse)')
   const surface = document.createElement('canvas')
@@ -42,7 +44,7 @@ export function walkPadLayer(canvas: HTMLCanvasElement, layer: T.Scene, draw: ()
     !menu.wizard &&
     !menu.switching &&
     !menu.hidden &&
-    !menu.busy
+    (!menu.busy || protocolActive())
   const layout = () => (visible() ? walkPadLayout(canvas.clientWidth, canvas.clientHeight) : undefined)
   let width = 0,
     height = 0

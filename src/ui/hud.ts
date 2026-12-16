@@ -6,6 +6,7 @@ import { locale, t } from '../i18n'
 import type { Preferences } from '../settings'
 import { walkPadLayer } from './walkPadLayer'
 import { interactionCueLayer, type CueView } from './interactionCueLayer'
+import { createRunSetupPage } from '../flex/display/runSetupPage'
 import { makeSettingsPanel } from './settingsPanel'
 import {
   groupTitle,
@@ -41,7 +42,7 @@ import {
 type Button = { x: number; y: number; w: number; h: number; title: string; act: () => void }
 export type Menu = {
   installation?: InstallOverlay | InstrumentOverlay
-  settingsPage: 'general' | 'workbench' | 'camera' | 'graphics' | 'about' | null
+  settingsPage: 'general' | 'compare' | 'workbench' | 'camera' | 'graphics' | 'about' | null
   captured: boolean
   cursor?: { x: number; y: number }
   wizard: boolean
@@ -66,6 +67,10 @@ export type Menu = {
 }
 export type Command = BenchControls & {
   readonly deviceBusy: boolean
+  readonly protocolActive: boolean
+  readonly comparison: import('../flex/display/runSetupPage').RunSetupControls
+  canUndoSetup(): boolean
+  undoSetup(): Promise<boolean>
   setRunTarget: (target: import('../flex/runtime/runSetup').RunRequirements) => void
   commitInstallation: (command: Change) => Promise<boolean>
   announce: (message: string) => void
@@ -161,7 +166,7 @@ export function makeHud(
   pointer.renderOrder = 2
   pointer.frustumCulled = false
   layer.add(pointer)
-  const walking = walkPadLayer(renderer.domElement, layer, draw)
+  const walking = walkPadLayer(renderer.domElement, layer, draw, () => actions.protocolActive)
   let areas: Button[] = []
   let hover = '',
     keys = '',
@@ -605,6 +610,50 @@ export function makeHud(
       text(name, gx + 27.5, y + 642, 12.5, enabled ? accent : '#abb6bb', 600)
     })
   }
+  // Keep the simulator's layout comparison out of the device's protocol list.
+  // The original 1024 x 600 renderer now has its own responsive settings surface.
+  const comparisons: Button[] = []
+  const comparison = createRunSetupPage({
+    box(x, y, w, h, fill, r, run) {
+      box(x, y, w, h, r, fill)
+      if (run) comparisons.push({ x, y, w, h, title: '', act: run })
+    },
+    label(value, x, y, size, color, weight, align = 'left', maxWidth) {
+      const b = comparisons.at(-1)
+      if (b && !b.title && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) b.title = value
+      text(value, x, y, size, color, weight, align, maxWidth)
+    },
+    clearHits: () => { comparisons.length = 0 },
+  })
+  function compare(width: number, height: number) {
+    const x = (width - 1024) / 2
+    const y = (height - 600) / 2
+    box(0, 0, width, height, 0, '#10223799')
+    covered.push({ x: 0, y: 0, w: width, h: height, title: '', act: () => {} })
+    ctx.save()
+    ctx.translate(x, y)
+    box(0, 0, 1024, 600, 24, '#ffffff')
+    text(t('配置比较', 'Compare hardware'), 40, 43, 33, ink, 700, 'left')
+    text(
+      t('此处单独比较预设和存档。运行协议请前往设备触摸屏。',
+        'Compare presets and saves here. Start protocols on the touchscreen.'),
+      40, 87, 22, gray, 500, 'left', 810,
+    )
+    comparisons.length = 0
+    comparison.paint(actions.comparison, locale() === 'zh-CN')
+    ctx.restore()
+    // A warning/selector covers the settings title and must be dismissed first.
+    for (const button of comparisons)
+      add(button.title, x + button.x, y + button.y, button.w, button.h, () => {
+        button.act()
+        update(current)
+      })
+    const close = add(t('关闭配置比较', 'Close comparison'), x + 904, y + 12, 104, 88, () => {
+      current.settingsPage = 'general'
+      update(current)
+    })
+    icon(5, x + 954, y + 56, 36, close ? accent : ink)
+  }
   const preferences = makeSettingsPanel(
     prefs,
     { ctx, box, text, surfaceBox, add, icon },
@@ -641,14 +690,18 @@ export function makeHud(
     }
     const drawing = !!s.settingsPage && prefs.graphics.platform.panel
     const open = !!s.selected && !drawing
-    scale = s.tray
+    const comparing = drawing && s.settingsPage === 'compare'
+    if (!comparing) comparison.close()
+    scale = comparing
+      ? Math.min(.85, (w - 20) / 1024, (h - 20) / 600)
+      : s.tray
       ? Math.min(1, (h - 22) / trayHeight, (w - 20) / 392)
       : drawing
         ? Math.min(1, (h - 22) / preferences.height, (w - 20) / 392)
         : open
           ? Math.min(1, (h - 24) / 668, (w - 24) / 392)
           : Math.min(1, (w - 20) / 368)
-    scale = Math.max(0.35, scale)
+    if (!comparing) scale = Math.max(0.35, scale)
     const width = w / scale,
       height = h / scale
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0)
@@ -659,7 +712,7 @@ export function makeHud(
     if (open) panel(width - 406, Math.floor((height - 668) / 2), s)
     const dark = s.environment === 'show'
     toolbarBottom = 0
-    const controlsHidden = s.captured || s.wizard || !!s.installation
+    const controlsHidden = comparing || s.captured || s.wizard || !!s.installation
     if (s.installation) {
       if ('instrument' in s.installation)
         drawInstrumentOverlay(s.installation, width, height, s.index === 3, { box, surfaceBox, text, add })
@@ -701,7 +754,8 @@ export function makeHud(
             text(p.slot, p.x, p.y, 10.5, '#ffffff', 650, 'center', w - 3)
           }
       }
-    } else if (drawing)
+    } else if (comparing) compare(width, height)
+    else if (drawing)
       preferences.panel(width - 402, Math.min(18, Math.floor((height - preferences.height) / 2)), dark, s)
     else if (prefs.graphics.platform.panel && !open && !s.hidden) preferences.trigger(width - 108, 18, dark)
     if (!controlsHidden && !s.hidden && span > 228) {
@@ -733,9 +787,9 @@ export function makeHud(
       const labBar = !dark && !workbench
       const touchBar = labBar && matchMedia('(pointer: coarse)').matches
       const tools: { title: string; active: boolean; action: () => void }[] = []
-      if (labBar && openTools)
+      if (labBar && openTools && !actions.protocolActive)
         tools.push({ title: t('工具', 'Tools'), active: false, action: () => openTools?.() })
-      if (!dark && !workbench)
+      if (!dark && !workbench && !actions.protocolActive)
         tools.push({
           title: s.open ? t('关前窗', 'Close window') : t('开前窗', 'Open window'),
           active: s.open,

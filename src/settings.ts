@@ -47,6 +47,7 @@ export type General = typeof cameraDefaults &
     eyeHeight: number
     headBob: boolean
     mouseLook: 'capture' | 'drag'
+    runStrategy: 'simulate' | 'verify'
   }
 type Settings = { general: General; graphics: GraphicsSettings }
 const initial: General = {
@@ -60,6 +61,7 @@ const initial: General = {
   eyeHeight: 157,
   headBob: true,
   mouseLook: 'capture',
+  runStrategy: 'simulate',
 }
 export const scenes = {
   showcase: { environment: 'show', camera: 0 },
@@ -88,6 +90,7 @@ function validate(g: General & { installationView?: string }): General {
       (!Number.isInteger(g.soundVolume) || g.soundVolume < 0 || g.soundVolume > 100)) ||
     ('eyeHeight' in g && (!Number.isInteger(g.eyeHeight) || g.eyeHeight < 140 || g.eyeHeight > 185)) ||
     ('headBob' in g && typeof g.headBob !== 'boolean') ||
+    ('runStrategy' in g && !['simulate', 'verify'].includes(g.runStrategy)) ||
     ('mouseLook' in g && !['capture', 'drag'].includes(g.mouseLook)) ||
     !['auto', 'zh-CN', 'en-US'].includes(g.language) ||
     !['follow', 'zh-CN', 'en-US'].includes(g.deviceLanguage) ||
@@ -119,6 +122,7 @@ function validate(g: General & { installationView?: string }): General {
     eyeHeight: g.eyeHeight ?? initial.eyeHeight,
     headBob: g.headBob ?? initial.headBob,
     mouseLook: g.mouseLook ?? initial.mouseLook,
+    runStrategy: g.runStrategy ?? initial.runStrategy,
   }
 }
 

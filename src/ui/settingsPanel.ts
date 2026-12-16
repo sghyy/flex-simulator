@@ -164,25 +164,24 @@ export function makeSettingsPanel(
       ['简体中文', g.deviceLanguage === 'zh-CN', () => p.setGeneral({ deviceLanguage: 'zh-CN' })],
       ['English', g.deviceLanguage === 'en-US', () => p.setGeneral({ deviceLanguage: 'en-US' })],
     ])
-    text(
-      g.deviceLanguage === 'follow'
-        ? t(
-            '机载屏幕随界面切换，也可以在屏幕上单独选择。',
-            'Change the language on the touchscreen to unlink it.',
-          )
-        : t(
-            '设备语言已独立设置，选择「跟随界面」即可重新同步。',
-            'Choose Follow interface to link the screen again.',
-          ),
-      left,
-      y + 286,
-      12,
-      muted,
-      500,
-      'left',
-      w,
+    const label = t('协议运行', 'Runs')
+    text(label, left, y + 295, 13, fg, 600, 'left')
+    box(left + 64, y + 275, 172, 40, 11, fill)
+    const modes = [
+      ['simulate', t('模拟替换', 'Simulate')],
+      ['verify', t('仿真校验', 'Verify')],
+    ] as const
+    modes.forEach(([runStrategy, caption], i) =>
+      chip(label + ' ' + caption, caption, left + 67 + i * 83, y + 278, 83, 34,
+        g.runStrategy === runStrategy, () => p.setGeneral({ runStrategy })),
     )
-    box(left, y + 309, w, 1, 0, line)
+    const compare = t('配置比较', 'Compare')
+    const hot = add(compare, right - 110, y + 275, 110, 40, () => {
+      menu.settingsPage = 'compare'
+      redraw()
+    })
+    box(right - 110, y + 275, 110, 40, 11, hot ? ui.hotFill : fill)
+    text(compare + '  ›', right - 55, y + 295, 13, accent, 650)
     if (menu.environment === 'lab') {
       group(t('启动模式', 'Startup mode'), t('下次启动时生效', 'Applies at next launch'), y + 340, [
         [

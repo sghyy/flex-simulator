@@ -8,7 +8,9 @@ import { emptyArt, icon, type Glyph } from './art'
 import type { DeckControls } from './deck'
 import { instrumentLabel, languages, messages, type DisplayLanguage, type Message } from './messages'
 import { modulePage, type ModuleControls } from './moduleControls'
-import { createRunSetupPage, type RunSetupControls } from './runSetupPage'
+import { painter } from './protocolPaint'
+import { createProtocolPage } from './protocolPage'
+import type { ProtocolControls } from '../runtime/protocolView'
 
 const W = 1024
 const H = 600
@@ -37,7 +39,7 @@ function isMount(view: View): view is Mount {
 }
 type Overlay = 'More' | 'restart' | 'shutdown'
 type Hit = { x: number; y: number; w: number; h: number } & (
-  | { run: () => void }
+  | { run: () => void; hold?: () => void }
   | { language: DisplayLanguage }
 )
 type Row = {
@@ -94,8 +96,11 @@ export function createScreen(onChange: () => void) {
   let instrumentControls: InstrumentControls | undefined
   let instrumentMenu = false
   let modules: ModuleControls | undefined
-  let runSetup: RunSetupControls | undefined
-  const setupPage = createRunSetupPage({ box, label, clearHits: () => { hits.length = 0 } })
+  let protocol: ProtocolControls | undefined
+  const protocolPage = createProtocolPage(ctx, refresh, () => {
+    show(NAME)
+    refresh()
+  })
   let moduleIndex = 0
   let controls: DeckControls | undefined
   let fromDeck: Tab = NAME
@@ -103,7 +108,7 @@ export function createScreen(onChange: () => void) {
   let lastDeckTap = { x: 0, y: 0, time: -Infinity }
   let installing = false
   void loadDisplayFonts().then(() => {
-    if (view === 'Deck' || wizard?.current) refresh()
+    if (view === 'Deck' || view === 'Protocols' || view === NAME || wizard?.current) refresh()
   })
 
   function setLanguage(next: DisplayLanguage) {
@@ -149,7 +154,7 @@ export function createScreen(onChange: () => void) {
 
   function show(target: View) {
     instrumentMenu = false
-    setupPage.close()
+    protocolPage.close()
     if (tabs.includes(target as Tab)) offset = 0
     view = target
     overlay = null
@@ -211,6 +216,41 @@ export function createScreen(onChange: () => void) {
       icon(ctx, 'plus', 732, 542, 34, WHITE)
       label(copy.quickTransfer, 768, 542, 26, WHITE)
     }
+  }
+
+  function dashboard() {
+    // ODD shows the latest run of each distinct protocol, not all executions.
+    // This version bundles a single parameterized protocol.
+    const data = protocol?.read()
+    const recent = data?.history[0]
+    if (!data || !recent) return emptyPage(false)
+    const zh = language === 'zh-CN'
+    const ui = painter(ctx, zh, 0)
+    const missing = data.rows.some((row) => !row.match && row.kind !== 'labware')
+    const unavailable = !data.supported
+    const color = unavailable ? '#b41a27' : missing ? '#825512' : '#03683e'
+    const status = unavailable ? (zh ? '无法运行' : 'Unavailable')
+      : missing ? (zh ? '缺少硬件' : 'Missing hardware')
+      : (zh ? '运行工作准备完成' : 'Ready to run')
+    ui.label(zh ? '再次运行' : 'Run again', 40, 138, 22, MUTED)
+    box(40, 168, 413, 392, unavailable ? '#f8c8c9' : missing ? '#ffe1a4' : GREEN, 16, () => {
+      if (protocol?.read().history[0]?.runId !== recent.runId) return
+      show('Protocols')
+      protocolPage.openRecord(recent)
+    })
+    ui.mark(79, 214, !missing && !unavailable, 30, color)
+    ui.label(status, 106, 214, 23, color, 600, 323)
+    ui.lines(data.title, 365, 32, 700, 5).forEach((line, i) =>
+      ui.label(line, 64, 278 + i * 42, 32, INK, 700, 365),
+    )
+    const ending = zh
+      ? {completed: '已完成', stopped: '已取消', failed: '失败'}
+      : {completed: 'Completed', stopped: 'Canceled', failed: 'Failed'}
+    const minutes = Math.max(0, Math.round((Date.now() - recent.endedAt) / 60000))
+    const unit = minutes >= 1440 ? 'day' : minutes >= 60 ? 'hour' : 'minute'
+    const elapsed = minutes < 1 ? (zh ? '不到 1 分钟前' : 'less than a minute ago') :
+      new Intl.RelativeTimeFormat(language).format(-Math.floor(minutes / (unit === 'day' ? 1440 : unit === 'hour' ? 60 : 1)), unit)
+    ui.label(ending[recent.result] + ' ' + elapsed, 64, 522, 22, MUTED, 400, 365)
   }
 
   function hasCombinedMount() {
@@ -511,12 +551,17 @@ export function createScreen(onChange: () => void) {
       )
     } else if (isMount(view)) {
       instrumentDetail(view)
+    } else if (view === 'Protocols' && protocol) {
+      hits.push(...protocolPage.paint(protocol, language === 'zh-CN', (locked = false) => {
+        navigation()
+        if (locked) hits.length = 0
+      }))
     } else {
       navigation()
       if (view === 'Settings') settingsList()
       else if (view === 'Instruments') mounts()
-      else if (view === 'Protocols' && runSetup) setupPage.paint(runSetup, language === 'zh-CN')
-      else emptyPage(view === 'Protocols')
+      else if (view === NAME) dashboard()
+      else emptyPage(true)
     }
     if (overlay) popup(overlay)
   }
@@ -526,8 +571,23 @@ export function createScreen(onChange: () => void) {
     onChange()
   }
 
-  function refreshRunSetup() {
-    if (!showroom && view === 'Protocols') refresh()
+  function refreshProtocol() {
+    if (!showroom && (view === 'Protocols' || view === NAME)) refresh()
+  }
+
+  // A gesture can span several refreshes, especially while a hand reaches
+  // toward the screen. Ignore timer ticks but invalidate changed destinations.
+  function pressKey() {
+    const page = [showroom, view, overlay, language, wizard?.step, instrumentMenu, moduleIndex]
+    if (protocol && (view === 'Protocols' || view === NAME)) {
+      const data = protocol.read()
+      return JSON.stringify([...page, protocolPage.key, data.id, data.runId, data.phase, data.busy,
+        data.ready, data.strategy, data.history[0]?.runId])
+    }
+    return JSON.stringify(page)
+  }
+  function hitAt(x: number, y: number) {
+    return hits.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
   }
 
   paint()
@@ -537,7 +597,6 @@ export function createScreen(onChange: () => void) {
       if (showroom === active) return
       showroom = active
       instrumentMenu = false
-      setupPage.close()
       editor.close()
       overlay = null
       if (isMount(view) || view === 'Modules') show('Instruments')
@@ -547,12 +606,23 @@ export function createScreen(onChange: () => void) {
       return language
     },
     setLanguage,
-    bindRunSetup(actions: RunSetupControls) {
-      setupPage.close()
-      runSetup = actions
-      refreshRunSetup()
+    bindProtocol(controls: ProtocolControls) {
+      protocolPage.close()
+      protocol = controls
+      refreshProtocol()
     },
-    refreshRunSetup,
+    refreshProtocol,
+    refreshRunSetup: refreshProtocol,
+    get protocolActive() {
+      return !!protocol && !showroom && view === 'Protocols'
+    },
+    get pressKey() {
+      return pressKey()
+    },
+    canHold(x: number, y: number) {
+      const hit = hitAt(x, y)
+      return !!hit && 'hold' in hit && !!hit.hold
+    },
     setModuleControls(actions: ModuleControls) {
       modules = actions
       if (!showroom && (view === 'Instruments' || view === 'Modules')) refresh()
@@ -595,9 +665,17 @@ export function createScreen(onChange: () => void) {
     onLanguageChange(fn: (next: DisplayLanguage) => void) {
       selectLanguage = fn
     },
-    tap(x: number, y: number) {
+    tap(x: number, y: number, held = false, expectedKey?: string) {
+      if (expectedKey !== undefined && expectedKey !== pressKey()) return
       if (showroom || x < 0 || x >= W || y < 0 || y >= H) return
-      const hit = hits.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+      const hit = hitAt(x, y)
+      if (held) {
+        if (hit && 'hold' in hit && hit.hold) {
+          hit.hold()
+          refresh()
+        }
+        return
+      }
       if (hit) {
         // A tap commits an explicit preference even when the selected language
         // already matches the simulator. Only setLanguage repaints the screen.
@@ -618,8 +696,16 @@ export function createScreen(onChange: () => void) {
         refresh()
       }
     },
+    swipe(dx: number) {
+      if (showroom || overlay || view !== 'Protocols' || !protocol || !Number.isFinite(dx)) return
+      if (protocolPage.swipe(dx)) refresh()
+    },
     scroll(deltaY: number) {
       if (showroom || overlay || !Number.isFinite(deltaY)) return
+      if (view === 'Protocols' && protocol) {
+        if (protocolPage.scroll(deltaY)) refresh()
+        return
+      }
       if (view === 'Deck') {
         if (editor.scroll(deltaY)) refresh()
         return

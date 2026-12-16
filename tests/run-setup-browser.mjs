@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
@@ -35,7 +35,19 @@ try {
     )
     await read(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok()))))
   }
+  const click = async (title) => {
+    const region = await read((value) => flexDebug.hud.regions().find(r => r.title === value), title)
+    assert.ok(region, 'Missing settings control: ' + title)
+    await p.mouse.click(region.x, region.y)
+    await idle()
+  }
+  async function compare() {
+    await click('设置')
+    await click('配置比较')
+    assert.equal(await read(() => flexDebug.menu.settingsPage), 'compare')
+  }
   const mode = async (name) => {
+    if (await read(() => !!flexDebug.menu.settingsPage)) await p.keyboard.press('Escape')
     await read((e) => flexDebug.actions.environment(e), name)
     await idle()
     if (name === 'lab') {
@@ -44,13 +56,17 @@ try {
     }
   }
   const tap = async (x, y) => {
-    await screenTap(p, x, y)
+    const overlay = await read(() => flexDebug.hud.regions().find(r => r.title === '关闭配置比较'))
+    if (overlay) {
+      const { width, height } = p.viewportSize()
+      const scale = (overlay.x - width / 2) / (956 - 512)
+      await p.mouse.click(width / 2 + (x - 512) * scale, height / 2 + (y - 300) * scale)
+    } else await screenTap(p, x, y)
     await idle()
   }
-  const lcd = () => read(() => flexDebug.machine.screen.canvas.toDataURL())
+  const status = () => read(() => flexDebug.actions.comparison.read().message)
   const capture = async (name) => {
     if (!out) return
-    writeFileSync(resolve(out, name + '.png'), Buffer.from((await lcd()).split(',')[1], 'base64'))
     await p.screenshot({ path: resolve(out, name + '.jpg'), quality: 94 })
   }
   const state = async () => {
@@ -72,11 +88,11 @@ try {
   assert.equal(initial.state.C1, undefined)
   await read(() => flexDebug.actions.file('save'))
   await mode('lab')
-  await tap(360, 56)
+  await compare()
   await capture('01-verify')
-  const before = await lcd()
+  const before = await status()
   await tap(850, 554)
-  assert.notEqual(await lcd(), before, 'Check must give feedback')
+  assert.notEqual(await status(), before, 'Check must give feedback')
   assert.deepEqual(await state(), initial)
   assert.equal(await read(() => flexDebug.menu.canUndo), false)
   await tap(882, 156)
@@ -120,7 +136,7 @@ try {
   await idle()
   const manual = await state()
   await mode('lab')
-  await tap(360, 56)
+  await compare()
   await capture('07-manual')
   assert.equal(await read(() => !!flexDebug.flex.runSession?.ready), false)
   await tap(850, 554)
@@ -229,13 +245,15 @@ try {
       positions: { left: 'single1000', right: 'eight50', extension: 'grip', C1: 'temperature' },
     }),
   )
-  await tap(360, 56)
+  await compare()
   await tap(850, 554)
   assert.equal((await state()).state.C1, undefined)
   await read(async () => {
     const { session } = await flexDebug.flex.prepareRun({ scope: 'dependencies', positions: { extension: 'grip' } })
     session.start()
   })
+  await p.keyboard.press('Escape')
+  await idle()
   await tap(926, 60)
   await tap(721, 400)
   await tap(340, 402)
@@ -271,7 +289,7 @@ try {
   })
   await idle()
   await tap(944, 62)
-  await tap(360, 56)
+  await compare()
   const byHand = await state()
   assert.deepEqual(await read(() => [
     flexDebug.menu.open, flexDebug.flex.engine.motion.door, flexDebug.machine.manual.openness,
@@ -360,7 +378,7 @@ try {
   assert.deepEqual(await history('undo', 'B1'), moved)
   assert.deepEqual(errors, [])
   console.log(
-    'PASS: physical screen taps, verify, preview, replace, undo, consumable consent, saved and custom targets, manual recheck, loader rollback, API and mesh identity',
+    'PASS: external comparison and physical screen taps, verify, preview, replace, undo, consumable consent, saved and custom targets, manual recheck, loader rollback, API and mesh identity',
   )
 } finally {
   await browser?.close()

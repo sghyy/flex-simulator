@@ -374,6 +374,21 @@ export class Flex {
   bindLayoutCommit(commit: LayoutCommit) {
     this.commitLayout = commit
   }
+  // Apply the exact snapshot that the operator reviewed, including nested
+  // props. Keep loading, identity checks and undo shared with hardware setup.
+  async applyProtocolLayout(initial: Assembly, next: Assembly) {
+    if (this.preparing || this.engine.blocked) throw new CommandError('DeviceBusy')
+    if (initial !== this.assembly) throw new CommandError('StaleLayout')
+    this.invalidatePreparation()
+    this.engine.validateAssembly(next)
+    this.preparing = true
+    try {
+      if (!this.commitLayout || !(await this.commitLayout(initial, next)) || this.assembly !== next)
+        throw new CommandError('LayoutNotApplied')
+    } finally {
+      this.preparing = false
+    }
+  }
   // Selection of a preparation policy belongs to the run, never to load_*.
   // A caller that has shown a preview must pass the snapshot it displayed.
   async prepareRun(
@@ -388,14 +403,7 @@ export class Flex {
     const { initial, next, ready, changes } = planHardware(expected, target)
     if (!ready) {
       if (strategy === 'verify') return { strategy, changes, ready: false, changed: false }
-      this.engine.validateAssembly(next)
-      this.preparing = true
-      try {
-        if (!this.commitLayout || !(await this.commitLayout(initial, next)) || this.assembly !== next)
-          throw new CommandError('LayoutNotApplied')
-      } finally {
-        this.preparing = false
-      }
+      await this.applyProtocolLayout(initial, next)
     }
     const session = new RunSession(this.engine, (owner) => new ProtocolContext(this, owner))
     this.prepared = session
