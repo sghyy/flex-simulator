@@ -30,6 +30,10 @@ export type Projection = {
 type TraceFields = Record<string, string | number | boolean | readonly string[]>
 type Trace = {
   commandType: string
+  key?: string
+  // Planned display endpoints, separate from command parameters. Only a
+  // succeeded trace commits the endpoint to the device.
+  motion?: Readonly<{ start: Readonly<RigPose>; end: Readonly<RigPose> }>
   params: Readonly<TraceFields>
   result?: Readonly<TraceFields>
   status: 'succeeded' | 'failed' | 'cancelled'
@@ -179,6 +183,7 @@ export class Engine {
     const job = this.pending
     if (!job) return
     let ms = job.elapsed
+    let pose = this.pose
     for (const step of job.steps) {
       const duration = durationOf(step)
       if (ms < duration) {
@@ -189,8 +194,12 @@ export class Engine {
         if (step.kind === 'axes') return { kind: step.kind, pose: step.path.at(ms) }
         if (step.kind === 'wait' && step.pose)
           return { kind: step.kind, fraction: ms / duration, pose: step.pose }
-        return { kind: step.kind, fraction: ms / duration }
+        return { kind: step.kind, fraction: ms / duration, pose }
       }
+      // Hold the last sampled endpoint across a following joint or wait.
+      // The committed pose is still needed if the command is cancelled.
+      if (step.kind === 'axes') pose = step.path.end
+      else if ('plan' in step) pose = step.plan.at(duration).pose
       ms -= duration
     }
   }
@@ -611,6 +620,12 @@ export class Engine {
     }
     await new Promise<void>((resolve, reject) => {
       const trace: Trace = { commandType, params: Object.freeze(params), status: 'succeeded' }
+      if (command.key !== undefined) trace.key = command.key
+      if (steps.some((s) => s.kind === 'axes' || 'plan' in s))
+        trace.motion = Object.freeze({
+          start: Object.freeze({ ...this.pose }),
+          end: Object.freeze({ ...nextPose }),
+        })
       this.pending = {
         trace,
         steps,

@@ -108,7 +108,10 @@ export async function compare(reference = saved) {
       assert.equal(row.params.moduleId, object.id)
       assert.ok(index.commands[row.commandType])
       assert.ok(calls.methods[key].commands.includes(row.commandType))
-      return { ...row, params: { moduleId: slot } }
+      // The virtual fixture verifies the API transaction. It cannot certify
+      // physical motion, which is checked separately on the rendered timeline.
+      const { motion, key: displayKey, ...transaction } = row
+      return { ...transaction, params: { moduleId: slot } }
     })
     assert.deepEqual(commands, entry.commands, key + ' command mismatch')
     assert.equal(value ?? null, entry.result, key + ' return mismatch')
