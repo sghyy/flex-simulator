@@ -1,6 +1,6 @@
 # Flex 数据同步与虚拟设备
 
-0.8.0 采用[机器人软件 10.1.0](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5)作为参照。机器人软件、[Protocol API 等级](https://docs.opentrons.com/python-api/versioning/)、命令 Schema、数据契约和硬件修订分别管理。上游索引涉及 API 2.15–2.31，TypeScript 运行时按 2.31 实现部分虚拟设备行为。参见[运行核心、上游对应关系和覆盖审计](runtime.md)。
+0.8.1 采用[机器人软件 10.1.0](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5)作为参照。机器人软件、[Protocol API 等级](https://docs.opentrons.com/python-api/versioning/)、命令 Schema、数据契约和硬件修订分别管理。上游索引涉及 API 2.15–2.31，TypeScript 运行时按 2.31 实现部分虚拟设备行为。参见[运行核心、上游对应关系和覆盖审计](runtime.md)。
 
 ## 选择运行前的硬件准备策略
 
@@ -88,7 +88,7 @@ console.log(flex.engine.history.map(entry => entry.commandType))
 | 官方虚拟执行 | [Python 环境与样例](reference/README.md)、[对照器](compare.mjs) | 同一组空载机械操作按实例槽位归一化后比较。逐项检查命令、参数、结果、异常及 Engine State，单列公开属性差异 |
 | 机载系统及服务 | [来源清单](../../data/upstream.lock.json)、[显示面](../../src/flex/display/screen.ts) | 对选择的机载与服务端目录做版本追踪。保留装卸向导，在实验室扩展模块控制页。没有实机连接或后台服务 |
 
-## 0.8.0 的虚拟动作范围
+## 0.8.1 的虚拟动作范围
 
 公开对象沿用部分上游名称。异步动作用 `await`，命名参数用对象。下表列出能调用的主要动作。机载模块控制页只开放部分盖体和锁扣操作，其他动作由前端代码调用。
 
@@ -101,11 +101,12 @@ console.log(flex.engine.history.map(entry => entry.commandType))
 | 温控、热循环和加热振荡模块 | 目标温度、等待及停用 | 按模拟时间更新状态，不预测实际温度或耗时 |
 | 磁力块、堆栈和真空模块 | 被动挂载查询、`get_stored_labware`、`open_vent` 和 `close_vent` | 堆栈读取当前关联对象，真空模块仅更新通气状态 |
 | `Labware`、`Well` | 查询已装载对象和孔位，`context.move_labware` 通过虚拟夹爪移动支持的对象 | 只接受本上下文绑定的对象。检查装配约束和夹持宽度，未支持手动搬运。部分抓点依据包围盒估算 |
-| `InstrumentContext` | `move_to`、`pick_up_tip`、`return_tip` 和 `drop_tip` | `move_to` 仅对齐标准甲板位上无上层对象的孔位，保持收回高度。枪头按单个喷嘴演示，仅支持返回原孔，未覆盖多枪头同步取放、弃置或液体行为 |
+| `InstrumentContext` | `move_to`、`pick_up_tip`、`return_tip` 和 `drop_tip` | `move_to` 仅对齐标准甲板位上无上层对象的孔位，保持收回高度。枪头可按登记的整组或部分布局预览，归还仅支持原孔。未覆盖弃置或液体行为 |
 
 ### 状态和执行边界
 
 - `Assembly` 是已装硬件的依据。UI 先验证变更，准备模型和台面后再提交。无画布调用 `flex.prepare(change)` 只产生候选装配，需要调用 `flex.engine.reconcile(next)` 才提交。`prepareRun` 成功后无需再次提交。型号相同的不同实例分别持有状态。已拆件引用失效，撤销后即使恢复同一 ID 也需要重新取得引用。
+- `pick_up_tip` 默认选择当前模型的完整布局。可用 `layout` 指定该模型登记的布局，用 `nozzle` 指定组内的对齐标记。这两项是虚拟模型选项。组内任一原孔不匹配时整组保持原状。`active_channels` 在挂载时报告实际持有数量，归还后恢复工具总通道数。参见[布局和回滚测试](../../tests/tip-layouts.test.mjs)。
 - `load_module` 和 `load_instrument` 绑定已存在的装配，支持硬件目录中的规范型号及已实现的槽位规则。协议会话分别记录绑定。组合件的底座在第三列，堆栈逻辑地址在第四列，第三列的磁力块独立存在。USB 仍取自装配记录。
 - 无画布时默认直接推进到前台动作终点。浏览器按帧采样机械姿态和模拟时间。失败或取消时复位当前动作的临时姿态，已成功提交的命令仍然生效。应用将一次正式会话中的连续搬运合并为一步装配撤销，独立交互的搬运逐次撤销。撤销装配不回放会话日志，也不恢复所有动态状态。
 - 已通过官方虚拟对照的输入见 `npm run upstream:compare`，接口和命令分类见[覆盖审计](runtime.md#覆盖审计)。新增上游索引条目不会自动开放运行能力。

@@ -318,7 +318,9 @@ async function start() {
   )
   const { graphics } = preferences
   const startup = preferences.getEffectiveSettings().general
-  const motionReview = (import.meta.env.DEV || import.meta.env.MODE === 'review') && location.hash === '#motion'
+  const motionReview =
+    (import.meta.env.DEV || import.meta.env.MODE === 'review') &&
+    ['#motion', '#motion8', '#motion96'].includes(location.hash)
   const reviewBench =
     import.meta.env.MODE === 'review' && document.documentElement.dataset.review === 'workbench'
   const reviewModules =
@@ -353,7 +355,7 @@ async function start() {
         : startup.environment
   menu.index = previous = reviewBench ? benchCamera : reviewModules ? 3 : reviewModes ? 0 : startup.camera
   if (motionReview) {
-    menu.state = reviewAssembly()
+    menu.state = reviewAssembly(location.hash === '#motion96' ? 96 : location.hash === '#motion8' ? 8 : 1)
     menu.environment = previousEnvironment = 'show'
     menu.index = previous = 2
   }
@@ -487,6 +489,10 @@ async function start() {
   graphics.setLaboratory(menu.environment === 'lab')
   machine.screen.setShowroom(menu.environment === 'show')
   menu.index = view.enter(menu.environment, menu.index, menu.index)
+  // Keep both the rack and the retracted array in frame for comparison.
+  if (motionReview && location.hash !== '#motion') {
+    view.inspect(new T.Vector3(0.27, 0.156, -0.239), new T.Vector3(-0.125, 0.253, 0.79), true)
+  }
   resize()
   if (menu.environment === 'lab' && menu.index === 3) guide.approach(true)
   bar.removeAttribute('value')

@@ -20,7 +20,7 @@
 
 运行 `node --experimental-strip-types tools/upstream/runtime-coverage.mjs report.json` 生成当前清单。对照 48 个类、408 条成员映射、112 种命令结构及 113 个命令名称。静态可见的成员只说明有虚拟接口。需要源码复核的分支保留原标记。只有列入离线参考样例并通过 `npm run upstream:compare` 的具体输入可视为已对照。其余命令保留明确的未支持状态。
 
-### 0.8.0 的检查边界
+### 0.8.1 的检查边界
 
 | 登记状态 | 数量 | 对照方法 |
 | --- | ---: | --- |
@@ -45,6 +45,20 @@
 
 [空间对象](../../src/flex/runtime/spatial.ts)由设备树管理，按实例复用。移动后重新查询位置，避免将插槽作为实例 ID。部件在运动中的父级、姿态和夹爪开度通过 `engine.progress` 投影，正式占用关系在提交前保持原样。拆卸或重新创建的实例会使旧引用失效。
 
-[夹爪搬运](../../src/flex/motion/carry.ts)优先采用已登记的握点。只有边界框时标记为估算。读板仪盖有[单独轨迹](../../src/flex/motion/readerTransfer.ts)。[单枚枪头](../../src/flex/motion/tip.ts)按模型座与喷嘴标记切换，归还仅支持原位。`move_to` 只预览回缩高度下的水平对齐。平台振荡按 GLB 曲线显示。轨迹演示未验证实机公差、全路径碰撞和整阵列动作。
+[夹爪搬运](../../src/flex/motion/carry.ts)按登记的握点和模型外壳接触面计算闭合宽度，保留标称值与估算标识。[读板仪盖](../../src/flex/motion/readerTransfer.ts)使用独立轨迹。振荡平台停止时沿原始 GLB 的径向包络回中。热循环仪在已有压板行程内适应两款满裙板的顶面，饰件避让仅用于显示。
+
+### 模型对位与检查
+
+[枪头预览](../../src/flex/motion/tip.ts)使用[视觉配准表](../../data/visual/tip-fit.json)。枪头口相对喷嘴标记向上偏移 10.5 个场景毫米，出口按各自模型长度计算。插合超过原始间隙时才推动退头件。单通道和八通道的最大被动位移为 3.7，96 通道保持原位。它们只描述当前网格，不能据此推断主动退头行程或实机参数。
+
+默认整组挂载，部分布局按标记间的相对位置匹配原孔。整组先校验，后统一切换归属。暂停、取消与跳到终点共享同一条投影曲线。仅支持原位归还。`move_to` 只预览收回高度下的水平对齐。
+
+[夹爪](../../src/flex/motion/obstacles.ts)和[移液器](../../src/flex/motion/tipClearance.ts)预览采用模型包围盒检查相邻物体，遇到干涉拒绝该段。凹槽等形状可能误判。该检查仅覆盖已登记的局部动作，不提供自动绕行或整机碰撞保证。更换 GLB 后用以下命令检查派生数据。更新时将 `--check` 改成 `--write`，检查差异后再执行测试。
+
+```sh
+node --experimental-strip-types scripts/derive-carry.mjs --check
+node scripts/derive-tip-clearance.mjs --check
+npm test
+```
 
 [独立审阅布局](../../src/ui/motionReview.ts)从真实的前端上下文分段发出命令。它仅用于开发与离线审阅，正式站点的默认机载页只提供已开放的交互。

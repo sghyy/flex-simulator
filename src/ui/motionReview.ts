@@ -6,17 +6,23 @@ import { t } from '../i18n.ts'
 // Opt-in review build only. A fixed local scene exercises the same public
 // TypeScript calls, session, state and meshes as the rest of the simulator.
 const plateName = 'nest_96_wellplate_2ml_deep'
-export function reviewAssembly() {
+type Stage = [string, string, () => Promise<unknown>]
+export function reviewAssembly(channels: 1 | 8 | 96 = 1) {
   let state: Assembly = {}
-  for (const [slot, part] of Object.entries({
-    extension: 'grip',
-    left: 'single50',
-    B3: 'reader',
-    D1: plateName,
-    C2: 'plain-50ul',
-    C1: 'shaker',
-    'C1+': 'opentrons_96_deep_well_adapter',
-  }))
+  const layouts: Record<number, Record<string, string>> = {
+    8: { left: 'eight50', C2: 'filter-50ul' },
+    96: { left: 'head200', C2: 'adapter', 'C2+': 'plain-200ul' },
+    1: {
+      extension: 'grip',
+      left: 'single50',
+      B3: 'reader',
+      D1: plateName,
+      C2: 'plain-50ul',
+      C1: 'shaker',
+      'C1+': 'opentrons_96_deep_well_adapter',
+    },
+  }
+  for (const [slot, part] of Object.entries(layouts[channels]))
     state = change(state, { kind: 'set', slot, part })
   return state
 }
@@ -27,12 +33,31 @@ export async function reviewSequence(flex: Flex) {
   const { session } = result
   const ctx = session.start()
   try {
+    const tool = ctx.load_instrument(flex.pipettes.left!.model, 'left')
+    if (tool.channels === 96 || tool.channels === 8) {
+      const full = tool.channels === 96
+      const rack = full ? ctx.load_labware('plain-200ul', 'C2+') : ctx.load_labware('filter-50ul', 'C2')
+      const wells = rack.wells_by_name()
+      const stages: Stage[] = [
+        [
+          full ? '整板挂载 · 96 枚' : '整列挂载 · 8 枚',
+          full ? 'Attach 96 tips' : 'Attach 8 tips',
+          () => tool.pick_up_tip(wells.A1),
+        ],
+        ['整组原位归还', 'Return group', () => tool.return_tip()],
+      ]
+      if (!full)
+        stages.push(
+          ['部分挂载 · 4 枚', 'Attach four tips', () => tool.pick_up_tip(wells.D6, { layout: 'H1toE1' })],
+          ['部分原位归还', 'Return four tips', () => tool.return_tip()],
+        )
+      return { session, stages }
+    }
     const reader = ctx.load_module('absorbanceReaderV1', 'B3')
     const shaker = ctx.load_module('heaterShakerModuleV1', 'C1')
     const plate = ctx.load_labware(plateName, 'D1')
     const rack = ctx.load_labware('plain-50ul', 'C2')
-    const tool = ctx.load_instrument(flex.pipettes.left!.model, 'left')
-    const stages: [string, string, () => Promise<unknown>][] = [
+    const stages: Stage[] = [
       ['读板仪合盖', 'Return reader lid', () => reader.close_lid()],
       ['读板仪取盖', 'Park reader lid', () => reader.open_lid()],
       ['夹爪搬运', 'Carry plate', () => ctx.move_labware(plate, 'D2')],
