@@ -1,4 +1,5 @@
 import source from '../data/spatial.json' with { type: 'json' }
+import { tipLengthMm, tipMouthMm } from '../data/tipFit.ts'
 import hardware from '../data/hardware.ts'
 import { change, heads, localMm, parentOf, tips, type Assembly } from './assembly.ts'
 import type { Device, Devices } from './devices.ts'
@@ -190,15 +191,20 @@ export class Tip {
   get localMm(): PointMm {
     const attachment = this.#index.attachment(this)
     return attachment
-      ? vector(attachment.tool.anchors[attachment.nozzle])
+      ? tipMouthMm(attachment.tool, attachment.nozzle)
       : delta(this.origin.seatMm!, this.origin.localMm)
   }
-  // The tip mesh's origin is projected at a rack seat or a nozzle marker.
-  // This expresses visual ownership only, with no inferred mating depth.
+  get lengthMm() {
+    return tipLengthMm(this.origin.parent.device.part)
+  }
+  outletWorldMm(pose?: RigPose): PointMm {
+    const [x, y, z] = this.worldMm(pose)
+    return point(x, y, z - this.lengthMm)
+  }
   worldMm(pose?: RigPose): PointMm {
     const attachment = this.#index.attachment(this)
     return attachment
-      ? this.#index.anchorMm(attachment.tool, attachment.nozzle, pose)!
+      ? sum(this.#index.worldMm(attachment.tool, pose), this.localMm)
       : sum(this.origin.parent.worldMm(pose), this.origin.seatMm!)
   }
 }

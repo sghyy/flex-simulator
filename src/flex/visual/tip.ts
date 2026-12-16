@@ -1,3 +1,4 @@
+import { tipMouthMm, ejectorRiseMm } from '../data/tipFit.ts'
 import { Group, InstancedMesh, Matrix4, Mesh } from 'three'
 import type { TipPlan } from '../motion/tip.ts'
 import type { Device, Devices } from '../runtime/devices.ts'
@@ -18,13 +19,32 @@ function views(machine: Machine) {
   return cache
 }
 
+// Model-local rest poses survive seeks, cancellation and a second animation
+// built with tips already held. Never accumulate an offset on the last sample.
+const restHeights = new WeakMap<Group, number>()
+function ejector(machine: Machine, tool: Device) {
+  const owner = machine.installed.get(tool.id)
+  const part = owner?.children.find(
+    (o) =>
+      o.name ===
+      'ejector' + (tool.part.startsWith('head') ? '96' : tool.part.startsWith('eight') ? '8' : '1'),
+  ) as Group | undefined
+  if (!part) throw new Error('Missing ejector mesh')
+  if (!restHeights.has(part)) restHeights.set(part, part.position.y)
+  const rest = restHeights.get(part)!
+  return (mm: number) => {
+    part.position.y = rest + mm * 0.001
+    part.updateWorldMatrix(true, true)
+  }
+}
+
 // Each rack may use several instancing batches, e.g. shell and filter. Reuse
 // their geometry/material but preserve the exact original matrix for undo.
 function createTipView(machine: Machine, tip: Tip, tool: Device, nozzle: string) {
   const rack = tip.origin.parent
   const source = machine.installed.get(rack.id)
   const owner = machine.installed.get(tool.id)
-  const anchor = tool.anchors[nozzle]
+  const anchor = tipMouthMm(tool, nozzle)
   const seat = tip.origin.seatMm
   if (!source || !owner || !anchor || !seat) throw new Error('Missing tip asset')
   const node = new Group()
@@ -86,7 +106,9 @@ export function syncTipVisuals(machine: Machine, devices: Devices) {
   }
   for (const mount of ['left', 'right']) {
     const tool = devices.at(mount)
-    if (!tool) continue
+    if (!tool || tool.definition?.kind !== 'pipette') continue
+    const held = Object.keys(tool.anchors).some((key) => devices.spatial.tipAt(tool, key))
+    ejector(machine, tool)(held ? ejectorRiseMm(tool) : 0)
     for (const nozzle of Object.keys(tool.anchors)) {
       const tip = devices.spatial.tipAt(tool, nozzle)
       if (!tip || cache.has(tip)) continue
@@ -101,6 +123,7 @@ export function tipMotion(machine: Machine, plan: TipPlan) {
   const rig = createGantry(machine)
   const cache = views(machine)
   const { tip, tool, nozzle, duration } = plan
+  const project = ejector(machine, tool)
   const view = cache.get(tip) ?? createTipView(machine, tip, tool, nozzle)
   if (view.nozzle !== nozzle || view.tool !== tool || !view.valid(machine))
     throw new Error('Stale tip preview')
@@ -109,6 +132,7 @@ export function tipMotion(machine: Machine, plan: TipPlan) {
     const frame = plan.at(ms)
     rig.apply(frame.pose)
     view.show(frame.attached)
+    project(frame.ejectorMm)
   }
   function finish(ms: number, attached: boolean) {
     sample(ms)

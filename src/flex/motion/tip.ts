@@ -1,3 +1,4 @@
+import { ejectorRiseMm, tipFit } from '../data/tipFit.ts'
 import { base, heads, parentOf, support, tips } from '../runtime/assembly.ts'
 import type { Devices } from '../runtime/devices.ts'
 import { isNozzle, type PointMm } from '../runtime/spatial.ts'
@@ -11,9 +12,8 @@ function reject(name: string): never {
   throw error
 }
 
-// Preview one virtual tip mesh. The seat marker and the nozzle marker coincide
-// at the ownership change. No insertion depth, force or real actuator sequence
-// is inferred from that registration.
+// Virtual GLB seating only. During the overlap the shell remains on its
+// support until both representations have exactly the same world transform.
 export function planTip(
   devices: Devices,
   id: string,
@@ -77,25 +77,43 @@ export function planTip(
   const seatMm = seat.seatMm.map((v, i) => v + rackPosition[i])
   const positionMm: PointMm = Object.freeze([seatMm[0], seatMm[1], seatMm[2]])
   const above = { ...home, x: positionMm[0] - marker[0], y: positionMm[1] - marker[1] }
-  const target = { ...above, [mount]: positionMm[2] - marker[2] }
+  const { visualTipOverlapMm: overlap } = tipFit(tool)
+  const entry = { ...above, [mount]: positionMm[2] - marker[2] }
+  if (linked) entry.right = entry.left
+  const target = { ...entry, [mount]: entry[mount] - overlap }
   if (linked) target.right = target.left
   if (!Object.values(target).every(Number.isFinite) || target[mount] >= 0 || above.x > 0 || above.y > 0)
     reject('UnreachablePreview')
   const approach = leg(home, above, linked)
-  const descend = leg(above, target, linked)
-  if (!approach || !descend) reject('UnreachablePreview')
-  const meeting = approach.duration + descend.duration
-  const contactMs = meeting + 90 // illustration-only hold at coincident markers
+  const descend = leg(above, entry, linked)
+  const fit = leg(entry, target, linked)
+  if (!approach || !descend || !fit) reject('UnreachablePreview')
+  const entryMs = approach.duration + descend.duration
+  const seatedMs = entryMs + fit.duration
+  const contactMs = seatedMs + 90
   const duration = contactMs * 2
   const at = (ms: number) => {
     if (!(ms >= 0)) throw new RangeError('Invalid animation time')
     const elapsed = Math.min(ms, duration - ms)
-    const pose = elapsed <= approach.duration ? approach.at(elapsed) : descend.at(elapsed - approach.duration)
+    const pose =
+      elapsed <= approach.duration
+        ? approach.at(elapsed)
+        : elapsed <= entryMs
+          ? descend.at(elapsed - approach.duration)
+          : fit.at(elapsed - entryMs)
     const attached = ms < contactMs ? !attach : attach
     const position: PointMm = attached
-      ? [marker[0] + pose.x, marker[1] + pose.y, marker[2] + pose[mount]]
+      ? [marker[0] + pose.x, marker[1] + pose.y, marker[2] + pose[mount] + overlap]
       : positionMm
-    return { pose: { ...pose }, attached, positionMm: position, parentId: attached ? tool.id : seat.id }
+    const overlapMm = attached ? overlap : Math.min(overlap, Math.max(0, entry[mount] - pose[mount]))
+    return {
+      pose: { ...pose },
+      overlapMm,
+      ejectorMm: ejectorRiseMm(tool, overlapMm),
+      attached,
+      positionMm: position,
+      parentId: attached ? tool.id : seat.id,
+    }
   }
   let done = false
   const commit = () => {
@@ -108,5 +126,17 @@ export function planTip(
     }
     done = true
   }
-  return Object.freeze({ duration, contactMs, tip, tool, rack, nozzle, attach, at, commit })
+  return Object.freeze({
+    duration,
+    contactMs,
+    entryMs,
+    seatedMs,
+    tip,
+    tool,
+    rack,
+    nozzle,
+    attach,
+    at,
+    commit,
+  })
 }
