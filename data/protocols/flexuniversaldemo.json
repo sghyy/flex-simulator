@@ -1,0 +1,166 @@
+{
+  "id": "flexuniversaldemo",
+  "displayName": "Universal Lab Demo Protocol for Flex robot",
+  "title": "Universal_test_Protocol_Demo_Flex with Plate reader_May2025",
+  "author": "Opentrons_opentrons.com",
+  "source": {
+    "url": "https://library.opentrons.com/p/flexuniversaldemo",
+    "asset": "Universal lab demo_May2025 with Plate Reader.py",
+    "sha256": "130f7604f27e04a78cb9dbbce139a21828ece43658acd6177f3e82af65153eda",
+    "date": "2026-12-17",
+    "api": "2.21",
+    "robot": "OT-3"
+  },
+  "screenBaseline": "10.1.0",
+  "revision": 1,
+  "parameters": [
+    {
+      "key": "pipette_type",
+      "en": "Pipette Type",
+      "zh": "移液器类型",
+      "default": "eight1000",
+      "options": [
+        {
+          "value": "single1000",
+          "en": "Flex P1000 1-Channel Pipette"
+        },
+        {
+          "value": "single50",
+          "en": "Flex P50 1-Channel Pipette"
+        },
+        {
+          "value": "eight1000",
+          "en": "Flex P1000 8-Channel Pipette"
+        },
+        {
+          "value": "eight50",
+          "en": "Flex P50 8-Channel Pipette"
+        },
+        {
+          "value": "head1000",
+          "en": "Flex 96-Channel Pipette"
+        }
+      ]
+    },
+    {
+      "key": "pipette_mount",
+      "en": "Pipette Mount",
+      "zh": "移液器安装位",
+      "default": "left",
+      "options": [
+        {
+          "value": "left",
+          "en": "Left",
+          "zh": "左侧"
+        },
+        {
+          "value": "right",
+          "en": "Right",
+          "zh": "右侧"
+        }
+      ]
+    },
+    {
+      "key": "tip_type",
+      "en": "Tip Type",
+      "zh": "枪头类型",
+      "default": "filter-200ul",
+      "options": [
+        {
+          "value": "filter-1000ul",
+          "en": "Opentrons 1000 uL Filter",
+          "zh": "Opentrons 1000 µL 滤芯"
+        },
+        {
+          "value": "plain-1000ul",
+          "en": "Opentrons 1000 uL Standard",
+          "zh": "Opentrons 1000 µL 标准"
+        },
+        {
+          "value": "filter-200ul",
+          "en": "Opentrons 200 uL Filter",
+          "zh": "Opentrons 200 µL 滤芯"
+        },
+        {
+          "value": "plain-200ul",
+          "en": "Opentrons 200 uL Standard",
+          "zh": "Opentrons 200 µL 标准"
+        },
+        {
+          "value": "filter-50ul",
+          "en": "Opentrons 50 uL Filter",
+          "zh": "Opentrons 50 µL 滤芯"
+        },
+        {
+          "value": "plain-50ul",
+          "en": "Opentrons 50 uL Standard",
+          "zh": "Opentrons 50 µL 标准"
+        }
+      ]
+    },
+    {
+      "key": "waste_container",
+      "en": "Waste Container",
+      "zh": "废弃物容器",
+      "default": "chute",
+      "options": [
+        {
+          "value": "trash",
+          "en": "Trash",
+          "zh": "收集桶"
+        },
+        {
+          "value": "chute",
+          "en": "Waste Chute",
+          "zh": "废料槽"
+        }
+      ]
+    },
+    {
+      "key": "num_samples",
+      "en": "Number of Samples",
+      "zh": "样本数量",
+      "default": 24,
+      "min": 1,
+      "max": 48
+    },
+    {
+      "key": "hs_module",
+      "en": "Heat/Shake Module?",
+      "zh": "使用加热振荡模块",
+      "default": true
+    },
+    {
+      "key": "mag",
+      "en": "Magnetic Block?",
+      "zh": "使用磁力块",
+      "default": true
+    },
+    {
+      "key": "tc",
+      "en": "Thermocycler?",
+      "zh": "使用热循环模块",
+      "default": true
+    },
+    {
+      "key": "temp_module",
+      "en": "Temperature Module?",
+      "zh": "使用温控模块",
+      "default": true
+    },
+    {
+      "key": "plate_reader",
+      "en": "Plate Reader?",
+      "zh": "使用吸光度读板仪",
+      "default": true
+    },
+    {
+      "key": "reps",
+      "en": "Number of cycles",
+      "zh": "演示循环次数",
+      "default": 4,
+      "min": 1,
+      "max": 4
+    }
+  ]
+}
