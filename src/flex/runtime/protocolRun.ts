@@ -386,8 +386,7 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
       }
       if (type === 'clearTips') {
         const tool = held()
-        if (tool)
-          await engine.execute({ commandType: 'dropTip', id: tool.id, destination: 'D3', continuous: true })
+        if (tool) await engine.execute({ commandType: 'dropTip', id: tool.id, destination: 'D3' })
         engine.resetTipRacks()
         host.refreshModels?.()
       }

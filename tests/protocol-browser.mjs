@@ -93,6 +93,39 @@ try {
   assert.ok(prepared.ready, prepared.message)
   assert.equal(prepared.rows.filter((r) => !r.match).length, 0)
   await capture('06-ready')
+  // Compare rendered node deltas in metres against the shared rig pose on
+  // every browser frame. A command log alone cannot detect a GLB snap.
+  await p.evaluate(() => {
+    const { machine, flex, protocol } = flexDebug
+    const carriage = machine.anchors.get('extension').parent
+    const slides = ['left', 'right'].map((side) => machine.anchors.get(side).parent)
+    const lift = () => machine.installed.get(flex.gripper.id).children.find((c) => c.name === 'zLift')
+    const deltas = () => {
+      const pose = flex.engine.devices.pose
+      return [
+        carriage.position.x * 1000 - pose.x,
+        -carriage.parent.position.z * 1000 - pose.y,
+        slides[0].position.y * 1000 - pose.left,
+        slides[1].position.y * 1000 - pose.right,
+        lift().position.y * 1000 - pose.extension,
+      ]
+    }
+    const rest = deltas()
+    const stats = { samples: 0, maxErrorMm: 0, byKind: {}, firstMismatch: null }
+    window.motionReview = stats
+    const frame = () => {
+      const live = protocol.read()
+      const kind = flex.engine.progress?.kind ?? live.phase
+      const errors = deltas().map((x, i) => Math.abs(x - rest[i]))
+      stats.samples++
+      stats.byKind[kind] = (stats.byKind[kind] ?? 0) + 1
+      stats.maxErrorMm = Math.max(stats.maxErrorMm, ...errors)
+      if (!(stats.maxErrorMm < 0.001) && !stats.firstMismatch)
+        stats.firstMismatch = { kind, index: live.index, errors }
+      if (!live.history.length) requestAnimationFrame(frame)
+    }
+    frame()
+  })
   await tap(934, 82, '07-unconfirmed')
   await tap(680, 500, '08-attachment')
   await tap(680, 500, '09-running')
@@ -126,12 +159,14 @@ try {
     return {
       steps,
       models: machine.installed.size,
+      motion: window.motionReview,
       match:
         state === flex.assembly &&
         Object.values(state).every((item) => machine.installed.get(item.id)?.name === item.part),
     }
   })
   assert.equal(audit.match, true)
+  assert.ok(audit.motion.samples > 0 && audit.motion.maxErrorMm < 0.001, JSON.stringify(audit.motion))
   assert.deepEqual(
     audit.steps.map((r) => r[0]),
     result.steps.map((s) => s.key),

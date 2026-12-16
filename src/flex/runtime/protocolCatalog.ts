@@ -156,7 +156,7 @@ export function analyzeDemo(values: Values) {
       beat(
         '定位至 ' + slot + '  ' + well,
         'Move to ' + slot + '  ' + well,
-        { commandType: 'moveToWell', slot, well, nozzle, surface: true, continuous: true },
+        { commandType: 'moveToWell', slot, well, nozzle, surface: true },
         'left',
       )
     function transfer(from: string, destination: string, rack = false) {
@@ -190,7 +190,7 @@ export function analyzeDemo(values: Values) {
       beat(
         '取枪头' + suffix,
         'Pick up tips' + suffix,
-        { commandType: 'pickUpTip', slot, well, layout, nozzle, continuous: true },
+        { commandType: 'pickUpTip', slot, well, layout, nozzle },
         'left',
       )
     }
@@ -198,7 +198,7 @@ export function analyzeDemo(values: Values) {
       beat(
         '退枪头至废料槽',
         'Drop tips into waste chute',
-        { commandType: 'dropTip', destination: 'D3', continuous: true },
+        { commandType: 'dropTip', destination: 'D3' },
         'left',
       )
     lid(true)
@@ -212,7 +212,7 @@ export function analyzeDemo(values: Values) {
       beat(
         '归还枪头  B3 · ' + well,
         'Return tips  B3 · ' + well,
-        { commandType: 'dropTip', slot: 'B3', well, nozzle: 'A1', continuous: true },
+        { commandType: 'dropTip', slot: 'B3', well, nozzle: 'A1' },
         'left',
       )
     }

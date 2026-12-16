@@ -38,7 +38,6 @@ type MotionReason =
   | 'carry'
   | 'reader'
   | 'cycler-lifter'
-  | 'run-start'
 type MotionIntent = Readonly<{ kind: 'home' | 'retract'; reason: MotionReason }>
 type Trace = {
   commandType: string

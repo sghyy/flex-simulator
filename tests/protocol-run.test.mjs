@@ -177,6 +177,32 @@ test('verified scene and applied scene end with the same configuration on a chan
   assert.deepEqual(...snapshots)
 })
 
+test('a warm start shares the opening lid home and resume never adds a return', async () => {
+  const { flex, send, set, read } = agent()
+  await set('reps', 1)
+  await send('analyze')
+  await send('apply')
+  const offset = { x: -80, y: -100, extension: -10, left: 0, right: 0 }
+  flex.engine.observe(0, offset)
+  await send('play')
+  await flush()
+  assert.equal(read().phase, 'waiting')
+  const first = flex.engine.history[0]
+  assert.equal(first.commandType, 'thermocycler/openLid')
+  assert.deepEqual(first.motion.start, offset)
+  assert.equal(first.motion.end.x, 0)
+  assert.equal(first.motion.end.y, 0)
+  const stopped = flex.engine.devices.pose
+  const count = flex.engine.history.length
+  await send('resume')
+  await flush()
+  assert.equal(read().phase, 'completed')
+  const next = flex.engine.history.slice(count).find((row) => row.motion)
+  assert.deepEqual(next.motion.start, stopped)
+  assert.equal(next.motion.intent.kind, 'retract')
+  assert.equal(flex.engine.history.filter((row) => row.commandType === 'home').length, 0)
+})
+
 test('every enabled variation terminates at its own analyzed length and restores the scene', async () => {
   const seen = new Set()
   for (const plate_reader of [false, true]) {
@@ -199,6 +225,27 @@ test('every enabled variation terminates at its own analyzed length and restores
       seen.add(record.analysisId)
       assert.equal(record.completed, reps * (plate_reader ? 49 : 42))
       assert.equal(record.total, read().steps.length)
+      const trace = flex.engine.history
+      assert.deepEqual(
+        trace.map((row) => row.key),
+        flex.runSession.history
+          .filter((r) => r.command.commandType !== 'waitForResume')
+          .map((r) => r.command.key),
+      )
+      const moving = trace.filter((t) => t.motion)
+      const origin = (p) => p.x === 0 && p.y === 0
+      assert.equal(moving[0].motion.intent.reason, 'cycler-lid')
+      assert.equal(moving.filter((t) => t.motion.intent.reason === 'cycler-lifter').length, reps)
+      for (let i = 1; i < moving.length; i++)
+        assert.deepEqual(moving[i - 1].motion.end, moving[i].motion.start, moving[i].key)
+      const returns = moving.filter(({ motion: m }) => !origin(m.start) && origin(m.end))
+      assert.deepEqual(
+        returns.map((t) => t.commandType),
+        Array(reps).fill('thermocycler/closeLid'),
+      )
+      assert.ok(returns.every((t) => t.motion.intent.kind === 'home'))
+      assert.equal(trace.filter((t) => t.params.contact === 'mesh-mouth').length, 9 * reps)
+      assert.equal(trace.filter((t) => t.params.contact === 'hover:obstructed').length, 3 * reps)
       assert.deepEqual(flex.assembly, initial)
       assert.equal(flex.engine.reserved, false)
     }
