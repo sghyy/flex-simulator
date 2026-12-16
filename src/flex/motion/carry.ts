@@ -1,7 +1,9 @@
-import { base, heads, localMm } from '../runtime/assembly.ts'
+import geometry from '../../../data/visual/carry.json' with { type: 'json' }
+import { base, heads, localMm, parentOf } from '../runtime/assembly.ts'
 import type { Devices } from '../runtime/devices.ts'
 import type { Labware, PointMm } from '../runtime/spatial.ts'
-import { planGripperTransfer, plus, type TransferFrame } from './gripper.ts'
+import { jawCenterMm, planGripperTransfer, plus, type TransferFrame } from './gripper.ts'
+import { carryShape, intersectsSweep, obstacles, shift, type Box } from './obstacles.ts'
 
 export type CarryPlan = ReturnType<typeof planCarry>
 export type CarryFrame = TransferFrame & Readonly<{ parentId: string; held: boolean }>
@@ -22,21 +24,64 @@ function checkSupport(devices: Devices, slot: string) {
 }
 
 function contact(ware: Labware) {
-  if (ware.grip) {
-    // lid.glb shares the rack origin. Its shell begins inboard of the lower rack.
-    if (ware.device.part === 'lid')
-      return {
-        ...ware.grip,
-        centerMm: plus(ware.grip.centerMm, [3.375, 3.5, 0]),
+  const marks = carryShape(ware.device.part)?.contact
+  if (!marks) reject('CannotGripLabware')
+  const [x, front, rear, z] = marks
+  const centerMm: PointMm = [x, (front + rear) / 2, z]
+  // The grip definition selects the nominal height. The two visible faces
+  // at that height may be inset from the bounding box (rack, plate or lid).
+  const widthMm = Math.round((rear - front) * 10000) / 10000
+  return { centerMm, widthMm, source: ware.grip?.source ?? ('bounds' as const) }
+}
+
+function supports(slot: string) {
+  const result = new Set<string>()
+  for (let parent = parentOf(slot); parent; parent = parentOf(parent)) result.add(parent)
+  return result
+}
+
+// Each leg moves along one line, even at nonuniform speed. Test the exact
+// swept interval of each visual envelope before creating a transient hold.
+function checkPath(
+  devices: Devices,
+  from: string,
+  to: string,
+  fromMm: PointMm,
+  plan: ReturnType<typeof planGripperTransfer>,
+) {
+  const scene = obstacles(devices)
+  const moving = (slot: string) => slot === from || slot.startsWith(from + '+')
+  const inverse = fromMm.map((v) => -v)
+  const payload = scene.filter((o) => moving(o.slot)).map((o) => shift(o.box, inverse))
+  const fixed = scene.filter((o) => !moving(o.slot))
+  const source = supports(from),
+    target = supports(to)
+  for (const { phase, hold, startMs, endMs } of plan.stages) {
+    const a = plan.at(startMs),
+      b = plan.at(endMs)
+    // Skip only the intended mating surfaces on the vertical leg at that
+    // seat. In particular, the neighbouring column remains an obstacle.
+    const seat =
+      phase === 'lift' || phase === 'descend' || phase === 'grasp'
+        ? source
+        : phase === 'lower' || phase === 'release' || phase === 'withdraw'
+          ? target
+          : undefined
+    const sweep = (boxes: Box[], start: PointMm, end: PointMm, moving: string) => {
+      for (const o of fixed) {
+        if (seat?.has(o.slot)) continue
+        if (boxes.some((box) => intersectsSweep(box, start, end, o.box))) {
+          reject('CarryObstructed', { phase, moving, slot: o.slot })
+        }
       }
-    return ware.grip
+    }
+    if (hold === 'carried') sweep(payload, a.positionMm, b.positionMm, 'payload')
+    for (const sign of [-1, 1]) {
+      const pivot = (frame: TransferFrame) =>
+        plus(jawCenterMm(frame.pose), [0, (sign * frame.jawWidthMm) / 2, 0])
+      sweep(sign < 0 ? geometry.front : geometry.rear, pivot(a), pivot(b), sign < 0 ? 'front' : 'rear')
+    }
   }
-  if (!ware.sizeMm) reject('CannotGripLabware')
-  // Bounds-only previews are explicitly marked. A nominal midpoint is not
-  // a registered grip mark, and must not be reported as a measured anchor.
-  const [length, width, height] = ware.sizeMm
-  const centerMm: PointMm = [length / 2, width / 2, height / 2]
-  return { centerMm, widthMm: width, source: 'bounds' as const }
 }
 
 export function planCarry(devices: Devices, id: string, destinationSlot: string) {
@@ -75,6 +120,7 @@ export function planCarry(devices: Devices, id: string, destinationSlot: string)
       reject('CannotGripLabware', error)
     }
   })()
+  checkPath(devices, from, to, fromMm, plan)
   function at(ms: number): CarryFrame {
     const frame = plan.at(ms)
     const held = frame.hold === 'carried'
@@ -90,6 +136,9 @@ export function planCarry(devices: Devices, id: string, destinationSlot: string)
     next,
     gripId,
     source,
+    contactSource: 'mesh' as const,
+    nominalCenterMm: ware.grip?.centerMm,
+    nominalWidthMm: ware.grip?.widthMm ?? ware.sizeMm?.[1],
     widthMm,
     centerMm: Object.freeze(centerMm),
     localStartMm: Object.freeze(localMm(initial, from)),

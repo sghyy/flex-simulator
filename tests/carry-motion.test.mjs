@@ -1,16 +1,22 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { Box3, Group, Vector3 } from 'three'
+import { Box3, DoubleSide, Group, Raycaster, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import hw from '../src/flex/data/hardware.ts'
 import { planCarry } from '../src/flex/motion/carry.ts'
-import { change, localMm, parentOf } from '../src/flex/runtime/assembly.ts'
+import { intersectsSweep, obstacles } from '../src/flex/motion/obstacles.ts'
+import { change, localMm, options, parentOf, wares } from '../src/flex/runtime/assembly.ts'
+import pairs from './reference/legacy-pairs.json' with { type: 'json' }
+import { Flex } from '../src/flex/api/flex.ts'
 import { Devices } from '../src/flex/runtime/devices.ts'
 import { carry } from '../src/flex/visual/carry.ts'
+import { buildModule, moduleFiles } from '../src/flex/visual/modules.ts'
+import { projectJoint } from '../src/flex/visual/jointProjection.ts'
 
 const deep = 'nest_96_wellplate_2ml_deep'
 const flat = 'nest_96_wellplate_200ul_flat'
+const tall = 'opentrons_10_tuberack_falcon_4x50ml_6x15ml_conical'
 const mm = ([x, y, z]) => new Vector3(x / 1000, z / 1000, -y / 1000)
 const world = (obj) => obj.getWorldPosition(new Vector3())
 const near = (a, b) => assert.ok(a.distanceTo(b) < 1e-7, `${a.toArray()} != ${b.toArray()}`)
@@ -29,7 +35,8 @@ async function model(name) {
       name: 'NO_TEXTURES',
       loadTexture: () => Promise.resolve(null),
     }))
-    const { scene } = await loader.parseAsync(new Uint8Array(bytes).buffer, '')
+    const { scene, animations } = await loader.parseAsync(new Uint8Array(bytes).buffer, '')
+    scene.animations = animations
     fileCache.set(name, scene)
   }
   return fileCache.get(name).clone()
@@ -62,7 +69,8 @@ async function scene(devices) {
     const parent = parentOf(slot)
     const base = parent ? installed.get(state[parent].id) : anchors.get(slot)
     const mounted = group(base, item.part, localMm(state, slot))
-    if (item.part === deep) mounted.add(await model('ware-nest-96-wellplate-2ml-deep'))
+    if (wares.has(item.part)) mounted.add(await model(wares.get(item.part).model))
+    if (item.part === 'rack' || item.part === 'lid') mounted.add(await model(item.part))
     if (item.part === 'grip') {
       group(mounted, 'jawLeft', [19.5, -104.325, -183.3], await model('jawLeft'))
       group(mounted, 'jawRight', [19.5, -44.325, -183.3], await model('jawRight'))
@@ -205,4 +213,222 @@ test('invalid targets and unavailable grips cannot publish a partial move', asyn
   clip.reset()
   assert.equal(item.parent, machine.anchors.get('B1'))
   near(item.position, new Vector3())
+})
+
+test('a stale projection cannot move a remounted mesh on a late sample or unwind', async () => {
+  const devices = tree({ extension: 'grip', D1: flat })
+  const machine = await scene(devices)
+  const item = machine.installed.get(devices.at('D1').id)
+  const clip = carry(machine, planCarry(devices, devices.at('D1').id, 'B2'))
+  clip.sample(clip.duration / 2)
+  machine.anchors.get('C2').add(item)
+  item.position.set(0, 0.01, 0)
+  const after = world(item)
+  assert.throws(() => clip.sample(clip.duration), /Stale carry/)
+  assert.throws(() => clip.commit(), /Stale carry/)
+  clip.reset()
+  near(world(item), after)
+})
+
+test('scene envelopes contain the visible GLB meshes in reversed and moving fixture states', async () => {
+  for (const [slot, part] of [
+    ['D3', 'shaker'],
+    ['D3', 'temperature'],
+    ['D3', 'trash'],
+    ['B1', 'cycler'],
+    ['D3', 'reader'],
+  ]) {
+    const devices = tree({ [slot]: part })
+    const fixture = devices.at(slot)
+    const models = new Map()
+    for (const key of moduleFiles(part, slot)) models.set(key, await model(key))
+    const group = buildModule(part, slot, models)
+    group.name = part
+    group.position.copy(mm(hw.mounts[slot]))
+    for (const open of [true, false]) {
+      if (part === 'shaker') {
+        devices.commit(fixture, { labware_latch_status: open ? 'open' : 'closed' })
+        projectJoint(group, 'latch', +open)
+      } else if (part === 'reader' || part === 'cycler') {
+        devices.commit(
+          fixture,
+          part === 'reader' ? { is_lid_on: !open } : { lid_position: open ? 'open' : 'closed' },
+        )
+        projectJoint(group, 'lid', +open)
+      }
+      group.updateMatrixWorld(true)
+      const boxes = obstacles(devices).map(({ box }) =>
+        new Box3(mm([box[0], box[4], box[2]]), mm([box[3], box[1], box[5]])).expandByScalar(1e-7),
+      )
+      group.traverseVisible((o) => {
+        if (!o.isMesh) return
+        const bound = new Box3().setFromObject(o, true)
+        if (bound.max.y <= 0) return
+        assert.ok(
+          boxes.some((box) => box.containsBox(bound)),
+          o.name + ' in ' + part,
+        )
+      })
+    }
+  }
+})
+
+// Independent of the generator's triangle clipping: cast 35 rays through the
+// visible paddle footprint. Measurements are in the moving object's own space.
+function surfaceRange(scene, center) {
+  scene.updateMatrixWorld(true)
+  scene.traverse((o) => {
+    if (o.isMesh) o.material.side = DoubleSide
+  })
+  const depths = []
+  for (const dx of [-14.999, -10, -5, 0, 5, 10, 14.999])
+    for (const dz of [-1.4999, -1, 0, 1, 1.4999]) {
+      const ray = new Raycaster(mm([center[0] + dx, -200, center[2] + dz]), new Vector3(0, 0, -1))
+      for (const hit of ray.intersectObject(scene, true)) depths.push(-hit.point.z * 1000)
+    }
+  return [Math.min(...depths), Math.max(...depths)]
+}
+
+function findPad(jaw) {
+  let pad
+  jaw.traverse((o) => {
+    if (o.material?.name === 'R11_GRIPPER_PADDLE') pad = o
+  })
+  assert.ok(pad)
+  return pad
+}
+
+test('visible paddle faces meet the real shell throughout lift, traverse and set-down, including recessed walls', async () => {
+  const resin = 'ev_resin_tips_flex_96_labware'
+  for (const part of [deep, flat, 'rack', 'lid', tall, resin]) {
+    const nested = part === 'lid' || part === resin
+    const pieces =
+      part === resin
+        ? { D1: 'ev_resin_tips_flex_short_adapter', 'D1+': resin, B3: 'ev_resin_tips_flex_tall_adapter' }
+        : part === 'lid'
+          ? { D1: 'rack', 'D1+': 'lid', B3: 'rack' }
+          : { D1: part }
+    const devices = tree({ extension: 'grip', ...pieces })
+    const machine = await scene(devices)
+    machine.root.rotation.y = 0
+    const device = devices.at(nested ? 'D1+' : 'D1')
+    const plan = planCarry(devices, device.id, nested ? 'B3+' : 'B3')
+    if (part === resin) assert.ok(plan.centerMm[2] > plan.nominalCenterMm[2])
+    const clip = carry(machine, plan)
+    const shell = machine.installed.get(device.id)
+    const [lo, hi] = surfaceRange(shell.children[0].clone(), plan.centerMm)
+    assert.ok(Math.abs(plan.widthMm - (hi - lo)) < 0.0001)
+    assert.equal(plan.contactSource, 'mesh')
+    if (part === 'rack' || part === flat) assert.ok(plan.nominalWidthMm > plan.widthMm)
+    const grip = machine.installed.get(plan.gripId)
+    const front = findPad(grip.getObjectByName('jawLeft'))
+    const rear = findPad(grip.getObjectByName('jawRight'))
+    for (const stage of plan.stages) {
+      if (stage.hold !== 'carried') continue
+      for (let k = 0; k <= 20; k++) {
+        clip.sample(stage.startMs + ((stage.endMs - stage.startMs) * k) / 20)
+        machine.root.updateMatrixWorld(true)
+        const frontBox = new Box3().setFromObject(front, true)
+        const rearBox = new Box3().setFromObject(rear, true)
+        const origin = world(shell)
+        const center = origin.clone().add(mm(plan.centerMm))
+        for (const b of [frontBox, rearBox]) {
+          const middle = b.getCenter(new Vector3())
+          near(middle, center.clone().setZ(middle.z))
+        }
+        assert.ok(Math.abs((origin.z - frontBox.min.z) * 1000 - lo) < 0.0001, part)
+        assert.ok(Math.abs((origin.z - rearBox.max.z) * 1000 - hi) < 0.0001, part)
+      }
+    }
+    clip.sample(Infinity)
+    const before = world(shell)
+    clip.commit()
+    near(world(shell), before)
+    devices.reconcile(plan.next)
+    assert.equal(devices.at(nested ? 'B3+' : 'B3'), device)
+  }
+})
+
+test('every legacy mount can round-trip under its original identity or explicitly rejects a wide fixed adapter', () => {
+  let moved = 0,
+    rejected = 0
+  for (const { setup, seat, placementsMm } of pairs)
+    for (const part of Object.keys(placementsMm)) {
+      // Prefer a bare destination. For carrier-specific shapes add another
+      // compatible support, preserving offsets of the original fixture.
+      const duplicate = (slot) => slot.replace(/^[CD]/, (row) => (row === 'D' ? 'C' : 'B'))
+      const bare = options('B2').includes(part)
+      const extra = bare
+        ? {}
+        : Object.fromEntries(Object.entries(setup).map(([slot, key]) => [duplicate(slot), key]))
+      const to = bare ? 'B2' : duplicate(seat)
+      const devices = tree({ extension: 'grip', ...setup, ...extra, [seat]: part })
+      for (const slot of Object.keys(devices.assembly)) {
+        const fixture = devices.at(slot)
+        if (fixture.part === 'shaker') devices.commit(fixture, { labware_latch_status: 'open' })
+      }
+      const item = devices.at(seat)
+      const atStart = devices.spatial.worldMm(item)
+      if (part === 'adapter') {
+        assert.throws(() => planCarry(devices, item.id, to), { name: 'CannotGripLabware' })
+        assert.equal(devices.at(seat), item)
+        rejected++
+        continue
+      }
+      const outbound = planCarry(devices, item.id, to)
+      devices.reconcile(outbound.next)
+      assert.equal(devices.at(to), item)
+      assert.deepEqual(devices.spatial.worldMm(item), outbound.toMm)
+      const inbound = planCarry(devices, item.id, seat)
+      devices.reconcile(inbound.next)
+      assert.equal(devices.at(seat), item)
+      assert.deepEqual(devices.spatial.worldMm(item), atStart)
+      moved++
+    }
+  assert.deepEqual([moved, rejected], [167, 2])
+})
+
+test('linear sweep detects a thin obstruction between frames and allows a tangent or diagonal miss', () => {
+  const box = [-1, -1, -1, 1, 1, 1]
+  const step = (end, fixed) => intersectsSweep(box, [0, 0, 0], end, fixed)
+  assert.ok(step([1000, 0, 0], [512, -2, -2, 512.001, 2, 2]))
+  assert.ok(step([-1000, 0, 0], [-512, -2, -2, -511, 2, 2]))
+  assert.ok(!step([1000, 0, 0], [20, 1, 0, 21, 2, 1]))
+  assert.ok(!step([1000, 1000, 0], [20, 400, 0, 21, 401, 1]))
+  assert.ok(step([0, 0, 0], box))
+})
+
+test('a neighbouring tall GLB blocks only intersecting carries, before clock, pose or holder changes', async () => {
+  const layout = tree({ extension: 'grip', D1: tall, D2: tall }).assembly
+  const flex = new Flex(layout)
+  const { engine } = flex
+  const device = engine.devices.at('D1')
+  const before = flex.assembly,
+    grip = engine.devices.at('extension')
+  const aperture = grip.state.jawWidthMm,
+    pose = engine.devices.pose,
+    time = engine.now
+  const move = (destination) => engine.execute({ commandType: 'moveLabware', id: device.id, destination })
+  await assert.rejects(move('D3'), {
+    name: 'CarryObstructed',
+    cause: { phase: 'carry', moving: 'payload', slot: 'D2' },
+  })
+  assert.equal(flex.assembly, before)
+  assert.equal(device.mount, 'D1')
+  assert.equal(grip.state.jawWidthMm, aperture)
+  assert.deepEqual(engine.devices.pose, pose)
+  assert.equal(engine.now, time)
+  assert.equal(engine.progress, undefined)
+  assert.equal(engine.busy, false)
+  await move('B1')
+  assert.equal(engine.devices.at('B1'), device)
+  await move('D1')
+  assert.equal(engine.devices.at('D1'), device)
+  // Same endpoints but a shorter payload clears this neighbour.
+  const short = tree({ extension: 'grip', D1: deep, D2: tall })
+  const plan = planCarry(short, short.at('D1').id, 'D3')
+  const middle = plan.at(plan.stages.find((s) => s.phase === 'carry').startMs)
+  const b = new Box3().setFromObject(await model(wares.get(tall).model), true)
+  assert.ok(middle.positionMm[2] > b.max.y * 1000)
+  assert.ok(Math.abs(obstacles(short).find((o) => o.slot === 'D2').box[5] - b.max.y * 1000) < 0.0001)
 })

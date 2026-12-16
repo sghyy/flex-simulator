@@ -13,27 +13,28 @@ export function carry(machine: Machine, plan: CarryPlan) {
   const { id, gripId, next, from, to, fromMm, localStartMm, localEndMm } = plan
   const item = installed.get(id)
   const grip = installed.get(gripId)
-  const support = parentOf(to)
-  const holder = support ? installed.get(next[support]!.id) : anchors.get(to)
+  function owner(slot: string) {
+    const parent = parentOf(slot)
+    return parent ? installed.get(next[parent]!.id) : anchors.get(slot)
+  }
+  const holder = owner(to)
   if (!item?.parent || !grip || !holder || grip.name !== 'grip') throw new Error('Missing carry models')
   const start = item.parent
   const rig = createGantry(machine)
   let committed = false
+  const current = () =>
+    installed.get(id) === item &&
+    item.parent === start &&
+    start === owner(from) &&
+    (!item.userData.slot || item.userData.slot === from)
   const check = () => {
-    if (
-      installed.get(id) !== item ||
-      installed.get(gripId) !== grip ||
-      item.parent !== start ||
-      (item.userData.slot && item.userData.slot !== from) ||
-      holder !== (support ? installed.get(next[support]!.id) : anchors.get(to))
-    ) {
+    if (!current() || installed.get(gripId) !== grip || holder !== owner(to)) {
       throw new Error('Stale carry projection')
     }
   }
   check()
 
-  const sample = (ms: number) => {
-    if (committed) return
+  const project = (ms: number) => {
     const { pose, positionMm, jawWidthMm } = plan.at(ms)
     rig.apply(pose)
     projectJoint(grip, 'jaws', jawWidthMm)
@@ -44,9 +45,18 @@ export function carry(machine: Machine, plan: CarryPlan) {
       -(y + (positionMm[1] - fromMm[1])) / 1000,
     )
   }
-  const commit = () => {
+  const sample = (ms: number) => {
     if (committed) return
     check()
+    project(ms)
+  }
+  const reset = () => {
+    // A replacement projection may already own this mesh. Never overwrite
+    // its new attachment when a cancelled clip is unwound.
+    if (!committed && current()) project(0)
+  }
+  const commit = () => {
+    if (committed) return
     sample(plan.duration)
     const [x, y, z] = localEndMm
     holder.add(item)
@@ -66,5 +76,5 @@ export function carry(machine: Machine, plan: CarryPlan) {
     item.updateWorldMatrix(true, true)
     committed = true
   }
-  return { duration: plan.duration, sample, reset: () => sample(0), commit }
+  return { duration: plan.duration, sample, reset, commit }
 }
