@@ -613,6 +613,9 @@ export function createScreen(onChange: () => void) {
     },
     refreshProtocol,
     refreshRunSetup: refreshProtocol,
+    get waitingKey() {
+      return !showroom && view === 'Protocols' ? protocol?.waitingKey : undefined
+    },
     get protocolActive() {
       return !!protocol && !showroom && view === 'Protocols'
     },

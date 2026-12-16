@@ -40,6 +40,8 @@ test('reanalysis changes both visible apparatus and steps without mutating a run
   assert.equal(full.params.reps, 4)
   assert.equal(full.layout.A3, 'reader')
   assert.equal(short.layout.A3, undefined)
+  assert.notEqual(short.analysisId, full.analysisId)
+  assert.equal(analyzeDemo({ ...copy }).analysisId, short.analysisId)
   assert.equal(full.steps.filter((s) => s.command.commandType === 'waitForResume').length, 4)
   assert.ok(full.steps.length > 4 * short.steps.length)
   assert.ok(

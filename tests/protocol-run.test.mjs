@@ -1,0 +1,223 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Flex } from '../src/flex/api/flex.ts'
+import { createProtocolRun } from '../src/flex/runtime/protocolRun.ts'
+import { analyzeDemo, defaults, stageLayout } from '../src/flex/runtime/protocolCatalog.ts'
+import { change } from '../src/flex/runtime/assembly.ts'
+
+const flush = () => new Promise((ok) => setImmediate(ok))
+function store() {
+  let value
+  return {
+    getItem: () => value,
+    setItem: (_, next) => {
+      value = next
+    },
+  }
+}
+const agent = (flex = new Flex(), host = {}) => {
+  const c = createProtocolRun(flex, host)
+  return {
+    ...c,
+    flex,
+    send: (type) => c.act({ type }),
+    set: (key, value) => c.act({ type: 'set', key, value }),
+  }
+}
+
+test('verify policy is read-only even for direct or repeated apply, edited setup cannot start', async () => {
+  let policy = 'verify'
+  const { read, send, flex } = agent(undefined, { strategy: () => policy })
+  const before = flex.assembly
+  await send('analyze')
+  assert.equal(read().ready, false)
+  await send('apply')
+  await send('play')
+  assert.equal(flex.assembly, before)
+  policy = 'simulate'
+  flex.engine.reconcile(change(before, { kind: 'set', slot: 'left', part: 'single50' }))
+  await send('apply')
+  assert.equal(flex.assembly.left.part, 'single50')
+  assert.match(read().message, /changed/)
+  await send('check')
+  await send('apply')
+  assert.equal(read().ready, true)
+  flex.engine.observe(1)
+  await send('play')
+  assert.equal(read().doorOpen, true)
+  assert.equal(read().phase, 'setup')
+  flex.engine.observe(0)
+  flex.engine.reconcile({})
+  await send('play')
+  assert.equal(read().ready, false)
+  assert.equal(flex.engine.reserved, false)
+  await send('exitSetup')
+  assert.equal(read().history.length, 0)
+})
+
+test('analysis and commit are single-flight, rejection keeps original, stale loading cannot launch', async () => {
+  let finish,
+    attempt = 0
+  const { read, send, set, flex } = agent(undefined, {
+    frame: () => new Promise((resolve) => (finish = resolve)),
+  })
+  await set('reps', 1)
+  await set('plate_reader', false)
+  const waiting = send('analyze')
+  assert.equal(read().phase, 'analyzing')
+  const id = read().runId
+  await send('analyze')
+  await set('reps', 4)
+  await send('apply')
+  finish()
+  await waiting
+  assert.equal(read().runId, id)
+  const initial = flex.assembly
+  flex.bindLayoutCommit(async () => {
+    attempt++
+    await flush()
+    return false
+  })
+  await Promise.all([send('apply'), send('apply'), send('play')])
+  assert.equal(attempt, 1)
+  assert.equal(read().ready, false)
+  assert.equal(initial, flex.assembly)
+  assert.match(read().message, /load/)
+  assert.equal(read().steps.length, 42)
+  await send('exitSetup')
+  assert.equal(read().steps.length, 196)
+})
+
+test('all four cycles use stable step keys, wait explicitly and persist one outcome per attempt', async () => {
+  const storage = store(),
+    tab = store()
+  const { read, send, flex } = agent(undefined, { storage, tab })
+  await send('pin')
+  await send('analyze')
+  await send('apply')
+  const original = flex.assembly
+  const first = read()
+  await Promise.all([send('play'), send('play')])
+  for (let round = 0; round < 4; round++) {
+    await flush()
+    const v = read()
+    assert.equal(v.phase, 'waiting')
+    assert.equal(v.runId, first.runId)
+    assert.equal(v.index, 49 * round + 43)
+    const pending = JSON.parse(tab.getItem())
+    assert.equal(pending.completed, v.index)
+    assert.equal(pending.runId, first.runId)
+    assert.equal(pending.result, 'stopped')
+    assert.equal(v.history.length, 0)
+    await send('pause')
+    assert.equal(read().phase, 'waiting')
+    await send('resume')
+  }
+  await flush()
+  assert.equal(read().phase, 'completed')
+  assert.equal(read().history[0].completed, 196)
+  assert.equal(read().history[0].parameters.reps, 4)
+  assert.ok(first.steps[0].key.startsWith(read().history[0].analysisId + '/'))
+  assert.equal(flex.runSession.bindings.length, first.rows.length)
+  assert.equal(flex.engine.reserved, false)
+  assert.deepEqual(
+    flex.runSession.history.map((r) => r.command.key),
+    first.steps.map((s) => s.key),
+  )
+  assert.deepEqual(flex.assembly, original)
+  assert.equal(read().hasTips, true)
+  const prev = read().history[0]
+  await send('again')
+  assert.equal(read().phase, 'completed')
+  await send('clearTips')
+  await send('again')
+  await send('analyze')
+  assert.notEqual(read().runId, first.runId)
+  assert.equal(read().ready, true)
+  await send('play')
+  await flush()
+  await send('stop')
+  await flush()
+  assert.equal(read().phase, 'stopped')
+  assert.equal(read().history[1], prev)
+  assert.equal(read().history.length, 2)
+  const next = agent(undefined, { storage, tab })
+  assert.equal(next.read().pinned, true)
+  assert.deepEqual(next.read().history, read().history)
+  assert.equal(next.read().phase, 'idle')
+})
+
+test('verified scene and applied scene end with the same configuration on a changed branch', async () => {
+  const alternate = { ...defaults, reps: 1, plate_reader: false }
+  const plan = analyzeDemo(alternate)
+  const snapshots = []
+  for (const strategy of ['verify', 'simulate']) {
+    const original = stageLayout(plan.layout, {})
+    const { flex, send, set, read } = agent(new Flex(strategy === 'verify' ? original : {}), {
+      strategy: () => strategy,
+    })
+    await set('plate_reader', false)
+    await set('reps', 1)
+    await send('analyze')
+    assert.equal(read().ready, strategy === 'verify')
+    await send('apply')
+    if (strategy === 'verify') assert.equal(original, flex.assembly)
+    assert.equal(flex.assembly.A3, undefined)
+    await send('play')
+    await flush()
+    assert.equal(read().phase, 'completed')
+    assert.equal(read().history[0].completed, 42)
+    assert.ok(flex.runSession.history.every((r) => !r.command.commandType.startsWith('absorbanceReader')))
+    snapshots.push([
+      Object.entries(flex.assembly).map(([slot, item]) => [slot, item.part]),
+      flex.engine.motion,
+      read().elapsedMs,
+    ])
+  }
+  assert.deepEqual(...snapshots)
+})
+
+test('failed projection stops advancing, reports failure, and permits a new analysis', async () => {
+  const { flex, send, read } = agent()
+  await send('analyze')
+  await send('apply')
+  const execute = flex.engine.execute.bind(flex.engine)
+  flex.engine.execute = async (c, id) => {
+    if (c.commandType === 'moveLabware') throw new Error('ProjectionUnavailable')
+    return execute(c, id)
+  }
+  await send('play')
+  await flush()
+  assert.equal(read().phase, 'failed')
+  assert.equal(read().history.length, 1)
+  assert.equal(read().history[0].error, 'ProjectionUnavailable')
+  assert.equal(flex.runSession.history.at(-1).status, 'failed')
+  assert.equal(flex.engine.reserved, false)
+  await send('again')
+  await send('analyze')
+  assert.equal(read().ready, true)
+})
+test('reload restores interrupted as stopped exactly once and ignores unavailable storage', async () => {
+  const storage = store(),
+    tab = store()
+  const { send } = agent(undefined, { storage, tab })
+  await send('analyze')
+  await send('apply')
+  await send('play')
+  await flush()
+  for (let i = 0; i < 2; i++) {
+    const next = agent(undefined, { storage, tab })
+    assert.equal(next.read().history.length, 1)
+    assert.equal(next.read().history[0].result, 'stopped')
+    assert.equal(next.read().history[0].error, 'Interrupted')
+    assert.equal(next.flex.runSession, undefined)
+  }
+  await send('stop')
+  await flush()
+  const denied = () => {
+    throw new Error('restricted')
+  }
+  const privateMode = agent(undefined, { storage: { getItem: denied, setItem: denied } })
+  await privateMode.send('pin')
+  assert.ok(privateMode.read().pinned)
+})

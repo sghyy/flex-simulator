@@ -15,6 +15,8 @@ export type ProtocolRecord = {
   runId: string
   title: string
   result: RunOutcome
+  analysisId?: string
+  parameters?: Readonly<Record<string, ParameterValue>>
   startedAt: number // Unix milliseconds
   endedAt: number
   elapsedMs: number // simulated time
@@ -74,4 +76,8 @@ export type ProtocolAction =
         | 'dashboard'
         | 'clearTips'
     }
-export type ProtocolControls = { read(): ProtocolView; act(action: ProtocolAction): void }
+export type ProtocolControls = {
+  readonly waitingKey?: string
+  read(): ProtocolView
+  act(action: ProtocolAction): void | Promise<void>
+}

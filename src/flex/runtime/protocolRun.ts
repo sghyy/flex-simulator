@@ -219,6 +219,8 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
       result,
       completed: session?.history.filter((r) => r.status === 'succeeded').length ?? 0,
       total: analysis!.steps.length,
+      analysisId: analysis!.analysisId,
+      parameters: analysis!.params,
       ...(error ? { error } : {}),
     })
   }
@@ -286,6 +288,8 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
         index = i
         progress()
         const command = item ? { ...b.command, id: item.id } : b.command
+        // Persist only the last completed boundary, never a speculative endpoint.
+        if (host.tab && i > 0) save(host.tab, record('stopped', 'Interrupted'))
         const pending = owner.execute(command)
         refresh()
         await pending
@@ -396,5 +400,12 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
       refresh()
     }
   }
-  return { act, read, tick }
+  return {
+    act,
+    read,
+    tick,
+    get waitingKey() {
+      return phase === 'waiting' ? runId + '/' + index : undefined
+    },
+  }
 }

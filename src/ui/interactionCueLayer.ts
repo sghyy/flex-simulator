@@ -104,7 +104,7 @@ export function interactionCueLayer(
       if (next === 'blocked' && notice !== 'blocked') obstructionEye.copy(camera.position)
       notice = next
     }
-    if (!s.wizard && !s.installation && !notice) history.reset()
+    if (!s.wizard && !s.installation && !notice && !machine.screen.waitingKey) history.reset()
   }
   // Keep ordinary scene messages in their existing toolbar. While captured
   // that toolbar is hidden, so relay feedback here instead.
@@ -159,6 +159,16 @@ export function interactionCueLayer(
         }
     }
     if (!notice && !step && !s.installation) {
+      const wait = machine.screen.waitingKey
+      if (wait && s.index !== 3 && !view.transitioning)
+        return {
+          key: 'protocol:' + wait,
+          kind: 'action',
+          target: 'screen',
+          control: 'tap',
+          title: t('演示等待确认', 'Waiting for confirmation'),
+          detail: t('请回到机载触摸屏，点按继续。', 'Return to the display and tap Resume.'),
+        }
       if (showHelp)
         return {
           key: 'capture',

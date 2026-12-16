@@ -130,10 +130,17 @@ export function analyzeDemo(values: Values) {
   }
   const steps: SceneBeat[] = []
   const rounds = Number(params.reps)
+  const analysisId = [
+    demo.id,
+    demo.revision,
+    demo.source.api,
+    rounds,
+    params.plate_reader ? 'reader' : 'standard',
+  ].join('/')
   for (let round = 1; round <= rounds; round++) {
     let index = 0
     function beat(zh: string, en: string, command: Command, subject?: string) {
-      const key = demo.id + '.' + demo.revision + '/' + round + '/' + ++index
+      const key = analysisId + '/' + round + '/' + ++index
       const prefix = round + '/' + rounds + '  ·  '
       steps.push(
         Object.freeze({
@@ -254,6 +261,6 @@ export function analyzeDemo(values: Values) {
     lid(false)
     hold('本轮演示结束', 'End of demo cycle', 1200)
   }
-  return Object.freeze({ params, layout: Object.freeze(layout), steps: Object.freeze(steps) })
+  return Object.freeze({ analysisId, params, layout: Object.freeze(layout), steps: Object.freeze(steps) })
 }
 export type DemoAnalysis = ReturnType<typeof analyzeDemo>
