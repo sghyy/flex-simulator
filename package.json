@@ -1,6 +1,6 @@
 {
   "name": "flex-simulator",
-  "version": "0.11.0-preview.1",
+  "version": "0.11.0-preview.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -26,6 +26,7 @@
     "commands:generate": "node --experimental-strip-types tools/upstream/command-coverage.mjs",
     "commands:check": "node --experimental-strip-types tools/upstream/command-coverage.mjs --check",
     "test:commands": "node --experimental-strip-types --test tests/command-*.test.mjs",
+    "test:objects": "node tests/command-objects-browser.mjs",
     "test:projection": "node tests/command-projection-browser.mjs",
     "test:core": "node tests/core-browser.mjs",
     "test:setup": "node tests/run-setup-browser.mjs",
