@@ -158,7 +158,7 @@ export class RunSession {
             return next
           })
         const value = await this.execute(command, 'replay')
-        if (command.commandType === 'createTimer' && value && result) timers.set(result, value)
+        if (value && result && this.engine.clock.task(value)?.runId === this.id) timers.set(result, value)
       }
     })
   }

@@ -1,4 +1,4 @@
-import type { Flex } from '../flex/api/flex.ts'
+import { HeaterShakerContext, type Flex } from '../flex/api/flex.ts'
 import { change, type Assembly } from '../flex/runtime/assembly.ts'
 import { hardwareRequirements } from '../flex/runtime/runSetup.ts'
 import { t } from '../i18n.ts'
@@ -33,43 +33,43 @@ export async function reviewSequence(flex: Flex) {
   const { session } = result
   const ctx = session.start()
   try {
-    const tool = ctx.load_instrument(flex.pipettes.left!.model, 'left')
+    const tool = await ctx.load_instrument({instrument_name: flex.pipettes.left!.model, mount: 'left'})
     if (tool.channels === 96 || tool.channels === 8) {
       const full = tool.channels === 96
-      const rack = full ? ctx.load_labware('plain-200ul', 'C2+') : ctx.load_labware('filter-50ul', 'C2')
+      const rack = full ? await ctx.load_labware({load_name: 'plain-200ul', location: 'C2+'}) : await ctx.load_labware({load_name: 'filter-50ul', location: 'C2'})
       const wells = rack.wells_by_name()
       const stages: Stage[] = [
         [
           full ? '整板挂载 · 96 枚' : '整列挂载 · 8 枚',
           full ? 'Attach 96 tips' : 'Attach 8 tips',
-          () => tool.pick_up_tip(wells.A1),
+          () => tool.pick_up_tip({location: wells.A1}),
         ],
         ['整组原位归还', 'Return group', () => tool.return_tip()],
       ]
       if (!full)
         stages.push(
-          ['部分挂载 · 4 枚', 'Attach four tips', () => tool.pick_up_tip(wells.D6, { layout: 'H1toE1' })],
+          ['部分挂载 · 4 枚', 'Attach four tips', () => tool.pick_up_tip({ location: wells.D6, layout: 'H1toE1' })],
           ['部分原位归还', 'Return four tips', () => tool.return_tip()],
         )
       return { session, stages }
     }
-    const reader = ctx.load_module('absorbanceReaderV1', 'B3')
-    const shaker = ctx.load_module('heaterShakerModuleV1', 'C1')
-    const plate = ctx.load_labware(plateName, 'D1')
-    const rack = ctx.load_labware('plain-50ul', 'C2')
+    const reader = await ctx.load_module({module_name: 'absorbanceReaderV1', location: 'B3'})
+    const shaker = await ctx.load_module({module_name: 'heaterShakerModuleV1', location: 'C1'})
+    const plate = await ctx.load_labware({load_name: plateName, location: 'D1'})
+    const rack = await ctx.load_labware({load_name: 'plain-50ul', location: 'C2'})
     const stages: Stage[] = [
       ['读板仪合盖', 'Return reader lid', () => reader.close_lid()],
       ['读板仪取盖', 'Park reader lid', () => reader.open_lid()],
-      ['夹爪搬运', 'Carry plate', () => ctx.move_labware(plate, 'D2')],
-      ['原位放回', 'Return plate', () => ctx.move_labware(plate, 'D1')],
-      ['单枚挂载', 'Attach one tip mesh', () => tool.pick_up_tip(rack.wells_by_name().A1)],
+      ['夹爪搬运', 'Carry plate', () => ctx.move_labware({labware: plate, new_location: 'D2', use_gripper: true})],
+      ['原位放回', 'Return plate', () => ctx.move_labware({labware: plate, new_location: 'D1', use_gripper: true})],
+      ['单枚挂载', 'Attach one tip mesh', () => tool.pick_up_tip({location: rack.wells_by_name().A1})],
       ['原位归还', 'Return tip mesh', () => tool.return_tip()],
       ['打开锁扣', 'Open latch', () => shaker.open_labware_latch()],
       ['合上锁扣', 'Close latch', () => shaker.close_labware_latch()],
       ['平台振荡', 'Platform orbit', () => shaker.set_and_wait_for_shake_speed({ rpm: 500 })],
       ['平台复位', 'Stop platform', () => shaker.deactivate_shaker()],
-      ['关闭舱灯', 'Chamber lights off', () => ctx.set_rail_lights(false)],
-      ['开启舱灯', 'Chamber lights on', () => ctx.set_rail_lights(true)],
+      ['关闭舱灯', 'Chamber lights off', () => ctx.set_rail_lights({on: false})],
+      ['开启舱灯', 'Chamber lights on', () => ctx.set_rail_lights({on: true})],
     ]
     return { session, stages }
   } catch (error) {
@@ -94,9 +94,9 @@ export async function enableReview(flex: Flex, announce: (message: string) => vo
     // the temporary display effects started by this fixed review scene.
     const shaker = flex.engine.devices.at('C1')
     void (async () => {
-      if (shaker?.state.shakeSpeedRpm)
-        await engine.execute({ commandType: 'heaterShaker/deactivateShaker', id: shaker.id })
-      if (!engine.railLights) await engine.execute({ commandType: 'setRailLights', on: true })
+      if (shaker instanceof HeaterShakerContext && shaker.current_speed)
+        await shaker.deactivate_shaker()
+      if (!engine.railLights) await flex.createProtocolContext().set_rail_lights({on: true})
     })().catch((error) => announce(error.name))
   }
   async function advance() {

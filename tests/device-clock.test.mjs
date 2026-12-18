@@ -60,7 +60,7 @@ test('reader reference plan uses identical simulation time at 30, 60, 120 FPS, v
     await action
     await session.finish()
     times.push(f.engine.now)
-    assert.equal(f.deck.C3.module.is_lid_on, true)
+    assert.equal(f.deck.C3.module.is_lid_on(), true)
     if (frames.length) assert.ok(owners.has('extension'))
   }
   assert.ok(times[0] > 0)

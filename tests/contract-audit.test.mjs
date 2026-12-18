@@ -10,9 +10,11 @@ test('contract audit tests each subset member once in runtime-to-target directio
   assert.match(report.direction, /Runtime member assignable to generated target/)
   assert.equal(report.total.declared, memberNames.length)
   assert.equal(report.total.missing, 0)
+  assert.equal(report.total.mismatch, 0)
   const subset = memberNames.filter(name => memberCapability(name).status === 'subset')
   const rows = Object.values(report.classes).flatMap(group => group.members)
   assert.equal(rows.length, subset.length)
+  assert.ok(rows.every(row => ['assignable', 'mismatch'].includes(row.fullResult)))
   assert.deepEqual(new Set(rows.map(row => row.name)), new Set(subset))
   for (const [summary, members] of [
     [report.total, rows],
@@ -24,8 +26,8 @@ test('contract audit tests each subset member once in runtime-to-target directio
     assert.equal(summary.mismatch, members.filter(row => row.result === 'mismatch').length)
   }
   const comment = rows.find(row => row.name === 'ProtocolContext.comment')
-  assert.match(comment.runtime, /message: string/)
+  assert.match(comment.runtime, /msg: string/)
   assert.match(comment.target, /options: .*msg: string/)
-  assert.equal(comment.result, 'mismatch')
+  assert.equal(comment.result, 'assignable')
   assert.equal(rows.find(row => row.name === 'ProtocolContext.door_closed').result, 'assignable')
 })

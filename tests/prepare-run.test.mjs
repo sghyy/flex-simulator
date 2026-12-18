@@ -117,6 +117,6 @@ test('two same-model modules keep their instance state when only their USB assig
   assert.equal(prepared.context.load_module(positions.C1, 'C1'), first)
   assert.equal(prepared.context.load_module(positions.D1, 'D1'), second)
   assert.deepEqual([first.usbPort, second.usbPort], [2, 1])
-  assert.equal(first.labware_latch_status, 'open')
-  assert.equal(second.labware_latch_status, 'unknown')
+  assert.equal(first.labware_latch_status, 'idle_open')
+  assert.equal(second.labware_latch_status, 'idle_unknown')
 })

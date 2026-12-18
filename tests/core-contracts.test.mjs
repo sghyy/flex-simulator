@@ -89,9 +89,9 @@ test('availability is conservative about object identity, accessor kind and API 
   assert.equal(memberCapability('ProtocolContext.deck', '2.32').status, 'outside-version')
   assert.equal(memberCapability('ProtocolContext.deck', '2.3x').status, 'outside-version')
   assert.equal(memberCapability('ProtocolContext.__proto__'), undefined)
-  assert.equal(memberCapability('AbsorbanceReaderContext.is_lid_on').status, 'unimplemented') // local getter, upstream method
+  assert.equal(memberCapability('AbsorbanceReaderContext.is_lid_on').status, 'subset')
   assert.equal(memberCapability('Well.has_tip').status, 'subset')
-  assert.equal(memberCapability('Well.has_tip.setter').status, 'unimplemented')
+  assert.equal(memberCapability('Well.has_tip.setter').status, 'not-applicable')
   assert.equal(memberCapability('ProtocolContext.load_module').execution, 'binding')
   assert.equal(commandCapability('loadModule').status, 'unimplemented') // binding isn't the schema command
   assert.throws(() => requireMember('ProtocolContext.deck', '2.32'), { reason: 'outside-version' })
@@ -99,7 +99,7 @@ test('availability is conservative about object identity, accessor kind and API 
 })
 
 test('reviewed surface exists at runtime, including own data fields and inherited accessors', () => {
-  const fields = new Set(['ProtocolContext.api_version', 'ProtocolContext.robot', 'Labware.is_tiprack',
+  const fields = new Set(['ProtocolContext.deck', 'ProtocolContext.api_version', 'ProtocolContext.robot', 'Labware.is_tiprack',
     'Labware.load_name', 'Well.well_name', 'Well.parent'])
   for (const name of memberNames) {
     const info = memberCapability(name)
@@ -109,7 +109,7 @@ test('reviewed surface exists at runtime, including own data fields and inherite
     for (let p = api[klass]?.prototype; p && !descriptor; p = Object.getPrototypeOf(p))
       descriptor = Object.getOwnPropertyDescriptor(p, attr)
     assert.ok(descriptor, name)
-    assert.equal(typeof (info.kind === 'method' ? descriptor.value : descriptor.get), 'function', name)
+    assert.equal(typeof (info.kind === 'method' ? descriptor.value : info.kind === 'setter' ? descriptor.set : descriptor.get), 'function', name)
   }
 })
 
@@ -118,7 +118,7 @@ test('opt-in guard blocks unsupported getters, setters and calls before dispatch
   const original = flex.createProtocolContext()
   const ctx = guardedApi('ProtocolContext', original)
   assert.equal(ctx.robot, original.robot)
-  assert.equal(ctx.api_version, '2.31')
+  assert.equal(String(ctx.api_version), '2.31')
   assert.ok(ctx.is_simulating())
   assert.throws(() => ctx.capture_image(), { reason: 'unimplemented', capability: 'ProtocolContext.capture_image' })
   assert.throws(() => ctx.api_version = '2.29', { reason: 'read-only' })
@@ -131,8 +131,8 @@ test('opt-in guard blocks unsupported getters, setters and calls before dispatch
     get geometry() { calls++ },
   })
   assert.equal(view.has_tip, false)
-  assert.throws(() => view.has_tip = true, { reason: 'unimplemented' })
-  assert.throws(() => view.geometry, { reason: 'unimplemented' })
+  assert.throws(() => view.has_tip = true, { reason: 'not-applicable' })
+  assert.throws(() => view.geometry, { reason: 'not-applicable' })
   assert.equal(calls, 0)
   assert.equal(flex.engine.history.length, 0)
 })

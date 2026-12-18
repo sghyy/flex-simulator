@@ -65,6 +65,18 @@ export class Engine {
   get session() { return this.access.view }
   get continuousPending() { return this.state.effects.hasContinuous(this.devices, this.now) }
   orbitTurns(device: Device) { return this.state.effects.orbitTurns(device, this.now) }
+  shakerStatus(id: string) {
+    const device = this.devices.byId(id)
+    if (!device || device.part !== 'shaker') throw new CommandError('ModuleNotLoadedError')
+    const trace = this.pending?.trace
+    if (trace?.params.moduleId === id && this.progress?.kind === 'wait') {
+      const speed = device.state.shakeSpeedRpm ?? 0
+      if (trace.commandType === 'heaterShaker/deactivateShaker' && speed) return 'slowing down'
+      if (trace.commandType === 'heaterShaker/setAndWaitForShakeSpeed' && Number(trace.params.value) !== speed)
+        return Number(trace.params.value) > speed ? 'speeding up' : 'slowing down'
+    }
+    return this.state.effects.speedStatus(device, this.now)
+  }
   transition(device: Device, channel: 'block' | 'lid') {
     return this.state.effects.transition(device, channel, this.now)
   }
@@ -173,6 +185,7 @@ export class Engine {
       ms -= duration
     }
   }
+  get annotations() { return this.state.annotations }
   get revision() {
     return this.state.layoutRevision
   }
@@ -200,13 +213,19 @@ export class Engine {
     if (owner.kind === 'run') {
       this.lastCommit = undefined
       this.clock.release(owner.id)
+      this.state.annotations.release(owner.id)
       this.hold = false
       this.changed()
     }
   }
+  get locationRevision() { return this.state.locationRevision }
   constructor(devices: Devices, projection?: Projection) {
     this.devices = devices
     this.state = new DeviceState(devices)
+    devices.spatial.addChangeHook(
+      () => { if (this.blocked) throw new CommandError('DeviceBusy') },
+      () => { this.state.layoutRevision++; this.changed() },
+    )
     this.projection = projection
     if (projection?.blocked) this.guard = () => projection.blocked!()
     this.devices.setPoseSource(() => this.progress?.pose ?? this.state.pose)
@@ -220,6 +239,22 @@ export class Engine {
   }
   get command() {
     return this.pending?.trace.commandType
+  }
+  // Expose a detached view of the actual joint step. During prerequisite
+  // motion a command can be in progress while the joint is still at rest.
+  get movingJoint() {
+    const job = this.pending
+    if (!job) return
+    let ms = job.elapsed
+    for (const step of job.steps) {
+      const length = durationOf(step)
+      if (ms < length) {
+        if (step.kind === 'joint' && step.target && step.from !== step.to)
+          return { id: step.target.id, to: step.to }
+        return
+      }
+      ms -= length
+    }
   }
   get history(): readonly Trace[] {
     return this.log.slice()

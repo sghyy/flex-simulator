@@ -3,28 +3,60 @@
 // Unlisted upstream additions must remain unavailable until individually reviewed.
 const words = (s) => s.trim().split(/\s+/)
 const subset = {
-  AbsorbanceReaderContext: 'close_lid open_lid serial_number',
-  FlexStackerContext: 'get_stored_labware serial_number',
-  HeaterShakerContext: `close_labware_latch current_speed deactivate_heater deactivate_shaker
+  AspirateProperties: 'as_shared_data_model aspirate_position aspirate_position.setter mix pre_wet pre_wet.setter retract',
+  BlowoutProperties: 'as_shared_data_model blowout_position blowout_position.setter enabled enabled.setter flow_rate flow_rate.setter location location.setter',
+  Clearances: 'aspirate aspirate.setter dispense dispense.setter',
+  DelayProperties: 'as_shared_data_model duration duration.setter enabled enabled.setter',
+  LiquidHandlingPropertyByVolume: 'as_dict as_list_of_tuples clear_values delete_for_volume get_for_volume reset_values set_for_all_volumes set_for_volume',
+  MixProperties: 'as_shared_data_model enabled enabled.setter repetitions repetitions.setter volume volume.setter',
+  MultiDispenseProperties: 'as_shared_data_model conditioning_by_volume dispense_position dispense_position.setter disposal_by_volume retract',
+  RetractAspirate: 'air_gap_by_volume as_shared_data_model end_position end_position.setter touch_tip',
+  RetractDispense: 'air_gap_by_volume as_shared_data_model blowout end_position end_position.setter touch_tip',
+  SingleDispenseProperties: 'as_shared_data_model dispense_position dispense_position.setter mix push_out_by_volume retract',
+  Submerge: 'as_shared_data_model start_position start_position.setter',
+  TipPosition: 'as_shared_data_model offset offset.setter position_reference position_reference.setter',
+  TouchTipProperties: 'as_shared_data_model enabled enabled.setter mm_from_edge mm_from_edge.setter speed speed.setter z_offset z_offset.setter',
+  TransferProperties: 'aspirate dispense multi_dispense',
+  LiquidClass: 'create_from display_name get_for name update_for',
+  Deck: '__getitem__ __iter__ __len__ calibration_positions get_slot_center get_slot_definition highest_z left_of position_for right_of slots',
+  CSVParameter: 'contents file file_opened parse_as_csv',
+  CSVContext: 'write_row',
+  ParameterContext: 'add_bool add_csv_file add_float add_int add_str export_parameters_for_analysis export_parameters_for_protocol initialize_csv_files set_parameters',
+  Parameters: 'get_all',
+  GroupedSteps: 'end_group',
+  TrashBin: 'area_name height location offset top',
+  WasteChute: 'area_name height location offset top',
+  AbsorbanceReaderContext: 'is_lid_on close_lid open_lid serial_number',
+  FlexStackerContext: 'get_max_storable_labware_from_list get_stored_labware serial_number',
+  HeaterShakerContext: `current_temperature close_labware_latch current_speed deactivate_heater deactivate_shaker
     labware_latch_status open_labware_latch serial_number set_and_wait_for_shake_speed
     set_and_wait_for_temperature set_shake_speed set_target_temperature speed_status
     target_speed target_temperature temperature_status wait_for_temperature`,
   InstrumentContext: `active_channels channels current_tip_source_well drop_tip has_tip model
-    mount move_to name pick_up_tip return_tip`,
-  Labware: 'is_tiprack load_name parent wells wells_by_name',
-  ModuleContext: 'labware model parent',
+    mount move_to name pick_up_tip return_tip api_version configure_nozzle_layout type max_volume hw_pipette
+    starting_tip starting_tip.setter tip_racks tip_racks.setter liquid_presence_detection liquid_presence_detection.setter
+    trash_container trash_container.setter current_volume well_bottom_clearance aspirate dispense air_gap blow_out
+    prepare_to_aspirate detect_liquid_presence require_liquid_presence`,
+  Labware: `__getitem__ api_version calibrated_offset child columns columns_by_index columns_by_name
+    highest_z is_adapter is_tiprack load_empty load_labware load_liquid load_liquid_by_well load_name
+    magdeck_engage_height name next_tip parameters parent quirks reset rows rows_by_index rows_by_name
+    separate_calibration set_empty tip_length uri well wells wells_by_index wells_by_name`,
+  ModuleContext: 'api_version type labware model parent load_adapter load_labware load_labware_by_name',
   ProtocolContext: `api_version comment create_timer deck delay door_closed home is_simulating
     load_instrument load_labware load_module loaded_instruments loaded_labwares loaded_modules
-    move_labware pause rail_lights_on resume robot set_rail_lights wait_for_tasks`,
-  RobotContext: 'close_gripper_jaw open_gripper_jaw',
+    move_labware pause rail_lights_on resume robot set_rail_lights wait_for_tasks
+    bundled_data cleanup clear_commands commands create_and_start_step_group create_csv define_liquid group_steps
+    load_adapter load_labware_by_name load_trash_bin load_waste_chute location_cache location_cache.setter params`,
+  RobotContext: 'build_axis_map api_version close_gripper_jaw open_gripper_jaw',
   Task: 'created_at done finished_at started',
-  TemperatureModuleContext: 'await_temperature deactivate serial_number set_temperature start_set_temperature status target',
-  ThermocyclerContext: `block_target_temperature block_temperature_status close_lid deactivate
+  TemperatureModuleContext: 'temperature await_temperature deactivate serial_number set_temperature start_set_temperature status target',
+  ThermocyclerContext: `block_temperature lid_temperature block_target_temperature block_temperature_status close_lid deactivate
     deactivate_block deactivate_lid lid_position lid_target_temperature lid_temperature_status
     open_lid serial_number set_block_temperature set_lid_temperature start_set_block_temperature
     start_set_lid_temperature`,
-  VacuumModuleContext: 'close_vent open_vent serial_number',
-  Well: 'has_tip parent well_name',
+  VacuumModuleContext: 'manifold_dock min_gauge_pressure_mbar max_gauge_pressure_mbar close_vent open_vent serial_number',
+  Well: `api_version bottom center current_liquid_volume depth diameter display_name from_center_cartesian
+    has_tip has_tracked_liquid length load_liquid max_volume meniscus parent top well_name width`,
 }
 export const reviewedMembers = new Set(
   Object.entries(subset).flatMap(([k, s]) => words(s).map((n) => k + '.' + n)),
@@ -41,7 +73,10 @@ export const classFloor = {
 }
 // A removal note can apply to a single argument (e.g. load_module). Only
 // verified whole-member removals may deactivate a method at the metadata layer.
-const removed = new Set(['InstrumentContext.speed', 'Labware.previous_tip', 'Labware.return_tips'])
+const removed = new Set(words(`InstrumentContext.speed Labware.previous_tip Labware.return_tips
+  ProtocolContext.max_speeds ProtocolContext.fixed_trash Labware.set_calibration Labware.use_tips
+  Well.geometry Labware.name.setter Labware.tip_length.setter Well.has_tip.setter
+  ModuleContext.geometry ModuleContext.load_labware_object`))
 const queries = new Set(words(`__getitem__ __iter__ __len__ as_shared_data_model is_lid_on
   is_simulating commands current_tip_source_well get_minimum_liquid_sense_height
   columns columns_by_index columns_by_name next_tip previous_tip rows rows_by_index rows_by_name
@@ -88,6 +123,7 @@ export const reviewedCommands = new Set(words(`
   thermocycler/setTargetBlockTemperature thermocycler/setTargetLidTemperature
   thermocycler/waitForBlockTemperature thermocycler/waitForLidTemperature
   thermocycler/deactivateBlock thermocycler/deactivateLid vacuumModule/openVent vacuumModule/closeVent
+  aspirate dispense blowout blowOutInPlace airGapInPlace prepareToAspirate
   moveLabware pickUpTip dropTip moveToWell waitForDuration createTimer waitForTasks
   comment setRailLights home calibration/moveToMaintenancePosition waitForResume
 `))
@@ -110,6 +146,7 @@ export function commandPolicy(name) {
   if (/^(home|retractAxis|move|robot\/|simulator\/|calibration\/move)/.test(id) ||
       /\/(openLid|closeLid|openLabwareLatch|closeLabwareLatch)$/.test(id))
     return [status, 'motion', 'motion']
+  if (['aspirate','dispense','blowout'].includes(id)) return [status, 'hardware', 'composite']
   if (/^(pickUpTip|dropTip|flexStacker\/|calibration\/)/.test(id) || /\/(run|retrieve|store)/.test(id))
     return [status, 'hardware', 'composite']
   return [status, 'hardware', 'state']

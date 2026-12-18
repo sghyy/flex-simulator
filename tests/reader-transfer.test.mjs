@@ -274,7 +274,7 @@ test('D3 · 从维护位直接取盖，取消恢复原姿态，松爪后停留�
     engine.cancel()
     await assert.rejects(pending, { name: 'Cancelled' })
     moving.forEach((obj, i) => near(world(obj).distanceTo(initial[i]), 0))
-    assert.equal(reader.is_lid_on, false)
+    assert.equal(reader.is_lid_on(), false)
     near(flex.gripper.state.jawWidthMm, width())
   }
   const from = robot.position
@@ -296,7 +296,7 @@ test('D3 · 从维护位直接取盖，取消恢复原姿态，松爪后停留�
   }
   assert.equal(engine.busy, false)
   await closing
-  assert.equal(reader.is_lid_on, true)
+  assert.equal(reader.is_lid_on(), true)
   near(width(), 60)
   const end = planReaderTransfer('D3', false, 92, false).end
   near(robot.position.x, end.x)

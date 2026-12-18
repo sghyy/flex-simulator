@@ -138,6 +138,9 @@ for (const kind of ['carry', 'reader', 'tip', 'discard']) {
       assert.equal(engine.hasMissingTips, kind === 'discard')
       assert.equal(read().hasTips, true)
       const clear = send('clearTips')
+      // Resolve the mounted disposal fixture before advancing manual time.
+      await flush()
+      if (kind === 'tip') assert.equal(engine.command, 'dropTip')
       if (engine.busy) advance(Infinity)
       await clear
       assert.equal(read().hasTips, false)

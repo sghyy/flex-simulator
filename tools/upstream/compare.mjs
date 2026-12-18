@@ -27,18 +27,18 @@ export async function compareControls(reference = controls) {
   }
   const results = []
   await session.run(async (ctx) => {
-    assert.equal(reference.apiLevel, ctx.api_version)
+    assert.equal(reference.apiLevel, String(ctx.api_version))
     for (const row of reference.cases) {
       const before = flex.engine.history.length
       const args = row.arguments
       let value
       switch (row.method) {
         case 'set_rail_lights':
-          value = await ctx.set_rail_lights(args.on)
+          value = await ctx.set_rail_lights(args)
           assert.equal(ctx.rail_lights_on, args.on)
           break
         case 'comment':
-          value = await ctx.comment(args.msg)
+          value = await ctx.comment(args)
           break
         case 'delay':
           value = await ctx.delay(args)
@@ -54,7 +54,7 @@ export async function compareControls(reference = controls) {
         }
         case 'wait_for_tasks': {
           const list = args.tasks.map((id) => tasks.get(id))
-          value = await ctx.wait_for_tasks(list)
+          value = await ctx.wait_for_tasks({tasks:list})
           assert.ok(list.every((timer) => timer.done))
           break
         }
@@ -92,7 +92,7 @@ export async function compare(reference = saved) {
   }
   const flex = new Flex(state)
   const protocol = flex.createProtocolContext()
-  assert.equal(reference.apiLevel, protocol.api_version)
+  assert.equal(reference.apiLevel, String(protocol.api_version))
   const reader = flex.deck.C3.module
   flex.engine.devices.commit(reader, { is_lid_on: true })
   const differences = []

@@ -62,10 +62,14 @@ export class SimulationClock {
     }
     return remaining
   }
+  cancel(id: string) {
+    const task = this.timers.get(id)
+    if (task?.status === 'running') this.states.get(task)!.status = 'cancelled'
+  }
   release(runId: string) {
     for (const [id, task] of this.timers)
       if (task.runId === runId) {
-        if (task.status === 'running') this.states.get(task)!.status = 'cancelled'
+        this.cancel(id)
         this.timers.delete(id)
       }
   }

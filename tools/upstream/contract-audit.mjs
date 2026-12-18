@@ -10,8 +10,9 @@ if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.m
 const options = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
 const runtimeFile = join(root, 'src/flex/api/flex.ts')
 const targetFile = join(root, 'src/flex/core/interfaces.generated.ts')
+const bindingsFile = join(root, 'src/flex/core/bindings.generated.ts')
 const catalogFile = join(root, 'src/flex/core/catalog.generated.ts')
-const program = ts.createProgram([runtimeFile, targetFile, catalogFile], options.options)
+const program = ts.createProgram([runtimeFile, targetFile, bindingsFile, catalogFile], options.options)
 const checker = program.getTypeChecker()
 const diagnostics = [...options.errors, ...ts.getPreEmitDiagnostics(program)]
 if (diagnostics.length)
@@ -27,7 +28,8 @@ function exportsOf(file) {
   ]))
 }
 const runtime = exportsOf(runtimeFile)
-const target = exportsOf(targetFile)
+const full = exportsOf(targetFile)
+const target = exportsOf(bindingsFile)
 const catalog = exportsOf(catalogFile).get('members')
 const memberRows = checker.getTypeOfSymbolAtLocation(catalog, catalog.valueDeclaration)
 
@@ -47,7 +49,7 @@ const report = {
   direction: 'Runtime member assignable to generated target member (TypeScript ' + ts.version + ')',
   limits: [
     'Only subset entries are compared. This is a one-way structural check, not a behavioral or visual test.',
-    'Nested context types and opaque External references may affect results even when printed signatures look alike.',
+    'Target checks reviewed returns recursively and requires local object handles. fullResult also checks the full upstream interface.',
   ],
   total: { ...counter(), declared: 0 },
   byKind: { method: counter(), property: counter(), setter: counter() },
@@ -62,6 +64,9 @@ for (const row of memberRows.getProperties()) {
   const actual = typeOf(runtime, klass, name, kind.value)
   const expected = typeOf(target, klass, name, kind.value)
   assert(expected, 'Missing generated declaration for ' + row.name)
+  const complete = typeOf(full, klass, name, kind.value)
+  assert(complete)
+  const fullResult = !actual ? 'missing' : checker.isTypeAssignableTo(actual, complete) ? 'assignable' : 'mismatch'
   const result = !actual ? 'missing' : checker.isTypeAssignableTo(actual, expected) ? 'assignable' : 'mismatch'
   const group = report.classes[klass] ??= { ...counter(), members: [] }
   for (const bucket of [group, report.total, report.byKind[kind.value]]) {
@@ -69,7 +74,7 @@ for (const row of memberRows.getProperties()) {
     bucket[result]++
   }
   group.members.push({
-    name: row.name, kind: kind.value, result,
+    name: row.name, kind: kind.value, result, fullResult,
     runtime: show(actual), target: show(expected),
   })
 }
@@ -89,4 +94,4 @@ else {
     }
   }
 }
-if (report.total.missing) process.exitCode = 1
+if (report.total.missing || report.total.mismatch) process.exitCode = 1

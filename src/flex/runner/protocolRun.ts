@@ -1,4 +1,4 @@
-import type { Flex } from '../api/flex.ts'
+import { HeaterShakerContext, InstrumentContext, type Flex } from '../api/flex.ts'
 import type { RunSession } from './runSession.ts'
 import { hardwareRequirements } from '../runtime/runSetup.ts'
 import {
@@ -92,7 +92,7 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
   let serial = 0
   const held = () =>
     [flex.pipettes.left, flex.pipettes.right].find(
-      (tool) => tool && engine.devices.spatial.heldTips(tool).length,
+      (tool): tool is InstrumentContext => tool instanceof InstrumentContext && tool.has_tip,
     )
   const leftovers = () => engine.hasMissingTips || !!held()
   function reanalyze() {
@@ -238,11 +238,11 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
     let result: RunOutcome =
       owner.status === 'completed' ? 'completed' : owner.status === 'stopped' ? 'stopped' : 'failed'
     const shaker = engine.devices.at('C1')
-    if (shaker?.state.shakeSpeedRpm) {
+    if (shaker instanceof HeaterShakerContext && shaker.current_speed) {
       phase = 'stopping'
       refresh()
       try {
-        await engine.execute({ id: shaker.id, commandType: 'heaterShaker/deactivateShaker' })
+        await shaker.deactivate_shaker()
       } catch (e) {
         result = 'failed'
         error = code(e)
@@ -386,7 +386,10 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
       }
       if (type === 'clearTips') {
         const tool = held()
-        if (tool) await engine.execute({ commandType: 'dropTip', id: tool.id, destination: 'D3' })
+        if (tool) {
+          const location = await flex.createProtocolContext().load_waste_chute()
+          await tool.drop_tip({ location })
+        }
         engine.resetTipRacks()
         host.refreshModels?.()
       }

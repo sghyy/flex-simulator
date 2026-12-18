@@ -101,8 +101,8 @@ try {
         root: machine.root.uuid,
         devices: ['B1', 'B3', 'C3'].map((slot) => flex.deck[slot].module.id),
         cycler: flex.deck.B1.module.lid_position,
-        reader: flex.deck.B3.module.is_lid_on,
-        shaker: flex.deck.C3.module.labware_latch_status,
+        reader: flex.deck.B3.module.is_lid_on(),
+        shaker: flex.deck.C3.module.state.labware_latch_status,
         lid: trackErrors(group('B1'), 'mod-cycler', 'R10_TC_Lid_Open'),
         latch: trackErrors(group('C3'), 'mod-shaker', 'R10_HS_Latch_Open'),
         cover: [distance('READER_LID_SEATED_ORIGIN_ANCHOR'), distance('LID_DOCK_ORIGIN_ANCHOR')],
@@ -155,7 +155,8 @@ try {
       return engine.paused
     })
     const paused = await sample()
-    assert.equal(paused.cycler, 'closed')
+    assert.equal(paused.cycler, 'in_between')
+    assert.equal(await read(() => flexDebug.flex.deck.B1.module.state.lid_position), 'closed')
     await p.waitForTimeout(180)
     assert.deepEqual(await sample(), paused)
   }

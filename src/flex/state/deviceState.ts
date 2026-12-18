@@ -1,3 +1,4 @@
+import { Annotations } from '../simulation/annotations.ts'
 import type { Devices } from '../runtime/devices.ts'
 import type { Assembly } from '../runtime/assembly.ts'
 import { home, type RigPose } from '../motion/gantry.ts'
@@ -6,6 +7,7 @@ import { ModuleEffects } from '../engine/moduleEffects.ts'
 
 export class DeviceState {
   readonly devices: Devices
+  readonly annotations = new Annotations()
   readonly effects = new ModuleEffects()
   pose: RigPose = home
   door = 0
@@ -48,7 +50,7 @@ export class DeviceState {
       motion: Object.freeze({ ...this.pose, door: this.door }),
       railLights: this.lights,
       hardware: Object.freeze(this.devices.all.map(device => {
-        const parent = device.parent
+        const parent = device.assemblyParent
         return Object.freeze({
           id: device.id,
           part: device.part,

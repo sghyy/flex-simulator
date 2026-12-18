@@ -1,3 +1,4 @@
+import { annotationCommands } from '../simulation/annotations.ts'
 import type { Device, MechanicalState } from '../runtime/devices.ts'
 import { base, heads } from '../runtime/assembly.ts'
 import { isNozzle } from '../runtime/spatial.ts'
@@ -62,6 +63,7 @@ const mechanics = {
 export const supportedCommands = Object.freeze([
   ...Object.keys(mechanics),
   ...moduleCommands,
+  ...annotationCommands,
   'moveLabware',
   'pickUpTip',
   'dropTip',
@@ -170,6 +172,31 @@ export function planHardwareCommand(state: DeviceState, clock: SimulationClock, 
     const duration = clock.remaining(command.taskIds, runId)
     params.task_ids = Object.freeze([...command.taskIds])
     steps.push({ kind: 'wait', duration })
+  } else if (annotationCommands.includes(commandType)) {
+    if (!target || target.definition?.kind !== 'pipette') throw new CommandError('InstrumentNotLoadedError')
+    const held = state.devices.spatial.heldTips(target)
+    if (held.length !== 1) throw new CommandError(held.length ? 'UnsupportedVirtualGroup' : 'TipNotAttached')
+    const withWell = ['aspirate','dispense','blowout'].includes(commandType)
+    const ware = command.slot && state.devices.spatial.labware(command.slot)
+    const entry = ware && command.well && ware.wells_by_name()[command.well]
+    if (withWell && (!entry || !ware || ware.is_tiprack || ware.children.length || !entry.valid))
+      throw new CommandError('InvalidWell')
+    if (!withWell && (command.slot || command.well)) throw new CommandError('UnexpectedWell')
+    const well = entry ? state.annotations.well(entry, runId) : undefined
+    const annotation = state.annotations.plan(commandType, target, held[0].tip.id, command.value, well)
+    if (well) {
+      // Reuse the display-only visit used by the on-device animation.
+      const visit = surfacePreview(state.devices, target, well.parent.physical, well.well_name, held[0].nozzle, startPreview())
+      axes(visit.above)
+      axes(visit.target)
+      steps.push({kind:'wait', duration:250, pose:visit.target})
+      axes(visit.above)
+      nextSlot = base(well.parent.mount)
+      Object.assign(params, {labwareId:well.parent.id, well:well.well_name, contact:visit.contact})
+    } else steps.push({kind:'wait', duration:250})
+    params.pipetteId = target.id
+    if (command.value !== undefined) params.volume = command.value
+    sideEffect = annotation.commit
   } else if (commandType === 'moveLabware') {
     if (!target || !command.destination) throw new CommandError('InvalidDestination')
     // The Gen2 lifter branch requests full home. Other transfers only
@@ -271,7 +298,14 @@ export function planHardwareCommand(state: DeviceState, clock: SimulationClock, 
         ...(commandType === 'heaterShaker/deactivateShaker' ? { stopOrbitId: target!.id } : {}),
       })
     changes = effect.changes
-    sideEffect = () => effect.commit?.(clock.now)
+    // A background task belongs to the run that issued this command. Start
+    // it at commit, after any visible pre-motion, on the same clock as its
+    // display effect. A superseding command invalidates only that channel.
+    sideEffect = () => {
+      const id = effect.taskDuration === undefined ? undefined : clock.create(effect.taskDuration, runId)
+      effect.commit?.(clock.now, id ? () => clock.cancel(id) : undefined)
+      result = id
+    }
     params.moduleId = target!.id
     if (command.value !== undefined) params.value = String(command.value)
   } else if (commandType === 'comment') {
@@ -341,6 +375,7 @@ export function planHardwareCommand(state: DeviceState, clock: SimulationClock, 
   }
   const commit = () => {
     sideEffect?.()
+    if (target && (commandType === 'dropTip' || commandType === 'pickUpTip')) state.annotations.remove(target)
     if (target && changes) state.devices.commit(target, changes)
     if (target?.part === 'reader' && steps.some((s) => s.kind === 'reader')) {
       const grip = state.devices.at('extension')!
@@ -362,6 +397,7 @@ export function planHardwareCommand(state: DeviceState, clock: SimulationClock, 
       commit()
       if (commandType === 'createTimer')
         trace.result = Object.freeze({ task_id: result!, time: params.time })
+      else if (result && moduleCommands.includes(commandType)) trace.result = Object.freeze({ task_id: result })
       else if (commandType === 'waitForTasks') trace.result = Object.freeze({ task_ids: params.task_ids })
       else if (['comment', 'waitForDuration', 'setRailLights'].includes(commandType))
         trace.result = Object.freeze({})

@@ -115,11 +115,21 @@ function schemaType(s) {
 }
 
 const types = [
-  '// Target contracts, not runtime implementations. Non-indexed dependencies are opaque.',
+  '// Public API dependencies are materialized. Private command result and error types retain identity.',
+  "import type { Dependencies } from './dependencies.ts'",
   'declare const external: unique symbol',
-  'export type External<Name extends string> = { readonly [external]: Name }',
+  'export type External<Name extends string> = Name extends keyof Dependencies ? Dependencies[Name] : { readonly [external]: Name }',
   '',
 ]
+// Generate a second view for the actually reviewed subset. Complex identity
+// arguments must come from this runtime. Return values are checked against
+// independent, recursively generated declarations, including inherited members.
+const available = [...types, "import type * as Handles from '../api/flex.ts'"]
+const liveNames = new Set([...reviewedMembers].map(key => key.split('.')[0]))
+liveNames.add('Liquid')
+function liveArgument(type) {
+  return type.replace(/\b[A-Z]\w*\b/g, (name) => liveNames.has(name) ? 'Handles.' + name : name)
+}
 const catalog = [
   'export const minimum = ' + json(api.minFlex),
   'export const maximum = ' + json(api.max),
@@ -132,8 +142,10 @@ for (const [klass, info] of entries(api.classes)) {
   const bases = info.bases.filter(b => Object.hasOwn(api.classes, b))
   assert(bases.length < 2, 'Review multiple inheritance for ' + klass)
   if (bases.length) parents[klass] = bases[0]
+  const start = types.length
   types.push('/** ' + info.source + ' */', 'export interface ' + klass + (bases.length ? ' extends ' + bases[0] : '') + ' {')
   for (const [name, type] of entries(info.fields)) types.push('  readonly ' + name + ': ' + python(type))
+  available.push(...types.slice(start))
   for (const [name, declaration] of entries(info.members)) {
     const key = klass + '.' + name
     keys.add(key)
@@ -154,9 +166,18 @@ for (const [klass, info] of entries(api.classes)) {
       assert(name.endsWith('.setter') && info.members[name.slice(0, -7)]?.kind === 'property')
       types.push('  set ' + name.slice(0, -7) + '(value: ' + python(params[0].type) + ')')
     }
+    if (support === 'subset') {
+      const signature = types.at(-1)
+      const split = signature.lastIndexOf('): ')
+      available.push(kind === 'method' && split > 0
+        ? liveArgument(signature.slice(0,split)) + signature.slice(split)
+        : kind === 'setter' ? liveArgument(signature) : signature)
+    }
   }
+  available.push('}', '')
   types.push('}', '')
 }
+output('bindings', available.slice(0, -1))
 assert.deepEqual(keys, new Set(Object.keys(mappings.methods)))
 for (const name of reviewedMembers) assert(keys.has(name), 'Review removed member ' + name)
 catalog.push(

@@ -19,6 +19,7 @@ type Definition = Readonly<{
   hardwareRevision: string | null
   displayName: string
   channels?: number
+  nominalCapacityUl?: number
   nozzleLayouts?: Readonly<Record<string, readonly string[]>>
   dimensionsMm?: Readonly<Record<string, number>> | readonly number[]
   sources: readonly string[]
@@ -101,6 +102,11 @@ export class Device {
     return this.tree.slotOf(this.id)
   }
   get parent(): Device | string {
+    return this.assemblyParent
+  }
+  // The assembly preserves physical carriers even when an API object
+  // exposes the addressable deck slot as its parent.
+  get assemblyParent(): Device | string {
     const slot = this.mount
     if (this.tree.blockAt(slot) === this) return this.tree.at(slot)!
     const parent = parentOf(slot)
@@ -111,7 +117,7 @@ export class Device {
   get children(): Device[] {
     return this.tree.children(this)
   }
-  get labware(): Labware | undefined {
+  get labware(): Labware | null | undefined {
     return this.tree.spatial.labware(this)
   }
   get usbPort() {
@@ -210,7 +216,7 @@ export class Devices {
   children(owner: string | Device): Device[] {
     const parent = typeof owner === 'string' ? this.at(owner) : owner
     if (parent && !parent.valid) throw new Error('Detached hardware instance')
-    return parent ? this.all.filter((obj) => obj.parent === parent) : []
+    return parent ? this.all.filter((obj) => obj.assemblyParent === parent) : []
   }
   get all() {
     return [...this.instances.values()]
