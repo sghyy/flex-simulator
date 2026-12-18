@@ -1,6 +1,6 @@
 # Flex 数据同步与虚拟设备
 
-0.9.0 采用[机器人软件 10.1.0](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5)作为参照。机器人软件、[Protocol API 等级](https://docs.opentrons.com/python-api/versioning/)、命令 Schema、数据契约和硬件修订分别管理。上游索引涉及 API 2.15–2.31，TypeScript 运行时按 2.31 实现部分虚拟设备行为。参见[运行核心、上游对应关系和覆盖审计](runtime.md)。
+0.10.0 采用[机器人软件 10.1.0](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5)作为参照。机器人软件、[Protocol API 等级](https://docs.opentrons.com/python-api/versioning/)、命令 Schema、数据契约和硬件修订分别管理。上游索引涉及 API 2.15–2.31，TypeScript 运行时按 2.31 实现部分虚拟设备行为。参见[运行核心、上游对应关系和覆盖审计](runtime.md)。
 
 ## 选择运行前的硬件准备策略
 
@@ -33,11 +33,11 @@ if (result.ready) {
   const { session } = result
   console.log(session.status) // ready
   await session.run(async context => {
-    const instrument = context.load_instrument('flex_1channel_50', 'left')
+    const instrument = await context.load_instrument({ instrument_name: 'flex_1channel_50', mount: 'left' })
     console.log(instrument.id === flex.pipettes.left.id) // true
     const initial = context.rail_lights_on
-    await context.set_rail_lights(!initial)
-    await context.set_rail_lights(initial)
+    await context.set_rail_lights({ on: !initial })
+    await context.set_rail_lights({ on: initial })
   })
   console.log(session.status, session.history.length) // completed 2
 }
@@ -66,7 +66,7 @@ const flex = new Flex()
 const next = flex.prepare({ kind: 'set', slot: 'B1', part: 'cycler' })
 flex.engine.reconcile(next)
 const context = flex.createProtocolContext()
-const cycler = context.load_module('thermocyclerModuleV2', 'B1')
+const cycler = await context.load_module({ module_name: 'thermocyclerModuleV2', location: 'B1' })
 await cycler.close_lid()
 await cycler.open_lid()
 console.log(cycler === flex.deck.B1.module, cycler.lid_position)

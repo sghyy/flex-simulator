@@ -1,6 +1,6 @@
 {
   "name": "flex-simulator",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -44,7 +44,10 @@
     "test:instruments": "node tests/instrument-display-browser.mjs && node tests/instruments-browser.mjs",
     "test:display": "node tests/deck-editor-browser.mjs",
     "test:browser": "node tests/browser.mjs",
-    "test:graphics": "node tests/graphics-browser.mjs"
+    "test:graphics": "node tests/graphics-browser.mjs",
+    "test:api-docs": "npm run docs:check && npm run docs:api && node tests/api-docs-browser.mjs",
+    "docs:api": "node --experimental-strip-types tools/docs/api.mjs",
+    "docs:check": "node --experimental-strip-types tools/docs/api.mjs --check"
   },
   "dependencies": {
     "three": "0.187.0"

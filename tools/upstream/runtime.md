@@ -28,7 +28,7 @@ import { Flex, memberCapability } from './src/flex/api/flex.ts'
 const flex = new Flex()
 const context = flex.createProtocolContext()
 const before = flex.snapshot()
-await context.set_rail_lights(false)
+await context.set_rail_lights({ on: false })
 console.log(before.railLights, flex.snapshot().railLights)
 console.log(memberCapability('ProtocolContext.set_rail_lights'))
 ```
@@ -50,7 +50,7 @@ console.log(memberCapability('ProtocolContext.set_rail_lights'))
 
 ## 覆盖审计
 
-0.9.0 通过[生成的接口目录](contracts.md)核查声明、版本、状态归属和支持范围。95 个成员有本地子集实现，含实例字段。`npm run contracts:audit` 单独核查签名可赋值性。下方的历史审计采用原型名称口径，两者不能直接相减。
+通过[生成的接口目录](contracts.md)核查声明、版本和状态归属。参见[中文版参考](../../docs/api.md)和[逐项速查表](../../docs/members.md)。`npm run contracts:audit` 核对已开放成员的类型并另行列出与上游完整声明的差异。下方的历史审计采用原型名称口径，两者不能直接相减。
 
 运行 `node --experimental-strip-types tools/upstream/runtime-coverage.mjs report.json` 生成当前清单。对照 48 个类、408 条成员映射、112 种命令结构及 113 个命令名称。静态可见的成员只说明有虚拟接口。需要源码复核的分支保留原标记。只有列入离线参考样例并通过 `npm run upstream:compare` 的具体输入可视为已对照。其余命令保留明确的未支持状态。
 
