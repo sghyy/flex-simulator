@@ -11,6 +11,7 @@ python -m venv .cache/upstream/.venv
 .cache/upstream/.venv/Scripts/python.exe -m pip install -r tools/upstream/reference/requirements.txt
 npm run upstream:reference -- --check
 npm run upstream:reference -- --controls --check
+npm run upstream:reference -- --analyses --check
 npm run upstream:compare
 ```
 
@@ -19,6 +20,23 @@ macOS 和 Linux 使用 `.cache/upstream/.venv/bin/python` 安装依赖。自定�
 `--check` 在内存里重跑并比较[官方结果](../../../tests/reference/official.json)，有差异即失败。省略该参数只写入缓存中的 `reference/10.1.0/official.json`。审阅后使用 `--accept <SHA256>` 重跑，只有结果与审阅摘要一致才会替换仓库中的参考记录。
 
 执行前比对发行包版本和[固定提交](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5) 中 673 份 API 源码与 50 份共享数据 Python 源码。锁文件中的 SHA-256 取自各源码目录下按相对路径升序排列的 `路径 + NUL + Git blob ID + LF` 字节序列，排除打包时生成的 `_version.py`。更换版本要从新提交的 Git 文件树重算，不能单独更新包版本。
+
+## 官方离线分析记录
+
+`--analyses` 使用 [10.1.0 官方分析器](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/cli/analyze.py#L321-L380) 和独立临时配置，仅分析 [8 份固定测试源码](analyses.py)。分析器使用虚拟设备，未访问实机。测试不接收外部文件，浏览器不执行 Python。使用 `--analyses --check` 与[提交的记录](../../../tests/reference/analyses.json)逐字对照。更新时先用 `--analyses` 生成候选，审阅后用 `--analyses --accept <SHA256>` 复跑并确认。
+
+| 样例 | 用途 |
+| --- | --- |
+| `display` | 空机启动、注释、灯光和虚拟等待 |
+| `lid`、`pair` | 空载盖体和两个同型号模块的独立状态，保留载入命令与模块引用 |
+| `timer` | 两个独立任务及其反序引用 |
+| `pause` | 用户确认与后续注释的先后关系。官方分析阶段不实际等待用户 |
+| `csv` | 纯文本输出的名称、列数、标题行、带引号和逗号的文本，以及自动补齐的短行 |
+| `rejected`、`missing` | 分别触发分析失败和缺少必填输入。即使已记录命令全部成功，仍需先检查整份分析的 `result` 和 `errors` |
+
+`csv` 样例不需要输入文件。官方 [CSVCore](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_api/core/engine/csv.py#L26-L40) 会在生成写行命令前用空字符串补齐短行。[分析环境的文件服务](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/resources/file_provider.py#L239-L248) 返回空的 `fileId`。样例原样保留创建结果和三次写入中的空引用，未生成实际 CSV 文件。回放时需要在会话内绑定这个引用。若多个文件共用空引用，单凭该字段无法区分它们。
+
+每个样例保存源码的 SHA-256 和对应的 `analysis`。保留官方命令顺序、`commandType`、`key`、`status`、`params`、`result` 及嵌套错误。每份记录独立将随机 UUID 替换为稳定 UUID，同一标识的各次引用保持一致。时间戳和含本机路径的异常栈不参与比较。记录只供测试离线命令与状态，无法证明网格路径或实机时序。只读检查样例完整性可运行 `python -B tests/reference/test_reference.py`，无需安装官方 Python 包。
 
 ## 空场景控制对照
 

@@ -1,0 +1,767 @@
+{
+  "software": "10.1.0",
+  "commit": "cb3227a0901b52ef7c737ffb530ec492110332c5",
+  "cases": [
+    {
+      "name": "display",
+      "sourceSha256": "2d1eeec13724bca430918a0d82e9132fb8ae9457e3382fcd3ab0e5289f9513fd",
+      "analysis": {
+        "files": [
+          {
+            "name": "display.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "10dd539e-c4f0-5b91-9190-1c747257770a",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "b6e01d18-cb66-5c54-a5b3-7efe179f8c58",
+            "commandType": "comment",
+            "key": "c9cac9dba72ab541665f112752004fbc",
+            "status": "succeeded",
+            "params": {
+              "message": "Display check"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "9f56a622-26b6-5535-b914-4d552f566644",
+            "commandType": "setRailLights",
+            "key": "6db9782e07208940e2e5ea84fff6db3b",
+            "status": "succeeded",
+            "params": {
+              "on": false
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "21070ad9-8d09-56e0-bfb9-16fab44f7814",
+            "commandType": "waitForDuration",
+            "key": "28f0399ba184f7a93670f5bc408924d1",
+            "status": "succeeded",
+            "params": {
+              "seconds": 0.75,
+              "message": "Pause"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "5d7c1996-ff16-50b7-9a87-e84932c3c6ab",
+            "commandType": "setRailLights",
+            "key": "9eb56f948254ff0225b9cced6e85e867",
+            "status": "succeeded",
+            "params": {
+              "on": true
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "lid",
+      "sourceSha256": "4bdc24f6255c63862c9221f151df54ac69e3de33ceece315345b7bcdcbfb16a7",
+      "analysis": {
+        "files": [
+          {
+            "name": "lid.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "3ced7f69-cd84-51b7-8a8b-17e08e402dcd",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "4ada8f99-41a0-5d85-aad7-2b04cb50255a",
+            "commandType": "loadModule",
+            "key": "8511b05ba5565bf0e6dcccd800e2ee23",
+            "status": "succeeded",
+            "params": {
+              "model": "thermocyclerModuleV2",
+              "location": {
+                "slotName": "B1"
+              }
+            },
+            "result": {
+              "moduleId": "b1276596-06c6-5d87-8b25-d24dba49689b",
+              "model": "thermocyclerModuleV2",
+              "serialNumber": "fake-serial-number-f7c821a7-dd99-54fe-b377-0738023e1ae5"
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "758ea1f5-1bc2-5e40-bafb-c67fc2dcd0ce",
+            "commandType": "thermocycler/closeLid",
+            "key": "1fa8b5e4da947c220b65699bd9b98156",
+            "status": "succeeded",
+            "params": {
+              "moduleId": "b1276596-06c6-5d87-8b25-d24dba49689b"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "c47ed024-ddf2-5578-aad7-4e2c0349d10e",
+            "commandType": "thermocycler/openLid",
+            "key": "2ffb56077cfae1dfaa75096e935d542f",
+            "status": "succeeded",
+            "params": {
+              "moduleId": "b1276596-06c6-5d87-8b25-d24dba49689b"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [
+          {
+            "id": "b1276596-06c6-5d87-8b25-d24dba49689b",
+            "model": "thermocyclerModuleV2",
+            "location": {
+              "slotName": "B1"
+            },
+            "serialNumber": "fake-serial-number-f7c821a7-dd99-54fe-b377-0738023e1ae5"
+          }
+        ],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "timer",
+      "sourceSha256": "83d50171233695d20d480c21c3e3d60c3ae30b3c87efc72ef39d1cfdcd696234",
+      "analysis": {
+        "files": [
+          {
+            "name": "timer.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "217904a2-b36e-5a54-9ebe-42175d867f8f",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "d3509cc5-f001-5319-a854-fec1151a8a36",
+            "commandType": "createTimer",
+            "key": "14a12a985e1f95e542d1c743c8b7c92e",
+            "status": "succeeded",
+            "params": {
+              "time": 0.25
+            },
+            "result": {
+              "task_id": "e3185c51-3563-58b1-9e60-02372d525fa6",
+              "time": 0.25
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "f560ff39-c33a-574e-a213-a137cf4e3237",
+            "commandType": "createTimer",
+            "key": "349f429ffb515e9d23ee57e05e1985c1",
+            "status": "succeeded",
+            "params": {
+              "time": 0.5
+            },
+            "result": {
+              "task_id": "8625e928-7052-5a3f-9e15-955133b5268b",
+              "time": 0.5
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "8b753778-26f6-56a8-86dc-c17b64b1ff74",
+            "commandType": "waitForTasks",
+            "key": "1de0f398be7ae32794cf79305ee32899",
+            "status": "succeeded",
+            "params": {
+              "task_ids": [
+                "8625e928-7052-5a3f-9e15-955133b5268b",
+                "e3185c51-3563-58b1-9e60-02372d525fa6"
+              ]
+            },
+            "result": {
+              "task_ids": [
+                "8625e928-7052-5a3f-9e15-955133b5268b",
+                "e3185c51-3563-58b1-9e60-02372d525fa6"
+              ]
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "pair",
+      "sourceSha256": "549e788502fdec63f7dd8bfad9d0a93e863b1a0c9860ca6bd6024d9e0a836a8f",
+      "analysis": {
+        "files": [
+          {
+            "name": "pair.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "0840cf74-dadd-5e21-b651-f69630aa66ee",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "5b8dde3e-3170-5ed1-9f53-557f182aea30",
+            "commandType": "loadModule",
+            "key": "8511b05ba5565bf0e6dcccd800e2ee23",
+            "status": "succeeded",
+            "params": {
+              "model": "heaterShakerModuleV1",
+              "location": {
+                "slotName": "B1"
+              }
+            },
+            "result": {
+              "moduleId": "40709e80-2c93-532e-a4d2-89dab3f27700",
+              "model": "heaterShakerModuleV1",
+              "serialNumber": "fake-serial-number-c885eb6b-e27b-5e79-a3f3-084f2234a8f9"
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "aedda69c-feaa-5c12-845d-3b212f60da5d",
+            "commandType": "loadModule",
+            "key": "b97e4480a1578eb15e73787ba193bdd5",
+            "status": "succeeded",
+            "params": {
+              "model": "heaterShakerModuleV1",
+              "location": {
+                "slotName": "D1"
+              }
+            },
+            "result": {
+              "moduleId": "6a74900f-783b-5c1e-b3e3-929d86c91462",
+              "model": "heaterShakerModuleV1",
+              "serialNumber": "fake-serial-number-a666365d-dcde-5a69-829f-48d6fdaeb500"
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "09168114-4d7d-52b4-b7e2-e40e238778f3",
+            "commandType": "heaterShaker/closeLabwareLatch",
+            "key": "8631b25703135de33bdb025aa0e77143",
+            "status": "succeeded",
+            "params": {
+              "moduleId": "40709e80-2c93-532e-a4d2-89dab3f27700"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "a87bc289-fd47-5c13-8508-a38a3e1cb03d",
+            "commandType": "heaterShaker/closeLabwareLatch",
+            "key": "3f1e23e38d2926478304d94b159477e4",
+            "status": "succeeded",
+            "params": {
+              "moduleId": "6a74900f-783b-5c1e-b3e3-929d86c91462"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "948a80ee-c56d-5a03-afc2-84bbdad26f99",
+            "commandType": "heaterShaker/openLabwareLatch",
+            "key": "dea9d073e8e901f5529e3fa3560bf212",
+            "status": "succeeded",
+            "params": {
+              "moduleId": "40709e80-2c93-532e-a4d2-89dab3f27700"
+            },
+            "result": {
+              "pipetteRetracted": true
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [
+          {
+            "id": "40709e80-2c93-532e-a4d2-89dab3f27700",
+            "model": "heaterShakerModuleV1",
+            "location": {
+              "slotName": "B1"
+            },
+            "serialNumber": "fake-serial-number-c885eb6b-e27b-5e79-a3f3-084f2234a8f9"
+          },
+          {
+            "id": "6a74900f-783b-5c1e-b3e3-929d86c91462",
+            "model": "heaterShakerModuleV1",
+            "location": {
+              "slotName": "D1"
+            },
+            "serialNumber": "fake-serial-number-a666365d-dcde-5a69-829f-48d6fdaeb500"
+          }
+        ],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "pause",
+      "sourceSha256": "1bffdcd3a54e0dd34ad2958bdd1e3ea8996cf835c92d2420958ca6092566a872",
+      "analysis": {
+        "files": [
+          {
+            "name": "pause.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "54e3f4b3-6ce1-57c9-9f56-d0755a54a28f",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "1c4e5077-6383-55c9-b81f-9a8ffb4e8d30",
+            "commandType": "waitForResume",
+            "key": "65f90190cb5d000643094487936972df",
+            "status": "succeeded",
+            "params": {
+              "message": "Confirm preview"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "bba207c1-a2be-5deb-98d2-4782f47d614e",
+            "commandType": "comment",
+            "key": "4ba42ce29bfcf9566aefc2a9ac30f24e",
+            "status": "succeeded",
+            "params": {
+              "message": "Preview confirmed"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "rejected",
+      "sourceSha256": "6d201337626367a308e26cbd68b9ecc62596f51bd6045467e4abbf498554abf5",
+      "analysis": {
+        "files": [
+          {
+            "name": "rejected.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "not-ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "2de0d9cf-bff3-557a-aaae-4bf8e33caa5b",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "959b70fa-c44c-5e89-a0b6-66d08ce30616",
+            "commandType": "comment",
+            "key": "c9cac9dba72ab541665f112752004fbc",
+            "status": "succeeded",
+            "params": {
+              "message": "Expected analysis failure"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [
+          {
+            "id": "881ef6d1-13ae-5100-bc85-8720e7eba259",
+            "isDefined": false,
+            "errorType": "ExceptionInProtocolError",
+            "errorCode": "4000",
+            "detail": "ValueError [line 5]: Reference rejected",
+            "errorInfo": {},
+            "wrappedErrors": [
+              {
+                "id": "881ef6d1-13ae-5100-bc85-8720e7eba259",
+                "isDefined": false,
+                "errorType": "PythonException",
+                "errorCode": "4000",
+                "detail": "ValueError: Reference rejected",
+                "errorInfo": {
+                  "args": "('Reference rejected',)",
+                  "class": "ValueError"
+                },
+                "wrappedErrors": []
+              }
+            ]
+          }
+        ],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "missing",
+      "sourceSha256": "f97ae7b85916375a321786522163db2851bcc1b66c51c99851cef3f5f97d1e14",
+      "analysis": {
+        "files": [
+          {
+            "name": "missing.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "parameter-value-required",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [
+          {
+            "displayName": "Notes",
+            "variableName": "notes",
+            "type": "csv_file"
+          }
+        ],
+        "commands": [
+          {
+            "id": "540f5b06-bf44-56b0-86df-61f363cf7566",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [
+          {
+            "id": "b5db068c-b482-5f83-a5c0-a68b03f87cbe",
+            "isDefined": false,
+            "errorType": "ExceptionInProtocolError",
+            "errorCode": "4000",
+            "detail": "RuntimeParameterRequired [line 7]: Error 4010 RUNTIME_PARAMETER_VALUE_REQUIRED (RuntimeParameterRequired): CSV parameter needs to be set to a file for full analysis or run.",
+            "errorInfo": {},
+            "wrappedErrors": [
+              {
+                "id": "b5db068c-b482-5f83-a5c0-a68b03f87cbe",
+                "isDefined": false,
+                "errorType": "RuntimeParameterRequired",
+                "errorCode": "4010",
+                "detail": "CSV parameter needs to be set to a file for full analysis or run.",
+                "errorInfo": {},
+                "wrappedErrors": []
+              }
+            ]
+          }
+        ],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "csv",
+      "sourceSha256": "6551726b82ea10099bc9b8d4360b8b852341643c2112e0e84f8d0a48d2570559",
+      "analysis": {
+        "files": [
+          {
+            "name": "csv.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "35955eb6-b132-5d5e-8d0b-65a6d5eb7a5f",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "4572f3e1-3c36-595f-a8dc-9536ed452e4f",
+            "commandType": "createCSV",
+            "key": "4a9c5eae22215e4251c40753ec8ff024",
+            "status": "succeeded",
+            "params": {
+              "fileName": "Notes",
+              "columns": 2
+            },
+            "result": {
+              "fileId": "",
+              "columns": 2
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "1193fc71-9b29-501b-94c4-76dc07122670",
+            "commandType": "csvWriteRow",
+            "key": "ffa176884f4d51f043b2dbfa8f5b01c9",
+            "status": "succeeded",
+            "params": {
+              "fileId": "",
+              "rowData": [
+                "Name",
+                "Note"
+              ]
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "6f2fe9c8-5e30-5baf-8f55-e5325b7e8643",
+            "commandType": "csvWriteRow",
+            "key": "d596e8919afd069f7e9ee37668ecfa34",
+            "status": "succeeded",
+            "params": {
+              "fileId": "",
+              "rowData": [
+                "Preview",
+                "Text, \"quoted\""
+              ]
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "c8bdcced-76e3-5196-9c75-bf09eddaa64b",
+            "commandType": "csvWriteRow",
+            "key": "fe5dd7247a392c06e8f23a14f6429f0b",
+            "status": "succeeded",
+            "params": {
+              "fileId": "",
+              "rowData": [
+                "Short",
+                ""
+              ]
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    }
+  ]
+}
