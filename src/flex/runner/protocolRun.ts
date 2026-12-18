@@ -1,16 +1,17 @@
-import { HeaterShakerContext, InstrumentContext, type Flex } from '../api/flex.ts'
+import { runSequence,previewAnalysis } from '../commands/analysis.ts'
+import type { Flex } from '../api/flex.ts'
 import type { RunSession } from './runSession.ts'
 import { hardwareRequirements } from '../runtime/runSetup.ts'
 import {
-  analyzeDemo,
-  catalog,
+  checkedAnalysis,
   compareSetup,
-  defaults,
-  parameters,
+  defaultValues,
   stageLayout,
+  projectedLayout,
   validValue,
   type Values,
-  type DemoAnalysis,
+  type ProtocolAnalysis,
+  type ProtocolSource,
 } from '../runtime/protocolCatalog.ts'
 import type { ProtocolAction, ProtocolRecord, ProtocolView, RunOutcome } from '../runtime/protocolView.ts'
 
@@ -20,30 +21,30 @@ type Host = {
   strategy?: () => ProtocolView['strategy']
   refresh?: () => void
   refreshModels?: () => void
+  clearAttachedTips?: () => Promise<void>
   canUndo?: () => boolean
   undo?: () => Promise<boolean>
   storage?: Store
   tab?: Store
   frame?: () => Promise<void>
 }
-const key = 'flex.on-device.' + catalog.id + '.v1'
 const outcomes = ['completed', 'failed', 'stopped']
-const validRecord = (r: ProtocolRecord) =>
+const validRecord = (r: ProtocolRecord, title: string) =>
   r &&
   typeof r.runId === 'string' &&
-  r.title === catalog.title &&
+  r.title === title &&
   outcomes.includes(r.result) &&
   [r.startedAt, r.endedAt, r.elapsedMs, r.completed, r.total].every((n) => Number.isFinite(n) && n >= 0) &&
   r.completed <= r.total &&
   (r.error === undefined || typeof r.error === 'string')
-function load(store?: Store) {
+function load(key: string, store?: Store) {
   try {
     return JSON.parse(store?.getItem(key) ?? 'null')
   } catch {
     return null
   }
 }
-function save(store: Store | undefined, data: unknown) {
+function save(key: string, store: Store | undefined, data: unknown) {
   try {
     store?.setItem(key, JSON.stringify(data))
   } catch {
@@ -52,30 +53,32 @@ function save(store: Store | undefined, data: unknown) {
 }
 const code = (e: unknown) => (e instanceof Error ? (e.name === 'Error' ? e.message : e.name) : 'UnknownError')
 
-export function createProtocolRun(flex: Flex, host: Host = {}) {
+export function createProtocolRun(flex: Flex, catalog: ProtocolSource, host: Host = {}) {
+  const defaults = defaultValues(catalog)
+  const key = 'flex.protocol.v2.' + catalog.id
   const engine = flex.engine
   const refresh = () => host.refresh?.()
   const strategy = () => host.strategy?.() ?? 'simulate'
   const text = (zh: string, en: string) => (host.zh?.() ? zh : en)
-  const cached = load(host.storage)
+  const cached = load(key, host.storage)
   let pinned = cached?.pinned === true
   let history: readonly ProtocolRecord[] = Object.freeze(
-    Array.isArray(cached?.history) ? cached.history.filter(validRecord).slice(0, 10).map(Object.freeze) : [],
+    Array.isArray(cached?.history) ? cached.history.filter((r: ProtocolRecord) => validRecord(r, catalog.title)).slice(0, 10).map(Object.freeze) : [],
   )
-  const persist = () => save(host.storage, { pinned, history })
+  const persist = () => save(key, host.storage, { pinned, history })
   // Only this tab may mark its own unfinished preview as interrupted on reload.
-  const interrupted = load(host.tab)
+  const interrupted = load(key, host.tab)
   if (
-    validRecord(interrupted) &&
+    validRecord(interrupted, catalog.title) &&
     interrupted.result === 'stopped' &&
     !history.some((r) => r.runId === interrupted.runId)
   ) {
     history = Object.freeze([Object.freeze(interrupted), ...history].slice(0, 10))
     persist()
   }
-  save(host.tab, null)
+  save(key, host.tab, null)
   let values: Values = defaults
-  let analysis: DemoAnalysis | undefined = analyzeDemo(values)
+  let analysis: ProtocolAnalysis | undefined
   let phase: ProtocolView['phase'] = 'idle',
     busy = false,
     message = '',
@@ -87,36 +90,20 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
   let session: RunSession | undefined
   let preview = flex.assembly
   let stopWatching: (() => void) | undefined
-  let labels: ProtocolView['steps'] = [],
-    labelLanguage: boolean | undefined
+  let labels: ProtocolView['steps'] = []
   let serial = 0
   const held = () =>
-    [flex.pipettes.left, flex.pipettes.right].find(
-      (tool): tool is InstrumentContext => tool instanceof InstrumentContext && tool.has_tip,
-    )
-  const leftovers = () => engine.hasMissingTips || !!held()
-  function reanalyze() {
+    ['left', 'right'].some((mount) => {
+      const tool = engine.devices.at(mount)
+      return tool && engine.devices.spatial.heldTips(tool).length > 0
+    })
+  const leftovers = () => engine.hasMissingTips || held()
+  function invalidate() {
     labels = []
     message = ''
-    try {
-      analysis = analyzeDemo(values)
-    } catch (e) {
-      analysis = undefined
-      message = code(e)
-    }
+    analysis = undefined
   }
   function notice() {
-    if (message.startsWith('UnsupportedParameter:')) {
-      const p = parameters(values, !!host.zh?.()).find((p) => p.key === message.split(':')[1])
-      return (
-        (p?.name ?? '') +
-        ' · ' +
-        text(
-          '此演示仅支持该项的默认值。可修改循环次数或读板仪。',
-          'Use the default here. Cycles and the plate reader can be changed.',
-        )
-      )
-    }
     if (message === 'InvalidParameters') return text('参数无效，请检查输入。', 'Check the parameter values.')
     if (message === 'StaleLayout')
       return text('装配已变化，请重新检查。', 'Configuration changed. Check again.')
@@ -124,11 +111,7 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
       return text('装配加载失败，请重试。', 'Could not load this layout. Try again.')
     if (message === 'DeviceBusy') return text('设备正在执行其他动作。', 'The device is busy.')
     if (message) return message
-    if (phase === 'waiting')
-      return text(
-        '读板演示结束，无测量数据。点击继续。',
-        'Reader preview finished. No measurements. Tap Resume.',
-      )
+    if (phase === 'waiting') return session?.prompt || text('请确认后继续。', 'Tap Resume to continue.')
     if (phase === 'setup') {
       if (leftovers()) return text('重新运行前请重置吸头。', 'Reset tips before starting another run.')
       if ((session && !session.ready) || preview !== flex.assembly)
@@ -136,21 +119,15 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
       if (!session)
         return strategy() === 'verify'
           ? text(
-              '当前配置与演示不符。请先调整配置。',
+              '当前配置与协议不符。请先调整配置。',
               'The configuration does not match. Adjust the layout first.',
             )
-          : text('请核对并应用本次演示配置。', 'Review and apply the demo layout.')
+          : text('请核对并应用本次协议配置。', 'Review and apply the protocol layout.')
     }
     return ''
   }
   function read(): ProtocolView {
     const zh = !!host.zh?.()
-    if (analysis && (!labels.length || labelLanguage !== zh)) {
-      labels = Object.freeze(
-        analysis.steps.map((b) => Object.freeze({ key: b.key, label: zh ? b.zh : b.en })),
-      )
-      labelLanguage = zh
-    }
     const hasTips = leftovers()
     const ready =
       phase === 'setup' &&
@@ -163,20 +140,14 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
       id: catalog.id,
       title: catalog.title,
       author: catalog.author,
-      api: catalog.source.api,
+      api: catalog.api,
       pinned,
-      description:
-        catalog.displayName +
-        ' · ' +
-        text(
-          '离线机械演示，不执行实验或生成测量结果。',
-          'Offline motion preview. No experiment or measurement results.',
-        ),
-      params: parameters(values, zh),
+      description: catalog.description,
+      params: catalog.parameters.map((p) => ({ ...p, value: values[p.key] })),
       rows: analysis ? compareSetup(analysis.layout, flex.assembly, zh) : [],
       liquids: [],
       strategy: strategy(),
-      supported: !!analysis,
+      supported: message !== 'InvalidParameters',
       ready,
       busy,
       doorOpen: engine.motion.door > 0,
@@ -200,6 +171,7 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
   async function check() {
     unbind()
     preview = flex.assembly
+    if (analysis) analysis=projectedLayout(analysis,preview,!!flex.frameCapture)
     if (!analysis || leftovers() || !compareSetup(analysis.layout, preview, false).every((r) => r.match))
       return
     const result = await flex.prepareRun(hardwareRequirements(preview), 'verify', preview)
@@ -220,7 +192,7 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
       completed: session?.history.filter((r) => r.status === 'succeeded').length ?? 0,
       total: analysis!.steps.length,
       analysisId: analysis!.analysisId,
-      parameters: analysis!.params,
+      parameters: values,
       ...(error ? { error } : {}),
     })
   }
@@ -235,24 +207,13 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
     stopWatching?.()
     stopWatching = undefined
     progress()
-    let result: RunOutcome =
+    const result: RunOutcome =
       owner.status === 'completed' ? 'completed' : owner.status === 'stopped' ? 'stopped' : 'failed'
-    const shaker = engine.devices.at('C1')
-    if (shaker instanceof HeaterShakerContext && shaker.current_speed) {
-      phase = 'stopping'
-      refresh()
-      try {
-        await shaker.deactivate_shaker()
-      } catch (e) {
-        result = 'failed'
-        error = code(e)
-      }
-    }
     message = result === 'failed' ? (error ?? 'RunFailed') : ''
     const entry = record(result, message || undefined)
     history = Object.freeze([entry, ...history].slice(0, 10))
     persist()
-    save(host.tab, null)
+    save(key, host.tab, null)
     phase = result
     refresh()
   }
@@ -264,7 +225,7 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
     startedMs = engine.now
     phase = 'running'
     index = elapsedMs = 0
-    save(host.tab, record('stopped', 'Interrupted'))
+    save(key, host.tab, record('stopped', 'Interrupted'))
     stopWatching = owner.subscribe(() => {
       const status = owner.status
       if (status === 'waiting' || status === 'paused' || status === 'running' || status === 'stopping') {
@@ -275,25 +236,11 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
         }
       }
     })
-    const work = owner.run(async () => {
-      for (const slot of Object.keys(plan.layout)) {
-        const item = engine.devices.at(slot)
-        if (!item || item.part !== plan.layout[slot]) throw new Error('StaleLayout')
-        owner.bind(item, slot)
-      }
-      for (const [i, b] of plan.steps.entries()) {
-        if (!owner.active) throw new Error('RunClosed')
-        const item = b.subject ? engine.devices.at(b.subject) : undefined
-        if (b.subject && !item) throw new Error('MissingSubject')
-        index = i
-        progress()
-        const command = item ? { ...b.command, id: item.id } : b.command
-        // Persist only the last completed boundary, never a speculative endpoint.
-        if (host.tab && i > 0) save(host.tab, record('stopped', 'Interrupted'))
-        const pending = owner.execute(command)
-        refresh()
-        await pending
-      }
+    const work = runSequence(owner,plan.steps,(i)=>{
+      index = i
+      progress()
+      if (host.tab && i > 0) save(key, host.tab, record('stopped', 'Interrupted'))
+      refresh()
     })
     refresh()
     void work.then(
@@ -332,7 +279,7 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
       return
     }
     if (phase === 'idle' && (type === 'set' || type === 'reset')) {
-      if (type === 'set' && !validValue(action.key, action.value)) {
+      if (type === 'set' && !validValue(catalog.parameters.find((p) => p.key === action.key), action.value)) {
         analysis = undefined
         labels = []
         message = 'InvalidParameters'
@@ -340,7 +287,7 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
         return
       }
       values = type === 'set' ? Object.freeze({ ...values, [action.key]: action.value }) : defaults
-      reanalyze()
+      invalidate()
       refresh()
       return
     }
@@ -351,7 +298,7 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
     ) {
       unbind()
       if (type !== 'again') values = defaults
-      reanalyze()
+      invalidate()
       index = elapsedMs = 0
       runId = ''
       phase = 'idle'
@@ -359,7 +306,7 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
       return
     }
     if (type === 'analyze') {
-      if (phase !== 'idle' || !analysis) return
+      if (phase !== 'idle' || message === 'InvalidParameters') return
       phase = 'analyzing'
       runId = Date.now().toString(36) + '-' + ++serial + '-' + Math.random().toString(36).slice(2, 10)
     } else if (type === 'clearTips') {
@@ -371,6 +318,10 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
     try {
       if (type === 'analyze') {
         await host.frame?.()
+        analysis = checkedAnalysis(catalog.analyze(values))
+        labels = Object.freeze(analysis.steps.map(({ request, label }, i) =>
+          Object.freeze({ key: request.key ?? String(i), label }),
+        ))
         phase = 'setup'
       }
       if (type === 'apply') {
@@ -378,24 +329,29 @@ export function createProtocolRun(flex: Flex, host: Host = {}) {
         if (preview !== flex.assembly) throw new Error('StaleLayout')
         const layout = analysis!.layout
         if (!compareSetup(layout, preview, false).every((r) => r.match))
-          await flex.applyProtocolLayout(preview, stageLayout(layout, preview))
+          await flex.applyProtocolLayout(preview,analysis!.origin
+            ? previewAnalysis(preview,analysis!.origin,!!flex.frameCapture).next
+            : stageLayout(layout,preview))
       }
       if (type === 'undo' && host.canUndo?.()) {
         unbind()
         if (!(await host.undo?.())) throw new Error('LayoutNotApplied')
       }
       if (type === 'clearTips') {
-        const tool = held()
-        if (tool) {
-          const location = await flex.createProtocolContext().load_waste_chute()
-          await tool.drop_tip({ location })
+        if (held()) {
+          if (!host.clearAttachedTips) throw new Error('TipsStillAttached')
+          await host.clearAttachedTips()
         }
         engine.resetTipRacks()
         host.refreshModels?.()
       }
       if (phase === 'setup') await check()
     } catch (e) {
-      if (phase === 'analyzing') phase = 'idle'
+      if (phase === 'analyzing') {
+        phase = 'idle'
+        runId = ''
+        invalidate()
+      }
       message = code(e)
     } finally {
       busy = false

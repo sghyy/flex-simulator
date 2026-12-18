@@ -1,3 +1,6 @@
+import { parseRequest, type DeviceRequest } from '../commands/request.ts'
+import { translate } from '../commands/translate.ts'
+export type { DeviceRequest } from '../commands/request.ts'
 import { projectStep, type Animation, type Projection } from './projection.ts'
 export type { Animation, Projection } from './projection.ts'
 import type { Device, Devices } from '../runtime/devices.ts'
@@ -63,7 +66,15 @@ export class Engine {
     })
   }
   get session() { return this.access.view }
-  get continuousPending() { return this.state.effects.hasContinuous(this.devices, this.now) }
+  get continuousMotion() { return this.state.effects.hasContinuous(this.devices, this.now) }
+  get identifyingTower() {
+    // The vacuum module GLB contains the manifold only. A logical pulse
+    // there has no visible emitter and must not keep the renderer awake.
+    for (const device of this.state.identifications.keys()) if (device.part === 'stacker') return true
+    return false
+  }
+  identification(device: Device) { return this.state.identifications.get(device) }
+  get continuousPending() { return this.continuousMotion || this.identifyingTower }
   orbitTurns(device: Device) { return this.state.effects.orbitTurns(device, this.now) }
   shakerStatus(id: string) {
     const device = this.devices.byId(id)
@@ -82,7 +93,7 @@ export class Engine {
   }
   // A synchronous command may already have committed before its promise's
   // continuation runs. Each queued entry has a unique frozen input object.
-  private lastCommit?: Readonly<{ input: Command; result?: string }>
+  private lastCommit?: Readonly<{ input: Command; result?: string; receipt?: Trace['result'] }>
   committed(input: Command) {
     return this.lastCommit?.input === input ? this.lastCommit : undefined
   }
@@ -158,6 +169,8 @@ export class Engine {
     }
     this.changed()
   }
+  get statusBarAnimation() { return this.state.statusBarAnimation }
+  get statusBarRevision() { return this.state.statusBarRevision }
   get railLights() {
     return this.state.lights
   }
@@ -424,7 +437,17 @@ export class Engine {
     this.finish()
   }
 
-  async execute(command: Command, owner?: Owner) {
+  // Public command boundary. The planner's Command is an internal representation,
+  // shared with pre-existing callers that already hold validated instance handles.
+  async submit(input: DeviceRequest): Promise<string | undefined> {
+    this.access.check()
+    return this.execute(translate(parseRequest(input),this.devices,false))
+  }
+  async execute(command: Command, owner?: Owner): Promise<string | undefined> {
+    if (Object.hasOwn(command,'params')) {
+      if (owner) throw new CommandError('InvalidSessionCommand')
+      return this.submit(command as unknown as DeviceRequest)
+    }
     this.access.check(owner)
     if (owner && owner.kind !== 'run') throw new CommandError('InvalidSessionCommand')
     if (this.busy || this.editing || (!owner && this.blocked)) throw new CommandError('DeviceBusy')
@@ -437,7 +460,7 @@ export class Engine {
         trace, steps, duration, clips: [], started: this.now, elapsed: 0, paused: false,
         commit: () => {
           result = plan.commit()
-          if (runId) this.lastCommit = Object.freeze({ input: command, result })
+          if (runId) this.lastCommit = Object.freeze({ input: command, result, receipt:trace.result })
         },
         resolve, reject,
       }

@@ -31,6 +31,14 @@ export type CatalogNav = Actions & {
   expanded: boolean
 }
 
+export function quickButton(p: Painter, start: () => void) {
+  const { t, box, label, glyph, add } = p
+  box(706, 504, 294, 72, BLUE, 36)
+  label(t('Quick transfer', '快速转移'), 764, 540, 28, WHITE, 600, 210)
+  glyph('plus', 741, 540, 36, WHITE)
+  add(706, 504, 294, 72, start)
+}
+
 export function dashboard(p: Painter, v: ProtocolView, a: CatalogNav, sort: number) {
   const { t, label, multi, box, add, glyph } = p
   const pinned = v.pinned
@@ -44,12 +52,7 @@ export function dashboard(p: Painter, v: ProtocolView, a: CatalogNav, sort: numb
     multi(v.title, 60, 246, 264, 22, INK, 600, 3)
     add(40, 188, 304, 116, view, hold)
   }
-  // ProtocolDashboard excludes pinned entries from the sorted table. The
-  // simulator currently ships exactly one catalog entry.
-  box(706, 504, 294, 72, BLUE, 36)
-  label(t('Quick transfer', '快速转移'), 764, 540, 28, WHITE, 600, 210)
-  glyph('plus', 741, 540, 36, WHITE)
-  add(706, 504, 294, 72, a.quick)
+  quickButton(p, a.quick)
   if (pinned) return
   const titles = [t('Protocol Name', '协议名称'), t('Last Run', '上次运行'), t('Date Added', '添加日期')]
   const columns = [40, 557, 749]
@@ -75,7 +78,7 @@ export function dashboard(p: Painter, v: ProtocolView, a: CatalogNav, sort: numb
     400,
     170,
   )
-  label(t('Built-in', '内置'), 765, y + 38, 22, MUTED, 400, 201)
+  label('—', 765, y + 38, 22, MUTED, 400, 201)
   add(40, y, 944, 76, view, hold)
 }
 
@@ -308,7 +311,7 @@ export function details(p: Painter, v: ProtocolView, a: CatalogNav, tab: number)
       label(t('Author: ', '作者：') + v.author, 40, y + 23, 22, INK, 600, 944)
       description.forEach((s, i) => label(s, 40, y + 54 + i * 28, 22, INK, 400, 944))
       let left = 40
-      for (const text of [t('Date added: Built-in', '添加日期：内置'), 'Protocol API ' + v.api]) {
+      for (const text of [t('Date added: —', '添加日期：—'), 'Protocol API ' + v.api]) {
         const w = p.width(text, 22, 400) + 24
         box(left, y + body, w, 44, PANEL, 8)
         label(text, left + 12, y + body + 22, 22, MUTED, 400)

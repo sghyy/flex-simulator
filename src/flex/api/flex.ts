@@ -1,8 +1,10 @@
+import {frameOptions} from '../commands/capture.ts'
+import type { DeviceRequest } from '../commands/request.ts'
 import { Device, Devices, definitionFor, robotGeometry } from '../runtime/devices.ts'
 import { change, type Assembly, type Change } from '../runtime/assembly.ts'
 import { CommandError, Engine, type Command, type Projection } from '../engine/engine.ts'
 import {
-  Task, ownsTask, ModuleContext, MagneticBlockContext, FlexStackerContext, TemperatureModuleContext,
+  moduleControl, Task, ownsTask, ModuleContext, MagneticBlockContext, FlexStackerContext, TemperatureModuleContext,
   VacuumModuleContext, ThermocyclerContext, HeaterShakerContext, AbsorbanceReaderContext,
 } from './modules.ts'
 import { API_VERSION, Liquid, type LiquidOptions } from './values.ts'
@@ -66,6 +68,9 @@ export class RobotContext {
     this.engine = engine
     this.session = session
   }
+  private submit(request:DeviceRequest) {
+    return this.session ? this.session.submit(request) : this.engine.submit(request)
+  }
   private perform(command: Command) {
     return this.session ? this.session.execute(command) : this.engine.execute(command)
   }
@@ -106,16 +111,16 @@ export class RobotContext {
     return this.engine.motion
   }
   home() {
-    return this.perform({ commandType: 'home' })
+    return this.submit({ commandType: 'home', params:{} })
   }
   maintenance(position: 'front' | 'front96' | 'lower96') {
     return this.perform({ commandType: 'calibration/moveToMaintenancePosition', position })
   }
   open_door() {
-    return this.perform({ commandType: 'simulator/openDoor' })
+    return this.submit({ commandType: 'simulator/openDoor', params:{} })
   }
   close_door() {
-    return this.perform({ commandType: 'simulator/closeDoor' })
+    return this.submit({ commandType: 'simulator/closeDoor', params:{} })
   }
   open_gripper_jaw() {
     return this.jaw('robot/openGripperJaw')
@@ -124,10 +129,10 @@ export class RobotContext {
     if (force != null) return Promise.reject(new CommandError('UnsupportedForce'))
     return this.jaw('robot/closeGripperJaw')
   }
-  private async jaw(commandType: string) {
+  private async jaw(commandType: 'robot/openGripperJaw' | 'robot/closeGripperJaw') {
     const grip = this.engine.devices.at('extension')
     if (!grip) throw new CommandError('GripperNotAttached')
-    await this.perform({ commandType, id: grip.id })
+    await this.submit({commandType,params:{}})
   }
 }
 
@@ -152,6 +157,7 @@ export class Flex {
         id: run.id,
         status: run.status,
         bindings: Object.freeze(run.bindings),
+        files: run.outputFiles,
         commands: Object.freeze(run.history),
       }),
     })
@@ -240,7 +246,7 @@ export class Flex {
       if (strategy === 'verify') return { strategy, changes, ready: false, changed: false }
       await this.applyProtocolLayout(initial, next)
     }
-    const session = new RunSession(this.engine, (owner) => new ProtocolContext(this, owner, parameters))
+    const session = new RunSession(this.engine, (owner) => new ProtocolContext(this, owner, parameters),this.frameCapture)
     this.prepared = session
     // The 0.7 live context preserves object identity for interactive callers.
     // Formal runs use session.context with run-bound handles and a queue.
@@ -321,8 +327,10 @@ export class ProtocolContext {
         if (key === 'bindLabware' && target instanceof ModuleContext)
           return (ware: Labware) => context.bindLabware(ware)
         if (key === 'run')
-          return (commandType: string, fields = {}) =>
-            context.dispatch({ ...fields, commandType, id: commandType === 'home' || commandType === 'waitForTasks' ? undefined : target.id })
+          return (commandType: string, fields:Partial<Command> = {}) => {
+            const request=target instanceof ModuleContext ? moduleControl(target.id,commandType,fields) : undefined
+            return context.dispatch(request ?? { ...fields, commandType, id: commandType === 'home' || commandType === 'waitForTasks' ? undefined : target.id })
+          }
         const value = Reflect.get(target, key, preferences && key !== 'state' ? receiver : target)
         if (typeof value === 'function') return value.bind(receiver)
         return value
@@ -332,11 +340,16 @@ export class ProtocolContext {
   private ensureOpen() {
     if (this.session?.done) throw new CommandError('RunClosed')
   }
-  private async dispatch(command: Command) {
-    const result = await (this.session ? this.session.execute(command) : this.flex.engine.execute(command))
+  private async dispatch(command: Command | DeviceRequest) {
+    const result = 'params' in command
+      ? await (this.session ? this.session.submit(command) : this.flex.engine.submit(command))
+      : await (this.session ? this.session.execute(command) : this.flex.engine.execute(command))
     if (this.watching) {
       const prefix = this.groups.map(g => g.name + ' / ').join('')
-      this.log.push(prefix + (command.message || command.commandType))
+      const message = 'params' in command
+        ? ('message' in command.params ? command.params.message : undefined)
+        : command.message
+      this.log.push(prefix + (message || command.commandType))
     }
     return result
   }
@@ -346,6 +359,7 @@ export class ProtocolContext {
   get params() { return this.inputs }
   private readonly images = new Map<string, Uint8Array>()
   get captured_images() {
+    if (this.session) return this.session.capturedImages
     return Object.freeze(Object.fromEntries([...this.images].map(([name,bytes]) => [name,bytes.slice()])))
   }
   async capture_image(options: CaptureOptions = {}) {
@@ -357,6 +371,16 @@ export class ProtocolContext {
     if ([zoom,contrast,brightness,saturation].some(v => v != null)) throw new CommandError('UnsupportedCameraOption')
     if (resolution && (resolution.length !== 2 || resolution.some(n => !Number.isInteger(n) || n < 1 || n > 4096)))
       throw new CommandError('InvalidResolution')
+    if (this.session) {
+      if (filename!=null && Object.hasOwn(this.session.capturedImages,filename)) throw new CommandError('InvalidFilename')
+      const request={commandType:'captureImage' as const,params:{
+        ...(resolution!=null && {resolution}),...(filename!=null && {fileName:filename}),
+      }}
+      frameOptions(request)
+      if (home_before) await this.home()
+      await this.session.submit(request)
+      return
+    }
     const key = filename ?? 'view-' + (this.images.size + 1) + '.png'
     if (!key.trim() || /[\\/\0]/.test(key) || this.images.has(key)) throw new CommandError('InvalidFilename')
     if (home_before) await this.home()
@@ -370,8 +394,32 @@ export class ProtocolContext {
     this.ensureOpen()
     if (this.files.has(options.filename)) throw new CommandError('DuplicateFilename')
     const csv = new CSVContext(options)
-    this.files.set(csv.filename, csv)
-    return csv
+    const session=this.session
+    if (!session) {
+      this.files.set(csv.filename,csv)
+      return csv
+    }
+    const columns=options.columns ?? csv.rows[0].length
+    const fileId=await session.submit({commandType:'createCSV',params:{fileName:csv.filename,columns}})
+    if (!fileId) throw new CommandError('CSVFileNotFoundError')
+    const write=async (row:readonly string[])=>{
+      await session.submit({commandType:'csvWriteRow',params:{fileId,rowData:row}})
+    }
+    if (csv.rows.length) await write(csv.rows[0])
+    const handle=new Proxy(csv,{
+      get(target,key){
+        if(key==='write_row') return async ({row}:{row:readonly string[]})=>{
+          if (!Array.isArray(row) || row.length!==columns || row.some(c=>typeof c!=='string'))
+            throw new CommandError('InvalidCSVRow')
+          const copy=row.slice()
+          await write(copy)
+          await target.write_row({row:copy})
+        }
+        return Reflect.get(target,key)
+      }
+    })
+    this.files.set(csv.filename,handle)
+    return handle
   }
   async define_liquid(options: LiquidOptions) {
     this.ensureOpen()
@@ -458,19 +506,18 @@ export class ProtocolContext {
   }
   async set_rail_lights(options: {on: boolean} | boolean) {
     const on = typeof options === 'boolean' ? options : options.on
-    await this.dispatch({ commandType: 'setRailLights', on })
+    await this.dispatch({ commandType: 'setRailLights', params:{on} })
   }
   async delay({ seconds = 0, minutes = 0, msg }: { seconds?: number; minutes?: number; msg?: string | null } = {}) {
     if (!Number.isFinite(seconds) || !Number.isFinite(minutes) || seconds < 0 || minutes < 0)
       throw new CommandError('InvalidDuration')
     await this.dispatch({
       commandType: 'waitForDuration',
-      durationMs: seconds * 1000 + minutes * 60000,
-      ...(msg == null ? {} : { message: msg }),
+      params: {seconds:seconds + minutes * 60, ...(msg == null ? {} : {message:msg})},
     })
   }
   async create_timer({ seconds }: { seconds: number }) {
-    const id = await this.dispatch({ commandType: 'createTimer', durationMs: seconds * 1000 })
+    const id = await this.dispatch({ commandType: 'createTimer', params:{time:seconds} })
     const timer = id && this.flex.engine.clock.task(id)
     if (!timer) throw new CommandError('ExpiredTimer')
     return new Task(timer)
@@ -482,16 +529,16 @@ export class ProtocolContext {
       tasks.some((t) => !(t instanceof Task) || !ownsTask(t, this.flex.engine.clock))
     )
       throw new CommandError('InvalidTasks')
-    await this.dispatch({ commandType: 'waitForTasks', taskIds: tasks.map((t) => t.id) })
+    await this.dispatch({ commandType: 'waitForTasks', params:{task_ids:tasks.map((t) => t.id)} })
   }
   async comment(options: {msg: string} | string) {
     const message = typeof options === 'string' ? options : options.msg
-    await this.dispatch({ commandType: 'comment', message })
+    await this.dispatch({ commandType: 'comment', params:{message} })
   }
   async pause(options: {msg?: string | null} | string = {}) {
     const message = typeof options === 'string' ? options : options.msg ?? ''
     if (!this.session) throw new CommandError('RunRequired')
-    await this.dispatch({ commandType: 'waitForResume', message })
+    await this.dispatch({ commandType: 'waitForResume', params:{message} })
   }
   async resume() {
     if (!this.session) throw new CommandError('RunRequired')
@@ -621,7 +668,7 @@ export class ProtocolContext {
     await this.dispatch({ commandType: 'moveLabware', id: labware.id, destination: target })
   }
   async home() {
-    await this.dispatch({ commandType: 'home' })
+    await this.dispatch({ commandType: 'home', params:{} })
   }
   get loaded_modules() {
     return this.bindings(this.modules)

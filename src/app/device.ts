@@ -1,4 +1,4 @@
-import { Flex, AbsorbanceReaderContext, HeaterShakerContext, ThermocyclerContext } from '../flex/api/flex.ts'
+import { Flex } from '../flex/api/flex.ts'
 import { jointValue } from '../flex/engine/engine.ts'
 import type { Assembly } from '../flex/runtime/assembly.ts'
 import { OperatorSession } from '../flex/sessions/operator.ts'
@@ -11,13 +11,13 @@ export function createDevice(assembly: Assembly, inputLocked: () => boolean = ()
   engine.bindInputGuard(inputLocked)
   const operator = new OperatorSession(engine)
   function modules() {
-    return flex.modules
+    return engine.devices.modules
       .filter(m => ['cycler', 'shaker', 'reader'].includes(m.part))
       .map(m => ({
         id: m.id, slot: m.mount, part: m.part, open: jointValue(m) === 1,
         busy: engine.blocked, unknown: m.state.labware_latch_status === 'unknown',
         occupied: m.part === 'reader' && !!flex.assembly[m.mount + '+'],
-        disabled: m.part === 'reader' && (!flex.gripper || (!m.state.is_lid_on && !!flex.assembly[m.mount + '+'])),
+        disabled: m.part === 'reader' && (!engine.devices.at('extension') || (!m.state.is_lid_on && !!flex.assembly[m.mount + '+'])),
       }))
       .sort((a, b) => a.slot.localeCompare(b.slot))
   }
@@ -25,10 +25,15 @@ export function createDevice(assembly: Assembly, inputLocked: () => boolean = ()
     const device = engine.devices.byId(id)
     if (!device) throw new Error('Detached hardware instance')
     const open = jointValue(device) === 1
-    if (device instanceof ThermocyclerContext || device instanceof AbsorbanceReaderContext)
-      return open ? device.close_lid() : device.open_lid()
-    if (device instanceof HeaterShakerContext)
-      return open ? device.close_labware_latch() : device.open_labware_latch()
+    const params = { moduleId: device.id }
+    switch (device.part) {
+      case 'cycler':
+        return engine.submit({commandType: open ? 'thermocycler/closeLid' : 'thermocycler/openLid',params})
+      case 'reader':
+        return engine.submit({commandType: open ? 'absorbanceReader/closeLid' : 'absorbanceReader/openLid',params})
+      case 'shaker':
+        return engine.submit({commandType: open ? 'heaterShaker/closeLabwareLatch' : 'heaterShaker/openLabwareLatch',params})
+    }
     throw new Error('No toggle for this device')
   }
   return { flex, operator, modules, toggle }

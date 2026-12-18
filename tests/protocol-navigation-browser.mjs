@@ -34,7 +34,7 @@ try {
       const row = (slot, part, label, kind = 'labware') => ({ slot, part, label, actual: label, kind, match: true })
       const view = {
         id: 'preview',
-        title: 'Universal demonstration with a long title for checking the instrument panel',
+        title: 'Entry with a deliberately long title for checking the instrument panel',
         author: 'Studio', description: 'Preview', api: '2.21',
         params: [{ key: 'label', name: 'Title', default: 'A', value: 'A' }],
         rows: [
@@ -103,7 +103,7 @@ try {
     await tap(689, 402)
     await tap(300, 248, true)
     await tap(490, 396)
-    await has('protected', '受保护')
+    await has('read-only', '只读')
     const keyBefore = await key()
     await tap(680, 432)
     assert.equal(await key(), keyBefore)
@@ -126,7 +126,7 @@ try {
     await tap(728, 192)
     await scroll(999)
     await tap(708, 515)
-    await has('protected', '受保护')
+    await has('read-only', '只读')
     await tap(343, 434)
     await p.evaluate(() => {
       nav.view.phase = 'setup'

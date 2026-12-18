@@ -216,16 +216,10 @@ export function createScreen(onChange: () => void) {
     label(protocols ? copy.emptyProtocols : copy.recent, 512, 413, 32, INK, 700, 'center')
     const caption = protocols ? copy.protocolsHint : copy.recentHint
     label(caption, 512, 460, 28, MUTED, 400, 'center')
-    if (protocols) {
-      box(688, 504, 296, 76, GREY, 38)
-      icon(ctx, 'plus', 732, 542, 34, WHITE)
-      label(copy.quickTransfer, 768, 542, 26, WHITE)
-    }
   }
 
   function dashboard() {
     // ODD shows the latest run of each distinct protocol, not all executions.
-    // This version bundles a single parameterized protocol.
     const data = protocol?.read()
     const recent = data?.history[0]
     if (!data || !recent) return emptyPage(false)
@@ -544,16 +538,16 @@ export function createScreen(onChange: () => void) {
       hits.push(...tipRemoval.paint(ctx,language==='zh-CN',controls?.assembly()))
     } else if (isMount(view)) {
       instrumentDetail(view)
-    } else if (view === 'Protocols' && protocol) {
+    } else if (view === 'Protocols') {
       hits.push(...protocolPage.paint(protocol, language === 'zh-CN', (locked = false) => {
         navigation()
+        if (!protocol) emptyPage(true)
         if (locked) hits.length = 0
       }))
     } else {
       navigation()
       if (view === 'Instruments') mounts()
       else if (view === NAME) dashboard()
-      else emptyPage(true)
     }
     if (overlay) popup(overlay)
   }
@@ -601,6 +595,7 @@ export function createScreen(onChange: () => void) {
       return JSON.stringify([...page, protocolPage.key, data.id, data.runId, data.phase, data.busy,
         data.ready, data.strategy, data.history[0]?.runId])
     }
+    if (view === 'Protocols') return JSON.stringify([...page, protocolPage.key])
     return JSON.stringify(page)
   }
   function hitAt(x: number, y: number) {
@@ -634,7 +629,10 @@ export function createScreen(onChange: () => void) {
       return language
     },
     setLanguage,
-    bindProtocol(controls: ProtocolControls) {
+    tickProtocol() {
+      protocol?.tick?.()
+    },
+    bindProtocol(controls?: ProtocolControls) {
       protocolPage.close()
       protocol = controls
       refreshProtocol()
@@ -645,7 +643,7 @@ export function createScreen(onChange: () => void) {
       return !showroom && view === 'Protocols' ? protocol?.waitingKey : undefined
     },
     get protocolActive() {
-      return !!protocol && !showroom && view === 'Protocols'
+      return !showroom && view === 'Protocols'
     },
     get pressKey() {
       return pressKey()
@@ -740,7 +738,7 @@ export function createScreen(onChange: () => void) {
     scroll(deltaY: number) {
       if (showroom || power || feedback || overlay || !Number.isFinite(deltaY)) return
       resetSleep()
-      if (view === 'Protocols' && protocol) {
+      if (view === 'Protocols') {
         if (protocolPage.scroll(deltaY)) refresh()
         return
       }

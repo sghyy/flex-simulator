@@ -2,7 +2,7 @@ import type { Flex } from '../flex/api/flex'
 import type { RunSetupControls, RunSetupView } from '../flex/display/runSetupPage'
 import type { Locale } from '../i18n'
 import { restoreSnapshot } from '../bench/stock'
-import { change, usbPort, type Assembly } from '../flex/runtime/assembly'
+import { usbPort, type Assembly } from '../flex/runtime/assembly'
 import {
   hardwareRequirements,
   planHardware,
@@ -21,25 +21,6 @@ type Host = {
   saved(): string | null
   canUndo(): boolean
   undo(): Promise<boolean>
-}
-
-function examples(): Profile[] {
-  const preset = (name: 'full' | 'optics' | 'vacuum') =>
-    hardwareRequirements(change({}, { kind: 'preset', name }))
-  return [
-    {
-      id: 'temperature',
-      zh: '双移液器与温控模块',
-      en: 'Two pipettes + temperature module',
-      target: {
-        scope: 'dependencies',
-        positions: { left: 'single1000', right: 'eight50', extension: 'grip', C1: 'temperature' },
-      },
-    },
-    { id: 'full', zh: '满配硬件', en: 'Full hardware setup', target: preset('full') },
-    { id: 'optics', zh: '读板与堆栈', en: 'Plate reader + stacker', target: preset('optics') },
-    { id: 'vacuum', zh: '真空与扩展', en: 'Vacuum + staging', target: preset('vacuum') },
-  ]
 }
 
 function rows(
@@ -95,11 +76,13 @@ function rows(
 }
 
 export function runSetupControls(flex: Flex, host: Host) {
-  const defaults = examples()
+  // The comparison panel starts from the machine as installed. Only a real
+  // saved layout or an explicitly supplied requirement can introduce a mismatch.
+  let current: Profile & { state: Assembly } | undefined
   let custom: Profile | undefined
   let saved: Profile | undefined
   let savedJson: string | null = null
-  let selected = defaults[0].id
+  let selected = 'current'
   let strategy: RunStrategy = 'verify'
   let pending = false
   let revision = 0
@@ -142,11 +125,18 @@ export function runSetupControls(flex: Flex, host: Host) {
           const target = hardwareRequirements(restoreSnapshot(raw).state, true)
           saved = { id: 'saved', zh: '已保存的硬件与 USB', en: 'Saved hardware + USB', target }
         } catch {
-          /* Do not replace an unreadable saved layout with a preset. */
+          /* An unreadable snapshot is not a target. */
         }
       }
     }
-    return [...(custom ? [custom] : []), ...defaults, ...(saved ? [saved] : [])]
+    if (current?.state !== flex.assembly) {
+      current = {
+        id: 'current', zh: '本机硬件与 USB', en: 'Installed hardware + USB',
+        state: flex.assembly,
+        target: hardwareRequirements(flex.assembly, true),
+      }
+    }
+    return [current, ...(saved ? [saved] : []), ...(custom ? [custom] : [])]
   }
 
   function inspect(list: Profile[]) {

@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { Box3, Ray, Triangle, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { Flex } from '../src/flex/api/flex.ts'
+import { Devices } from '../src/flex/runtime/devices.ts'
 import { wares } from '../src/flex/runtime/assembly.ts'
-import { createProtocolRun } from '../src/flex/runtime/protocolRun.ts'
+import { stageLayout } from '../src/flex/runtime/protocolCatalog.ts'
+import { surfacePreview } from '../src/flex/motion/preview.ts'
 import { ejectorRiseMm } from '../src/flex/data/tipFit.ts'
 import spatial from '../src/flex/data/spatial.json' with { type: 'json' }
 import art from '../data/visual/well-openings.json' with { type: 'json' }
@@ -129,86 +130,34 @@ function pierces(tool, translation, rack) {
   return false
 }
 
-test('the default presentation accounts for every shell, including genuine neighbour occlusions', async () => {
-  const flex = new Flex({})
-  const { engine } = flex
-  const { devices } = engine
-  const { read, act, tick } = createProtocolRun(flex)
-  const send = (type) => act({ type })
-  engine.setManualTime(true)
-  await send('analyze')
-  await send('apply')
-  await send('play')
+test('static shell and neighbour GLBs independently verify an obstructed surface', async () => {
   const [body, ejector, rack] = await Promise.all(['eight1000', 'ejector8', 'rack'].map(model))
-  const labels = []
-  let inside = 0,
-    blocked = 0
-  for (let step = 0; step < read().steps.length * 3; step++) {
-    await new Promise((resolve) => setImmediate(resolve))
-    if (read().phase === 'waiting') await send('resume')
-    else if (engine.busy) {
-      if (engine.command === 'moveToWell') {
-        const { command } = flex.runSession.history.at(-1)
-        for (let i = 0; i < 1600 && engine.busy && engine.progress.kind !== 'wait'; i++) engine.tick(20)
-        assert.equal(engine.progress?.kind, 'wait')
-        const tool = devices.byId(command.id)
-        const held = devices.spatial.heldTips(tool)
-        const ware = devices.at(command.slot).labware
-        const origin = xyz(ware.worldMm())
-        const display = displays.get(ware.device.part)
-        const rim = display.box.max.y
-        const named = ware.wells_by_name()[command.well]
-        const trough = ware.device.part === art.trough
-        const claimed = new Set()
-        const obstructed = trough && held.length === 1
-        labels.push(obstructed ? 'hover:obstructed' : 'mesh-mouth')
-        for (const { nozzle, tip } of held) {
-          assert.equal(tip.origin.parent.device.part, art.shell)
-          const local = xyz(tip.worldMm()).sub(origin)
-          const bottom = local.y + shell.box.min.y
-          const marker = trough
-            ? named
-            : ware
-                .wells()
-                .find(
-                  (w) =>
-                    Math.abs(xyz(w.localMm).x - local.x) < 1e-8 &&
-                    Math.abs(xyz(w.localMm).z - local.z) < 1e-8,
-                )
-          assert.ok(marker)
-          if (!trough) assert.ok(!claimed.has(marker))
-          claimed.add(marker)
-          if (nozzle === command.nozzle) assert.equal(marker, named)
-          assert.ok(Math.abs(xyz(marker.localMm).x - local.x) < 1e-8)
-          if (trough)
-            assert.ok(
-              Math.abs(xyz(named.localMm).z - local.z) <=
-                (ware.sizeMm[1] * 0.001 * art.centralSpanFraction) / 2,
-            )
-          if (obstructed) {
-            assert.ok(bottom > rim)
-            assert.ok(Math.abs(xyz(named.localMm).z - local.z) < 1e-8)
-            const offset = xyz(devices.spatial.worldMm(tool)).sub(xyz(devices.at('C2').labware.worldMm()))
-            offset.y += rim - (local.y + inset.max.y)
-            assert.ok(pierces(body, offset, rack))
-            offset.y += ejectorRiseMm(tool) * 0.001
-            assert.ok(pierces(ejector, offset, rack))
-            blocked++
-          } else {
-            assert.ok(bottom < rim && local.y + shell.box.max.y > rim)
-            assert.ok(Math.abs(local.y + inset.max.y - rim) < 1e-8)
-            inside++
-          }
-        }
-      }
-      if (engine.busy) engine.tick(Infinity)
-      tick()
-    } else if (read().phase !== 'running') break
-  }
-  assert.equal(read().phase, 'completed', read().message)
-  assert.deepEqual([labels.length, inside, blocked], [48, 172, 12])
-  assert.deepEqual(
-    engine.history.filter((e) => e.commandType === 'moveToWell').map((e) => e.params.contact),
-    labels,
-  )
+  const devices = new Devices()
+  const layout = { left: 'eight1000', B2: art.trough, B3: art.shell }
+  devices.reconcile(stageLayout(layout, {}))
+  const tool = devices.at('left')
+  const ware = devices.at('B2').labware
+  const tip = devices.at('B3').labware.wells_by_name().H1.tip
+  devices.spatial.attachTip(tip, tool, 'A1')
+  const preview = () => surfacePreview(devices, tool, ware, 'A1', 'A1', devices.pose)
+
+  // Probe two static poses without scheduling a motion or replaying a run.
+  const open = preview()
+  assert.equal(open.contact, 'mesh-mouth')
+  const local = xyz(tip.worldMm(open.target)).sub(xyz(ware.worldMm()))
+  const rim = displays.get(art.trough).box.max.y
+  assert.ok(Math.abs(local.y + inset.max.y - rim) < 1e-8)
+  assert.ok(local.y + shell.box.min.y < rim)
+  const marker = xyz(ware.wells_by_name().A1.localMm)
+  assert.ok(Math.abs(local.x - marker.x) < 1e-8 && Math.abs(local.z - marker.z) < 1e-8)
+
+  devices.reconcile(stageLayout({ ...layout, C2: art.shell }, devices.assembly))
+  const blocked = preview()
+  assert.equal(blocked.contact, 'hover:obstructed')
+  const offset = xyz(devices.spatial.worldMm(tool, open.target)).sub(xyz(devices.at('C2').labware.worldMm()))
+  assert.ok(pierces(body, offset, rack))
+  offset.y += ejectorRiseMm(tool) * 0.001
+  assert.ok(pierces(ejector, offset, rack))
+  const clear = xyz(tip.worldMm(blocked.target)).sub(xyz(ware.worldMm()))
+  assert.ok(clear.y + shell.box.min.y > rim)
 })

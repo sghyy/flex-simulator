@@ -5,7 +5,7 @@ import type {
   ProtocolView,
   ParameterValue,
 } from '../runtime/protocolView.ts'
-import { cardMenu, dashboard, details, mount } from './protocolCatalog.ts'
+import { cardMenu, dashboard, details, mount, quickButton } from './protocolCatalog.ts'
 import { type Dialog, painter, WHITE } from './protocolPaint.ts'
 import { parameters, editor, preparing, progress, type SetupTab } from './protocolSetup.ts'
 import { createCameraPages } from './cameraPages.ts'
@@ -138,7 +138,34 @@ export function createProtocolPage(
     displayStamp = JSON.stringify([v.id, v.pinned, v.busy, v.supported, v.params.map((r) => r.value)])
   }
 
-  function paint(controls: ProtocolControls, zh: boolean, navigate: (locked?: boolean) => void) {
+  function startQuick() {
+    if (!device?.pipettes().some(Boolean)) open('attach')
+    else route('quick')
+  }
+  function paintCatalogDialog(p: ReturnType<typeof painter>, title: string) {
+    if (dialog !== 'delete' && dialog !== 'attach' && dialog !== 'exitQuick') return
+    catalogDialog(p, title, dialog, () => open(), () => {
+      if (dialog === 'attach') {
+        open()
+        device?.instruments()
+      } else if (dialog === 'exitQuick') route('list')
+    })
+  }
+
+  function paint(bound: ProtocolControls | undefined, zh: boolean, navigate: (locked?: boolean) => void) {
+    if (!bound) {
+      const p = painter(ctx, zh, offset)
+      if (screen === 'quick') quick.paint(p, () => open('exitQuick'), device?.pipettes() ?? [])
+      else {
+        navigate(!!dialog)
+        quickButton(p, startQuick)
+      }
+      paintCatalogDialog(p, '')
+      limit = p.limit
+      offset = Math.min(limit, offset)
+      return p.hits
+    }
+    const controls = bound
     const v = controls.read()
     sync(v)
     if (step === 'camera' && camera.pages.page !== lastCameraPage) {
@@ -211,10 +238,7 @@ export function createProtocolPage(
       details: showDetails,
       expanded,
       toggleTitle: () => { expanded = !expanded },
-      quick: () => {
-        if (!device?.pipettes().some(Boolean)) open('attach')
-        else route('quick')
-      },
+      quick: startQuick,
       start,
       sort: (i: number) => {
         sort = i
@@ -326,12 +350,7 @@ export function createProtocolPage(
         case 'delete':
         case 'attach':
         case 'exitQuick':
-          catalogDialog(p, v, dialog, dismiss, () => {
-            if (dialog === 'attach') {
-              dismiss()
-              device?.instruments()
-            } else if (dialog === 'exitQuick') route('list')
-          })
+          paintCatalogDialog(p, v.title)
           break
         case 'readOnly':
           d(t('Parameters', '参数'), t('Start setup to customize parameter values.', '开始准备后可修改参数值。'), dismiss)

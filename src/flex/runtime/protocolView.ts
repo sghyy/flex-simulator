@@ -77,6 +77,7 @@ export type ProtocolAction =
         | 'clearTips'
     }
 export type ProtocolControls = {
+  tick?(): void
   readonly waitingKey?: string
   read(): ProtocolView
   act(action: ProtocolAction): void | Promise<void>

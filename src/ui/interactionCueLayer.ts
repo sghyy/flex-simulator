@@ -166,7 +166,7 @@ export function interactionCueLayer(
           kind: 'action',
           target: 'screen',
           control: 'tap',
-          title: t('演示等待确认', 'Waiting for confirmation'),
+          title: t('等待确认', 'Waiting for confirmation'),
           detail: t('请回到机载触摸屏，点按继续。', 'Return to the display and tap Resume.'),
         }
       if (showHelp)

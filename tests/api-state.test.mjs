@@ -5,7 +5,7 @@ import {
   LiquidHandlingPropertyByVolume, TipPosition, Clearances, DelayProperties, MixProperties,
   TouchTipProperties, BlowoutProperties, NozzleLayout, requireMember,
 } from '../src/flex/api/flex.ts'
-import { reviewAssembly } from '../src/ui/motionReview.ts'
+import { reviewAssembly } from './fixtures/reviewAssembly.mjs'
 import { change } from '../src/flex/runtime/assembly.ts'
 import { Annotations } from '../src/flex/simulation/annotations.ts'
 

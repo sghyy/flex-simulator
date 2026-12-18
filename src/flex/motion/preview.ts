@@ -6,6 +6,7 @@ import { heads } from '../runtime/assembly.ts'
 import type { Device, Devices } from '../runtime/devices.ts'
 import type { Labware, PointMm, TipMatch, Well } from '../runtime/spatial.ts'
 import { home, leg, type RigPose } from './gantry.ts'
+import { obstacles } from './obstacles.ts'
 import { checkTipPath } from './tipClearance.ts'
 
 function reject(name: string): never {
@@ -96,12 +97,60 @@ export function surfacePreview(
     { tool, matches, slot: ware.mount, target, preview: inside ? 'mouth' : 'hover' },
     start,
   )
-  if (inside && clearance === -Infinity) return { above, target, contact }
+  if (inside && clearance === -Infinity) return { above, target, contact, level }
   return {
     above,
     target: lower(tool, above, Math.max(clearance, level) + 2),
     contact: inside ? 'hover:obstructed' : contact,
+    level,
   }
+}
+
+export type SurfaceReference = Readonly<{
+  toolId: string
+  labwareId: string
+  well: string
+  nozzle: string
+}>
+export type SurfaceRoute = 'direct' | 'in-labware-arc' | 'general-arc'
+
+// Match the branch selection in 10.1.0 state/_move_types.py and
+// state/geometry.py. Heights are local to the visual shells. The selected
+// marker, outlet and swept GLB bounds are never hardware coordinates.
+export function surfacePath(
+  devices: Devices,
+  tool: Device,
+  ware: Labware,
+  well: string,
+  nozzle: string,
+  start: RigPose,
+  previous?: SurfaceReference,
+) {
+  // Check the full vertical corridor at the destination. The actual, often
+  // lower, horizontal leg gets its own sweep below.
+  const origin = { ...home, x: start.x, y: start.y }
+  const { above, target, contact, level } = surfacePreview(devices, tool, ware, well, nozzle, origin)
+  if (contact === 'hover:obstructed') reject('TipPathObstructed')
+  const reference = Object.freeze({ toolId: tool.id, labwareId: ware.id, well, nozzle })
+  const local = previous?.toolId === tool.id && previous.labwareId === ware.id
+  const direct = local && previous.well === well && previous.nozzle === nozzle &&
+    start.x === target.x && start.y === target.y
+  const route: SurfaceRoute = direct ? 'direct' : local ? 'in-labware-arc' : 'general-arc'
+  const endpoints = []
+  if (!direct) {
+    const top = ware.worldMm(home)[2] + ware.sizeMm![2]
+    const peak = local ? top : Math.max(top, ...obstacles(devices).map(({ box }) => box[5]))
+    // Render the arc margins from motion_planning/waypoints.py. A shorter
+    // move must never dip below either endpoint during lateral translation.
+    const mount = tool.mount === 'left' ? 'left' : 'right'
+    const height = Math.min(0, Math.max(start[mount], target[mount], level + (peak - top) + (local ? 5 : 10)))
+    const lateral = height === 0 ? above : lower(tool, above, height)
+    const lift = { ...lateral, x: start.x, y: start.y }
+    checkTipPath(devices, lateral, undefined, lift)
+    endpoints.push(lift, lateral)
+  }
+  endpoints.push(target)
+  return { endpoints, reference, contact, route }
 }
 
 // The first large, sloping face inside the open chute in mod-chute.glb.

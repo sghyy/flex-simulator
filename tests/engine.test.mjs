@@ -61,6 +61,15 @@ test('the trace matches real virtual-engine results and rejects drift', async ()
   const bad = structuredClone(reference)
   bad.cases[0].state.lid_position = 'open'
   await assert.rejects(compare(bad), /state mismatch/)
+  const withResults = structuredClone(reference)
+  for (const { commands } of withResults.cases) {
+    for (const cmd of commands)
+      cmd.result = cmd.commandType === 'heaterShaker/openLabwareLatch' ? { pipetteRetracted: true } : {}
+  }
+  await compare(withResults)
+  const latch = withResults.cases.flatMap(c => c.commands).find(c => c.commandType === 'heaterShaker/openLabwareLatch')
+  latch.result.pipetteRetracted = false
+  await assert.rejects(compare(withResults), /command mismatch/)
 })
 test('empty-context controls retain booleans, timing units, messages and task order', async () => {
   const rows = await compareControls()

@@ -146,6 +146,23 @@ try {
     assert.ok(await read(() => flexDebug.guide.reach().readable))
     await tap(360, 56)
     assert.ok(await read(() => flexDebug.machine.screen.protocolActive))
+    const empty = await key()
+    await tap(360, 250)
+    assert.equal(await key(), empty)
+    await read(async () => {
+      const { createProtocolRun } = await import('/src/flex/runner/protocolRun.ts')
+      const { source } = await import('/tests/fixtures/protocol.mjs')
+      const { flex, machine, preferences, actions } = flexDebug
+      window.testProtocol = createProtocolRun(flex, source, {
+        zh: () => machine.screen.language === 'zh-CN',
+        strategy: () => preferences.getEffectiveSettings().general.runStrategy,
+        refresh: () => machine.screen.refreshProtocol(),
+        canUndo: actions.canUndoSetup,
+        undo: actions.undoSetup,
+      })
+      machine.screen.bindProtocol(window.testProtocol)
+    })
+    await idle()
     if (large) {
       await picture('4k-protocols')
       await tap(360, 250)
@@ -169,7 +186,7 @@ try {
       assert.equal(await key(), menu)
       await picture(prefix + '-hold')
       await tap(491, 300)
-      assert.ok(await read(() => flexDebug.protocol.read().pinned))
+      assert.ok(await read(() => window.testProtocol.read().pinned))
       await picture(prefix + '-pin')
       await tap(154, 249)
       const summary = await key()
@@ -181,15 +198,15 @@ try {
       console.log(prefix + ' physical card, long press, pin, summary, horizontal tabs passed')
     }
     // The live session owns hardware. It must not take the operator's movement
-    // controls, even in the middle of a mechanical command.
+    // controls, even in the middle of a timed command.
     await tap(891, 82)
     await tap(880, 62)
-    await p.waitForFunction(() => !flexDebug.protocol.read().busy)
+    await p.waitForFunction(() => !window.testProtocol.read().busy)
     if (large) await picture('4k-preparation')
     await tap(650, 65)
     await tap(680, 500)
-    await p.waitForFunction(() => !flexDebug.protocol.read().busy)
-    assert.ok(await read(() => flexDebug.protocol.read().ready))
+    await p.waitForFunction(() => !window.testProtocol.read().busy)
+    assert.ok(await read(() => window.testProtocol.read().ready))
     await p.emulateMedia({ reducedMotion: 'no-preference' })
     await tap(934, 82)
     await tap(680, 500)
@@ -223,15 +240,15 @@ try {
       await idle()
     } else if (!(await read(() => flexDebug.guide.reach().readable))) await tap(512, 300)
     await tap(624, 276)
-    assert.equal(await read(() => flexDebug.protocol.read().phase), 'paused')
+    assert.equal(await read(() => window.testProtocol.read().phase), 'paused')
     await picture(prefix + '-live-pause')
     await tap(400, 276)
     if (large) await picture('4k-cancel')
     await tap(680, 500)
-    await p.waitForFunction(() => flexDebug.protocol.read().phase === 'stopped')
+    await p.waitForFunction(() => window.testProtocol.read().phase === 'stopped')
     if (large) await picture('4k-canceled')
     await tap(512, 300)
-    const tips = await read(() => flexDebug.protocol.read().hasTips)
+    const tips = await read(() => window.testProtocol.read().hasTips)
     await tap(120, 450)
     if (tips) await tap(680, 500)
     assert.equal(await read(() => flexDebug.machine.screen.protocolActive), false)
@@ -253,7 +270,8 @@ try {
     // Only the protocol host is replaced. Fixed ticks and IDs allow us to
     // force the awkward race between pointer down and the delayed hand contact.
     await read(() => {
-      const { machine, protocol } = flexDebug
+      const { machine } = flexDebug
+      const protocol = window.testProtocol
       const data = {
         ...protocol.read(),
         history: [

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Flex } from '../src/flex/api/flex.ts'
 import { change } from '../src/flex/runtime/assembly.ts'
 import { hardwareRequirements } from '../src/flex/runtime/runSetup.ts'
-import { reviewAssembly } from '../src/ui/motionReview.ts'
+import { reviewAssembly } from './fixtures/reviewAssembly.mjs'
 
 test('background display indicators advance only with virtual time and settle on skip', async () => {
   const flex = new Flex(change({}, {kind:'preset',name:'full'}))

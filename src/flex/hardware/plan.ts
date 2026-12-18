@@ -3,8 +3,8 @@ import hardware from '../data/hardware.ts'
 import { annotationCommands } from '../simulation/annotations.ts'
 import type { Device, MechanicalState } from '../runtime/devices.ts'
 import { base, heads } from '../runtime/assembly.ts'
-import { isNozzle } from '../runtime/spatial.ts'
-import { home, leg, travel, type RigPose } from '../motion/gantry.ts'
+import { isNozzle, type Labware } from '../runtime/spatial.ts'
+import { home, leg, rigAxes, travel, type RigAxis, type RigPose, type SlideAxis } from '../motion/gantry.ts'
 
 import { moduleCommands } from '../engine/moduleEffects.ts'
 import type { SimulationClock } from '../simulation/clock.ts'
@@ -13,10 +13,10 @@ import { planReaderTransfer, type ReaderTransferPlan } from '../motion/readerTra
 import { planCarry, type CarryPlan } from '../motion/carry.ts'
 import { planTip, type TipPlan } from '../motion/tip.ts'
 import { checkTipPath } from '../motion/tipClearance.ts'
-import { planDiscard, surfacePreview, type DiscardPlan } from '../motion/preview.ts'
+import { planDiscard, surfacePath, type DiscardPlan, type SurfaceReference, type SurfaceRoute } from '../motion/preview.ts'
 
 import { CommandError } from '../engine/errors.ts'
-import type { DeviceState } from '../state/deviceState.ts'
+import type { DeviceState, StatusBarAnimation } from '../state/deviceState.ts'
 
 export type Joint = 'lid' | 'latch' | 'jaws' | 'door'
 export type Step =
@@ -27,7 +27,7 @@ export type Step =
   | { kind: 'wait'; duration: number; stopOrbitId?: string; pose?: RigPose }
   | { kind: 'axes'; path: ReturnType<typeof travel> }
   | { kind: 'joint'; target?: Device; joint: Joint; from: number; to: number; duration: number }
-type TraceFields = Record<string, string | number | boolean | readonly string[]>
+type TraceFields = Record<string, string | number | boolean | readonly string[] | null>
 type MotionReason =
   | 'explicit'
   | 'maintenance'
@@ -44,7 +44,7 @@ export type Trace = {
   key?: string
   // Planned display endpoints, separate from command parameters. Only a
   // succeeded trace commits the endpoint to the device.
-  motion?: Readonly<{ start: Readonly<RigPose>; end: Readonly<RigPose>; intent?: MotionIntent }>
+  motion?: Readonly<{ start: Readonly<RigPose>; end: Readonly<RigPose>; intent?: MotionIntent; route?: SurfaceRoute }>
   params: Readonly<TraceFields>
   result?: Readonly<TraceFields>
   status: 'succeeded' | 'failed' | 'cancelled'
@@ -77,7 +77,10 @@ export const supportedCommands = Object.freeze([
   'waitForTasks',
   'comment',
   'setRailLights',
+  'setStatusBar',
+  'identifyModule',
   'home',
+  'retractAxis',
   'calibration/moveToMaintenancePosition',
 ])
 type Service = 'front' | 'front96' | 'lower96'
@@ -86,11 +89,15 @@ export type Command = {
   frames?: readonly Indicator[]
   repetitions?: number
   axes?: Readonly<Record<string, number>>
+  homeAxes?: readonly RigAxis[]
+  axis?: SlideAxis
+  skipIfMountPositionOk?: 'left' | 'right' | 'extension'
+  animation?: StatusBarAnimation
+  model?: string
+  start?: boolean
+  color?: string | null
   speed?: number
   key?: string
-  /** @deprecated All previews now continue from the visible rig pose. */
-  continuous?: boolean
-  surface?: boolean
   id?: string
   position?: Service
   message?: string
@@ -144,8 +151,18 @@ export function planHardwareCommand(state: DeviceState, clock: SimulationClock, 
   let result: string | undefined
   let nextSlot = state.lastSlot
   let intent: MotionIntent | undefined
-  const move = (name: 'home' | 'retract' | Service, reason: MotionReason) => {
-    const path = travel(nextPose, name, linked)
+  let nextSurface: SurfaceReference | undefined
+  let route: SurfaceRoute | undefined
+  const move = (name: 'home' | 'retract' | Service, reason: MotionReason, selection?: readonly RigAxis[]) => {
+    const path = travel(nextPose, name, linked, linked, selection)
+    if (name === 'home') {
+      // A filtered home may leave the active slide inside a visible shell.
+      // Sweep X then Y at the height actually selected by the vertical axes.
+      const raised = { ...path.end, x: nextPose.x, y: nextPose.y }
+      const across = { ...raised, x: path.end.x }
+      if (raised.x !== across.x) checkTipPath(state.devices, across, undefined, raised)
+      if (across.y !== path.end.y) checkTipPath(state.devices, path.end, undefined, across)
+    }
     intent = Object.freeze({ kind: name === 'retract' ? 'retract' : 'home', reason })
     if (path.duration) steps.push({ kind: 'axes', path })
     nextPose = path.end
@@ -163,6 +180,16 @@ export function planHardwareCommand(state: DeviceState, clock: SimulationClock, 
     resetLocations = true
   }
   const startPreview = () => move('retract', 'tool')
+  const visit = (tool: Device, ware: Labware, well: string, nozzle: string) => {
+    if (state.surface?.toolId !== tool.id && (nextPose.left || nextPose.right || nextPose.extension))
+      startPreview()
+    const path = surfacePath(state.devices, tool, ware, well, nozzle, nextPose, state.surface)
+    for (const end of path.endpoints) axes(end)
+    nextSlot = base(ware.mount)
+    nextSurface = path.reference
+    route = path.route
+    params.contact = path.contact
+  }
   let sideEffect: undefined | (() => void)
   if (commandType === 'waitForDuration' || commandType === 'createTimer') {
     const duration = command.durationMs
@@ -216,15 +243,10 @@ export function planHardwareCommand(state: DeviceState, clock: SimulationClock, 
     const well = entry ? state.annotations.well(entry, runId) : undefined
     const annotation = state.annotations.plan(commandType, target, held[0].tip.id, command.value, well)
     if (well) {
-      // Reuse the display-only visit used by the on-device animation.
-      const visit = surfacePreview(state.devices, target, well.parent.physical, well.well_name, held[0].nozzle, startPreview())
-      axes(visit.above)
-      axes(visit.target)
-      steps.push({kind:'wait', duration:250, pose:visit.target})
-      axes(visit.above)
-      nextSlot = base(well.parent.mount)
-      Object.assign(params, {labwareId:well.parent.id, well:well.well_name, contact:visit.contact})
-    } else steps.push({kind:'wait', duration:250})
+      visit(target, well.parent.physical, well.well_name, held[0].nozzle)
+      Object.assign(params, {labwareId:well.parent.id, well:well.well_name})
+    }
+    steps.push({kind:'wait', duration:250})
     params.pipetteId = target.id
     if (command.value !== undefined) params.volume = command.value
     sideEffect = annotation.commit
@@ -247,34 +269,25 @@ export function planHardwareCommand(state: DeviceState, clock: SimulationClock, 
       })
     }
   } else if (commandType === 'moveToWell') {
-    const { slot, well } = command
-    const nozzle =
-      command.nozzle ??
-      (target && command.surface ? (state.devices.spatial.heldTips(target)[0]?.nozzle ?? 'A1') : undefined)
+    const { slot, well, nozzle } = command
     if (!target || target.definition?.kind !== 'pipette' || !nozzle || !isNozzle(target, nozzle))
       throw new CommandError('InvalidNozzle')
-    if (!slot || !(command.surface ? /^[A-D][123]\+*$/ : /^[A-D][123]$/).test(slot) || !well)
+    if (!slot || !/^[A-D][123]\+*$/.test(slot) || !well)
       throw new CommandError('InvalidWell')
     const ware = state.devices.spatial.labware(slot)
     if (!ware || ware.children.length || !Object.hasOwn(ware.wells_by_name(), well))
       throw new CommandError('InvalidWell')
-    const start = startPreview()
-    nextSlot = base(slot)
-    if (command.surface) {
-      const visit = surfacePreview(state.devices, target, ware, well, nozzle, start)
-      axes(visit.above)
-      axes(visit.target)
-      steps.push({ kind: 'wait', duration: 250, pose: visit.target })
-      axes(visit.above)
-      params.surface = true
-      params.contact = visit.contact
-    } else {
+    if (ware.is_tiprack || !ware.sizeMm) {
+      // No surface model for these objects. Keep a raised XY marker only.
+      const start = startPreview()
       const marker = state.devices.spatial.anchorMm(target, nozzle, home)!
       const [x, y] = ware.wells_by_name()[well].worldMm(home)
       const end = { ...home, x: x - marker[0], y: y - marker[1] }
       checkTipPath(state.devices, end, undefined, start)
       axes(end)
-    }
+      nextSlot = base(slot)
+      params.contact = 'hover:unverified'
+    } else visit(target, ware, well, nozzle)
     Object.assign(params, { pipetteId: target.id, labwareId: ware.id, well, nozzle })
   } else if (commandType === 'dropTip' && command.destination !== undefined) {
     if (!target || command.slot || command.well) throw new CommandError('InvalidTipTarget')
@@ -364,10 +377,57 @@ export function planHardwareCommand(state: DeviceState, clock: SimulationClock, 
     sideEffect = () => {
       state.lights = on
     }
+  } else if (commandType === 'identifyModule') {
+    const { model, start, color } = command
+    if (target?.definition?.kind !== 'module') throw new CommandError('ModuleNotLoadedError')
+    if (target.model !== model) throw new CommandError('WrongModuleTypeError')
+    if (model !== 'flexStackerModuleV1' && model !== 'vacuumModuleV1')
+      throw new CommandError('UnsupportedCommand', commandType)
+    if (typeof start !== 'boolean' || (color != null && typeof color !== 'string'))
+      throw new CommandError('InvalidCommand')
+    Object.assign(params, { moduleId: target.id, model, start })
+    if (color !== undefined) params.color = color
+    sideEffect = () => state.identify(target, start, color, clock.now)
+  } else if (commandType === 'setStatusBar') {
+    const { animation } = command
+    if (id !== undefined || !animation || !['idle', 'confirm', 'updating', 'disco', 'off'].includes(animation))
+      throw new CommandError('InvalidStatusBarAnimation')
+    params.animation = animation
+    sideEffect = () => {
+      state.statusBarAnimation = animation
+      state.statusBarRevision++
+    }
+  } else if (commandType === 'retractAxis') {
+    if (id !== undefined) throw new CommandError('InvalidTarget')
+    const { axis } = command
+    if (axis !== 'leftZ' && axis !== 'rightZ' && axis !== 'extensionZ')
+      throw new CommandError('UnsupportedAxis')
+    params.axis = axis
+    move('retract', 'explicit', [axis])
   } else if (commandType === 'home' || commandType === 'calibration/moveToMaintenancePosition') {
     if (id !== undefined) throw new CommandError('InvalidTarget')
-    if (commandType === 'home') move('home', 'explicit')
-    else {
+    if (commandType === 'home') {
+      const { homeAxes } = command
+      if (command.axes !== undefined || command.axis !== undefined) throw new CommandError('InvalidHomeAxes')
+      if (homeAxes !== undefined) {
+        if (!Array.isArray(homeAxes) || [...homeAxes].some(a => !rigAxes.includes(a)))
+          throw new CommandError('InvalidHomeAxes')
+        params.axes = Object.freeze([...homeAxes])
+      }
+      const mount = command.skipIfMountPositionOk
+      if (mount !== undefined) {
+        if (mount !== 'left' && mount !== 'right' && mount !== 'extension')
+          throw new CommandError('InvalidMount')
+        params.skipIfMountPositionOk = mount
+      }
+      // A committed virtual pose is already localized. A stale target
+      // reference alone does not mean the physical position is unknown.
+      if (mount && [nextPose.x, nextPose.y, nextPose[mount]].every(Number.isFinite)) {
+        // HomeImplementation clears location references even if motion is skipped.
+        nextSlot = undefined
+        resetLocations = true
+      } else move('home', 'explicit', homeAxes)
+    } else {
       if (!position || !['front', 'front96', 'lower96'].includes(position))
         throw new CommandError('InvalidPosition')
       if ((position === 'front') === linked) throw new CommandError('WrongInstrumentType')
@@ -427,13 +487,14 @@ export function planHardwareCommand(state: DeviceState, clock: SimulationClock, 
       const grip = state.devices.at('extension')!
       state.devices.commit(grip, { jawWidthMm: grip.joints.jaws.rangeMm![0] })
     }
-    state.commitMotion(nextPose, nextDoor, nextSlot, resetLocations)
+    state.commitMotion(nextPose, nextDoor, nextSlot, resetLocations, nextSurface)
   }
   const trace: Trace = { commandType, params: Object.freeze(params), status: 'succeeded' }
   if (command.key !== undefined) trace.key = command.key
-  if (intent || steps.some((s) => s.kind === 'axes' || 'plan' in s))
+  if (intent || route || steps.some((s) => s.kind === 'axes' || 'plan' in s))
     trace.motion = Object.freeze({
       intent,
+      ...(route && { route }),
       start: Object.freeze({ ...state.pose }),
       end: Object.freeze({ ...nextPose }),
     })
@@ -445,7 +506,16 @@ export function planHardwareCommand(state: DeviceState, clock: SimulationClock, 
         trace.result = Object.freeze({ task_id: result!, time: params.time })
       else if (result && (moduleCommands.includes(commandType) || indicatorCommands.some(n => n === commandType))) trace.result = Object.freeze({ task_id: result })
       else if (commandType === 'waitForTasks') trace.result = Object.freeze({ task_ids: params.task_ids })
-      else if (['comment', 'waitForDuration', 'setRailLights'].includes(commandType))
+      // OpenLabwareLatchResult reports the decision, even if the selected
+      // mounts were already raised and there was no animation to play.
+      else if (commandType === 'heaterShaker/openLabwareLatch')
+        trace.result = Object.freeze({ pipetteRetracted: intent?.reason === 'latch' })
+      else if ([
+        'comment', 'waitForDuration', 'setRailLights', 'setStatusBar', 'home', 'retractAxis',
+        'thermocycler/closeLid', 'thermocycler/openLid', 'heaterShaker/closeLabwareLatch',
+        'absorbanceReader/openLid', 'absorbanceReader/closeLid',
+        'identifyModule',
+      ].includes(commandType))
         trace.result = Object.freeze({})
       return result
     },

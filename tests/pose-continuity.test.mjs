@@ -21,11 +21,13 @@ test('a lid joint keeps the finished axes visible until the command commits or r
   engine.cancel()
   await assert.rejects(cancelled, { name: 'Cancelled' })
   assert.deepEqual(engine.devices.pose, offset)
+  assert.equal(engine.history.at(-1).result, undefined)
   const done = run()
   engine.skip()
   await done
   assert.deepEqual(engine.devices.pose, home)
   const trace = engine.history.at(-1)
+  assert.deepEqual(trace.result, {})
   assert.equal(trace.key, 'lid')
   assert.deepEqual(trace.motion.start, offset)
   assert.deepEqual(trace.motion.end, home)
@@ -53,8 +55,27 @@ test('latch and orbit check different neighbours and do not require horizontal h
   await issue('openLabwareLatch')
   assert.deepEqual(engine.devices.pose, { ...offset, left: 0 })
   assert.equal(engine.history.at(-1).motion.intent.kind, 'retract')
+  assert.deepEqual(engine.history.at(-1).result, { pipetteRetracted: true })
   await issue('closeLabwareLatch')
   assert.equal(engine.history.at(-1).motion, undefined)
+  assert.deepEqual(engine.history.at(-1).result, {})
+})
+
+test('opening a distant latch keeps the current marker and reports no withdrawal', async () => {
+  let layout = {}
+  for (const [slot, part] of Object.entries({ left: 'single50', C1: 'shaker', D2: 'nest_96_wellplate_2ml_deep' }))
+    layout = change(layout, { kind: 'set', slot, part })
+  const { engine } = new Flex(layout)
+  const id = engine.devices.at('C1').id
+  await engine.execute({ commandType: 'heaterShaker/closeLabwareLatch', id })
+  await engine.execute({
+    commandType: 'moveToWell', id: engine.devices.at('left').id, slot: 'D2', well: 'A1', nozzle: 'A1',
+  })
+  const pose = engine.devices.pose
+  await engine.execute({ commandType: 'heaterShaker/openLabwareLatch', id })
+  assert.deepEqual(engine.history.at(-1).result, { pipetteRetracted: false })
+  assert.equal(engine.history.at(-1).motion, undefined)
+  assert.deepEqual(engine.devices.pose, pose)
 })
 
 test('a cycler home at the origin invalidates references without a synthetic animation', async () => {
@@ -64,4 +85,5 @@ test('a cycler home at the origin invalidates references without a synthetic ani
   assert.equal(engine.busy, false)
   assert.equal(engine.motion.locationRevision, 1)
   assert.deepEqual(engine.history[0].motion.intent, { kind: 'home', reason: 'cycler-lid' })
+  assert.deepEqual(engine.history[0].result, {})
 })

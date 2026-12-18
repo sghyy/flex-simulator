@@ -9,6 +9,7 @@ import { readerTransfer } from './readerTransfer.ts'
 import { carry } from './carry.ts'
 import { discardMotion, tipMotion, syncTipVisuals } from './tip.ts'
 import { createShakerOrbit } from './shakerOrbit.ts'
+import { createModuleIdentification } from './moduleIdentification.ts'
 import type { Assembly } from '../runtime/assembly.ts'
 import { t } from '../../i18n.ts'
 
@@ -28,6 +29,7 @@ export function connectRuntime(
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   let last: number | undefined
   const orbit = createShakerOrbit(machine)
+  const identify = createModuleIdentification(machine)
   let onMove: ((old: Assembly, next: Assembly) => void) | undefined
   function begin(step: Step): Animation {
     if (step.kind === 'discard') return discardMotion(machine, step.plan)
@@ -82,7 +84,8 @@ export function connectRuntime(
         menu.open = open
       }
       setRailLights(flex.engine.railLights)
-      machine.syncLamps?.(flex.engine.railLights, flex.runSession?.status)
+      identify(flex.engine, reduce.matches)
+      machine.syncLamps?.(flex.engine.railLights, flex.runSession?.status, flex.engine.statusBarAnimation, flex.engine.statusBarRevision)
       machine.screen.refreshModules()
       shadow()
       update()
@@ -91,6 +94,7 @@ export function connectRuntime(
   })
   function refresh() {
     syncTipVisuals(machine, flex.engine.devices)
+    identify(flex.engine, reduce.matches)
     for (const item of flex.engine.devices.all) {
       const group = machine.installed.get(item.id)
       if (!group) continue
@@ -101,13 +105,12 @@ export function connectRuntime(
     }
     machine.screen.refreshModules()
   }
-  const displayContext=flex.createProtocolContext()
   machine.screen.bindDisplay({
-    lights:()=>displayContext.rail_lights_on,
-    doorClosed:()=>displayContext.door_closed,
+    lights:()=>flex.engine.railLights,
+    doorClosed:()=>flex.engine.motion.door === 0,
     busy:()=>menu.busy || flex.engine.blocked || !!menu.installation,
-    home:()=>displayContext.home(),
-    toggle:()=>displayContext.set_rail_lights({on:!displayContext.rail_lights_on}),
+    home:async()=>{ await flex.engine.submit({commandType:'home', params:{}}) },
+    toggle:async()=>{ await flex.engine.submit({commandType:'setRailLights', params:{on:!flex.engine.railLights}}) },
     leds:machine.setStatusLights,
     capture:captureDeck ?? (()=>Promise.reject(new Error('Camera unavailable'))),
   })
@@ -124,7 +127,7 @@ export function connectRuntime(
   let lastBlocked = false
   function tick(now: number) {
     // Pausing can change the front status color without dispatching a command.
-    machine.syncLamps?.(flex.engine.railLights, flex.runSession?.status)
+    machine.syncLamps?.(flex.engine.railLights, flex.runSession?.status, flex.engine.statusBarAnimation, flex.engine.statusBarRevision)
     const blocked = flex.engine.blocked
     if (blocked !== lastBlocked) {
       lastBlocked = blocked
@@ -132,15 +135,17 @@ export function connectRuntime(
     }
     const paused = flex.engine.paused || flex.runSession?.status === 'paused'
     const engine = flex.engine
-    const active = engine.busy || engine.backgroundPending || (!reduce.matches && engine.continuousPending)
+    const moving = engine.busy || engine.backgroundPending || (!reduce.matches && engine.continuousMotion)
+    const active = moving || (!reduce.matches && engine.identifyingTower)
     if (!paused && active) {
       const delta = last === undefined ? 0 : Math.max(0, Math.min(100, now - last))
       last = now
       engine.tick(reduce.matches ? Infinity : delta)
     } else last = undefined
     orbit.sample(engine.devices, engine.now, reduce.matches, device => engine.orbitTurns(device))
+    identify(engine, reduce.matches)
     if (paused || !active) return
-    shadow()
+    if (moving) shadow()
     invalidate()
   }
   return {

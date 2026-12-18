@@ -1,5 +1,11 @@
 import hw from '../data/hardware.ts'
 export type RigPose = { x: number; y: number; left: number; right: number; extension: number }
+export type SlideAxis = 'leftZ' | 'rightZ' | 'extensionZ'
+export type RigAxis = 'x' | 'y' | SlideAxis
+// Flex 10.1.0 ot3api.AXES_IN_HOMING_ORDER and Axis.ot3_mount_axes().
+// This is the order of the five visible axes, independent of request order.
+export const rigAxes = ['rightZ', 'leftZ', 'extensionZ', 'x', 'y'] as const
+const poseFields = { rightZ: 'right', leftZ: 'left', extensionZ: 'extension', x: 'x', y: 'y' } as const
 type Service = 'front' | 'front96' | 'lower96'
 export type Move = Service | 'plateReady' | 'plateRelease' | 'lockCarriage' | 'home'
 
@@ -65,7 +71,13 @@ export function leg(a: RigPose, b: RigPose, hasHead: boolean, limit = Infinity) 
   return { duration, at }
 }
 
-export function travel(start: RigPose, name: Move | 'retract', loaded: boolean, linked = loaded) {
+export function travel(
+  start: RigPose,
+  name: Move | 'retract',
+  loaded: boolean,
+  linked = loaded,
+  selected?: readonly RigAxis[],
+) {
   let end = { ...start }
   const steps: NonNullable<ReturnType<typeof leg>>[] = []
   function move(change: Partial<RigPose>) {
@@ -78,13 +90,10 @@ export function travel(start: RigPose, name: Move | 'retract', loaded: boolean, 
     end = next
   }
   if (name === 'retract' || name === 'home' || name === 'front' || name === 'front96' || name === 'lower96') {
-    // ot3api.AXES_IN_HOMING_ORDER, for the five axes drawn here.
-    move({ right: 0 })
-    move({ left: 0 })
-    move({ extension: 0 })
-    if (name !== 'retract') {
-      move({ x: 0 })
-      move({ y: 0 })
+    for (const axis of rigAxes) {
+      if (name === 'retract' && (axis === 'x' || axis === 'y')) break
+      // Empty lists and omitted axes have the same effect in OT3API.home.
+      if (!selected?.length || selected.includes(axis)) move({ [poseFields[axis]]: 0 })
     }
   }
   if (name === 'plateReady' || name === 'lockCarriage') move({ right: 0 })

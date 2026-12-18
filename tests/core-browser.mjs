@@ -158,6 +158,17 @@ try {
     return [bitmap.width,bitmap.height,palette.size > 16]
   })
   assert.deepEqual(capture,[360,240,true])
+  const recorded = await read(async () => {
+    const {session} = await flexDebug.flex.prepareRun({positions:{},scope:'dependencies'})
+    await session.run(async()=>session.submit({
+      commandType:'captureImage',params:{fileName:'frame',resolution:[420,300]},
+    }))
+    const image=await createImageBitmap(new Blob([session.capturedImages.frame],{type:'image/png'}))
+    const dims=[image.width,image.height]
+    image.close()
+    return [session.status,dims,session.history[0].receipt.resolution]
+  })
+  assert.deepEqual(recorded,['completed',[420,300],[420,300]])
 
   const pauseMidway = async () => {
     await read(() => {

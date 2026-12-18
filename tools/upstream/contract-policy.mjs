@@ -128,7 +128,7 @@ export const reviewedCommands = new Set(words(`
   thermocycler/deactivateBlock thermocycler/deactivateLid vacuumModule/openVent vacuumModule/closeVent
   aspirate dispense blowout blowOutInPlace airGapInPlace prepareToAspirate
   moveLabware pickUpTip dropTip moveToWell waitForDuration createTimer waitForTasks
-  comment setRailLights home calibration/moveToMaintenancePosition waitForResume
+  comment setRailLights setStatusBar captureImage createCSV csvWriteRow home retractAxis identifyModule loadModule loadPipette calibration/moveToMaintenancePosition waitForResume
 `))
 export const local = ['simulator/openDoor', 'simulator/closeDoor']
 export function commandPolicy(name) {

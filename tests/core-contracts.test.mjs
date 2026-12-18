@@ -93,7 +93,10 @@ test('availability is conservative about object identity, accessor kind and API 
   assert.equal(memberCapability('Well.has_tip').status, 'subset')
   assert.equal(memberCapability('Well.has_tip.setter').status, 'not-applicable')
   assert.equal(memberCapability('ProtocolContext.load_module').execution, 'binding')
-  assert.equal(commandCapability('loadModule').status, 'unimplemented') // binding isn't the schema command
+  assert.equal(commandCapability('loadModule').status, 'subset')
+  assert.equal(commandCapability('loadPipette').status, 'subset')
+  assert.equal(commandCapability('loadModule').execution,'binding')
+  assert.equal(commandCapability('custom').status, 'unimplemented')
   assert.throws(() => requireMember('ProtocolContext.deck', '2.32'), { reason: 'outside-version' })
   assert.throws(() => requireMember('ModuleContext.missing'), { reason: 'unknown' })
 })

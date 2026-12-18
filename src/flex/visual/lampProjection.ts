@@ -1,3 +1,4 @@
+import type { StatusBarAnimation } from '../state/deviceState.ts'
 import type { MeshStandardMaterial } from 'three'
 import type { RunStatus } from '../runner/runSession.ts'
 
@@ -15,12 +16,22 @@ export function createLampProjection(invalidate: () => void) {
   const cabin = new Set<MeshStandardMaterial>()
   const strip = new Set<MeshStandardMaterial>()
   let rails = true, enabled = true
-  let state = stripState()
+  let state: string = stripState()
+  let activeRun: RunStatus | undefined
+  let transient:string | undefined
+  let lastRequest = -1
+  let timer: ReturnType<typeof setTimeout> | undefined
+  function effect(next: string) {
+    if (next === state) return
+    state = next
+    strip.forEach(paintStrip)
+    if (enabled) invalidate()
+  }
   function paintStrip(mat: MeshStandardMaterial) {
     // device.glb supplies the sRGB palette. Do not recolor the unlit plastic.
     const swatch = mat.userData.flexVisualLamp?.states?.[state]?.[0]
     if (swatch) mat.emissive.set(swatch)
-    mat.emissiveIntensity = enabled ? 1.1 : 0
+    mat.emissiveIntensity = enabled && state !== 'off' ? 1.1 : 0
   }
   function paintCabin(mat: MeshStandardMaterial) {
     mat.emissiveIntensity = rails ? 1.7 : 0
@@ -35,6 +46,8 @@ export function createLampProjection(invalidate: () => void) {
       strip.add(mat)
       paintStrip(mat)
     } else {
+      // The stacker lens is bound per installed instance, never to the robot strip.
+      if (mat.userData.flexVisualLamp?.kind === 'stacker' && mat.userData.flexVisualLamp.channel === 'status') return true
       // Preserve the independent hub and opal materials exactly as authored.
       return mat.userData.flexVisualLamp?.channel === 'hubPower' ||
         mat.userData.flexOpticalRole === 'opal diffusion cover, non-emitting'
@@ -47,8 +60,29 @@ export function createLampProjection(invalidate: () => void) {
     strip.forEach(paintStrip)
     invalidate()
   }
-  function sync(on: boolean, run?: RunStatus) {
-    const next = stripState(run)
+  function sync(on: boolean, run?: RunStatus, request: StatusBarAnimation = 'idle', revision = 0) {
+    activeRun = run
+    // A short visual acknowledgement, using only the palette exported in the GLB.
+    // Rendering one more frame must never restart a transient.
+    if (lastRequest !== revision) {
+      lastRequest = revision
+      clearTimeout(timer)
+      transient=undefined
+      timer = undefined
+      if (request === 'confirm' || request === 'disco') {
+        const frames = request === 'confirm' ? ['success','off','success'] : ['paused','success','recovery','paused']
+        const advance = () => {
+          const step = transient = frames.shift()
+          timer = step ? setTimeout(advance, 230) : undefined
+          if (activeRun === 'waiting' || activeRun === 'paused') return
+          effect(step ?? stripState(activeRun))
+        }
+        advance()
+      }
+    }
+    const next = run === 'paused' || run === 'waiting' ? 'paused'
+      : request === 'off' ? 'off' : request === 'updating' ? 'busy'
+      : transient ?? stripState(run)
     if (rails === on && next === state) return
     const visible = rails !== on || enabled
     if (rails !== on) {

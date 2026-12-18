@@ -1,3 +1,5 @@
+import {parseRequest} from '../commands/request.ts'
+import {requestSupport} from '../commands/translate.ts'
 import { matchDefinition, type DefinitionInput } from '../runtime/spatial.ts'
 import type { Dependencies } from '../core/dependencies.ts'
 import type { Indicator } from '../simulation/indicators.ts'
@@ -67,6 +69,19 @@ function match(ware: Labware | null | undefined, { name, namespace, version }: B
       (namespace != null && namespace !== ware.namespace) || (version != null && version !== ware.version))
     throw new CommandError('LabwareNotLoadedError')
   return ware
+}
+
+// Convert the object's existing control vocabulary to the same requests as
+// the screen and the analysis reader. Local-only visual tracks have no wire
+// equivalent and remain private to the shared planner.
+export function moduleControl(moduleId:string,commandType:string,fields:Partial<Command>={}) {
+  if (commandType==='waitForTasks') return parseRequest({commandType,params:{task_ids:fields.taskIds}})
+  if (commandType==='home') return parseRequest({commandType,params:{}})
+  if (fields.frames || requestSupport(commandType)!=='virtual') return
+  const params:Record<string,unknown>={moduleId}
+  if ('value' in fields && !Number.isFinite(fields.value)) throw new CommandError('InvalidSetpoint')
+  if (fields.value!==undefined) params[commandType.endsWith('ShakeSpeed')?'rpm':'celsius']=fields.value
+  return parseRequest({commandType,params})
 }
 
 // Handles reference a committed instance. Neither slot nor USB number
@@ -145,7 +160,9 @@ export class ModuleContext extends Device {
   }
   protected async run(commandType: string, fields: Partial<Command> = {}) {
     if (!this.valid) throw new CommandError('ModuleNotLoadedError')
-    return this.engine.execute({ ...fields, commandType, id: commandType === 'waitForTasks' ? undefined : this.id })
+    const request=moduleControl(this.id,commandType,fields)
+    if(request) return this.engine.submit(request)
+    return this.engine.execute({ ...fields, commandType, id:this.id })
   }
   protected async background(commandType: string, value: number) {
     const id = await this.run(commandType, { value })

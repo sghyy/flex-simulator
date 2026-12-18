@@ -104,13 +104,21 @@ export async function compare(reference = saved) {
     assert.ok(['open_lid', 'close_lid', 'open_labware_latch', 'close_labware_latch'].includes(method))
     const start = flex.engine.history.length
     const value = await object[method]()
-    const commands = flex.engine.history.slice(start).map((row) => {
+    const commands = flex.engine.history.slice(start).map((row, i) => {
       assert.equal(row.params.moduleId, object.id)
       assert.ok(index.commands[row.commandType])
       assert.ok(calls.methods[key].commands.includes(row.commandType))
       // The virtual fixture verifies the API transaction. It cannot certify
       // physical motion, which is checked separately on the rendered timeline.
       const { motion, key: displayKey, ...transaction } = row
+      // The original module-only recorder omitted public command results.
+      // Validate even the omitted fields before projecting its older shape.
+      // There is no current pipette location anywhere in this fixture.
+      if (entry.commands[i] && !Object.hasOwn(entry.commands[i], 'result')) {
+        const legacyResult = row.commandType === 'heaterShaker/openLabwareLatch' ? { pipetteRetracted: true } : {}
+        assert.deepEqual(transaction.result, legacyResult, key + ' command result mismatch')
+        delete transaction.result
+      }
       return { ...transaction, params: { moduleId: slot } }
     })
     assert.deepEqual(commands, entry.commands, key + ' command mismatch')

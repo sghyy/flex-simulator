@@ -40,7 +40,7 @@ function fixture(entries = scene) {
   const engine = new Engine(devices)
   const tool = devices.at('left')
   const call = (commandType, params = {}) =>
-    engine.execute({ commandType, id: tool.id, continuous: true, ...params })
+    engine.execute({ commandType, id: tool.id, ...params })
   const held = () => devices.spatial.heldTips(tool)
   return { engine, devices, tool, call, held }
 }
@@ -88,41 +88,102 @@ test('discard retires only the carried identities, return preserves them and res
   assert.equal(engine.hasMissingTips, false)
 })
 
-test('surface previews overlap verified openings on nested meshes then retract in place', async () => {
+test('nested mesh visits preserve the final marker and retract only on the next action', async () => {
   const { ['B1+']: plate, ...base } = scene
   for (const slot of ['C1++', 'D1+', 'B1+', 'B2', 'D2']) {
     const { engine, devices, call, held } = fixture(slot.endsWith('+') ? { ...base, [slot]: plate } : scene)
     await call('pickUpTip', full)
     const start = devices.pose
     engine.setManualTime(true)
-    const visit = call('moveToWell', { slot, well: 'A1', surface: true })
+    const visit = call('moveToWell', { slot, well: 'A1', nozzle: 'A1' })
     assert.deepEqual(devices.pose, start)
     const ware = devices.at(slot).labware
     const surface = ware.worldMm()[2] + ware.sizeMm[2]
-    let contact
     while (engine.busy) {
-      const p = devices.pose
-      if (engine.progress.kind === 'wait') {
-        contact = p
-        for (const { tip } of held()) {
-          const hidden = (surface - tip.outletWorldMm()[2]) / tip.lengthMm
-          assert.ok(hidden > 0 && hidden < 0.1)
-        }
-      }
-      assert.notDeepEqual(p, home)
+      assert.notDeepEqual(devices.pose, home)
       engine.tick(30)
     }
     await visit
-    assert.ok(contact)
-    assert.equal(devices.pose.left, 0)
+    const contact = devices.pose
+    assert.ok(contact.left < 0)
+    for (const { tip } of held()) {
+      const hidden = (surface - tip.outletWorldMm()[2]) / tip.lengthMm
+      assert.ok(hidden > 0 && hidden < 0.1)
+    }
+    const discard = call('dropTip', chute)
+    assert.deepEqual(devices.pose, contact)
+    engine.tick(30)
+    assert.ok(devices.pose.left > contact.left)
     assert.equal(devices.pose.x, contact.x)
     assert.equal(devices.pose.y, contact.y)
-    const discard = call('dropTip', chute)
-    assert.deepEqual(devices.pose, { ...contact, left: 0 })
     engine.skip()
     await discard
     assert.equal(held().length, 0)
   }
+})
+
+test('marker identity selects direct, local and global arcs across unrelated commands and cancellation', async () => {
+  const { devices, engine, call } = fixture({ left: 'single50', D1: scene.D2, D2: scene.D2 })
+  const visit = (slot, well) => call('moveToWell', { slot, well, nozzle: 'A1' })
+  const route = () => engine.history.at(-1).motion.route
+  await visit('D1', 'A1')
+  assert.equal(route(), 'general-arc')
+  const first = devices.pose
+  assert.ok(first.left < 0)
+  await engine.execute({ commandType: 'setRailLights', on: false })
+  await engine.execute({ commandType: 'waitForDuration', durationMs: 100 })
+  assert.deepEqual(devices.pose, first)
+  const time = engine.now
+  await visit('D1', 'A1')
+  assert.equal(route(), 'direct')
+  assert.equal(engine.now, time)
+  engine.setManualTime(true)
+  const aborted = visit('D2', 'A1')
+  engine.tick(40)
+  assert.ok(devices.pose.left > first.left)
+  engine.cancel()
+  await assert.rejects(aborted, { name: 'Cancelled' })
+  assert.deepEqual(devices.pose, first)
+  const local = visit('D1', 'A2')
+  const frames = []
+  while (engine.busy) {
+    frames.push(devices.pose)
+    engine.tick(10)
+  }
+  await local
+  assert.equal(route(), 'in-labware-arc')
+  const last = devices.pose
+  const crest = Math.max(...frames.map(pose => pose.left))
+  assert.ok(crest > first.left && crest < 0)
+  assert.notEqual(first.x, last.x)
+  assert.ok(frames.some(pose => pose.x !== first.x && pose.x !== last.x))
+  for (const pose of frames) {
+    if (pose.x !== first.x && pose.x !== last.x) assert.equal(pose.left, crest)
+    assert.equal(pose.right, 0)
+    assert.equal(pose.extension, 0)
+  }
+  const global = visit('D2', 'A1')
+  engine.tick(50)
+  engine.pause()
+  const frozen = devices.pose
+  engine.tick(500)
+  assert.deepEqual(devices.pose, frozen)
+  engine.resume()
+  let highest = frozen.left
+  while (engine.busy) {
+    highest = Math.max(highest, devices.pose.left)
+    engine.tick(10)
+  }
+  await global
+  assert.equal(route(), 'general-arc')
+  assert.ok(highest > crest)
+  const end = devices.pose
+  for (const slot of ['D1', 'D2']) {
+    const command = visit(slot, 'A1')
+    engine.skip()
+    await command
+  }
+  assert.deepEqual(devices.pose, end)
 })
 
 test('missing or misaligned shells and unverified artwork retain the hover fallback', async () => {
@@ -140,6 +201,45 @@ test('missing or misaligned shells and unverified artwork retain the hover fallb
   assert.equal(inspect('C3+').contact, 'hover:unverified')
 })
 
+test('an XY-only home cannot drag a lowered visible shell sideways through a plate', async () => {
+  const { devices, engine, call } = fixture()
+  await call('pickUpTip', full)
+  await call('moveToWell', { slot: 'D2', well: 'A1', nozzle: 'A1' })
+  const before = devices.pose
+  await assert.rejects(engine.execute({ commandType: 'home', homeAxes: ['x'] }), {
+    name: 'TipPathObstructed',
+  })
+  assert.deepEqual(devices.pose, before)
+  await engine.execute({ commandType: 'home', homeAxes: ['x', 'leftZ'] })
+  assert.deepEqual(devices.pose, { ...before, left: 0, x: 0 })
+})
+
+test('switching instruments withdraws the old mount before moving the new one', async () => {
+  const { devices, engine, call } = fixture({ left: 'single50', right: 'single1000', D2: scene.D2 })
+  const marker = { slot: 'D2', well: 'A1', nozzle: 'A1' }
+  await call('moveToWell', marker)
+  const before = devices.pose
+  engine.setManualTime(true)
+  const switchTool = call('moveToWell', { ...marker, id: devices.at('right').id })
+  let sawLateral = false
+  while (engine.busy) {
+    const pose = devices.pose
+    if (pose.left < 0) {
+      assert.equal(pose.x, before.x)
+      assert.equal(pose.y, before.y)
+      assert.equal(pose.right, 0)
+    }
+    if (pose.x !== before.x && pose.right === 0) sawLateral = true
+    engine.tick(10)
+  }
+  await switchTool
+  assert.ok(sawLateral)
+  assert.equal(devices.pose.left, 0)
+  assert.ok(devices.pose.right < 0)
+  assert.equal(engine.history.at(-1).motion.route, 'general-arc')
+  assert.deepEqual(engine.history.at(-1).motion.intent, { kind: 'retract', reason: 'tool' })
+})
+
 test('a neighbouring rack may interrupt a visit but cannot shift the selected marker', async () => {
   const { C2, ...clear } = scene
   async function inspect(layout) {
@@ -153,6 +253,13 @@ test('a neighbouring rack may interrupt a visit but cannot shift the selected ma
   assert.equal(blocked.contact, 'hover:obstructed')
   assert.deepEqual(blocked.above, open.above)
   assert.ok(blocked.target.left > open.target.left)
+  const { devices, call } = fixture()
+  await call('pickUpTip', { ...single, slot: 'B3' })
+  const before = devices.pose
+  await assert.rejects(call('moveToWell', { slot: 'B2', well: 'A1', nozzle: 'A1' }), {
+    name: 'TipPathObstructed',
+  })
+  assert.deepEqual(devices.pose, before)
 })
 
 test('cancellation before contact, paused settlement after contact, and stale discard are atomic', async () => {
