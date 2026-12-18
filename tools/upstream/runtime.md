@@ -4,7 +4,7 @@
 
 | 官方层次与入口 | 观察到的语义 | 本地边界 |
 | --- | --- | --- |
-| `api/src/opentrons/cli/analyze.py:478`，`protocol_runner/create_simulating_orchestrator.py:86` | 分析给出本次输入经过的命令、设备、参数及错误 | 只接收明确的布局或已完成的硬件要求。分析记录无法覆盖未走过的分支 |
+| `api/src/opentrons/cli/analyze.py:478`，`protocol_runner/create_simulating_orchestrator.py:86` | 分析给出本次输入经过的命令、设备、参数及错误 | 接收明确的布局、硬件要求和通过检查的离线分析子集。分析记录无法覆盖未走过的分支 |
 | `app/src/transformations/commands/hooks/useRequiredProtocolHardwareFromAnalysis.ts:58` | 完成分析后核对位置、身份、兼容夹板和可寻址区域。磁力块按夹板处理 | 明确区分完整布局和局部依赖。按实例身份绑定，USB 只表示连接 |
 | `robot-server/robot_server/runs/run_orchestrator_store.py:386`，`protocol_runner/run_orchestrator.py:171` | 正式运行有独立上下文和运行资源。同一时间只有一个活动协调器 | 一台持久的 Flex 持有可替换的准备会话。正式开始时复检并占用设备，结束后让旧绑定失效 |
 | `protocol_api/core/engine/protocol.py:738,863`，`protocol_engine/execution/equipment.py:508` | 加载对象与实际设备分开管理 | 准备阶段处理装配策略。对象方法只绑定设备，运行时解析当前会话的引用 |
@@ -15,6 +15,12 @@
 | `protocol_engine/state/geometry.py`，`state/motion.py` | 位置查询、设备状态与执行分层 | 设备毫米、Z 向上。三维模型绑定在渲染边界转换，估计量只用于展示 |
 
 表内缩写目录从 `api/src/opentrons/` 起算，状态与执行子目录从 `protocol_engine/` 起算。接口与状态对照使用固定版本的虚拟核心，运动核对采用实际执行分支，浏览器不依赖 Python，不连接实机。
+
+## 设备请求与来源
+
+[设备命令与运行会话](../../docs/device-runtime.md)说明提交、会话独占、身份重绑和动作提交。查看[设备命令覆盖矩阵](../../docs/device-commands.md)区分请求校验和实际执行。官方分析记录仅用来核对输入和结果，机械运动另按[实际执行分支](motion-visual.md)验收。
+
+设备画面只从模拟器自己的画布读取。命令层的截图需要运行会话和可用画布，支持 320 × 240 至每边 4096 像素的输出，默认 1920 × 1080。不支持色调、平移及变焦参数。无画布时会在接受分析件前报告不可用。
 
 ## 在无画布环境中使用 Flex
 
@@ -52,7 +58,7 @@ console.log(memberCapability('ProtocolContext.set_rail_lights'))
 
 通过[生成的接口目录](contracts.md)核查声明、版本和状态归属。参见[中文版参考](../../docs/api.md)和[逐项速查表](../../docs/members.md)。`npm run contracts:audit` 核对已开放成员的类型并另行列出与上游完整声明的差异。下方的历史审计采用原型名称口径，两者不能直接相减。
 
-运行 `node --experimental-strip-types tools/upstream/runtime-coverage.mjs report.json` 生成当前清单。对照 48 个类、408 条成员映射、112 种命令结构及 113 个命令名称。静态可见的成员只说明有虚拟接口。需要源码复核的分支保留原标记。只有列入离线参考样例并通过 `npm run upstream:compare` 的具体输入可视为已对照。其余命令保留明确的未支持状态。
+运行 `node --experimental-strip-types tools/upstream/runtime-coverage.mjs report.json` 生成当前清单。对照 48 个类、408 条成员映射、112 种命令结构及 113 个命令名称。静态可见的成员只说明有虚拟接口。需要源码复核的分支保留原标记。离线对照以 `npm run upstream:compare` 和 `npm run test:commands` 实际覆盖的输入为限。
 
 ### 0.8.1 的检查边界
 
@@ -85,7 +91,7 @@ console.log(memberCapability('ProtocolContext.set_rail_lights'))
 
 [枪头预览](../../src/flex/motion/tip.ts)使用[视觉配准表](../../data/visual/tip-fit.json)。枪头口相对喷嘴标记向上偏移 10.5 个场景毫米，出口按各自模型长度计算。插合超过原始间隙时才推动退头件。单通道和八通道的最大被动位移为 3.7，96 通道保持原位。它们只描述当前网格，不能据此推断主动退头行程或实机参数。
 
-默认整组挂载，部分布局按标记间的相对位置匹配原孔。整组先校验，后统一切换归属。暂停、取消与跳到终点共享同一条投影曲线。仅支持原位归还。`move_to` 只预览收回高度下的水平对齐。
+默认整组挂载，部分布局按标记间的相对位置匹配原孔。整组先校验，后统一切换归属。暂停、取消与跳到终点共享同一条投影曲线。归还仍限原位。`move_to` 按当前标记、同一物体上的其他标记或跨物体改变可视路径。未登记开口保持离面，已确认遮挡时拒绝该段。
 
 [夹爪](../../src/flex/motion/obstacles.ts)和[移液器](../../src/flex/motion/tipClearance.ts)预览采用模型包围盒检查相邻物体，遇到干涉拒绝该段。凹槽等形状可能误判。该检查仅覆盖已登记的局部动作，不提供自动绕行或整机碰撞保证。更换 GLB 后用以下命令检查派生数据。更新时将 `--check` 改成 `--write`，检查差异后再执行测试。
 
@@ -95,4 +101,4 @@ node scripts/derive-tip-clearance.mjs --check
 npm test
 ```
 
-[独立审阅布局](../../src/ui/motionReview.ts)从真实的前端上下文分段发出命令。它仅用于开发与离线审阅，正式站点的默认机载页只提供已开放的交互。
+连续观察使用[独立浏览器验收](../../tests/command-projection-browser.mjs)。正式应用启动时不创建虚拟运行，也不按 URL 载入测试序列。

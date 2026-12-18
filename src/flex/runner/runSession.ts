@@ -47,7 +47,12 @@ export class RunSession {
   private owner?: Owner
   readonly id = 'run-' + ++sequence
   readonly revision: number
-  readonly context: ProtocolContext
+  private readonly buildContext?: (session: RunSession) => ProtocolContext
+  private apiContext?: ProtocolContext
+  get context() {
+    if (!this.buildContext) throw new CommandError('ProtocolContextUnavailable')
+    return this.apiContext ??= this.buildContext(this)
+  }
   private readonly engine: Engine
   private phase: RunStatus = 'ready'
   private records: CommandRecord[] = []
@@ -64,11 +69,11 @@ export class RunSession {
   private bindingsById = new Map<string, Binding>()
   private listeners = new Set<() => void>()
   private interrupt?: (error: Error) => void
-  constructor(engine: Engine, context: (session: RunSession) => ProtocolContext, capture?:FrameProvider) {
+  constructor(engine: Engine, context?: (session: RunSession) => ProtocolContext, capture?:FrameProvider) {
     this.frames=new RunFrames(capture)
     this.engine = engine
     this.revision = engine.revision
-    this.context = context(this)
+    this.buildContext = context
   }
   get ready() {
     return this.status === 'ready'
@@ -132,22 +137,34 @@ export class RunSession {
     }
     return b
   }
-  start() {
+  private begin() {
     if (this.status === 'stale') throw new CommandError('StaleLayout')
     if (!this.ready) throw new CommandError('RunAlreadyStarted')
     this.owner = this.engine.reserve(this.id, this.revision)
     this.phase = 'running'
     this.notify()
     if (this.done) throw this.error ?? new CommandError('RunClosed')
-    return this.context
+  }
+  start() {
+    const context = this.context
+    this.begin()
+    return context
   }
   async run<T>(producer: (context: ProtocolContext) => Promise<T> | T) {
-    const context = this.start()
+    const context = this.context
+    return this.runDevice(() => producer(context))
+  }
+  // The operator and recorded commands never need a scripting context.
+  async runDevice<T>(producer: () => Promise<T> | T) {
+    this.begin()
     try {
       const interrupted = new Promise<never>((_, reject) => {
         this.interrupt = reject
       })
-      const value = await Promise.race([Promise.resolve().then(() => producer(context)), interrupted])
+      const value = await Promise.race([Promise.resolve().then(() => {
+        if (!this.active) throw this.error ?? new CommandError('RunClosed')
+        return producer()
+      }), interrupted])
       await this.finish()
       return value
     } catch (reason) {
@@ -166,7 +183,7 @@ export class RunSession {
       throw new CommandError('InvalidReplay')
     const timers = new Map<string, string>()
     const files = new Map<string, string>()
-    return this.run(async () => {
+    return this.runDevice(async () => {
       for (const { command, result, request } of source) {
         if (request?.commandType==='captureImage'){
           const frame=parseRequest(request)

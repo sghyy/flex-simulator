@@ -173,7 +173,7 @@ export type SequenceStep=Readonly<{id?:string; request:DeviceRequest; output?:st
 // Both the on-device runner and headless analysis submission use exactly this
 // loop. A screen can observe a boundary, never reorder or synthesize commands.
 export function runSequence(session:RunSession,steps:readonly SequenceStep[],onStep?:(index:number)=>void) {
-  return session.run(async()=>{
+  return session.runDevice(async()=>{
     const ids=new Map<string,string>()
     for (const [index,{id,request,output}] of steps.entries()) {
       if (!session.active) throw new CommandError('RunClosed')
@@ -192,5 +192,6 @@ export async function prepareAnalysis(flex:Flex,raw:unknown,strategy:RunStrategy
   previewAnalysis(initial,source,!!flex.frameCapture)
   const prepared=await flex.prepareRun(source.target,strategy,initial)
   if (!prepared.ready) return prepared
-  return Object.freeze({...prepared,source,run:()=>runSequence(prepared.session,source.steps)})
+  const {session,changes,changed}=prepared
+  return Object.freeze({ready:true as const,session,strategy,changes,changed,source,run:()=>runSequence(session,source.steps)})
 }

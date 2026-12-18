@@ -250,7 +250,11 @@ export class Flex {
     this.prepared = session
     // The 0.7 live context preserves object identity for interactive callers.
     // Formal runs use session.context with run-bound handles and a queue.
-    return { strategy, changes, ready: true, changed: !ready, context: this.createProtocolContext(parameters), session }
+    const flex = this
+    let live:ProtocolContext | undefined
+    return { strategy, changes, ready: true, changed: !ready, session,
+      get context() { return live ??= flex.createProtocolContext(parameters) },
+    }
   }
   // Both the UI transaction and headless callers use this same reducer.
   prepare(command: Change | { kind: 'usb'; slot: string; port: number }) {
@@ -293,7 +297,9 @@ export class ProtocolContext {
     })
     this.flex = flex
     this.session = session
-    if (session) {
+    if (session?.active) {
+      flex.engine.annotations.attach(session.id, ware => this.viewLabware(ware))
+    } else if (session?.ready) {
       const detach = session.subscribe(() => {
         if (session.active) flex.engine.annotations.attach(session.id, ware => this.viewLabware(ware))
         if (session.active || session.done) detach()

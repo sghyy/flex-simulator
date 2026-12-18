@@ -1,7 +1,10 @@
+import {RunSession} from '../src/flex/runner/runSession.ts'
+import {Engine} from '../src/flex/engine/engine.ts'
+import {Devices} from '../src/flex/runtime/devices.ts'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Flex} from '../src/flex/api/flex.ts'
-import {prepareAnalysis} from '../src/flex/commands/analysis.ts'
+import {prepareAnalysis,readAnalysis,runSequence} from '../src/flex/commands/analysis.ts'
 import {sourceFromAnalysis} from '../src/flex/runtime/protocolCatalog.ts'
 import {createProtocolRun} from '../src/flex/runner/protocolRun.ts'
 import {change} from '../src/flex/runtime/assembly.ts'
@@ -129,4 +132,26 @@ test('canvas access is checked before earlier steps and cannot outlive the sessi
   const view=next.session.context.captured_images.scene
   view[0]=99
   assert.equal(next.session.capturedImages.scene[0],1)
+})
+
+test('device commands need no TypeScript protocol instance, including analysis and replay',async()=>{
+  const analysis=readAnalysis(sample('display'))
+  const engine=new Engine(new Devices())
+  const first=new RunSession(engine)
+  assert.throws(()=>first.context,{name:'ProtocolContextUnavailable'})
+  await runSequence(first,analysis.steps)
+  assert.equal(first.status,'completed')
+  const second=new RunSession(engine,()=>assert.fail('unexpected protocol context'))
+  await second.replay(first.history)
+  assert.equal(second.status,'completed')
+  assert.equal(engine.now,1500)
+  const f=new Flex()
+  f.createProtocolContext=()=>assert.fail('unexpected interactive API')
+  const prepared=await prepareAnalysis(f,sample('display'))
+  await prepared.run()
+  const controller=createProtocolRun(f,sourceFromAnalysis(sample('display'),{id:'check',title:'check'}))
+  await controller.act({type:'analyze'})
+  await controller.act({type:'play'})
+  await flush()
+  assert.equal(controller.read().phase,'completed')
 })

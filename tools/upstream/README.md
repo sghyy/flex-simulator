@@ -1,6 +1,6 @@
 # Flex 数据同步与虚拟设备
 
-0.10.0 采用[机器人软件 10.1.0](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5)作为参照。机器人软件、[Protocol API 等级](https://docs.opentrons.com/python-api/versioning/)、命令 Schema、数据契约和硬件修订分别管理。上游索引涉及 API 2.15–2.31，TypeScript 运行时按 2.31 实现部分虚拟设备行为。参见[运行核心、上游对应关系和覆盖审计](runtime.md)。
+0.11 开发预览采用[机器人软件 10.1.0](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5)作为参照。机器人软件、[Protocol API 等级](https://docs.opentrons.com/python-api/versioning/)、命令 Schema、数据契约和硬件修订分别管理。上游索引涉及 API 2.15–2.31，TypeScript 运行时按 2.31 实现部分虚拟设备行为。参见[运行核心、上游对应关系和覆盖审计](runtime.md)。
 
 ## 选择运行前的硬件准备策略
 
@@ -46,7 +46,7 @@ if (result.ready) {
 - `planHardware(...).ready` 表示硬件匹配。调用 `prepareRun(...)` 并得到 `ready: true` 后才持有待启动的会话。`changes` 描述准备前的差异，`changed` 说明是否实际变更了装配。设备忙、无效布局、过期预览和装载失败都会拒绝请求。
 - 直接调用 `simulate` 会应用变更。界面应先展示 `preview.changes` 中的 `missing`、`extra`、`different`、`usb` 和 `blocked`，尤其要确认移除占位耗材的 `blocked` 项。提交时传入同一份 `preview.initial`，不要从存档重新构造它。硬件目标不会自动放置耗材。
 - `hardwareTarget({ C3: 'magneticBlockV1', C4: 'flexStackerModuleV1' }, { C4: 6 })` 把逻辑地址归到同一块组合夹板。第二个参数只约束显式给出的 USB 口，第三个参数选择核对范围。一个型号对应多个固定件时，使用明确的本地配置键，例如 `vacuumShort`。已有装配可用 `hardwareRequirements(assembly, true)` 提取带端口的目标。
-- 浏览器应用可用 `actions.setRunTarget(target)` 在机载「协议」页发布要求，默认回到只读校验。仅开发模式可通过 `window.flexDebug.actions` 和 `window.flexDebug.flex` 调试。发布目标不修改当前装配。「双移液器与温控模块」使用依赖范围，其他三个内置目标和存档使用完整范围。只有存档目标默认指定已记录的 USB 接口。页面支持复检、确认准备和撤销最近一次替换，未提供协议文件分析器或启动按钮。
+- 配置比较默认读取当前主机硬件和 USB 连接。可通过有效存档或显式调用 `actions.setRunTarget(target)` 提供对照目标。声明要求不会修改装配。开发模式下可以使用 `window.flexDebug.actions` 和 `window.flexDebug.flex`。
 
 ### 选择交互上下文或正式会话
 
@@ -88,11 +88,9 @@ console.log(flex.engine.history.map(entry => entry.commandType))
 | 官方虚拟执行 | [Python 环境与样例](reference/README.md)、[对照器](compare.mjs) | 同一组空载机械操作按实例槽位归一化后比较。逐项检查命令、参数、结果、异常及 Engine State，单列公开属性差异 |
 | 机载系统及服务 | [来源清单](../../data/upstream.lock.json)、[显示面](../../src/flex/display/screen.ts) | 对选择的机载与服务端目录做版本追踪。保留装卸向导，在实验室扩展模块控制页。没有实机连接或后台服务 |
 
-## 0.8.2 的内置演示
+## 统一设备命令
 
-[目录](../../data/protocols/README.md)记录条目的来源。[展示分析](../../src/flex/runtime/protocolCatalog.ts)按已支持的参数生成装配要求与动作键。[运行控制](../../src/flex/runner/protocolRun.ts)复用当前 Flex 的装配事务和 RunSession。机载显示读取同一份分析和执行状态。变化的参数、内容修订和来源 API 等级参与分析标识。每次运行单独分配身份。
-
-[浏览器复测](../../tests/protocol-browser.mjs)用投影到真实显示面的点击验证默认与对照分支。测试为节省时间调快虚拟时钟。表面靠近、落入废弃口及模拟等待只用于本地三维表现。展示条目不提供通用脚本执行或新增的完整上游命令兼容性。
+机载协议目录没有内置条目。请查阅[设备命令与运行会话](../../docs/device-runtime.md)、[逐项覆盖矩阵](../../docs/device-commands.md)和[固定分析输入](reference/README.md)。机载即时操作和外层 TypeScript 接口可分别提交设备请求。分析记录与机载运行控制器共用同一个队列。调试样例仅放在测试目录。
 
 ## 虚拟对象接口范围
 
@@ -101,13 +99,13 @@ console.log(flex.engine.history.map(entry => entry.commandType))
 | 对象 | 可调用或查询 | 当前限制 |
 | --- | --- | --- |
 | `ProtocolContext` | `set_rail_lights`、`delay`、`create_timer`、`wait_for_tasks`、`comment`、`pause` 和 `resume` | 使用虚拟时间。暂停等待用户响应需要正式会话。定时任务不能跨会话复用 |
-| `RobotContext` | `home`、`maintenance`、前窗开合、夹爪开合 | 维护位仅覆盖已有演示，前窗属于模拟器扩展 |
+| `RobotContext` | `home`、`maintenance`、前窗开合、夹爪开合 | 维护位仅覆盖已建模的姿态，前窗属于模拟器扩展 |
 | `ThermocyclerContext`、`AbsorbanceReaderContext` | 各有独立的 `open_lid`、`close_lid` 及盖体状态 | 读板仪搬盖需要夹爪，合盖要求槽内无耗材。没有读数模拟 |
 | `HeaterShakerContext` | 锁扣开合、振荡和停止、目标状态与等待 | 运动供视觉预览，未模拟负载、惯性或电机反馈 |
 | 温控、热循环和加热振荡模块 | 目标温度、等待及停用 | 按模拟时间更新状态，不预测实际温度或耗时 |
 | 磁力块、堆栈和真空模块 | 被动挂载查询、`get_stored_labware`、`open_vent` 和 `close_vent` | 堆栈读取当前关联对象，真空模块仅更新通气状态 |
 | `Labware`、`Well` | 查询已装载对象和孔位，`context.move_labware` 通过虚拟夹爪移动支持的对象 | 只接受本上下文绑定的对象。检查装配约束和夹持宽度，未支持手动搬运。部分抓点依据包围盒估算 |
-| `InstrumentContext` | `move_to`、`pick_up_tip`、`return_tip` 和 `drop_tip` | `move_to` 仅对齐标准甲板位上无上层对象的孔位，保持收回高度。枪头可按登记的整组或部分布局预览，归还仅支持原孔。未覆盖弃置或液体行为 |
+| `InstrumentContext` | `move_to`、`pick_up_tip`、`return_tip` 和 `drop_tip` | 已登记的三维标记按当前姿态接续。未知开口保持离面显示，明确遮挡时报错。枪头可按登记的整组或部分布局预览，归还仅支持原孔。未覆盖弃置或液体行为 |
 
 ### 状态和执行边界
 
@@ -115,7 +113,7 @@ console.log(flex.engine.history.map(entry => entry.commandType))
 - `pick_up_tip` 默认选择当前模型的完整布局。可用 `layout` 指定该模型登记的布局，用 `nozzle` 指定组内的对齐标记。这两项是虚拟模型选项。组内任一原孔不匹配时整组保持原状。`active_channels` 在挂载时报告实际持有数量，归还后恢复工具总通道数。参见[布局和回滚测试](../../tests/tip-layouts.test.mjs)。
 - `load_module` 和 `load_instrument` 绑定已存在的装配，支持硬件目录中的规范型号及已实现的槽位规则。协议会话分别记录绑定。组合件的底座在第三列，堆栈逻辑地址在第四列，第三列的磁力块独立存在。USB 仍取自装配记录。
 - 无画布时默认直接推进到前台动作终点。浏览器按帧采样机械姿态和模拟时间。失败或取消时复位当前动作的临时姿态，已成功提交的命令仍然生效。应用将一次正式会话中的连续搬运合并为一步装配撤销，独立交互的搬运逐次撤销。撤销装配不回放会话日志，也不恢复所有动态状态。
-- [机械动画与官方运动分支对照](motion-visual.md)追踪实际硬件执行分支。界面上的归位、垂直收回、保留水平位置分别验证。内置演示首步的热循环开盖和运行起点有相同的归位目标，在显示时间线上合并。公开的 `move_to` 仍保持收回高度。内置展示单独用已核实的开口和局部遮挡表现接触，记录 `mesh-mouth` 或 `hover:*`，没有实机深度含义。
+- [机械动画与官方运动分支对照](motion-visual.md)记录实际执行分支。区分同一标记、同一物体内的连续定位和跨物体移动，分别检查水平位置、局部抬升、挂载收回及归位。展示使用模型坐标和视觉时钟。
 - 已通过官方虚拟对照的输入见 `npm run upstream:compare`，接口和命令分类见[覆盖审计](runtime.md#覆盖审计)。该对照仅检查接口和状态。动画要单独通过连续姿态、GLB 几何和浏览器节点比对。新增上游索引条目不会自动开放运行能力。
 - 暂不执行用户 Python、液体处理或实验流程。保留已有装配存档和耗材目录。未覆盖完整 Python 重载语义、所有实机异常、任意装配下的碰撞检测和连续物理轨迹校准。
 
