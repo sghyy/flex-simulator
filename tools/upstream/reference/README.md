@@ -23,7 +23,7 @@ macOS 和 Linux 使用 `.cache/upstream/.venv/bin/python` 安装依赖。自定�
 
 ## 官方离线分析记录
 
-`--analyses` 使用 [10.1.0 官方分析器](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/cli/analyze.py#L321-L380) 和独立临时配置，仅分析 [8 份固定测试源码](analyses.py)。分析器使用虚拟设备，未访问实机。测试不接收外部文件，浏览器不执行 Python。使用 `--analyses --check` 与[提交的记录](../../../tests/reference/analyses.json)逐字对照。更新时先用 `--analyses` 生成候选，审阅后用 `--analyses --accept <SHA256>` 复跑并确认。
+`--analyses` 使用 [10.1.0 官方分析器](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/cli/analyze.py#L321-L380) 和独立临时配置，仅分析 [11 份固定测试源码](analyses.py)。分析器使用虚拟设备，未访问实机。测试不接收外部文件，浏览器不执行 Python。使用 `--analyses --check` 与[提交的记录](../../../tests/reference/analyses.json)逐字对照。更新时先用 `--analyses` 生成候选，审阅后用 `--analyses --accept <SHA256>` 复跑并确认。
 
 | 样例 | 用途 |
 | --- | --- |
@@ -32,7 +32,17 @@ macOS 和 Linux 使用 `.cache/upstream/.venv/bin/python` 安装依赖。自定�
 | `timer` | 两个独立任务及其反序引用 |
 | `pause` | 用户确认与后续注释的先后关系。官方分析阶段不实际等待用户 |
 | `csv` | 纯文本输出的名称、列数、标题行、带引号和逗号的文本，以及自动补齐的短行 |
+| `wares` | 两块相同空板各有独立 ID。空托盘的父级是单独登记的支座 |
+| `covered` | 空板和盖体的双向引用，以及盖体继承的上级位置链 |
+| `stacker` | 空载堆栈模块的型号、槽位和实例绑定 |
 | `rejected`、`missing` | 分别触发分析失败和缺少必填输入。即使已记录命令全部成功，仍需先检查整份分析的 `result` 和 `errors` |
+
+`stacker` 样例仅声明一个空载模块。[Python API](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_api/protocol_context.py#L1056-L1066) 会[转换堆栈槽位](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_api/validation.py#L925-L944)。样例中声明的位置是 A4，分析得到的 `loadModule.params.location.slotName` 和模块表位置都是 A3。两处通过 `result.moduleId` 与 `modules[].id` 关联。
+
+`wares` 和 `covered` 仅声明空外观。分析器自动生成的 `home` 保留在记录中。测试用[已有模型清单](../../../src/flex/data/wares.json)核对父子关系和 GLB 文件。清单中的这五种模型都标为近似外观，样例只验证身份和层级。
+
+- [loadLabware](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/load_labware.py#L202-L219) 的 `result.labwareId` 对应 `analysis.labware[].id`。同一 `definitionUri` 可关联多个实例。嵌套物件的 `location.labwareId` 指向父级，其 `locationSequence` 开头为 `onLabware`，随后接父级位置链。
+- [loadLid](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/load_lid.py#L118-L135) 的首段还包含盖体自身的 `lidId`。父板记录中的 `lid_id` 反向指向同一实例。三个位置分别使用官方字段名。
 
 `csv` 样例不需要输入文件。官方 [CSVCore](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_api/core/engine/csv.py#L26-L40) 会在生成写行命令前用空字符串补齐短行。[分析环境的文件服务](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/resources/file_provider.py#L239-L248) 返回空的 `fileId`。样例原样保留创建结果和三次写入中的空引用，未生成实际 CSV 文件。回放时需要在会话内绑定这个引用。若多个文件共用空引用，单凭该字段无法区分它们。
 

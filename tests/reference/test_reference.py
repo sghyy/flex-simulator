@@ -69,6 +69,78 @@ class ReferenceTests(unittest.TestCase):
             self.assertEqual(command['params'], dict(fileId='', rowData=row))
             self.assertEqual(command['result'], {})
 
+    def test_static_object_identities_and_parent_links(self):
+        data = json.loads(reference.OUTPUT.with_name('analyses.json').read_bytes())
+        cases = {c['name']: c['analysis'] for c in data['cases']}
+        stock = {w['key']: w for w in json.loads((ROOT / 'src/flex/data/wares.json').read_bytes())}
+        kinds = runpy.run_path(str(reference.HERE / 'analyses.py'))['STATIC']
+        for name in ('wares', 'covered'):
+            case = cases[name]
+            self.assertEqual([c['commandType'] for c in case['commands']], kinds[name])
+            for field in ('modules', 'pipettes', 'liquids', 'liquidClasses', 'labwareOffsets'):
+                self.assertEqual(case[field], [])
+            results = {}
+            objects = {item['id']: item for item in case['labware']}
+            self.assertEqual(len(objects), len(case['labware']))
+            for command in case['commands'][1:]:
+                params, result = command['params'], command['result']
+                uid = result['labwareId']
+                self.assertTrue(uid)
+                self.assertNotIn(uid, results)
+                item = objects[uid]
+                model = stock[item['loadName']]
+                self.assertTrue((ROOT / 'public/models/local' / (model['model'] + '.glb')).is_file())
+                definition = result['definition']
+                self.assertEqual(definition['parameters']['loadName'], params['loadName'])
+                self.assertEqual(item['loadName'], params['loadName'])
+                self.assertEqual(item['definitionUri'], '{namespace}/{loadName}/{version}'.format(**params))
+                for key in ('version', 'namespace'):
+                    self.assertEqual(definition[key], params[key])
+                self.assertEqual(item['location'], params['location'])
+                chain = result['locationSequence']
+                if 'slotName' in item['location']:
+                    self.assertIn('deck', model['parents'])
+                    slot = item['location']['slotName']
+                    self.assertEqual(len(chain), 2)
+                    self.assertEqual(chain[0], dict(kind='onAddressableArea', addressableAreaName=slot))
+                    self.assertEqual(chain[1]['kind'], 'onCutoutFixture')
+                    self.assertEqual(chain[1]['cutoutId'], 'cutout' + slot)
+                    self.assertTrue(chain[1]['possibleCutoutFixtureIds'])
+                else:
+                    parent_id = item['location']['labwareId']
+                    parent = objects[parent_id]
+                    self.assertIn(parent['loadName'], model['parents'])
+                    link = dict(kind='onLabware', labwareId=parent_id)
+                    if command['commandType'] == 'loadLid':
+                        self.assertEqual(parent['lid_id'], uid)
+                        link['lidId'] = uid
+                    else:
+                        self.assertNotIn('lid_id', parent)
+                    self.assertEqual(chain, [link, *results[parent_id]['locationSequence']])
+                results[uid] = result
+            self.assertEqual(set(results), set(objects))
+        first, second, base, top = cases['wares']['commands'][1:]
+        self.assertEqual(first['result']['definition'], second['result']['definition'])
+        self.assertNotEqual(first['params']['location'], second['params']['location'])
+        self.assertEqual(top['params']['location'], dict(labwareId=base['result']['labwareId']))
+        plate, lid = cases['covered']['commands'][1:]
+        self.assertEqual(lid['params']['location'], dict(labwareId=plate['result']['labwareId']))
+
+    def test_empty_stacker_declared_in_column_four_binds_in_column_three(self):
+        data = json.loads(reference.OUTPUT.with_name('analyses.json').read_bytes())
+        case = next(c['analysis'] for c in data['cases'] if c['name'] == 'stacker')
+        self.assertEqual([c['commandType'] for c in case['commands']], ['home', 'loadModule'])
+        self.assertEqual(case['labware'], [])
+        load = case['commands'][1]
+        model, location = 'flexStackerModuleV1', dict(slotName='A3')
+        self.assertEqual(load['params'], dict(model=model, location=location))
+        self.assertEqual(load['result']['model'], model)
+        self.assertTrue(load['result']['moduleId'])
+        self.assertEqual(case['modules'], [
+            dict(id=load['result']['moduleId'], model=model, location=location,
+                 serialNumber=load['result']['serialNumber'])
+        ])
+
     def test_source_hash_checks_path_and_blob(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

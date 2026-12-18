@@ -63,8 +63,28 @@ _CASES = {
             notes.write_row(["Preview", 'Text, "quoted"'])
             notes.write_row(["Short"])
     ''',
+    'wares': '''
+        def run(ctx):
+            ctx.load_labware("corning_6_wellplate_16.8ml_flat", "A1")
+            ctx.load_labware("corning_6_wellplate_16.8ml_flat", "A2")
+            ctx.load_labware("opentrons_tough_12_reservoir_22ml", "A3",
+                             adapter="opentrons_12_well_aluminumblock_tough_22ml")
+    ''',
+    'covered': '''
+        def run(ctx):
+            ctx.load_labware("corning_96_wellplate_360ul_flat", "B1",
+                             lid="corning_96_wellplate_360ul_lid")
+    ''',
+    'stacker': '''
+        def run(ctx):
+            ctx.load_module("flexStackerModuleV1", "A4")
+    ''',
 }
 EXPECTED_ERRORS = {'rejected': 'not-ok', 'missing': 'parameter-value-required'}
+STATIC = {
+    'wares': ['home', 'loadLabware', 'loadLabware', 'loadLabware', 'loadLabware'],
+    'covered': ['home', 'loadLabware', 'loadLid'],
+}
 
 
 def sources() -> dict[str, bytes]:
@@ -117,8 +137,17 @@ def capture(version: str, commit: str) -> dict:
             if raw['result'] != expected or bool(raw['errors']) != (expected != 'ok'):
                 raise RuntimeError(f'Unexpected verdict for {name}: {raw["result"]}')
             if (raw['robotType'] != 'OT-3 Standard' or raw['config']['apiVersion'] != [2, 31]
-                    or raw['labware'] or raw['pipettes'] or raw['liquids']):
+                    or raw['pipettes'] or raw['liquids'] or raw['liquidClasses']):
                 raise RuntimeError(f'Unexpected hardware or version for {name}')
+            if name in STATIC:
+                if (raw['modules'] or len(raw['labware']) != len(STATIC[name]) - 1
+                        or [c['commandType'] for c in raw['commands']] != STATIC[name]):
+                    raise RuntimeError(f'Unexpected object or command in static case {name}')
+            elif raw['labware']:
+                raise RuntimeError(f'Unexpected objects for {name}')
+            if name == 'stacker' and (len(raw['modules']) != 1
+                    or [c['commandType'] for c in raw['commands']] != ['home', 'loadModule']):
+                raise RuntimeError('Unexpected object or command in the stacker binding')
             cases.append(dict(name=name, sourceSha256=hashlib.sha256(content).hexdigest(),
                               analysis=normalize(name, raw)))
     return dict(software=version, commit=commit, cases=cases)
