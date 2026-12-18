@@ -125,15 +125,18 @@ test('pause, skip, cancellation, and projection failure preserve transaction bou
   assert.equal(await done, 'closed')
   assert.equal(engine.motion.locationRevision, 1)
   assert.equal(tc.lid_position, 'closed')
-  const failed = tc.open_lid()
+  const projected = tc.open_lid()
   player.fail()
   engine.tick(101)
-  await assert.rejects(failed, /bad projection/)
+  assert.match(engine.displayError.message, /bad projection/)
   assert.equal(tc.lid_position, 'closed')
   assert.equal(player.value, 0)
+  engine.skip()
+  await projected
+  assert.equal(tc.lid_position, 'open')
   assert.deepEqual(
     engine.history.map((s) => s.status),
-    ['cancelled', 'succeeded', 'failed'],
+    ['cancelled', 'succeeded', 'succeeded'],
   )
 })
 test('completed motion and direct dispatch agree on endpoints', async () => {

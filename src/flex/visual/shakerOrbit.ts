@@ -1,6 +1,6 @@
 import { AnimationClip, InterpolateLinear, Vector3, type Group } from 'three'
 import anchors from '../../../data/kinematics/anchors.json' with { type: 'json' }
-import type { Devices } from '../runtime/devices.ts'
+import type { Device, Devices } from '../runtime/devices.ts'
 import type { buildMachine } from './machine.ts'
 
 type Machine = Pick<ReturnType<typeof buildMachine>, 'installed'>
@@ -73,10 +73,11 @@ function bindOrbit(group: Group, startMs: number) {
       },
     }
   }
-  const sample = (ms: number, rpm: number, child?: Group) => {
-    const phase = Math.max(0, turns + ((ms - since) * speed) / 60000)
-    if (speed !== rpm) {
-      // Carry the current angular phase through a speed change.
+  const sample = (ms: number, rpm: number, child?: Group, deviceTurns?: number) => {
+    // Use the same phase after GLB replacement, a dropped frame or a
+    // reduced-motion interval. Direct clip previews can supply only a time.
+    const phase = Math.max(0, deviceTurns ?? turns + ((ms - since) * speed) / 60000)
+    if (deviceTurns !== undefined || speed !== rpm) {
       turns = phase
       since = ms
       speed = rpm
@@ -95,7 +96,7 @@ function bindOrbit(group: Group, startMs: number) {
   return { group, sample, reset, settle }
 }
 
-/** Presentation clock in ms. Stop, reduced motion and removal all return to rest. */
+/** Device clock in ms. Stop, reduced motion and removal all return to rest. */
 export function createShakerOrbit({ installed }: Machine) {
   const active = new Map<string, ReturnType<typeof bindOrbit>>()
   const stopping = new Map<string, symbol>()
@@ -129,7 +130,12 @@ export function createShakerOrbit({ installed }: Machine) {
       },
     }
   }
-  function sample(devices: Devices, ms: number, reduced: boolean): boolean {
+  function sample(
+    devices: Devices,
+    ms: number,
+    reduced: boolean,
+    getTurns?: (device: Device) => number | undefined,
+  ): boolean {
     clock = ms
     for (const [id, orbit] of active) {
       if (reduced || orbit.group !== installed.get(id)) {
@@ -153,7 +159,7 @@ export function createShakerOrbit({ installed }: Machine) {
         active.set(id, orbit)
       }
       const child = devices.at(device.mount + '+')
-      orbit.sample(ms, speed, child && installed.get(child.id))
+      orbit.sample(ms, speed, child && installed.get(child.id), getTurns?.(device))
     }
     return active.size > 0
   }

@@ -2,7 +2,7 @@ import { Device, Devices, definitionFor, robotGeometry } from '../runtime/device
 import { change, type Assembly, type Change } from '../runtime/assembly.ts'
 import { CommandError, Engine, type Command, type Projection } from '../engine/engine.ts'
 import type { Task as ClockTask } from '../engine/clock.ts'
-import { RunSession } from '../runtime/runSession.ts'
+import { RunSession } from '../runner/runSession.ts'
 export { RunSession }
 export { Labware, Well, Tip } from '../runtime/spatial.ts'
 import type { Labware, Well } from '../runtime/spatial.ts'
@@ -327,6 +327,19 @@ export class Flex {
   private commitLayout?: LayoutCommit
   private preparing = false
   private prepared?: RunSession
+  // A detached view of one instant. Session bindings do not imply installation.
+  snapshot() {
+    const run = this.prepared
+    return Object.freeze({
+      ...this.engine.snapshot(),
+      run: run && Object.freeze({
+        id: run.id,
+        status: run.status,
+        bindings: Object.freeze(run.bindings),
+        commands: Object.freeze(run.history),
+      }),
+    })
+  }
   get runSession() {
     return this.prepared
   }
@@ -349,8 +362,13 @@ export class Flex {
     // A rendered device must go through the application's loading and undo transaction.
     if (!projection)
       this.commitLayout = async (_, next) => {
-        this.engine.reconcile(next)
-        return true
+        const edit = this.engine.prepareLayout(next)
+        try {
+          edit.commit()
+          return true
+        } finally {
+          edit.close()
+        }
       }
   }
   get assembly() {
@@ -596,3 +614,9 @@ export class ProtocolContext {
     return binding
   }
 }
+
+export {
+  memberCapability, commandCapability, requireMember, requireCommand,
+  UnsupportedCapabilityError, guardedApi, memberNames, commandNames,
+  type ApiContracts, type CommandContracts, type CommandByName,
+} from '../core/capabilities.ts'

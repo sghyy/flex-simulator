@@ -1,3 +1,4 @@
+import { createDevice } from '../src/app/device.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
@@ -73,9 +74,29 @@ function fixture() {
     make,
     left: make('D1'),
     right: make('D3'),
-    at: (ms, reduced = false) => orbit.sample(devices, ms, reduced),
+    at: (ms, reduced = false, getTurns) => orbit.sample(devices, ms, reduced, getTurns),
   }
 }
+
+test('device phase survives GLB rebinding and skipped visual frames', () => {
+  const { left, right, at, make } = fixture()
+  left.set(600)
+  right.set(300)
+  const phase = (device) => (device === left.device ? 3.25 : 1.5)
+  at(500, false, phase)
+  left.check(40)
+  right.check(48)
+  at(600, true, phase)
+  left.stopped()
+  right.stopped()
+  at(1000, false, phase)
+  left.check(40)
+  const replacement = make('D1')
+  at(1500, false, phase)
+  left.stopped()
+  replacement.check(40)
+  right.check(48)
+})
 
 test('振荡平台 · GLB 起步、稳态循环与独立实例，第三列旋转后负载相随', () => {
   const { left, right, at } = fixture()
@@ -200,7 +221,7 @@ test('振荡尾段 · 取消、暂停、跳过及减少动态经过实际渲染�
     screen: { setModuleControls: noop, refreshModules: noop, refreshRunSetup: noop },
   }
   const menu = { state: assembly, open: false }
-  const { flex, tick } = connectRuntime(machine, menu, noop, noop, noop, noop)
+  const { flex, tick } = connectRuntime(createDevice(menu.state), machine, menu, noop, noop, noop, noop)
   const { engine } = flex
   const target = flex.deck.D1.module
   const radius = () => left.platform.position.distanceTo(left.rest)

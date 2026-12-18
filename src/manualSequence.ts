@@ -3,20 +3,27 @@ import type { WorkStation } from './world/workPositions'
 import type { PartsTransfer } from './world/partsTransfer'
 import { marker, type HandFrame, type ManualAction, type ActionPrompt } from './flex/visual/manualAction.ts'
 import type { Engine } from './flex/engine/engine'
-import { home } from './flex/motion/gantry.ts'
+import { OperatorSession } from './flex/sessions/operator.ts'
 
 // The user can start a job only while the device is idle. An existing job
 // owns its intermediate door movements, including restoration on cancellation.
-export function operatorControls(manual: ManualAction, engine: Engine) {
+export function operatorControls(manual: ManualAction, engine: Engine, session = new OperatorSession(engine)) {
   return {
     canStart: () => !engine.blocked,
+    begin: () => session.begin(),
+    plan: session.plan.bind(session),
+    end: () => session.end(),
     maintenanceStart() {
       const { x, y, left, right, extension } = engine.motion
       return { x, y, left, right, extension }
     },
-    maintenanceHome: () => engine.observe(engine.motion.door, home),
+    maintenanceHome() {
+      const temporary = !session.active
+      if (temporary) session.begin()
+      try { session.home() } finally { if (temporary) session.end() }
+    },
     setDoor(open: boolean, animate = false) {
-      manual.setDoor(open, animate, () => engine.commitManualDoor(open))
+      session.door(open, finish => manual.setDoor(open, animate, finish))
     },
   }
 }

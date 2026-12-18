@@ -517,7 +517,7 @@ export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Gro
       },
     }
   }
-  async function apply(next: Assembly) {
+  async function prepareAssembly(next: Assembly) {
     const id = ++request
     const order = Object.keys(next).sort((a, b) => a.length - b.length || a.localeCompare(b))
     const needed = new Set(order.flatMap((slot) => filesFor(next[slot]!.part, slot)))
@@ -560,62 +560,72 @@ export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Gro
         if (id !== request) return false
       }
     }
-    // All files and groups are ready. Detach child seats first so a move cannot
-    // dispose another instance or carry an old descendant into the new layout.
-    for (const g of installed.values()) g.removeFromParent()
-    for (const g of installed.values())
-      if (!keep.has(g))
+    let used = false
+    return () => {
+      if (used || id !== request) throw new Error('Stale model preparation')
+      used = true
+      // All files and groups are ready. Detach child seats first so a move cannot
+      // dispose another instance or carry an old descendant into the new layout.
+      for (const g of installed.values()) g.removeFromParent()
+      for (const g of installed.values())
+        if (!keep.has(g))
+          g.traverse((o) => {
+            if (o instanceof T.InstancedMesh) o.dispose()
+          })
+      installed.clear()
+      for (const [slot, g] of projected) {
+        const item = next[slot]!
+        g.name = item.part
+        g.userData.instance = item.id
+        g.position.copy(mm(localMm(next, slot)))
         g.traverse((o) => {
-          if (o instanceof T.InstancedMesh) o.dispose()
+          o.userData.slot = slot
         })
-    installed.clear()
-    for (const [slot, g] of projected) {
-      const item = next[slot]!
-      g.name = item.part
-      g.userData.instance = item.id
-      g.position.copy(mm(localMm(next, slot)))
-      g.traverse((o) => {
-        o.userData.slot = slot
-      })
-      const parent = parentOf(slot)
-      const holder = parent ? projected.get(parent)! : anchors.get(slot)!
-      holder.add(g)
-      installed.set(item.id, g)
-    }
-    const panel = projected.get('D3')?.getObjectByName('mod-front')
-    updatePanel = () => {
-      if (panel) updateHalfPanel(root.getObjectByName('device') as T.Group, panel)
-    }
-    refreshFixtures = () => {
-      updateFixtures(
-        root.getObjectByName('device') as T.Group,
-        root.getObjectByName('cover') as T.Group,
-        tiles,
-        pieces,
-        projected,
+        const parent = parentOf(slot)
+        const holder = parent ? projected.get(parent)! : anchors.get(slot)!
+        holder.add(g)
+        installed.set(item.id, g)
+      }
+      const panel = projected.get('D3')?.getObjectByName('mod-front')
+      updatePanel = () => {
+        if (panel) updateHalfPanel(root.getObjectByName('device') as T.Group, panel)
+      }
+      refreshFixtures = () => {
+        updateFixtures(
+          root.getObjectByName('device') as T.Group,
+          root.getObjectByName('cover') as T.Group,
+          tiles,
+          pieces,
+          projected,
+        )
+        for (const slot of serviceTiles) {
+          const tile = tiles.get(slot)
+          if (tile) tile.visible = true
+        }
+      }
+      refreshFixtures()
+      for (const m of targets)
+        if (m.userData.slot.endsWith('4')) {
+          const p = pieces[m.userData.slot[0] + '3']
+          m.userData.empty = !next[m.userData.slot]
+          m.userData.enabled = !!p && /staging|stacker/i.test(p)
+          m.position
+            .copy(mm(p?.startsWith('stacker') ? hw.fixtures.stacker.areas[0] : hw.fixtures.staging.areas[1]))
+            .add(new T.Vector3(0.064, 0.006, -0.043))
+        }
+      screen.setInstruments(
+        instrumentName(next.left?.part),
+        instrumentName(next.right?.part),
+        next.extension ? 'Flex Gripper' : null,
       )
-      for (const slot of serviceTiles) {
-        const tile = tiles.get(slot)
-        if (tile) tile.visible = true
-      }
+      root.updateMatrixWorld(true)
+      invalidate()
     }
-    refreshFixtures()
-    for (const m of targets)
-      if (m.userData.slot.endsWith('4')) {
-        const p = pieces[m.userData.slot[0] + '3']
-        m.userData.empty = !next[m.userData.slot]
-        m.userData.enabled = !!p && /staging|stacker/i.test(p)
-        m.position
-          .copy(mm(p?.startsWith('stacker') ? hw.fixtures.stacker.areas[0] : hw.fixtures.staging.areas[1]))
-          .add(new T.Vector3(0.064, 0.006, -0.043))
-      }
-    screen.setInstruments(
-      instrumentName(next.left?.part),
-      instrumentName(next.right?.part),
-      next.extension ? 'Flex Gripper' : null,
-    )
-    root.updateMatrixWorld(true)
-    invalidate()
+  }
+  async function apply(next: Assembly) {
+    const project = await prepareAssembly(next)
+    if (!project) return false
+    project()
     return true
   }
   function shown(o: T.Object3D): boolean {
@@ -693,6 +703,7 @@ export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Gro
     },
     init,
     apply,
+    prepareAssembly,
     highlight,
     pick,
     manual,

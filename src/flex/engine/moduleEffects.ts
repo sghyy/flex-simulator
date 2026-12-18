@@ -30,29 +30,86 @@ function number(value?: number) {
   if (typeof value !== 'number' || !Number.isFinite(value)) invalid('InvalidSetpoint')
   return value
 }
-type Transition = { channel: 'lid' | 'block'; until: number; device: Device }
-type Effect = { duration: number; changes: MechanicalState; commit?: () => void }
+type Channel = 'lid' | 'block'
+type Transition = {
+  device: Device
+  channel: Channel
+  start: number
+  end: number
+  from?: number
+  target: number
+}
+type Orbit = { start: number; offset: number; rpm: number }
+type Effect = { duration: number; changes: MechanicalState; commit?: (at?: number) => void }
 
 // Indicators use a fixed display delay only. Neither a thermal model nor a sensor.
 const displayDelay = 1500
 export class ModuleEffects {
   private transitions: Transition[] = []
+  private orbits = new Map<Device, Orbit>()
+  private sampledAt = 0
   get deadline() {
-    return this.transitions.reduce((latest, t) => Math.max(latest, t.until), 0)
+    return this.transitions.reduce((latest, t) => Math.max(latest, t.end), 0)
+  }
+  // The normal command path registers loops on commit. Restored device state
+  // may already be active when a renderer attaches, with no command to replay.
+  hasContinuous(devices: Devices, now: number) {
+    for (const device of devices.all) {
+      if (device.part !== 'shaker') continue
+      const rpm = device.state.shakeSpeedRpm ?? 0
+      if (rpm !== (this.orbits.get(device)?.rpm ?? 0)) this.setOrbit(device, rpm, now)
+    }
+    return this.orbits.size > 0
+  }
+  orbitTurns(device: Device, now: number) {
+    const orbit = this.orbits.get(device)
+    if (!device.valid || !orbit) return undefined
+    return orbit.offset + (Math.max(0, now - orbit.start) * orbit.rpm) / 60000
+  }
+  // A cancelled stop restores the entry pose. Exclude the time spent
+  // settling from this loop alone, retaining other loops and deadlines.
+  rollback(devices: Devices, steps: readonly { kind: string; stopOrbitId?: string }[], elapsed: number) {
+    const stop = steps.find((step) => step.stopOrbitId)
+    if (!stop?.stopOrbitId) return
+    const device = devices.byId(stop.stopOrbitId)
+    const orbit = device && this.orbits.get(device)
+    if (orbit) orbit.start += elapsed
+  }
+  private setOrbit(device: Device, rpm: number, now: number) {
+    if (rpm > 0 && Number.isFinite(rpm)) {
+      const offset = this.orbitTurns(device, now) ?? 0
+      this.orbits.set(device, { start: now, offset, rpm })
+    } else this.orbits.delete(device)
+  }
+  // Only interpolate a value when a prior endpoint is known. An initial
+  // transition exposes progress without inventing an ambient sensor reading.
+  transition(device: Device, channel: Channel, now: number) {
+    if (!device.valid) return undefined
+    const track = this.transitions.find((t) => t.device === device && t.channel === channel)
+    if (!track) return undefined
+    const { start, end, from, target } = track
+    const fraction = Math.min(1, Math.max(0, (now - start) / (end - start)))
+    const value = from === undefined ? undefined : (1 - fraction) * from + fraction * target
+    return { start, end, fraction, target, value }
   }
   reconcile() {
     this.transitions = this.transitions.filter((t) => t.device.valid)
+    for (const device of this.orbits.keys()) if (!device.valid) this.orbits.delete(device)
   }
   sample(devices: Devices, ms: number) {
+    this.sampledAt = ms
+    let settled = false
     this.transitions = this.transitions.filter((t) => {
       if (!t.device.valid) return false
-      if (ms < t.until) return true
+      if (ms < t.end) return true
       devices.commit(
         t.device,
         t.channel === 'lid' ? { lidTemperatureStatus: 'holding' } : { temperatureStatus: 'holding' },
       )
+      settled = true
       return false
     })
+    return settled
   }
   plan(command: string, device: Device | undefined, value: number | undefined, now: number): Effect {
     const part = targets[command as keyof typeof targets]
@@ -60,19 +117,24 @@ export class ModuleEffects {
       invalid('WrongModuleTypeError')
     const op = command.split('/')[1]
     if (part === 'vacuum') return { duration: 300, changes: { ventOpen: op === 'openVent' } }
-    if (op === 'deactivateShaker') return { duration: 350, changes: { shakeSpeedRpm: 0 } }
+    if (op === 'deactivateShaker')
+      return { duration: 350, changes: { shakeSpeedRpm: 0 }, commit: () => this.orbits.delete(device) }
     if (op === 'setShakeSpeed' || op === 'setAndWaitForShakeSpeed') {
       if (device.state.labware_latch_status !== 'closed') invalid('LatchNotClosed')
       const speed = number(value)
       if (speed <= 0) invalid('InvalidSetpoint')
-      return { duration: op === 'setShakeSpeed' ? 0 : 350, changes: { shakeSpeedRpm: speed } }
+      return {
+        duration: op === 'setShakeSpeed' ? 0 : 350,
+        changes: { shakeSpeedRpm: speed },
+        commit: (at = Math.max(this.sampledAt, now)) => this.setOrbit(device, speed, at),
+      }
     }
     const lid = op.includes('Lid')
     const channel = lid ? 'lid' : 'block'
     const match = (t: Transition) => t.channel === channel && t.device === device
     if (op.startsWith('wait')) {
       if ((lid ? device.state.lidTarget : device.state.targetTemperature) == null) invalid('NoTargetSet')
-      const remaining = Math.max(0, (this.transitions.find(match)?.until ?? now) - now)
+      const remaining = Math.max(0, (this.transitions.find(match)?.end ?? now) - now)
       return { duration: remaining, changes: {} }
     }
     const target = op.startsWith('deactivate') ? null : number(value)
@@ -82,9 +144,13 @@ export class ModuleEffects {
       changes: lid
         ? { lidTarget: target, lidTemperatureStatus: state }
         : { targetTemperature: target, temperatureStatus: state },
-      commit: () => {
+      commit: (start = Math.max(this.sampledAt, now)) => {
+        const active = this.transition(device, channel, start)
+        const previous = lid ? device.state.lidTarget : device.state.targetTemperature
+        const from = active ? active.value : previous ?? undefined
         this.transitions = this.transitions.filter((t) => !match(t))
-        if (target !== null) this.transitions.push({ channel, device, until: now + displayDelay })
+        if (target !== null)
+          this.transitions.push({ channel, device, start, end: start + displayDelay, from, target })
       },
     }
   }

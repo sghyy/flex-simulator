@@ -1,55 +1,19 @@
-import { Device, Devices, type MechanicalState } from '../runtime/devices.ts'
-import { base, heads, type Assembly } from '../runtime/assembly.ts'
-import { isNozzle } from '../runtime/spatial.ts'
-import { home, leg, travel, type RigPose } from '../motion/gantry.ts'
-
-import { moduleCommands, ModuleEffects } from './moduleEffects.ts'
+import { projectStep, type Animation, type Projection } from './projection.ts'
+export type { Animation, Projection } from './projection.ts'
+import type { Device, Devices } from '../runtime/devices.ts'
+import type { Assembly } from '../runtime/assembly.ts'
+import { travel, type Move, type RigPose } from '../motion/gantry.ts'
+import { heads } from '../runtime/assembly.ts'
 import { SimulationClock } from './clock.ts'
-import { planReaderTransfer, type ReaderTransferPlan } from '../motion/readerTransfer.ts'
+import { DeviceState } from '../state/deviceState.ts'
+import { DeviceAccess, type Owner } from '../sessions/access.ts'
+import { CommandError } from './errors.ts'
+import {
+  planHardwareCommand, durationOf, type Trace, type Command, type Step,
+} from '../hardware/plan.ts'
+export { CommandError } from './errors.ts'
+export { jointValue, shakerConflict, supportedCommands, type Joint, type Command, type Step } from '../hardware/plan.ts'
 
-import { planCarry, type CarryPlan } from '../motion/carry.ts'
-import { planTip, type TipPlan } from '../motion/tip.ts'
-import { checkTipPath } from '../motion/tipClearance.ts'
-import { planDiscard, surfacePreview, type DiscardPlan } from '../motion/preview.ts'
-
-export type Joint = 'lid' | 'latch' | 'jaws' | 'door'
-export type Step =
-  | { kind: 'carry'; plan: CarryPlan }
-  | { kind: 'tip'; plan: TipPlan }
-  | { kind: 'discard'; plan: DiscardPlan }
-  | { kind: 'reader'; target: Device; plan: ReaderTransferPlan }
-  | { kind: 'wait'; duration: number; stopOrbitId?: string; pose?: RigPose }
-  | { kind: 'axes'; path: ReturnType<typeof travel> }
-  | { kind: 'joint'; target?: Device; joint: Joint; from: number; to: number; duration: number }
-export type Animation = { duration: number; sample(ms: number): void; reset?(): void; commit?(): void }
-export type Projection = {
-  begin(step: Step): Animation
-  changed(): void
-  blocked(): boolean
-}
-type TraceFields = Record<string, string | number | boolean | readonly string[]>
-type MotionReason =
-  | 'explicit'
-  | 'maintenance'
-  | 'cycler-lid'
-  | 'latch'
-  | 'shake'
-  | 'tool'
-  | 'carry'
-  | 'reader'
-  | 'cycler-lifter'
-type MotionIntent = Readonly<{ kind: 'home' | 'retract'; reason: MotionReason }>
-type Trace = {
-  commandType: string
-  key?: string
-  // Planned display endpoints, separate from command parameters. Only a
-  // succeeded trace commits the endpoint to the device.
-  motion?: Readonly<{ start: Readonly<RigPose>; end: Readonly<RigPose>; intent?: MotionIntent }>
-  params: Readonly<TraceFields>
-  result?: Readonly<TraceFields>
-  status: 'succeeded' | 'failed' | 'cancelled'
-  error?: string
-}
 type Pending = {
   trace: Trace
   steps: Step[]
@@ -62,98 +26,48 @@ type Pending = {
   resolve: () => void
   reject: (error: Error) => void
 }
-export class CommandError extends Error {
-  constructor(name: string, message = name) {
-    super(message)
-    this.name = name
-  }
-}
 
-const mechanics = {
-  'thermocycler/openLid': ['cycler', 'lid', true],
-  'thermocycler/closeLid': ['cycler', 'lid', false],
-  'heaterShaker/openLabwareLatch': ['shaker', 'latch', true],
-  'heaterShaker/closeLabwareLatch': ['shaker', 'latch', false],
-  'absorbanceReader/openLid': ['reader', 'lid', true],
-  'absorbanceReader/closeLid': ['reader', 'lid', false],
-  'robot/openGripperJaw': ['grip', 'jaws', true],
-  'robot/closeGripperJaw': ['grip', 'jaws', false],
-  'simulator/openDoor': ['robot', 'door', true],
-  'simulator/closeDoor': ['robot', 'door', false],
-} as const
-export const supportedCommands = Object.freeze([
-  ...Object.keys(mechanics),
-  ...moduleCommands,
-  'moveLabware',
-  'pickUpTip',
-  'dropTip',
-  'moveToWell',
-  'waitForDuration',
-  'createTimer',
-  'waitForTasks',
-  'comment',
-  'setRailLights',
-  'home',
-  'calibration/moveToMaintenancePosition',
-])
-type Service = 'front' | 'front96' | 'lower96'
-export type Command = {
-  commandType: string
-  key?: string
-  /** @deprecated All previews now continue from the visible rig pose. */
-  continuous?: boolean
-  surface?: boolean
-  id?: string
-  position?: Service
-  message?: string
-  durationMs?: number
-  taskIds?: readonly string[]
-  on?: boolean
-  value?: number
-  destination?: string
-  slot?: string
-  well?: string
-  nozzle?: string
-  layout?: string
-}
-
-export function jointValue(device: Device) {
-  const state = device.state
-  if (device.part === 'grip') return state.jawWidthMm!
-  if (device.part === 'cycler') return Number(state.lid_position === 'open')
-  if (device.part === 'reader') return Number(!state.is_lid_on)
-  return Number(state.labware_latch_status === 'open')
-}
-
-// Flex 10.1.0 state/motion.py distinguishes the latch from the orbit.
-// Losing the logical target is conservative for the slides only, never XY.
-export function shakerConflict(mount: string, last: string | undefined, action: 'latch' | 'shake') {
-  if (!last) return true
-  if (last[1] === '4') return false
-  const row = Math.abs(last.charCodeAt(0) - mount.charCodeAt(0))
-  const column = Math.abs(Number(last[1]) - Number(mount[1]))
-  return row + column <= 1 && (action === 'shake' || row === 0)
-}
-
-function durationOf(step: Step) {
-  if (step.kind === 'axes') return step.path.duration
-  if ('plan' in step) return step.plan.duration
-  return step.duration
-}
-
-// No wall clock, Three.js objects or I/O in the engine. Only completed
-// operations mutate state. The renderer samples a temporary motion timeline.
 export class Engine {
   readonly devices: Devices
-  private readonly projection?: Projection
+  private readonly state: DeviceState
+  private readonly access = new DeviceAccess()
+  private projection?: Projection
   private pending?: Pending
   private log: Trace[] = []
-  private pose: RigPose = home
-  private door = 0
-  private locationRevision = 0
-  private lastSlot?: string
-  private layoutRevision = 0
-  private owner?: string
+  private abortEdit?: () => void
+  private get editing() { return !!this.abortEdit }
+  private guard?: () => boolean
+  private fault?: Error
+  get displayError() { return this.fault }
+  private displayFailure(e: unknown) {
+    this.fault = e instanceof Error ? e : new Error(String(e))
+    try { this.projection?.fault?.(this.fault) } catch { /* reporting cannot fail a device command */ }
+  }
+  private changed() {
+    try { this.projection?.changed() } catch (e) { this.displayFailure(e) }
+  }
+  attachProjection(projection?: Projection) {
+    if (this.pending) throw new CommandError('DeviceBusy')
+    this.projection = projection
+    this.fault = undefined
+  }
+  bindInputGuard(check: () => boolean) { this.guard = check }
+  snapshot() {
+    return Object.freeze({
+      ...this.state.snapshot(),
+      session: this.access.view,
+      now: this.now,
+      command: this.command,
+      paused: this.paused,
+      tasks: Object.freeze(this.clock.tasks.map(task => Object.freeze({ ...task }))),
+    })
+  }
+  get session() { return this.access.view }
+  get continuousPending() { return this.state.effects.hasContinuous(this.devices, this.now) }
+  orbitTurns(device: Device) { return this.state.effects.orbitTurns(device, this.now) }
+  transition(device: Device, channel: 'block' | 'lid') {
+    return this.state.effects.transition(device, channel, this.now)
+  }
   // A synchronous command may already have committed before its promise's
   // continuation runs. Each queued entry has a unique frozen input object.
   private lastCommit?: Readonly<{ input: Command; result?: string }>
@@ -161,26 +75,60 @@ export class Engine {
     return this.lastCommit?.input === input ? this.lastCommit : undefined
   }
   readonly clock = new SimulationClock()
-  private readonly effects = new ModuleEffects()
   private manualTime = false
   private hold = false
   get backgroundPending() {
-    return Math.max(this.effects.deadline, this.clock.deadline) > this.now
+    return Math.max(this.state.effects.deadline, this.clock.deadline) > this.now
   }
   setManualTime(enabled: boolean) {
     if (this.busy) throw new CommandError('DeviceBusy')
     this.manualTime = enabled
   }
-  commitManualDoor(open: boolean) {
-    if (this.reserved || this.busy) throw new CommandError('DeviceBusy')
-    const value = Number(open)
-    if (value === this.door) return
-    this.door = value
-    this.record({
-      commandType: open ? 'simulator/openDoor' : 'simulator/closeDoor',
-      params: Object.freeze({}),
-      status: 'succeeded',
-    })
+
+  // The wizard can temporarily link the two slides before a head is present.
+  // A hand-driven placement may leave the service rig offset between stages.
+  servicePath(owner: Owner, name: Move, linked: boolean, start = this.pose) {
+    this.access.check(owner)
+    if (owner.kind !== 'maintenance' || this.busy || this.editing)
+      throw new CommandError('NotMaintenanceOwner')
+    const revision = this.revision
+    const origin = this.state.locationRevision
+    const loaded = heads.includes(this.assembly.left?.part ?? '')
+    const path = travel(start, name, loaded, linked)
+    const commandType = name === 'home' ? 'home' : 'calibration/moveToMaintenancePosition'
+    return {
+      path,
+      commit: () => {
+        this.access.check(owner)
+        if (this.busy || this.editing || revision !== this.revision || origin !== this.state.locationRevision)
+          throw new CommandError('StaleMotion')
+        this.state.commitMotion(path.end, this.state.door, undefined, true)
+        // Bridge and carriage adjustments are substeps, not upstream commands.
+        if (name === 'lockCarriage' || name === 'plateRelease' || name === 'plateReady') return
+        this.record({
+          commandType, status: 'succeeded',
+          params: name === 'home' ? Object.freeze({}) : Object.freeze({ position: name }),
+          motion: Object.freeze({ start: Object.freeze({ ...start }), end: this.state.pose,
+            intent: Object.freeze({ kind: 'home', reason: 'maintenance' }) }),
+        })
+      },
+    }
+  }
+  // Manual presentations may hold a command until the operator reaches its
+  // endpoint. They reuse the same planner and publish exactly once.
+  manualEndpoint(command: Command, owner?: Owner) {
+    this.access.check(owner)
+    if (!owner || this.busy || this.editing || owner.kind === 'run' ||
+        !['simulator/openDoor','simulator/closeDoor','home'].includes(command.commandType))
+      throw new CommandError('DeviceBusy')
+    if (command.commandType === 'home' && owner?.kind !== 'maintenance')
+      throw new CommandError('NotMaintenanceOwner')
+    if (command.commandType === 'home' && this.log.at(-1)?.commandType === 'home'
+        && Object.values(this.pose).every(n => n === 0)) return
+    if (command.commandType !== 'home' && Number(command.commandType === 'simulator/openDoor') === this.state.door) return
+    const plan = planHardwareCommand(this.state, this.clock, command)
+    plan.commit()
+    this.record(plan.trace)
   }
   private record(trace: Trace) {
     this.log.push(Object.freeze(trace))
@@ -196,17 +144,16 @@ export class Engine {
     } finally {
       if (this.pending === job) job.paused = true
     }
-    this.projection?.changed()
+    this.changed()
   }
-  private lights = true
   get railLights() {
-    return this.lights
+    return this.state.lights
   }
   get progress() {
     const job = this.pending
     if (!job) return
     let ms = job.elapsed
-    let pose = this.pose
+    let pose = this.state.pose
     for (const step of job.steps) {
       const duration = durationOf(step)
       if (ms < duration) {
@@ -227,38 +174,46 @@ export class Engine {
     }
   }
   get revision() {
-    return this.layoutRevision
+    return this.state.layoutRevision
   }
   get now() {
     return this.clock.now
   }
-  get reserved() {
-    return !!this.owner
-  }
+
+  get reserved() { return this.access.kind === 'run' }
   reserve(runId: string, revision: number) {
     if (revision !== this.revision) throw new CommandError('StaleLayout')
     if (this.blocked) throw new CommandError('DeviceBusy')
-    this.owner = runId
-    this.projection?.changed()
+    const owner = this.access.acquire('run', runId)
+    this.changed()
+    return owner
   }
-  release(runId: string) {
-    if (this.owner !== runId) throw new CommandError('NotRunOwner')
-    this.lastCommit = undefined
-    this.clock.release(runId)
-    this.owner = undefined
-    this.hold = false
-    this.projection?.changed()
+  acquire(kind: 'maintenance' | 'manual') {
+    if (this.busy || this.editing || this.hold) throw new CommandError('DeviceBusy')
+    return this.access.acquire(kind)
+  }
+  release(owner: Owner) {
+    this.access.check(owner)
+    if (this.busy) throw new CommandError('DeviceBusy')
+    this.abortEdit?.()
+    this.access.release(owner)
+    if (owner.kind === 'run') {
+      this.lastCommit = undefined
+      this.clock.release(owner.id)
+      this.hold = false
+      this.changed()
+    }
   }
   constructor(devices: Devices, projection?: Projection) {
     this.devices = devices
+    this.state = new DeviceState(devices)
     this.projection = projection
-    this.devices.setPoseSource(() => this.progress?.pose ?? this.pose)
+    if (projection?.blocked) this.guard = () => projection.blocked!()
+    this.devices.setPoseSource(() => this.progress?.pose ?? this.state.pose)
   }
-  get busy() {
-    return !!this.pending
-  }
+  get busy() { return !!this.pending }
   get blocked() {
-    return this.reserved || this.busy || !!this.projection?.blocked()
+    return this.access.active || this.editing || this.busy || this.hold || !!this.guard?.()
   }
   get paused() {
     return this.pending?.paused ?? this.hold
@@ -269,8 +224,9 @@ export class Engine {
   get history(): readonly Trace[] {
     return this.log.slice()
   }
+  get pose() { return { ...this.state.pose } }
   get motion() {
-    return { ...this.pose, door: this.door, locationRevision: this.locationRevision }
+    return { ...this.state.pose, door: this.state.door, locationRevision: this.state.locationRevision }
   }
   get assembly() {
     return this.devices.assembly
@@ -281,50 +237,67 @@ export class Engine {
   resetTipRacks() {
     if (this.blocked) throw new CommandError('DeviceBusy')
     if (!this.devices.spatial.resetTipRacks()) return false
-    this.layoutRevision++
-    this.projection?.changed()
+    this.state.layoutRevision++
+    this.changed()
     return true
   }
-  validateAssembly(next: Assembly) {
-    // A direct showroom edit or restoring a previous tray must not insert
-    // a plate through a closed reader lid on a retained instance.
-    for (const [slot, item] of Object.entries(next)) {
-      if (item?.part !== 'reader' || !next[slot + '+']) continue
-      const reader = this.devices.byId(item.id)
-      if (reader?.state.is_lid_on && this.assembly[reader.mount + '+']?.id !== next[slot + '+']?.id)
-        throw new CommandError('ReaderLidClosed')
-    }
-  }
+
+  validateAssembly(next: Assembly) { this.state.validateAssembly(next) }
   reconcile(next: Assembly) {
     if (next === this.assembly) return
-    if (this.reserved) throw new CommandError('DeviceBusy')
+    if (this.access.active || this.editing) throw new CommandError('DeviceBusy')
     this.validateAssembly(next)
     if (this.busy) this.cancel()
-    this.devices.reconcile(next)
-    this.lastSlot = undefined
-    this.effects.reconcile()
-    this.layoutRevision++
+    this.state.replace(next)
   }
-  // Import the stable endpoints of the existing manual and maintenance workflows.
-  observe(door: number, pose?: RigPose) {
-    if (this.busy || this.reserved) return
-    this.door = door
-    if (pose) {
-      this.pose = { ...pose }
-      this.lastSlot = undefined
+  // Keep the exclusive lease through async asset preparation. Revalidate
+  // the snapshot and ownership at the synchronous publication boundary.
+  prepareLayout(next: Assembly, parent?: Owner) {
+    if (this.busy || this.editing || (parent && parent.kind !== 'maintenance')) throw new CommandError('DeviceBusy')
+    this.access.check(parent)
+    if (!parent && this.blocked) throw new CommandError('DeviceBusy')
+    this.validateAssembly(next)
+    const lease = parent ?? this.access.acquire('configuration')
+    const revision = this.revision
+    let closed = false
+    let published = false
+    const close = () => {
+      if (closed) return
+      closed = true
+      this.abortEdit = undefined
+      if (!parent) this.access.release(lease)
+    }
+    this.abortEdit = close
+    const check = () => {
+      if (closed || published || revision !== this.revision) throw new CommandError('StaleLayout')
+      this.access.check(lease)
+    }
+    return {
+      check,
+      commit: () => {
+        check()
+        this.state.replace(next)
+        published = true
+      },
+      close,
     }
   }
+  // Initial pose import for fixtures. Live edits use the command path.
+  observe(door: number, pose?: RigPose) {
+    if (this.busy || this.access.active || this.editing) return
+    this.state.commitMotion(pose ?? this.state.pose, door, pose ? undefined : this.state.lastSlot, false)
+  }
   pause() {
-    if (this.reserved) this.hold = true
+    if (this.reserved || (!this.pending && (this.backgroundPending || this.continuousPending))) this.hold = true
     if (this.pending) this.pending.paused = true
   }
   resume() {
     const held = this.hold
     this.hold = false
-    if (held && !this.pending) this.projection?.changed()
+    if (held && !this.pending) this.changed()
     if (this.pending) {
       this.pending.paused = false
-      this.projection?.changed()
+      this.changed()
     }
   }
   cancel() {
@@ -363,21 +336,16 @@ export class Engine {
     const job = this.pending!
     if (!error) {
       try {
-        for (const clip of job.clips) clip.commit?.()
         job.commit()
       } catch (e) {
         error = e as Error
       }
     }
-    if (error) {
-      for (const clip of job.clips.slice().reverse()) {
-        try {
-          if (clip.reset) clip.reset()
-          else clip.sample(0)
-        } catch {
-          /* preserve original failure */
-        }
-      }
+    if (!error) {
+      for (const clip of job.clips) clip.commit?.()
+    } else {
+      this.state.effects.rollback(this.devices, job.steps, job.elapsed)
+      for (const clip of job.clips.slice().reverse()) clip.reset?.()
       job.trace.status = error.name === 'Cancelled' ? 'cancelled' : 'failed'
       job.trace.error = error.name
     }
@@ -385,25 +353,22 @@ export class Engine {
     this.record(job.trace)
     if (error) job.reject(error)
     else job.resolve()
-    this.projection?.changed()
+    this.changed()
   }
   tick(deltaMs: number) {
     const job = this.pending
     if (this.paused) return
     if (!(deltaMs >= 0)) throw new RangeError('Invalid simulation time')
     if (!job) {
-      // Only a pending visual transition or timer keeps the idle device clock alive.
-      const end = Math.max(this.clock.deadline, this.effects.deadline)
-      if (this.now < end) {
-        this.clock.advance(Math.min(end - this.now, deltaMs * this.clock.speed))
-        this.effects.sample(this.devices, this.now)
-        if (!this.backgroundPending) this.projection?.changed()
+      if (this.clock.advanceIdle(deltaMs, this.state.effects.deadline, this.continuousPending)) {
+        const settled = this.state.effects.sample(this.devices, this.now)
+        if (settled || (!this.backgroundPending && !this.continuousPending)) this.changed()
       }
       return
     }
     job.elapsed = Math.min(job.duration, job.elapsed + deltaMs * this.clock.speed)
     this.clock.advance(Math.max(0, job.started + job.elapsed - this.clock.now))
-    this.effects.sample(this.devices, this.now)
+    this.state.effects.sample(this.devices, this.now)
     let remaining = job.elapsed === job.duration ? Infinity : job.elapsed
     try {
       for (const [i, step] of job.steps.entries()) {
@@ -421,271 +386,27 @@ export class Engine {
     this.finish()
   }
 
-  async execute(command: Command, runId?: string) {
-    const { commandType, id, position } = command
-    if (this.owner !== runId || this.busy || this.projection?.blocked()) throw new CommandError('DeviceBusy')
-    const target = id === undefined ? undefined : this.devices.byId(id)
-    if (id !== undefined && !target) throw new CommandError('ModuleNotLoadedError')
-    const linked = heads.includes(this.assembly.left?.part ?? '')
-    const steps: Step[] = []
-    const params: TraceFields = {}
-    let nextPose = this.pose
-    let resetLocations = false
-    let nextDoor = this.door
-    let changes: MechanicalState | undefined
+  async execute(command: Command, owner?: Owner) {
+    this.access.check(owner)
+    if (owner && owner.kind !== 'run') throw new CommandError('InvalidSessionCommand')
+    if (this.busy || this.editing || (!owner && this.blocked)) throw new CommandError('DeviceBusy')
+    const runId = owner?.kind === 'run' ? owner.id : undefined
+    const plan = planHardwareCommand(this.state, this.clock, command, runId)
+    const { trace, steps, duration } = plan
     let result: string | undefined
-    let nextSlot = this.lastSlot
-    let intent: MotionIntent | undefined
-    const move = (name: 'home' | 'retract' | Service, reason: MotionReason) => {
-      const path = travel(nextPose, name, linked)
-      intent = Object.freeze({ kind: name === 'retract' ? 'retract' : 'home', reason })
-      if (path.duration) steps.push({ kind: 'axes', path })
-      nextPose = path.end
-      nextSlot = undefined
-      resetLocations = true
-      return nextPose
-    }
-    const axes = (end: RigPose) => {
-      const path = leg(nextPose, end, linked)
-      if (path) steps.push({ kind: 'axes', path: { ...path, end } })
-      nextPose = end
-      resetLocations = true
-    }
-    const startPreview = () => move('retract', 'tool')
-    let sideEffect: undefined | (() => void)
-    if (commandType === 'waitForDuration' || commandType === 'createTimer') {
-      const duration = command.durationMs
-      if (duration === undefined || !Number.isFinite(duration) || duration < 0 || id !== undefined)
-        throw new CommandError('InvalidDuration')
-      if (command.message !== undefined) {
-        if (typeof command.message !== 'string') throw new CommandError('InvalidComment')
-        params.message = command.message
-      }
-      params[commandType === 'createTimer' ? 'time' : 'seconds'] = duration / 1000
-      if (commandType === 'createTimer')
-        sideEffect = () => {
-          result = this.clock.create(duration, runId)
-        }
-      else steps.push({ kind: 'wait', duration })
-    } else if (commandType === 'waitForTasks') {
-      if (!Array.isArray(command.taskIds) || id !== undefined) throw new CommandError('InvalidTasks')
-      const duration = this.clock.remaining(command.taskIds, runId)
-      params.task_ids = Object.freeze([...command.taskIds])
-      steps.push({ kind: 'wait', duration })
-    } else if (commandType === 'moveLabware') {
-      if (!target || !command.destination) throw new CommandError('InvalidDestination')
-      // The Gen2 lifter branch requests full home. Other transfers only
-      // withdraw vertical mounts before approaching the object from here.
-      const lifter = target.mount.endsWith('+') && this.devices.at(base(target.mount))?.part === 'cycler'
-      const start = lifter ? move('home', 'cycler-lifter') : move('retract', 'carry')
-      const plan = planCarry(this.devices, target.id, command.destination, start)
-      this.validateAssembly(plan.next)
-      nextPose = plan.end
-      params.labwareId = target.id
-      params.to = command.destination
-      steps.push({ kind: 'carry', plan })
-      sideEffect = () => {
-        this.devices.reconcile(plan.next)
-        this.effects.reconcile()
-        this.devices.commit(this.devices.byId(plan.gripId)!, {
-          jawWidthMm: plan.at(plan.duration).jawWidthMm,
-        })
-        this.layoutRevision++
-      }
-    } else if (commandType === 'moveToWell') {
-      const { slot, well } = command
-      const nozzle =
-        command.nozzle ??
-        (target && command.surface ? (this.devices.spatial.heldTips(target)[0]?.nozzle ?? 'A1') : undefined)
-      if (!target || target.definition?.kind !== 'pipette' || !nozzle || !isNozzle(target, nozzle))
-        throw new CommandError('InvalidNozzle')
-      if (!slot || !(command.surface ? /^[A-D][123]\+*$/ : /^[A-D][123]$/).test(slot) || !well)
-        throw new CommandError('InvalidWell')
-      const ware = this.devices.spatial.labware(slot)
-      if (!ware || ware.children.length || !Object.hasOwn(ware.wells_by_name(), well))
-        throw new CommandError('InvalidWell')
-      const start = startPreview()
-      nextSlot = base(slot)
-      if (command.surface) {
-        const visit = surfacePreview(this.devices, target, ware, well, nozzle, start)
-        axes(visit.above)
-        axes(visit.target)
-        steps.push({ kind: 'wait', duration: 250, pose: visit.target })
-        axes(visit.above)
-        params.surface = true
-        params.contact = visit.contact
-      } else {
-        const marker = this.devices.spatial.anchorMm(target, nozzle, home)!
-        const [x, y] = ware.wells_by_name()[well].worldMm(home)
-        const end = { ...home, x: x - marker[0], y: y - marker[1] }
-        checkTipPath(this.devices, end, undefined, start)
-        axes(end)
-      }
-      Object.assign(params, { pipetteId: target.id, labwareId: ware.id, well, nozzle })
-    } else if (commandType === 'dropTip' && command.destination !== undefined) {
-      if (!target || command.slot || command.well) throw new CommandError('InvalidTipTarget')
-      const plan = planDiscard(this.devices, target.id, command.destination, startPreview())
-      Object.assign(params, {
-        pipetteId: target.id,
-        destination: command.destination,
-        count: plan.matches.length,
-      })
-      steps.push({ kind: 'discard', plan })
-      nextPose = plan.end
-      nextSlot = base(command.destination)
-      sideEffect = plan.commit
-    } else if (commandType === 'pickUpTip' || commandType === 'dropTip') {
-      if (!target || !command.slot || !command.well || !command.nozzle)
-        throw new CommandError('InvalidTipTarget')
-      const plan = planTip(
-        this.devices,
-        target.id,
-        command.slot,
-        command.well,
-        command.nozzle,
-        commandType === 'pickUpTip',
-        command.layout,
-        startPreview(),
-      )
-      nextPose = plan.end
-      params.pipetteId = target.id
-      nextSlot = base(plan.rack.mount)
-      params.rackId = plan.rack.id
-      params.nozzle = command.nozzle
-      params.layout = plan.layout
-      params.count = plan.matches.length
-      params.well = command.well
-      steps.push({ kind: 'tip', plan })
-      sideEffect = plan.commit
-    } else if (moduleCommands.includes(commandType)) {
-      const effect = this.effects.plan(commandType, target, command.value, this.now)
-      if (
-        (commandType === 'heaterShaker/setShakeSpeed' ||
-          commandType === 'heaterShaker/setAndWaitForShakeSpeed') &&
-        target &&
-        shakerConflict(target.mount, nextSlot, 'shake')
-      )
-        move('retract', 'shake')
-      if (effect.duration)
-        steps.push({
-          kind: 'wait',
-          duration: effect.duration,
-          ...(commandType === 'heaterShaker/deactivateShaker' ? { stopOrbitId: target!.id } : {}),
-        })
-      changes = effect.changes
-      sideEffect = effect.commit
-      params.moduleId = target!.id
-      if (command.value !== undefined) params.value = String(command.value)
-    } else if (commandType === 'comment') {
-      if (typeof command.message !== 'string' || id !== undefined) throw new CommandError('InvalidComment')
-      params.message = command.message
-    } else if (commandType === 'setRailLights') {
-      const on = command.on
-      if (typeof on !== 'boolean' || id !== undefined) throw new CommandError('InvalidLights')
-      params.on = on
-      sideEffect = () => {
-        this.lights = on
-      }
-    } else if (commandType === 'home' || commandType === 'calibration/moveToMaintenancePosition') {
-      if (id !== undefined) throw new CommandError('InvalidTarget')
-      if (commandType === 'home') move('home', 'explicit')
-      else {
-        if (!position || !['front', 'front96', 'lower96'].includes(position))
-          throw new CommandError('InvalidPosition')
-        if ((position === 'front') === linked) throw new CommandError('WrongInstrumentType')
-        params.position = position
-        move(position, 'maintenance')
-      }
-    } else {
-      if (!Object.hasOwn(mechanics, commandType)) throw new CommandError('UnsupportedCommand', commandType)
-      const [part, joint, open] = mechanics[commandType as keyof typeof mechanics]
-      if (part === 'robot') {
-        if (target) throw new CommandError('InvalidTarget')
-        nextDoor = Number(open)
-        steps.push({ kind: 'joint', joint: 'door', from: this.door, to: nextDoor, duration: 1950 })
-      } else {
-        if (!target || target.part !== part) throw new CommandError('WrongModuleTypeError')
-        if (part !== 'grip') params.moduleId = target.id
-        let to = Number(open)
-        if (part === 'cycler') {
-          move('home', 'cycler-lid')
-          changes = { lid_position: open ? 'open' : 'closed' }
-          result = changes.lid_position
-        } else if (part === 'shaker') {
-          if (open && target.state.shakeSpeedRpm) throw new CommandError('ShakerActive')
-          if (open && shakerConflict(target.mount, nextSlot, 'latch')) move('retract', 'latch')
-          changes = { labware_latch_status: open ? 'open' : 'closed' }
-        } else if (part === 'reader') {
-          const grip = this.devices.at('extension')
-          if (!grip || grip.part !== 'grip') throw new CommandError('GripperNotAttached')
-          if (!open && this.devices.at(target.mount + '+')) throw new CommandError('OccupiedReader')
-          changes = { is_lid_on: !open }
-        } else {
-          to = target.joints.jaws.rangeMm![Number(open)]
-          changes = { jawWidthMm: to }
-        }
-        const from = jointValue(target)
-        if (from !== to && part === 'reader') {
-          const initial = this.devices.at('extension')!.state.jawWidthMm!
-          const plan = planReaderTransfer(target.mount, open, initial, linked, move('retract', 'reader'))
-          nextPose = plan.end
-          steps.push({ kind: 'reader', target, plan })
-        } else if (from !== to)
-          steps.push({
-            kind: 'joint',
-            target,
-            joint,
-            from,
-            to,
-            duration: part === 'cycler' ? 2050 : part === 'shaker' ? 940 : part === 'reader' ? 2300 : 560,
-          })
-      }
-    }
-    const commit = () => {
-      sideEffect?.()
-      if (target && changes) this.devices.commit(target, changes)
-      if (target?.part === 'reader' && steps.some((s) => s.kind === 'reader')) {
-        const grip = this.devices.at('extension')!
-        this.devices.commit(grip, { jawWidthMm: grip.joints.jaws.rangeMm![0] })
-      }
-      this.lastSlot = nextSlot
-      this.pose = nextPose
-      this.door = nextDoor
-      if (resetLocations) this.locationRevision++
-      if (runId) this.lastCommit = Object.freeze({ input: command, result })
-    }
     await new Promise<void>((resolve, reject) => {
-      const trace: Trace = { commandType, params: Object.freeze(params), status: 'succeeded' }
-      if (command.key !== undefined) trace.key = command.key
-      if (intent || steps.some((s) => s.kind === 'axes' || 'plan' in s))
-        trace.motion = Object.freeze({
-          intent,
-          start: Object.freeze({ ...this.pose }),
-          end: Object.freeze({ ...nextPose }),
-        })
       this.pending = {
-        trace,
-        steps,
-        duration: steps.reduce((n, s) => n + durationOf(s), 0),
-        clips: [],
-        started: this.now,
-        elapsed: 0,
-        paused: false,
+        trace, steps, duration, clips: [], started: this.now, elapsed: 0, paused: false,
         commit: () => {
-          commit()
-          if (commandType === 'createTimer')
-            trace.result = Object.freeze({ task_id: result!, time: params.time })
-          else if (commandType === 'waitForTasks') trace.result = Object.freeze({ task_ids: params.task_ids })
-          else if (['comment', 'waitForDuration', 'setRailLights'].includes(commandType))
-            trace.result = Object.freeze({})
+          result = plan.commit()
+          if (runId) this.lastCommit = Object.freeze({ input: command, result })
         },
-        resolve,
-        reject,
+        resolve, reject,
       }
       try {
         if (this.projection) {
-          for (const step of steps) this.pending.clips.push(this.projection.begin(step))
-          this.projection.changed()
+          for (const step of steps) this.pending.clips.push(projectStep(this.projection, step, e => this.displayFailure(e)))
+          this.changed()
         }
       } catch (e) {
         this.finish(e as Error)

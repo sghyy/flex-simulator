@@ -74,7 +74,7 @@ export function connectInstallation(
     if (current !== job) return
     const returnToDisplay = sequence.interactive && job.overlay.stage === 'done'
     current = undefined
-    sequence.finish(menu.open)
+    try { sequence.finish(menu.open) } finally { operator.end() }
     menu.installation = undefined
     for (const motion of job.motions) motion.dispose()
     job.loom?.dispose()
@@ -231,6 +231,7 @@ export function connectInstallation(
         pause,
       }
       const job: Session = { flow, intent: action, overlay, motions: [], leg: -1 }
+      operator.begin()
       current = owner = job
       if (menu.selected || menu.settingsPage || menu.tray) actions.config(null)
       menu.installation = overlay

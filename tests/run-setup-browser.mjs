@@ -176,15 +176,15 @@ try {
   // Failure during loading must leave the old machine and the undo stack intact.
   const failed = await read(async () => {
     const { machine, flex } = flexDebug
-    const savedApply = machine.apply
-    machine.apply = async () => false
+    const savedApply = machine.prepareAssembly
+    machine.prepareAssembly = async () => false
     try {
       await flex.prepareRun({ positions: {} }, 'simulate')
       return 'unexpected success'
     } catch (e) {
       return e.name
     } finally {
-      machine.apply = savedApply
+      machine.prepareAssembly = savedApply
     }
   })
   assert.equal(failed, 'LayoutNotApplied')

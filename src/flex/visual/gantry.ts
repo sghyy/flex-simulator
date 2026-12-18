@@ -60,8 +60,8 @@ export function createGantry({ anchors, root, installed }: Machine) {
     return p
   }
 
-  function motion(name: Move): Motion {
-    const { duration, at } = travel(read(), name, hasHead(), linked)
+  function motion(name: Move, path = travel(read(), name, hasHead(), linked)): Motion {
+    const { duration, at } = path
     const close = name === 'plateReady' || name === 'plateRelease' || name === 'lockCarriage'
     const shot = close
       ? {
@@ -86,5 +86,5 @@ export function createGantry({ anchors, root, installed }: Machine) {
     linked = hasHead()
     apply(home)
   }
-  return { read, apply, align, setLinked, motion, reset }
+  return { read, apply, align, setLinked, motion, reset, get linked() { return linked } }
 }

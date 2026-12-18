@@ -1,10 +1,13 @@
 {
   "name": "flex-simulator",
-  "version": "0.8.3",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "contracts:generate": "node tools/upstream/contracts.mjs",
+    "contracts:audit": "node tools/upstream/contract-audit.mjs",
+    "contracts:check": "node tools/upstream/contracts.mjs --check",
     "upstream:fetch": "python -B tools/upstream/cli.py fetch",
     "upstream:inventory": "python -B tools/upstream/cli.py inventory",
     "upstream:extract": "python -B tools/upstream/cli.py extract",

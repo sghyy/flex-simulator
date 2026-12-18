@@ -8,15 +8,49 @@
 | `app/src/transformations/commands/hooks/useRequiredProtocolHardwareFromAnalysis.ts:58` | 完成分析后核对位置、身份、兼容夹板和可寻址区域。磁力块按夹板处理 | 明确区分完整布局和局部依赖。按实例身份绑定，USB 只表示连接 |
 | `robot-server/robot_server/runs/run_orchestrator_store.py:386`，`protocol_runner/run_orchestrator.py:171` | 正式运行有独立上下文和运行资源。同一时间只有一个活动协调器 | 一台持久的 Flex 持有可替换的准备会话。正式开始时复检并占用设备，结束后让旧绑定失效 |
 | `protocol_api/core/engine/protocol.py:738,863`，`protocol_engine/execution/equipment.py:508` | 加载对象与实际设备分开管理 | 准备阶段处理装配策略。对象方法只绑定设备，运行时解析当前会话的引用 |
-| `protocol_engine/protocol_engine.py:223,287,486` | 校验排队、等待结果、停止与收尾分开 | 单前台队列，后台模拟任务有独立时钟和等待者。停止不能重新启动 |
+| `protocol_engine/protocol_engine.py:223,287,486` | 校验排队、等待结果、停止与收尾分开 | 单前台队列，后台模拟任务共享同一设备时钟并维护各自的等待者。停止不能重新启动 |
 | `protocol_engine/state/commands.py:981`，`execution/queue_worker.py:75` | 恢复、准备、运行有各自的调度条件，执行器依次消费 | 准备在启动前结束。用户等待显式恢复，未核实的故障终止会话。没有固件级修复命令 |
 | `protocol_engine/execution/command_executor.py:119`，`state/state.py:363` | 执行结果附带状态变更，统一分发后供视图读取 | 计算运动计划、验证、执行、提交。临时姿态只供显示。失败不写成功终态 |
 | `protocol_engine/state/tasks.py`，`execution/task_handler.py` | 后台任务有独立身份与完成状态 | 虚拟时间驱动等待和演示，未模拟材料、热学或电机反馈 |
 | `protocol_engine/state/geometry.py`，`state/motion.py` | 位置查询、设备状态与执行分层 | 设备毫米、Z 向上。三维模型绑定在渲染边界转换，估计量只用于展示 |
 
-表内缩写目录从 `api/src/opentrons/` 起算，状态与执行子目录从 `protocol_engine/` 起算。开发对照仅用固定版本的虚拟核心，浏览器不依赖 Python，不连接实机。
+表内缩写目录从 `api/src/opentrons/` 起算，状态与执行子目录从 `protocol_engine/` 起算。接口与状态对照使用固定版本的虚拟核心，运动核对采用实际执行分支，浏览器不依赖 Python，不连接实机。
+
+## 在无画布环境中使用 Flex
+
+应用入口通过 [createDevice](../../src/app/device.ts) 创建一个虚拟 Flex。它持有设备、装配、时钟及本机操作者会话。纯 TypeScript 调用也可以直接构造 [Flex](../../src/flex/api/flex.ts)。在浏览器中切换展厅和实验室会沿用同一实例。
+
+下面的代码可在仓库根目录使用 Node.js 22.16 的 `--experimental-strip-types --input-type=module` 模式执行。
+
+```js
+import { Flex, memberCapability } from './src/flex/api/flex.ts'
+
+const flex = new Flex()
+const context = flex.createProtocolContext()
+const before = flex.snapshot()
+await context.set_rail_lights(false)
+console.log(before.railLights, flex.snapshot().railLights)
+console.log(memberCapability('ProtocolContext.set_rail_lights'))
+```
+
+### 查询和运行
+
+- `flex.snapshot()` 返回该时刻的装配、挂载、USB、运动终点、当前指令、任务、操作所有者，以及已准备运行的状态、绑定和命令记录。只读快照不会随执行推进而改变。存档继续使用原有的 `flex-static/1`，快照仅用于观察。
+- `engine.progress` 表示当前运动的临时采样。用 `engine.motion` 查询已提交的姿态。关闭画面时默认执行到有限动作终点。需要逐帧测试时，先调用 `engine.setManualTime(true)`，启动动作后通过 `engine.tick(ms)`、`pause()`、`resume()`、`skip()` 或 `cancel()` 控制，随后等待动作的 Promise。
+- 设备时钟以模拟毫秒计时。等待人工输入期间后台任务可以继续，暂停冻结设备时钟，跳过只处理有限阶段。持续动作需通过有限步长推进。渐变从未知值开始时只提供进度与目标，系统不猜测初始读数。
+- 运行准备保留 `verify` 和 `simulate`。正式执行使用返回的运行会话。装配修订发生变化后，应重新准备。查看[现有调用示例](README.md)和[接口目录](contracts.md)以确认可用子集。
+
+### 扩展与验证
+
+1. 先核对官方版本、对象成员及命令映射。新的声明默认关闭。检查 `npm run contracts:check` 与 `npm run contracts:audit` 的输出。
+2. 在设备对象中完成参数和语义转换。只读查询走状态视图。由运行会话或即时入口向 [Engine](../../src/flex/engine/engine.ts) 提交影响设备的指令。操作会话的身份不能通过名称重建。
+3. 在[硬件规划层](../../src/flex/hardware/plan.ts)定义前置检查、有限运动、后台效果或即时变更，复用现有基础运动。规划阶段不提交设备变更。命令成功时提交一次，取消丢弃未提交终点。装配编辑在资源就绪后核对修订和所有者。
+4. 需要新网格表现时接入[场景投影](../../src/flex/visual/connectRuntime.ts)。投影可以准备、采样、还原和结束画面。资源预备失败阻止装配发布。运行中发生显示错误则通过 `engine.displayError` 和投影的 `fault` 回调报告，不让画面改变命令结果。
+5. 增加无画布、正常播放、直接到终点及中断用例。用[架构测试](../../tests/architecture.test.mjs)复查依赖方向、会话互斥和跨入口一致性。校验真实运动依据与画面表现时，分别记录官方来源、模型约定和未验证的部分。
 
 ## 覆盖审计
+
+0.9.0 通过[生成的接口目录](contracts.md)核查声明、版本、状态归属和支持范围。95 个成员有本地子集实现，含实例字段。`npm run contracts:audit` 单独核查签名可赋值性。下方的历史审计采用原型名称口径，两者不能直接相减。
 
 运行 `node --experimental-strip-types tools/upstream/runtime-coverage.mjs report.json` 生成当前清单。对照 48 个类、408 条成员映射、112 种命令结构及 113 个命令名称。静态可见的成员只说明有虚拟接口。需要源码复核的分支保留原标记。只有列入离线参考样例并通过 `npm run upstream:compare` 的具体输入可视为已对照。其余命令保留明确的未支持状态。
 

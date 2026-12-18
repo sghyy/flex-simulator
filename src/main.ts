@@ -1,3 +1,4 @@
+import { createDevice } from './app/device'
 import { createBench } from './world/bench'
 import { restoreSnapshot, sample } from './bench/stock'
 import { createPreferences, type resolveGeneral } from './settings'
@@ -16,7 +17,7 @@ import { handwork, type Handwork } from './world/handwork'
 import { makeStudio } from './world/studio'
 import { benchCamera, viewController } from './world/camera'
 import { change } from './flex/runtime/assembly'
-import { createProtocolRun } from './flex/runtime/protocolRun'
+import { createProtocolRun } from './flex/runner/protocolRun'
 import { enableReview, reviewAssembly } from './ui/motionReview'
 import { buildMachine } from './flex/visual/machine'
 import { connectRuntime } from './flex/visual/connectRuntime'
@@ -383,13 +384,15 @@ async function start() {
   }))
   const guide = operatorGuide(camera, canvas, machine, view, menu, update, hands)
   const mouse = mouseLook(canvas, menu, update, (message) => actions.announce(message))
+  const device = createDevice(menu.state, () =>
+    menu.busy || menu.switching || !!menu.installation || machine.manual.busy || !!machine.screen.instrumentStep)
   const runtime = connectRuntime(
-    machine, menu, update, invalidate,
+    device, machine, menu, update, invalidate,
     () => { renderer.shadowMap.needsUpdate = true },
     (message) => actions.announce(message),
     (on) => studio.setRailLights(on),
   )
-  const operator = operatorControls(machine.manual, runtime.flex.engine)
+  const operator = operatorControls(machine.manual, device.flex.engine, device.operator)
   const actions = commands(
     menu,
     machine,
@@ -520,8 +523,7 @@ async function start() {
   runtime.refresh()
   readyBench.commit()
   if (motionReview) {
-    machine.setDoor(true)
-    runtime.flex.engine.observe(1)
+    operator.setDoor(true)
     menu.open = true
   }
   syncReceptacle()

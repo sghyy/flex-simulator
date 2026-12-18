@@ -208,7 +208,7 @@ export function syncTipVisuals(machine: Machine, devices: Devices) {
   }
 }
 
-export function tipMotion(machine: Machine, plan: TipPlan) {
+export function tipMotion(machine: Machine, plan: Omit<TipPlan, 'commit'>) {
   const rig = createGantry(machine)
   const cache = views(machine)
   const { tool, matches, duration } = plan
@@ -234,7 +234,7 @@ export function tipMotion(machine: Machine, plan: TipPlan) {
   }
 }
 
-export function discardMotion(machine: Machine, plan: DiscardPlan) {
+export function discardMotion(machine: Machine, plan: Omit<DiscardPlan, 'commit'>) {
   const rig = createGantry(machine)
   const cache = views(machine)
   const { tool, matches, duration } = plan

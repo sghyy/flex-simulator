@@ -2,7 +2,7 @@
 
 Flex Simulator 是在浏览器中运行的 Opentrons Flex 三维模拟器。你可以在展厅和实验室中观察同一台设备，更换工具、模块和耗材，也可以通过机身触摸屏装卸仪器和甲板硬件、观看校准过程。
 
-**0.8.3 开发预览版** 以 Flex 机器人软件 10.1.0 为参考。在实验室的机载屏幕上选择内置演示，即可从参数设置、准备检查一路走到运行总结。建议使用启用了硬件加速和 WebGL 2 的桌面版 Chrome 或 Edge。
+**0.9.0 开发预览版** 以 Flex 机器人软件 10.1.0 为参考。在实验室的机载屏幕上选择内置演示，即可从参数设置、准备检查一路走到运行总结。建议使用启用了硬件加速和 WebGL 2 的桌面版 Chrome 或 Edge。
 
 **展厅**适合快速搭配和查看外观。点机身部件或打开「配置」，从缩略图中选型号，确认后直接看到装好的效果。**实验室**适合走到设备前，按机载触摸屏的提示装卸工具和甲板硬件，查看动作和校准演示。
 
@@ -189,6 +189,8 @@ npm run dev
 
 | 命令 | 结果 |
 | --- | --- |
+| `npm run contracts:check` | 验证类型声明和能力目录与固定的上游索引一致 |
+| `npm run contracts:audit` | 对比已有子集与目标类型，按类列出签名差异 |
 | `npm run build` | 类型检查并生成普通网页版，输出到 `dist/` |
 | `npm run build:review` | 生成开放高级画面设置的预览版 |
 | `npm run build:offline` | 构建预览版并将资源内嵌到 `dist/Flex-Simulator.html`，可将这个文件单独复制到另一台电脑打开 |
@@ -211,4 +213,4 @@ npm run dev
 | 机载演示、准备差异、默认与可选分支、取消及重跑 | `test:protocol` |
 | 机载屏手势、第一人称操作和移动视口 | `test:protocol-input` |
 
-开发者可查看[虚拟设备接口与官方版本对照](tools/upstream/README.md)，了解已验证的动作、源数据更新步骤和离线测试方法。浏览和运行模拟器无需安装 Python。
+开发者可以[在无画布环境中使用 Flex](tools/upstream/runtime.md)，通过[接口目录](tools/upstream/contracts.md)核对目标声明与支持范围。上游数据更新和离线测试见[官方版本对照](tools/upstream/README.md)。浏览和运行模拟器无需安装 Python。

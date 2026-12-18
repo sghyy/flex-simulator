@@ -114,7 +114,7 @@ export function commands(
     if (s.busy || s.switching || engine.reserved || engine.busy || s.state !== runtime.flex.assembly) return
     if (s.installation) {
       if (!guided || typeof command === 'string' || !('expected' in command) || command.expected !== s.state) return
-    } else if (engine.blocked) return
+    } else if (engine.blocked || (guided && typeof command !== 'string' && 'expected' in command)) return
     if (
       !guided &&
       s.environment === 'lab' &&
@@ -123,6 +123,7 @@ export function commands(
     )
       return
     const id = ++ticket
+    let edit: ReturnType<typeof runtime.operator.prepare> | undefined
     let prepared: Awaited<ReturnType<Bench['prepare']>> | undefined
     try {
       const previous = snapshot()
@@ -147,13 +148,20 @@ export function commands(
       if (!result || (result.state === previous.state && result.stock === previous.stock)) return
       const next = result.state
       if (!validated && next !== previous.state) engine.validateAssembly(next)
+      // Idle fixture edits have no wizard. They must acquire an ordinary
+      // configuration lease. An expired wizard above cannot take this route.
+      edit = runtime.operator.prepare(next, guided && !!s.installation)
       s.busy = true
       machine.screen.refreshRunSetup()
       update()
       prepared = await bench.prepare(result, s.environment)
       if (id !== ticket || engine.reserved || engine.busy || engine.revision !== revision ||
           s.state !== previous.state || s.stock !== previous.stock) return
-      if (next !== previous.state && !(await machine.apply(next))) return
+      const projectModel = next !== previous.state ? await machine.prepareAssembly(next) : undefined
+      if (projectModel === false || id !== ticket || s.state !== previous.state || s.stock !== previous.stock) return
+      edit.commit()
+      s.state = runtime.flex.assembly
+      projectModel?.()
       prepared.commit()
       prepared = undefined
       s.stock = result.stock
@@ -167,7 +175,6 @@ export function commands(
         else future.length = 0
       }
       priorSetup = typeof command !== 'string' && command.kind === 'runSetup' ? previous : undefined
-      s.state = next
       runtime.refresh()
       machine.screen.refreshDeck()
       machine.screen.refreshInstruments()
@@ -212,6 +219,7 @@ export function commands(
         announce(t('请先在实验室打开读板仪上盖', 'Open the reader lid in the lab first'))
       else announce(e instanceof Error ? e.message : '配置未更新，请重试')
     } finally {
+      edit?.close()
       prepared?.discard()
       if (id === ticket) {
         if (s.busy) {

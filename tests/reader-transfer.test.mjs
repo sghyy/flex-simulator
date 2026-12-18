@@ -1,3 +1,4 @@
+import { createDevice } from '../src/app/device.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
@@ -250,7 +251,7 @@ test('D3 · 从维护位直接取盖，取消恢复原姿态，松爪后停留�
     if (old === undefined) delete globalThis.matchMedia
     else globalThis.matchMedia = old
   })
-  const { flex, refresh } = connectRuntime(machine, menu, noop, noop, noop, noop)
+  const { flex, refresh } = connectRuntime(createDevice(menu.state), machine, menu, noop, noop, noop, noop)
   refresh()
   const { engine, robot } = flex
   const reader = flex.deck.D3.module

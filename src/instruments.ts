@@ -100,8 +100,10 @@ export function connectInstruments(
     for (const group of session.cleared) group.visible = true
     machine.serviceClearance([])
     session.rig.reset()
-    operator.maintenanceHome()
-    sequence.finish(menu.open)
+    try {
+      operator.maintenanceHome()
+      sequence.finish(menu.open)
+    } finally { operator.end() }
     session = undefined
     current = undefined
     overlay = undefined
@@ -176,7 +178,12 @@ export function connectInstruments(
       current
     )
       throw new Error('Flex busy')
-    const job = (session ??= createSession())
+    if (!session) {
+      operator.begin()
+      try { session = createSession() }
+      catch (error) { operator.end(); throw error }
+    }
+    const job = session
     const { rig } = job
     let state = menu.state
     const anchor = machine.anchors.get(mount)!
@@ -266,6 +273,12 @@ export function connectInstruments(
         motion.dispose?.()
       }
     }
+    async function service(move: Parameters<typeof operator.plan>[0]) {
+      guard()
+      const stage = operator.plan(move, rig.linked, rig.read())
+      await animate(rig.motion(move, stage.path))
+      stage.commit()
+    }
     function place(mode: 'front' | 'front96' | 'lower96') {
       if (!atServicePosition(rig.read(), mode))
         throw new Error('Mount has not reached maintenance position')
@@ -325,7 +338,7 @@ export function connectInstruments(
       // the two-axis service position before prompting to unpin the plate.
       if (dual && remove) {
         state = menu.state
-        await animate(rig.motion('plateRelease'))
+        await service('plateRelease')
       }
     }
     phase('preparing')
@@ -334,7 +347,7 @@ export function connectInstruments(
         case 'front':
         case 'front96':
         case 'lower96':
-          await animate(rig.motion(action))
+          await service(action)
           break
         case 'home':
           job.probe.dispose()
@@ -343,7 +356,7 @@ export function connectInstruments(
           job.plate = undefined
           job.unlocked = false
           rig.setLinked(heads.includes(state.left?.part ?? ''))
-          await animate(rig.motion('home'))
+          await service('home')
           break
         case 'unlockCarriage':
         case 'lockCarriage': {
@@ -351,7 +364,7 @@ export function connectInstruments(
           if (!lock) place('front96')
           await animate(carriageMotion(machine.anchors.get('right')!.parent!, rig, lock))
           job.unlocked = !lock
-          if (lock) await animate(rig.motion('lockCarriage'))
+          if (lock) await service('lockCarriage')
           break
         }
         case 'fitPlate': {
@@ -363,14 +376,14 @@ export function connectInstruments(
           anchor.add(plate)
           await animate(plateMotion(plate, rig, false))
           rig.setLinked(true)
-          await animate(rig.motion('plateReady'))
+          await service('plateReady')
           break
         }
         case 'removePlate': {
           if (!job.plate) throw new Error('Plate missing')
           if (!job.unlocked) throw new Error('Carriage locked')
           // Back from an uncommitted attachment still needs the lowering leg.
-          if (atServicePosition(rig.read(), 'lower96')) await animate(rig.motion('plateRelease'))
+          if (atServicePosition(rig.read(), 'lower96')) await service('plateRelease')
           rig.setLinked(false)
           await animate(plateMotion(job.plate, rig, true))
           job.plate.removeFromParent()
