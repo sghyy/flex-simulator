@@ -30,6 +30,30 @@ export function connectRuntime(
   let last: number | undefined
   const orbit = createShakerOrbit(machine)
   const identify = createModuleIdentification(machine)
+  let projectedRevision = flex.engine.locationRevision
+  function syncIdlePose(force = false) {
+    const engine = flex.engine
+    const owner = engine.session?.kind
+    // During a manual sweep, setDoor() would discard the operator's pending
+    // completion. A maintenance preview likewise owns its temporary rig.
+    if (engine.busy || owner === 'manual' || owner === 'maintenance') return
+    // Refresh also runs after late GLB attachment and model replacement.
+    // A conditional home may retire a reference without creating an axis
+    // clip, so the committed pose must be projectable without any playback.
+    if (force || projectedRevision !== engine.locationRevision) {
+      createGantry(machine).apply(engine.pose)
+      projectedRevision = engine.locationRevision
+    }
+    const open = engine.motion.door === 1
+    if (open !== menu.open || machine.manual.openness !== Number(open)) machine.setDoor(open)
+    menu.open = open
+  }
+  function syncLights() {
+    const engine = flex.engine
+    setRailLights(engine.railLights)
+    identify(engine, reduce.matches)
+    machine.syncLamps?.(engine.railLights, flex.runSession?.status, engine.statusBarAnimation, engine.statusBarRevision)
+  }
   let onMove: ((old: Assembly, next: Assembly) => void) | undefined
   function begin(step: Step): Animation {
     if (step.kind === 'discard') return discardMotion(machine, step.plan)
@@ -78,14 +102,8 @@ export function connectRuntime(
         machine.screen.refreshDeck()
         machine.screen.refreshRunSetup()
       }
-      if (!menu.busy) {
-        const open = flex.engine.motion.door === 1
-        if (open !== menu.open || machine.manual.openness !== Number(open)) machine.setDoor(open)
-        menu.open = open
-      }
-      setRailLights(flex.engine.railLights)
-      identify(flex.engine, reduce.matches)
-      machine.syncLamps?.(flex.engine.railLights, flex.runSession?.status, flex.engine.statusBarAnimation, flex.engine.statusBarRevision)
+      syncIdlePose()
+      syncLights()
       machine.screen.refreshModules()
       shadow()
       update()
@@ -93,8 +111,15 @@ export function connectRuntime(
     },
   })
   function refresh() {
+    syncLights()
+    // An in-flight clip owns the meshes until it settles, including while
+    // paused. Replaying the committed joints here snaps a lid back to rest.
+    if (flex.engine.busy) {
+      machine.screen.refreshModules()
+      return
+    }
+    syncIdlePose(true)
     syncTipVisuals(machine, flex.engine.devices)
-    identify(flex.engine, reduce.matches)
     for (const item of flex.engine.devices.all) {
       const group = machine.installed.get(item.id)
       if (!group) continue
