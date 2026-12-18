@@ -27,6 +27,13 @@ type Run = () => void
 export type ProtocolHit = { x: number; y: number; w: number; h: number; run: Run; hold?: Run }
 export type Dialog =
   | 'menu'
+  | 'delete'
+  | 'readOnly'
+  | 'attach'
+  | 'exitQuick'
+  | 'instructions'
+  | 'offset'
+  | 'liquidDetail'
   | 'reset'
   | 'discard'
   | 'exit'

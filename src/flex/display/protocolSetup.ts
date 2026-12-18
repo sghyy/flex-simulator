@@ -16,10 +16,11 @@ import {
   changed,
   valueLabel,
 } from './protocolPaint.ts'
+import { setupItems, stackDetails, type ChecklistViews } from './protocolSetupViews.ts'
 import { hardware, mount, parameterTable, table } from './protocolCatalog.ts'
 
 export type SetupTab = 'parameters' | 'instruments' | 'modules' | 'offsets' | 'labware' | 'camera'
-export type SetupNav = Actions & {
+export type SetupNav = Actions & ChecklistViews & {
   select: (row: ProtocolParameter) => void
   back: () => void
   analyze: () => void
@@ -127,7 +128,7 @@ function captions(p: Painter) {
 }
 
 export function preparing(p: Painter, v: ProtocolView, a: SetupNav, step?: SetupTab) {
-  const { t, label, box, multi, glyph, button, add, mark } = p
+  const { t, label, box, glyph, button, add, mark } = p
   const names = captions(p)
   const tools = v.rows.filter((r) => r.kind === 'instrument')
   const modules = v.rows.filter((r) => hardware(r) && r.kind !== 'instrument')
@@ -135,48 +136,40 @@ export function preparing(p: Painter, v: ProtocolView, a: SetupNav, step?: Setup
   const simulate = v.strategy === 'simulate'
   const inspectLabware = !simulate && labware.some((r) => !r.match)
   if (step) {
-    p.back(names[step], () => a.step(), 605)
+    if (step === 'camera') return a.camera(p)
+    if (step === 'labware' && a.slot)
+      return stackDetails(p, labware, a, v.liquids.length ? () => a.open('liquidDetail') : undefined)
+    p.back(names[step], () => a.step(), step === 'modules' ? 390 : 520)
     if (step === 'parameters') parameterTable(p, v, false, 124)
-    else if (step === 'instruments' || step === 'modules' || (step === 'labware' && inspectLabware)) {
+    else if (step === 'instruments') {
       button(t('Check again', '重新检查'), 762, 32, 222, 60, () => a.send({ type: 'check' }))
-      const rows = step === 'instruments' ? tools : step === 'labware' ? labware : modules
       table(
         p,
         [t('Location', '位置'), t('Required', '需要'), t('Attached', '当前安装')],
         [202, 344, 366],
-        rows.map((r) => [mount(r.slot, t), r.label || '—', (r.match ? '✓ ' : '! ') + (r.actual || '—')]),
+        tools.map((r) => [mount(r.slot, t), r.label || '—', (r.match ? '✓ ' : '! ') + (r.actual || '—')]),
         124,
       )
+    } else if (step === 'modules') {
+      button(t('Setup instructions', '装配说明'), 500, 32, 246, 60, () => a.open('instructions'), WHITE, BLUE)
+      button(t('Check again', '重新检查'), 762, 32, 222, 60, () => a.send({ type: 'check' }))
+      setupItems(p, modules, true, false, a)
+    } else if (step === 'labware') {
+      if (inspectLabware) button(t('Check again', '重新检查'), 762, 32, 222, 60, () => a.send({ type: 'check' }))
+      else if (a.confirmed.has('labware')) {
+        mark(693, 62, true, 34)
+        label(t('Placements confirmed', '已确认放置'), 724, 62, 22, DARK_GREEN, 600, 260)
+      } else button(t('Confirm placements', '确认放置'), 681, 32, 303, 60, () => a.confirm('labware'))
+      setupItems(p, inspectLabware ? labware : labware.filter(r => r.part), false, inspectLabware, a)
     } else {
-      if (step === 'labware') {
-        table(
-          p,
-          [t('Location', '位置'), t('Labware', '耗材')],
-          [246, 666],
-          labware.filter((r) => r.part).map((r) => [r.slot, r.label]),
-          124,
-        )
-      } else {
-        box(40, 124, 944, 434, PANEL)
-        glyph(step === 'camera' ? 'camera' : 'deck', 512, 252, 72, MUTED)
-        multi(
-          step === 'camera'
-            ? t('No camera is available in the simulator.', '模拟器未连接相机。')
-            : t(
-                'The virtual deck uses nominal positions. No physical offsets are measured.',
-                '虚拟甲板使用模型标称位置，不测量实物偏移量。',
-              ),
-          512,
-          370,
-          790,
-          28,
-          MUTED,
-          400,
-          3,
-          'center',
-        )
-      }
-      button(t('Confirm', '确认'), 776, 32, 208, 60, () => a.confirm(step))
+      button(t('Apply offsets', '应用偏移量'), 736, 32, 248, 60, () => a.open('offset'))
+      table(
+        p,
+        [t('Location', '位置'), t('Labware', '耗材'), t('Offset', '偏移量')],
+        [190, 494, 228],
+        labware.filter(r => r.part).map(r => [r.slot, r.label, t('No data', '无数据')]),
+        124,
+      )
     }
     return
   }
@@ -249,7 +242,8 @@ export function preparing(p: Painter, v: ProtocolView, a: SetupNav, step?: Setup
         ? t(mismatches + ' mismatched', mismatches + ' 项不匹配')
         : t(count + ' on-deck labware', '甲板上有 ' + count + ' 件耗材'),
     },
-    { key: 'camera', ok: a.confirmed.has('camera') || undefined, info: t('Disabled', '已禁用') },
+    { key: 'camera', ok: a.confirmed.has('camera') || undefined,
+      info: a.cameraEnabled ? t('Enabled', '已启用') : t('Disabled', '已禁用') },
   )
   p.list(172, 428, cards.length * 96 + 32, (start) =>
     cards.forEach((card, i) => {

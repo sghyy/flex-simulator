@@ -8,15 +8,21 @@ import type {
 import { cardMenu, dashboard, details, mount } from './protocolCatalog.ts'
 import { type Dialog, painter, WHITE } from './protocolPaint.ts'
 import { parameters, editor, preparing, progress, type SetupTab } from './protocolSetup.ts'
+import { createCameraPages } from './cameraPages.ts'
+import { createPanelPreferences } from './panelPreferences.ts'
+import { createQuickPages } from './quickPages.ts'
+import { catalogDialog, type DeviceDisplay } from './protocolOverlays.ts'
 import { running, result } from './protocolRun.ts'
 
-type Screen = 'list' | 'details' | 'parameters' | 'editor'
+type Screen = 'list' | 'details' | 'parameters' | 'editor' | 'quick'
 type Phase = ProtocolView['phase']
 const live = (phase: Phase) => phase === 'running' || phase === 'paused' || phase === 'waiting'
 const finished = (phase: Phase) => phase === 'completed' || phase === 'failed' || phase === 'stopped'
 
 /** UI navigation only. The controller owns analysis, hardware checks, execution and records. */
-export function createProtocolPage(ctx: CanvasRenderingContext2D, refresh: () => void, home: () => void) {
+export function createProtocolPage(
+  ctx: CanvasRenderingContext2D, refresh: () => void, home: () => void, device?: DeviceDisplay,
+) {
   let screen: Screen = 'list',
     tab = 0,
     sort = 1,
@@ -39,6 +45,27 @@ export function createProtocolPage(ctx: CanvasRenderingContext2D, refresh: () =>
     currentCommand = ''
   let pendingReturn: 'home' | 'again' | undefined
   let generation = 0
+  let expanded = false, map = false, slot = '', layer = 0
+  let checklistOffset = 0, stackOffset = 0, lastCameraPage = ''
+  function newCamera() {
+    const initial = device?.camera?.()
+    const prefs = createPanelPreferences({
+      camera: initial?.enabled ?? false, live: initial?.stream ?? false, recoveryImage: initial?.recovery ?? false,
+    })
+    const capture = device?.capture ?? (() => Promise.reject(new Error('No simulated view')))
+    // Confirmed usage switches are read-only for this run. Image controls
+    // still have their own temporary configuration and preview surface.
+    const scoped = {
+      get data() { return prefs.data },
+      change: prefs.change.bind(prefs),
+      toggle(id: Parameters<typeof prefs.toggle>[0]) {
+        if (!confirmed.has('camera')) prefs.toggle(id)
+      },
+    }
+    return { prefs, pages: createCameraPages(scoped, refresh, capture) }
+  }
+  const quick = createQuickPages()
+  let camera = newCamera()
 
   function open(next?: Dialog) {
     if (!dialog && next) savedOffset = offset
@@ -50,6 +77,8 @@ export function createProtocolPage(ctx: CanvasRenderingContext2D, refresh: () =>
     savedOffset = offset = limit = 0
   }
   function route(next: Screen) {
+    if (screen !== 'details' || next !== 'details') expanded = false
+    quick.reset()
     screen = next
     resetScroll()
     step = undefined
@@ -61,6 +90,7 @@ export function createProtocolPage(ctx: CanvasRenderingContext2D, refresh: () =>
   }
   function close() {
     generation++
+    camera.pages.reset()
     route('list')
     phase = 'idle'
     runId = ''
@@ -80,6 +110,11 @@ export function createProtocolPage(ctx: CanvasRenderingContext2D, refresh: () =>
         resetScroll()
         step = undefined
         if (!finished(v.phase) || idChanged) summary = false
+        camera.pages.reset()
+        if (v.phase === 'setup') {
+          camera = newCamera()
+          checklistOffset = stackOffset = 0
+        }
         if (v.phase === 'setup' || v.phase === 'idle') confirmed.clear()
         if (live(v.phase)) slide = 0
       }
@@ -94,6 +129,8 @@ export function createProtocolPage(ctx: CanvasRenderingContext2D, refresh: () =>
       phase === 'setup' ? JSON.stringify([v.ready, v.hasTips, v.doorOpen, v.strategy, v.rows]) : ''
     if (phase === 'setup' && modalStamp !== stamp) {
       confirmed.clear()
+      slot = ''
+      if (dialog === 'liquidDetail' || dialog === 'offset') open()
       if (dialog === 'apply' || dialog === 'missing' || dialog === 'attachment') open()
     }
     modalStamp = stamp
@@ -104,6 +141,10 @@ export function createProtocolPage(ctx: CanvasRenderingContext2D, refresh: () =>
   function paint(controls: ProtocolControls, zh: boolean, navigate: (locked?: boolean) => void) {
     const v = controls.read()
     sync(v)
+    if (step === 'camera' && camera.pages.page !== lastCameraPage) {
+      lastCameraPage = camera.pages.page
+      offset = 0
+    }
     const p = painter(ctx, zh, offset)
     const { t } = p
     const send = (action: ProtocolAction) => controls.act(action)
@@ -168,24 +209,56 @@ export function createProtocolPage(ctx: CanvasRenderingContext2D, refresh: () =>
       ...common,
       back: () => route('list'),
       details: showDetails,
+      expanded,
+      toggleTitle: () => { expanded = !expanded },
+      quick: () => {
+        if (!device?.pipettes().some(Boolean)) open('attach')
+        else route('quick')
+      },
       start,
       sort: (i: number) => {
         sort = i
       },
+    }
+    function setupPage(next?: SetupTab) {
+      if (next) checklistOffset = offset
+      resetScroll()
+      if (!next) offset = checklistOffset
+      camera.pages.reset()
+      step = next
+      map = next === 'labware'
+      slot = ''
+      layer = 0
+    }
+    function confirmStep(next: SetupTab) {
+      confirmed.add(next)
+      setupPage()
     }
     const setup: Parameters<typeof preparing>[2] = {
       ...common,
       confirmed,
       analyze,
       back: () => (v.params.some((r) => original.get(r.key) !== r.value) ? open('discard') : showDetails()),
-      step: (i) => {
+      step: setupPage,
+      confirm: confirmStep,
+      map, slot, layer,
+      toggleMap: () => {
+        map = !map
         resetScroll()
-        step = i
       },
-      confirm: (i) => {
-        confirmed.add(i)
-        step = undefined
+      selectSlot: (next) => {
+        if (next) stackOffset = offset
         resetScroll()
+        if (!next) offset = stackOffset
+        slot = next
+        layer = 0
+      },
+      selectLayer: i => { layer = i },
+      cameraEnabled: camera.prefs.data.camera,
+      camera: (view) => {
+        camera.pages.paint(view, () => setupPage(), {
+          confirmed: confirmed.has('camera'), confirm: () => confirmStep('camera'),
+        })
       },
       start: () => checkPlay(),
       select: (row) => {
@@ -215,7 +288,8 @@ export function createProtocolPage(ctx: CanvasRenderingContext2D, refresh: () =>
     else if (screen === 'list') {
       navigate(!!dialog)
       dashboard(p, v, catalog, sort)
-    } else if (screen === 'details') details(p, v, catalog, tab)
+    } else if (screen === 'quick') quick.paint(p, () => open('exitQuick'), device?.pipettes() ?? [])
+    else if (screen === 'details') details(p, v, catalog, tab)
     else if (screen === 'parameters') parameters(p, v, setup)
     else {
       const row = v.params.find((r) => r.key === parameter)
@@ -249,6 +323,34 @@ export function createProtocolPage(ctx: CanvasRenderingContext2D, refresh: () =>
     const d = p.dialog
     if (!v.busy)
       switch (dialog) {
+        case 'delete':
+        case 'attach':
+        case 'exitQuick':
+          catalogDialog(p, v, dialog, dismiss, () => {
+            if (dialog === 'attach') {
+              dismiss()
+              device?.instruments()
+            } else if (dialog === 'exitQuick') route('list')
+          })
+          break
+        case 'readOnly':
+          d(t('Parameters', '参数'), t('Start setup to customize parameter values.', '开始准备后可修改参数值。'), dismiss)
+          break
+        case 'instructions':
+          d(t('Setup instructions', '装配说明'), t('Module reference', '模块参考资料') +
+            '\nhttps://docs.opentrons.com/modules', dismiss)
+          break
+        case 'offset':
+          d(t('Labware offsets', '耗材偏移量'), t(
+            'The simulated deck uses nominal positions. No measured offsets are available.',
+            '模拟甲板使用模型标称位置。当前没有可应用的实测偏移量。',
+          ), dismiss, () => confirmStep('offsets'), t('Use nominal positions', '使用标称位置'))
+          break
+        case 'liquidDetail':
+          d(t('Protocol liquids', '协议液体列表'), [
+            t('No per-well layout is available in this preview.', '本预览未提供逐孔分布。'), ...v.liquids,
+          ].join('\n'), dismiss)
+          break
         case 'menu':
           cardMenu(p, v, catalog)
           break
@@ -430,6 +532,10 @@ export function createProtocolPage(ctx: CanvasRenderingContext2D, refresh: () =>
         summary,
         displayStamp,
         phase === 'setup' ? modalStamp : '',
+        screen === 'details' && expanded,
+        screen === 'quick' ? quick.key : undefined,
+        step === 'labware' || step === 'modules' ? [map, slot, layer] : undefined,
+        step === 'camera' ? [camera.pages.page, camera.prefs.data] : undefined,
       ])
     },
     scroll(dy: number) {

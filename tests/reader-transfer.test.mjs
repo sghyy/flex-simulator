@@ -244,7 +244,7 @@ test('D3 · 从维护位直接取盖，取消恢复原姿态，松爪后停留�
     },
   }
   machine.manual = { openness: 0 }
-  machine.screen = { refreshModules: noop, setModuleControls: noop }
+  machine.screen = { refreshModules: noop, bindDisplay: noop, setModuleControls: noop }
   const old = globalThis.matchMedia
   globalThis.matchMedia = () => ({ matches: false })
   t.after(() => {

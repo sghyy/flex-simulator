@@ -1,4 +1,6 @@
-import baseline from '../baseline.json' with { type: 'json' }
+import { createRobotSettings } from './robotSettings.ts'
+import { createPanelPreferences } from './panelPreferences.ts'
+import { createTipRemoval } from './tipRemoval.ts'
 import { createDeckEditor } from './deckEditor'
 import { createInstrumentFlow, type InstrumentFlow } from './instrumentFlow'
 import { paintInstrumentWizard } from './instrumentWizard'
@@ -6,7 +8,7 @@ import type { InstrumentControls, InstrumentMount } from '../runtime/instruments
 import { loadDisplayFonts } from './displayFonts'
 import { emptyArt, icon, type Glyph } from './art'
 import type { DeckControls } from './deck'
-import { instrumentLabel, languages, messages, type DisplayLanguage, type Message } from './messages'
+import { instrumentLabel, messages, type DisplayLanguage, type Message } from './messages'
 import { modulePage, type ModuleControls } from './moduleControls'
 import { painter } from './protocolPaint'
 import { createProtocolPage } from './protocolPage'
@@ -16,7 +18,7 @@ const W = 1024
 const H = 600
 const HEADER = 124
 const NAME = 'Opentrons Flex'
-const { robotSoftwareVersion } = baseline
+
 
 // Device colors and logical dimensions follow the reference version in baseline.json.
 const INK = '#16212d'
@@ -33,36 +35,21 @@ const tabs = [NAME, 'Protocols', 'Instruments', 'Settings'] as const
 type Tab = (typeof tabs)[number]
 type Mount = 'Left' | 'Right' | 'Extension'
 const mountIds: Record<Mount, InstrumentMount> = { Left: 'left', Right: 'right', Extension: 'extension' }
-type View = Tab | 'Version' | 'Language' | 'Deck' | 'Modules' | Mount
+type View = Tab | 'Deck' | 'Modules' | Mount
 function isMount(view: View): view is Mount {
   return view === 'Left' || view === 'Right' || view === 'Extension'
 }
 type Overlay = 'More' | 'restart' | 'shutdown'
-type Hit = { x: number; y: number; w: number; h: number } & (
-  | { run: () => void; hold?: () => void }
-  | { language: DisplayLanguage }
-)
-type Row = {
-  label: Message
-  icon: Glyph
-  info?: 'name' | 'version' | 'language' | 'disconnected' | 'filesHint'
-  target?: View
+type Hit = { x: number; y: number; w: number; h: number; run: () => void; hold?: () => void }
+type DisplayControls = {
+  lights: () => boolean
+  doorClosed: () => boolean
+  busy: () => boolean
+  toggle: () => Promise<void>
+  home: () => Promise<void>
+  leds: (on: boolean) => void
+  capture: () => Promise<ImageBitmap>
 }
-
-const settings: Row[] = [
-  { label: 'network', icon: 'network', info: 'disconnected' },
-  { label: 'robot', icon: 'robot', info: 'name' },
-  { label: 'version', icon: 'version', info: 'version', target: 'Version' },
-  { label: 'language', icon: 'globe', info: 'language', target: 'Language' },
-  { label: 'files', icon: 'folder', info: 'filesHint' },
-  { label: 'lights', icon: 'lamp' },
-  { label: 'updates', icon: 'update' },
-  { label: 'sleep', icon: 'sleep' },
-  { label: 'brightness', icon: 'brightness' },
-  { label: 'camera', icon: 'camera' },
-  { label: 'devices', icon: 'devices' },
-  { label: 'privacy', icon: 'privacy' },
-]
 const menu: { icon: Glyph; label: Message; dialog?: Overlay }[] = [
   { icon: 'home', label: 'home' },
   { icon: 'restart', label: 'restart', dialog: 'restart' },
@@ -70,9 +57,6 @@ const menu: { icon: Glyph; label: Message; dialog?: Overlay }[] = [
   { icon: 'deck', label: 'deck' },
   { icon: 'lamp', label: 'lightsOff' },
 ]
-
-const rowHeight = (row: Row) => (row.info ? 114 : 88)
-const scrollMax = settings.reduce((total, row) => total + rowHeight(row) + 8, HEADER + 32) - H
 
 /** Paint once per visible state change. The scene owns UV mapping and texture uploads. */
 export function createScreen(onChange: () => void) {
@@ -86,7 +70,18 @@ export function createScreen(onChange: () => void) {
   let showroom = false
   let view: View = NAME
   let overlay: Overlay | null = null
-  let offset = 0
+  let controls: DeckControls | undefined
+  let device: DisplayControls | undefined
+  const preferences = createPanelPreferences()
+  const capture = async () => {
+    if (!device) throw new Error('Camera unavailable')
+    return device.capture()
+  }
+  const tipRemoval = createTipRemoval()
+  let power: 'sleep' | 'off' | 'restarting' | undefined
+  let sleepTimer: number | undefined
+  let command: 'home' | 'toggle' | undefined
+  let feedback: 'door' | 'busy' | 'error' | undefined
   let language: DisplayLanguage = 'en-US'
   let copy = messages[language]
   let selectLanguage = setLanguage
@@ -100,15 +95,22 @@ export function createScreen(onChange: () => void) {
   const protocolPage = createProtocolPage(ctx, refresh, () => {
     show(NAME)
     refresh()
+  }, {
+    pipettes: () => [instruments.Left, instruments.Right],
+    instruments: () => show('Instruments'),
+    camera: () => ({enabled:preferences.data.camera, recovery:preferences.data.recoveryImage, stream:preferences.data.live}),
+    capture,
   })
+  const settings = createRobotSettings(ctx, preferences, {
+    assembly:()=>controls?.assembly(), history:()=>protocol?.read().history ?? [],
+  },refresh,capture,lang=>selectLanguage(lang),on=>device?.leds(on))
   let moduleIndex = 0
-  let controls: DeckControls | undefined
   let fromDeck: Tab = NAME
   const editor = createDeckEditor(ctx)
   let lastDeckTap = { x: 0, y: 0, time: -Infinity }
   let installing = false
   void loadDisplayFonts().then(() => {
-    if (view === 'Deck' || view === 'Protocols' || view === NAME || wizard?.current) refresh()
+    refresh()
   })
 
   function setLanguage(next: DisplayLanguage) {
@@ -155,7 +157,9 @@ export function createScreen(onChange: () => void) {
   function show(target: View) {
     instrumentMenu = false
     protocolPage.close()
-    if (tabs.includes(target as Tab)) offset = 0
+    if (target !== 'Settings' || view !== 'Settings') settings.close()
+    tipRemoval.close()
+    feedback = undefined
     view = target
     overlay = null
   }
@@ -167,13 +171,14 @@ export function createScreen(onChange: () => void) {
       ctx.font = '600 32px "Segoe UI", Arial, sans-serif'
       const width = ctx.measureText(tab).width
       label(
-        tab === NAME ? NAME : copy[tab],
+        tab === NAME ? preferences.data.name : copy[tab],
         x + width / 2,
         56,
         32,
         selected === tab ? INK : GREY,
         600,
         'center',
+        width + 8,
       )
       if (selected === tab) box(x + width / 2 - 20, 85, 40, 5, PURPLE, 2)
       hits.push({ x: x - 14, y: 12, w: width + 28, h: 98, run: () => show(tab) })
@@ -371,63 +376,49 @@ export function createScreen(onChange: () => void) {
         instrumentMenu = false
       })
       box(536, 40, 448, 112, WHITE, 16)
-      label(zh ? '退吸头' : 'Drop tips', 584, 96, 28, GREY)
+      label(zh ? '退吸头' : 'Drop tips', 584, 96, 28)
+      hits.unshift({x:536,y:40,w:448,h:112,run:()=>{
+        instrumentMenu=false
+        tipRemoval.start()
+      }})
     }
   }
 
-  function settingsList() {
-    const info = {
-      name: NAME,
-      version: 'v' + robotSoftwareVersion,
-      language: languages.find((item) => item.id === language)!.name,
-      disconnected: copy.disconnected,
-      filesHint: copy.filesHint,
-    }
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(0, HEADER, W, H - HEADER)
-    ctx.clip()
-    let y = HEADER - offset
-    for (const row of settings) {
-      const h = rowHeight(row)
-      const { target } = row
-      if (y + h > HEADER && y < H) {
-        const color = target ? INK : MUTED
-        box(40, y, 944, h, PANEL, 16)
-        icon(ctx, row.icon, 88, y + h / 2, 42, color)
-        label(copy[row.label], 136, y + (row.info ? 38 : h / 2), 28, color)
-        if (row.info) label(info[row.info], 136, y + 76, 28, MUTED, 400)
-        icon(ctx, 'next', 936, y + h / 2, 44, target ? INK : GREY)
-        if (target) {
-          const top = Math.max(HEADER, y)
-          hits.push({ x: 40, y: top, w: 944, h: y + h - top, run: () => show(target) })
-        }
-      }
-      y += h + 8
-    }
-    ctx.restore()
-    const track = H - HEADER
-    const thumb = (track * track) / (track + scrollMax)
-    box(W - 12, HEADER + (offset * (track - thumb)) / scrollMax, 8, thumb, '#b7b8b9', 4)
+  function resetSleep() {
+    window.clearTimeout(sleepTimer)
+    if (showroom || power || !preferences.data.sleep) return
+    sleepTimer=window.setTimeout(()=>{
+      if (wizard?.current || installing || device?.busy() || command) return resetSleep()
+      power='sleep'
+      refresh()
+    },preferences.data.sleep*60_000)
   }
 
-  function languagePicker() {
-    subHeader(copy.language, 'Settings')
-    const height = 84
-    languages.forEach(({ id, name }, i) => {
-      const y = HEADER + 16 + i * (height + 8)
-      const selected = id === language
-      box(40, y, 944, height, selected ? BLUE : LIGHT_BLUE, 16)
-      label(name, 64, y + height / 2, 28, selected ? WHITE : INK)
-      hits.push({ x: 40, y, w: 944, h: height, language: id })
-    })
+  function restart() {
+    power='restarting'
+    device?.leds(false)
+    show(NAME)
+    window.setTimeout(()=>{
+      power=undefined
+      device?.leds(preferences.data.leds)
+      resetSleep()
+      refresh()
+    },1100)
   }
 
-  function detail(title: string, value: string, parent: Tab, name: string, y: number) {
-    subHeader(title, parent)
-    box(40, y, 944, 70, PANEL, 8)
-    label(name, 64, y + 35, 28)
-    label(value, 960, y + 35, 28, INK, 400, 'right', 610)
+  async function submit(action:'home'|'toggle') {
+    if (!device || command || device.busy()) {feedback='busy';return}
+    if (action==='home' && !device.doorClosed()) {feedback='door';return}
+    command=action
+    try {
+      await device[action]()
+      overlay=null
+    } catch {
+      feedback='error'
+    } finally {
+      command=undefined
+      refresh()
+    }
   }
 
   function popup(active: Overlay) {
@@ -440,11 +431,18 @@ export function createScreen(onChange: () => void) {
         const y = 50 + i * 100
         const { dialog } = item
         const opensDeck = item.label === 'deck' && controls
-        const color = dialog || opensDeck ? INK : GREY
+        const color = command ? GREY : INK
+        const zh = language === 'zh-CN'
+        const text = item.label==='lightsOff' && device && !device.lights()
+          ? (zh?'打开灯光':'Lights on') : item.label==='home' && command==='home'
+            ? (zh?'正在归位…':'Homing…') : copy[item.label]
         icon(ctx, item.icon, 570, y + 50, 40, color)
-        label(copy[item.label], 614, y + 50, 28, color)
+        label(text, 614, y + 50, 28, color,600,'left',358)
+        if (command) return
         if (i !== 0) box(540, y, 419, 1, '#dedede', 0)
-        if (opensDeck)
+        if (item.label==='home'||item.label==='lightsOff')
+          hits.push({x:515,y,w:469,h:100,run:()=>void submit(item.label==='home'?'home':'toggle')})
+        else if (opensDeck)
           hits.push({
             x: 515,
             y,
@@ -505,18 +503,23 @@ export function createScreen(onChange: () => void) {
       })
       return
     }
-    // Only cancellation is available. No device command is issued in this preview.
-    box(152, 175, 720, 250, WHITE, 16)
-    label(active === 'restart' ? copy.confirmRestart : copy.confirmShutdown, 192, 245, 38, INK, 700)
-    box(192, 305, 312, 80, '#e9e9e9', 40, () => {
-      overlay = null
-    })
-    label(copy.cancel, 348, 345, 28, INK, 600, 'center')
-    box(520, 305, 312, 80, PANEL, 40)
-    label(copy[active], 676, 345, 28, GREY, 600, 'center')
+    const p=painter(ctx,language==='zh-CN',0)
+    const close=()=>{overlay=null}
+    p.dim(close,152,124,720,352)
+    p.label(active === 'restart' ? copy.confirmRestart : copy.confirmShutdown,188,182,34,INK,700,644)
+    p.box(152,230,720,1,PANEL,0)
+    p.multi(p.t('This only affects the simulated display. The current configuration will be kept.',
+      '此操作仅影响模拟器机载屏幕，当前硬件配置将保留。'),188,288,644,24,MUTED)
+    p.button(copy.cancel,188,370,316,68,close,LIGHT_BLUE,INK,26)
+    p.button(copy[active],520,370,316,68,()=>{
+      close()
+      if (active==='restart') restart()
+      else { power='off'; device?.leds(false); show(NAME) }
+    },BLUE,WHITE,26)
+    hits.push(...p.hits)
   }
 
-  function paint() {
+  function paintContent() {
     hits.length = 0
     ctx.fillStyle = WHITE
     ctx.fillRect(0, 0, W, H)
@@ -533,22 +536,12 @@ export function createScreen(onChange: () => void) {
       )
     } else if (view === 'Deck' && controls) {
       hits.push(...editor.paint(controls, language, () => show(fromDeck), installing))
-    } else if (view === 'Language') {
-      languagePicker()
+    } else if (view==='Settings') {
+      hits.push(...settings.paint(language,()=>navigation()))
     } else if (view === 'Modules') {
       moduleDetail()
-    } else if (view === 'Version') {
-      detail(copy.version, robotSoftwareVersion, 'Settings', copy.currentVersion, 192)
-      label(
-        copy.releaseNotes + ' https://github.com/Opentrons/opentrons/releases',
-        40,
-        141,
-        24,
-        INK,
-        400,
-        'left',
-        944,
-      )
+    } else if (tipRemoval.current && isMount(view)) {
+      hits.push(...tipRemoval.paint(ctx,language==='zh-CN',controls?.assembly()))
     } else if (isMount(view)) {
       instrumentDetail(view)
     } else if (view === 'Protocols' && protocol) {
@@ -558,12 +551,35 @@ export function createScreen(onChange: () => void) {
       }))
     } else {
       navigation()
-      if (view === 'Settings') settingsList()
-      else if (view === 'Instruments') mounts()
+      if (view === 'Instruments') mounts()
       else if (view === NAME) dashboard()
       else emptyPage(true)
     }
     if (overlay) popup(overlay)
+  }
+
+  function paint() {
+    if (power && !showroom) {
+      hits.length=0
+      const p=painter(ctx,language==='zh-CN',0)
+      p.box(0,0,W,H,'#0a0d10',0)
+      if (power==='off') {
+        p.glyph('power',512,264,72,WHITE)
+        p.label(p.t('Tap to turn on','点按开机'),512,356,28,WHITE,600,700,'center')
+      } else if (power==='restarting') p.label('Opentrons',512,300,60,WHITE,700,820,'center')
+      return
+    }
+    paintContent()
+    if (showroom) return
+    if (feedback) {
+      hits.length=0
+      const p=painter(ctx,language==='zh-CN',0)
+      const title=feedback==='door'?p.t('Close the door to home','请关闭前门后再归位'):
+        feedback==='busy'?p.t('Robot is busy','设备忙'):p.t('Action unavailable','操作不可用')
+      p.dialog(title,p.t('Check the robot and try again.','请检查设备状态后重试。'),()=>{feedback=undefined})
+      hits.push(...p.hits)
+    }
+    if (preferences.data.display < 6) box(0,0,W,H,'rgba(0,0,0,' + (6-preferences.data.display)*0.105 + ')',0)
   }
 
   function refresh() {
@@ -572,13 +588,14 @@ export function createScreen(onChange: () => void) {
   }
 
   function refreshProtocol() {
-    if (!showroom && (view === 'Protocols' || view === NAME)) refresh()
+    if (!showroom && (view === 'Protocols' || view === NAME || (view === 'Settings' && settings.filesOpen))) refresh()
   }
 
   // A gesture can span several refreshes, especially while a hand reaches
   // toward the screen. Ignore timer ticks but invalidate changed destinations.
   function pressKey() {
-    const page = [showroom, view, overlay, language, wizard?.step, instrumentMenu, moduleIndex]
+    const page = [showroom, view, overlay, language, wizard?.step, instrumentMenu, moduleIndex,
+      view==='Settings'?settings.key():null,tipRemoval.current, power,command,feedback]
     if (protocol && (view === 'Protocols' || view === NAME)) {
       const data = protocol.read()
       return JSON.stringify([...page, protocolPage.key, data.id, data.runId, data.phase, data.busy,
@@ -591,11 +608,22 @@ export function createScreen(onChange: () => void) {
   }
 
   paint()
+  resetSleep()
   return {
     canvas,
+    bindDisplay(controls:DisplayControls) {
+      device=controls
+      device.leds(preferences.data.leds)
+    },
     setShowroom(active: boolean) {
       if (showroom === active) return
       showroom = active
+      resetSleep()
+      tipRemoval.close()
+      feedback=undefined
+      if (view==='Settings') settings.close()
+      if (showroom) device?.leds(preferences.data.leds)
+      else if (power==='off') device?.leds(false)
       instrumentMenu = false
       editor.close()
       overlay = null
@@ -624,14 +652,14 @@ export function createScreen(onChange: () => void) {
     },
     canHold(x: number, y: number) {
       const hit = hitAt(x, y)
-      return !!hit && 'hold' in hit && !!hit.hold
+      return !!hit && !!hit.hold
     },
     setModuleControls(actions: ModuleControls) {
       modules = actions
       if (!showroom && (view === 'Instruments' || view === 'Modules')) refresh()
     },
     refreshModules() {
-      if (!showroom && (view === 'Instruments' || view === 'Modules')) refresh()
+      if (!showroom && (view === 'Instruments' || view === 'Modules' || overlay==='More')) refresh()
     },
     bindInstruments(actions: InstrumentControls) {
       instrumentControls = actions
@@ -653,7 +681,7 @@ export function createScreen(onChange: () => void) {
       if (overlay === 'More' || view === 'Deck') refresh()
     },
     refreshDeck() {
-      if (view === 'Deck') refresh()
+      if (view === 'Deck' || (view === 'Settings' && settings.key()==='Devices')) refresh()
     },
     dismissDeckDialog() {
       if (view !== 'Deck' || !editor.close()) return false
@@ -671,18 +699,22 @@ export function createScreen(onChange: () => void) {
     tap(x: number, y: number, held = false, expectedKey?: string) {
       if (expectedKey !== undefined && expectedKey !== pressKey()) return
       if (showroom || x < 0 || x >= W || y < 0 || y >= H) return
+      if (power) {
+        if (power==='off') restart()
+        else if (power==='sleep') {power=undefined;resetSleep()}
+        refresh()
+        return
+      }
+      resetSleep()
       const hit = hitAt(x, y)
       if (held) {
-        if (hit && 'hold' in hit && hit.hold) {
+        if (hit && hit.hold) {
           hit.hold()
           refresh()
         }
         return
       }
       if (hit) {
-        // A tap commits an explicit preference even when the selected language
-        // already matches the simulator. Only setLanguage repaints the screen.
-        if ('language' in hit) return selectLanguage(hit.language)
         if (view === 'Deck') {
           const time = performance.now()
           // A repeated tap on a low slot or list item can land directly on
@@ -696,15 +728,18 @@ export function createScreen(onChange: () => void) {
           lastDeckTap = { x, y, time }
         }
         hit.run()
+        resetSleep()
         refresh()
       }
     },
     swipe(dx: number) {
-      if (showroom || overlay || view !== 'Protocols' || !protocol || !Number.isFinite(dx)) return
+      if (showroom || power || feedback || overlay || view !== 'Protocols' || !protocol || !Number.isFinite(dx)) return
+      resetSleep()
       if (protocolPage.swipe(dx)) refresh()
     },
     scroll(deltaY: number) {
-      if (showroom || overlay || !Number.isFinite(deltaY)) return
+      if (showroom || power || feedback || overlay || !Number.isFinite(deltaY)) return
+      resetSleep()
       if (view === 'Protocols' && protocol) {
         if (protocolPage.scroll(deltaY)) refresh()
         return
@@ -713,11 +748,8 @@ export function createScreen(onChange: () => void) {
         if (editor.scroll(deltaY)) refresh()
         return
       }
-      if (view !== 'Settings') return
-      const next = Math.max(0, Math.min(offset + deltaY, scrollMax))
-      if (next === offset) return
-      offset = next
-      refresh()
+      if (view === 'Settings' && settings.scroll(deltaY)) refresh()
+      else if (tipRemoval.current && tipRemoval.scroll(deltaY)) refresh()
     },
     setInstruments(left: string | null, right: string | null, extension: string | null = null) {
       if (left === instruments.Left && right === instruments.Right && extension === instruments.Extension)

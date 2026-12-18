@@ -218,7 +218,7 @@ test('振荡尾段 · 取消、暂停、跳过及减少动态经过实际渲染�
   const machine = {
     installed,
     manual: { openness: 0 },
-    screen: { setModuleControls: noop, refreshModules: noop, refreshRunSetup: noop },
+    screen: { bindDisplay: noop, setModuleControls: noop, refreshModules: noop, refreshRunSetup: noop },
   }
   const menu = { state: assembly, open: false }
   const { flex, tick } = connectRuntime(createDevice(menu.state), machine, menu, noop, noop, noop, noop)

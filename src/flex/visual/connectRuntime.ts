@@ -22,6 +22,7 @@ export function connectRuntime(
   shadow: () => void,
   announce: (text: string) => void,
   setRailLights: (on: boolean) => void = () => {},
+  captureDeck?: () => Promise<ImageBitmap>,
 ) {
   const { flex, operator } = app
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
@@ -81,6 +82,7 @@ export function connectRuntime(
         menu.open = open
       }
       setRailLights(flex.engine.railLights)
+      machine.syncLamps?.(flex.engine.railLights, flex.runSession?.status)
       machine.screen.refreshModules()
       shadow()
       update()
@@ -99,6 +101,16 @@ export function connectRuntime(
     }
     machine.screen.refreshModules()
   }
+  const displayContext=flex.createProtocolContext()
+  machine.screen.bindDisplay({
+    lights:()=>displayContext.rail_lights_on,
+    doorClosed:()=>displayContext.door_closed,
+    busy:()=>menu.busy || flex.engine.blocked || !!menu.installation,
+    home:()=>displayContext.home(),
+    toggle:()=>displayContext.set_rail_lights({on:!displayContext.rail_lights_on}),
+    leds:machine.setStatusLights,
+    capture:captureDeck ?? (()=>Promise.reject(new Error('Camera unavailable'))),
+  })
   machine.screen.setModuleControls({
     rows: app.modules,
     toggle(id) {
@@ -111,6 +123,8 @@ export function connectRuntime(
   })
   let lastBlocked = false
   function tick(now: number) {
+    // Pausing can change the front status color without dispatching a command.
+    machine.syncLamps?.(flex.engine.railLights, flex.runSession?.status)
     const blocked = flex.engine.blocked
     if (blocked !== lastBlocked) {
       lastBlocked = blocked

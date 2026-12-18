@@ -1,3 +1,4 @@
+import { renderDeckPreview } from './flex/visual/deckPreview'
 import { createDevice } from './app/device'
 import { createBench } from './world/bench'
 import { restoreSnapshot, sample } from './bench/stock'
@@ -394,6 +395,7 @@ async function start() {
     () => { renderer.shadowMap.needsUpdate = true },
     (message) => actions.announce(message),
     (on) => studio.setRailLights(on),
+    () => renderDeckPreview(renderer,scene,machine.root),
   )
   device.flex.bindFrameCapture(size => new Promise((resolve, reject) => {
     if (copyFrame || document.hidden) { reject(new Error('CameraUnavailable')); return }

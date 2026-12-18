@@ -18,6 +18,7 @@ import registration from '../../../data/visual/registration.json' with { type: '
 import { buildModule, moduleFiles, updateFixtures, updateHalfPanel } from './modules'
 import { manualAction } from './manualAction'
 import { doorPoses } from './door'
+import { createLampProjection } from './lampProjection.ts'
 import {
   deck,
   type Part,
@@ -131,6 +132,7 @@ export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Gro
   const lidMat = glass(0.25, 0xcfecf3, 0.17)
   const coverMat = glass(0.052, 0xb3c8d2, 0.06)
   const screenMeshes: T.Mesh[] = []
+  const lamps = createLampProjection(invalidate)
   let screenPoint: ReturnType<typeof screenMapper>
   const finishControls = microFinish()
   const surfaces = loadFinishes(finishControls)
@@ -186,15 +188,7 @@ export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Gro
         o.material = name.endsWith('BLUE') ? spring : stop
       } else if (/Lid.Clear/.test(name)) {
         o.material = lidMat
-      } else if (/STATUS_LUMINOUS_CORE|STATUS_OPAL_COVER/.test(name)) {
-        mat.color.set(0x9bdedf)
-        mat.emissive.set(0x7adddf)
-        mat.emissiveIntensity = 0.65
-      } else if (/CABIN_WHITE_EMITTER/.test(name)) {
-        mat.color.set(0xffffff)
-        mat.emissive.set(0xf2ffff)
-        mat.emissiveIntensity = 1.7
-      } else {
+      } else if (!lamps.bind(mat)) {
         assign(o, key)
       }
       if (o.material.transparent) {
@@ -677,6 +671,8 @@ export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Gro
   return {
     root,
     configureFinish: finishControls.configure,
+    setStatusLights: lamps.setStatusLights,
+    syncLamps: lamps.sync,
     prewarm,
     showroomPiece,
     piece,

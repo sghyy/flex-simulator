@@ -1,6 +1,6 @@
 {
   "name": "flex-simulator",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -21,6 +21,8 @@
     "build:offline": "npm run build:review && node scripts/bundle-offline.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --experimental-strip-types --test tests/*.test.mjs tests/definitions/*.test.mjs",
+    "test:panel": "node tests/panel-browser.mjs && node tests/connected-pages-browser.mjs && node tests/first-setup-browser.mjs && node tests/protocol-navigation-browser.mjs",
+    "test:deck-camera": "node tests/deck-preview-browser.mjs",
     "test:core": "node tests/core-browser.mjs",
     "test:setup": "node tests/run-setup-browser.mjs",
     "test:protocol": "node tests/protocol-browser.mjs",
