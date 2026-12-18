@@ -57,7 +57,9 @@ test('the same device and history survive attaching, replacing and removing pres
     await session.execute({ commandType: 'thermocycler/openLid', id: module.id })
     await session.execute({ commandType: 'thermocycler/closeLid', id: module.id })
   })
-  assert.deepEqual(first, engine.history.at(-1))
+  // Unlike an immediate action, a queued command has a session-scoped key.
+  assert.equal(session.history.at(-1).command.key, session.history.at(-1).id)
+  assert.deepEqual({ ...first, key: session.history.at(-1).id }, engine.history.at(-1))
   assert.equal(engine.history.length, 5)
 })
 

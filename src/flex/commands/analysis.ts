@@ -1,11 +1,14 @@
+import { validateSequence } from '../runner/runSession.ts'
+import { placeObjects, validatePlacement, validateObjectResult, type Placement } from './objectAnalysis.ts'
+import { isObjectRequest } from './objects.ts'
 import type { Assembly } from '../runtime/assembly.ts'
 import type { RunSession } from '../runner/runSession.ts'
 import { RunFiles, isFileRequest } from './runFiles.ts'
 import type { Flex } from '../api/flex.ts'
 import { hardwareTarget } from '../runtime/hardwareTarget.ts'
 import { CommandError } from '../engine/errors.ts'
-import { Devices } from '../runtime/devices.ts'
-import { planHardware, type RunStrategy } from '../runtime/runSetup.ts'
+import { bindingSlot, Devices } from '../runtime/devices.ts'
+import { hardwareRequirements, planHardware, type RunStrategy } from '../runtime/runSetup.ts'
 import { checkData, object, parseRequest, type Data, type DeviceRequest } from './request.ts'
 import { pipettePart, requestSupport, translate } from './translate.ts'
 
@@ -48,7 +51,7 @@ export function readAnalysis(raw:unknown) {
   if (raw.commandPreconditions!==undefined && (!object(raw.commandPreconditions) ||
       Object.entries(raw.commandPreconditions).some(([k,v])=>k!=='isCameraUsed' || typeof v!=='boolean')))
     fail('preconditions')
-  for (const group of ['labware','liquids','liquidClasses','labwareOffsets']) {
+  for (const group of ['liquids','liquidClasses','labwareOffsets']) {
     const entries=raw[group]
     if (entries!==undefined && (!Array.isArray(entries) || entries.length))
       throw new CommandError('UnsupportedAnalysisState',group)
@@ -56,6 +59,10 @@ export function readAnalysis(raw:unknown) {
   const modules=index(raw.modules), pipettes=index(raw.pipettes)
   const keys=new Set<string>(), ids=new Set<string>(), outputs=new Set<string>()
   const timers=new Set<string>(), loaded=new Set<string>(), files=new Set<string>()
+  const objects=index(raw.labware===undefined ? [] : raw.labware)
+  const objectIds=new Set<string>()
+  const placements:Placement[]=[]
+  const moduleSlots=new Map<string,string>()
   const positions:Record<string,string>={}
   const steps:Step[]=[]
   for (const c of raw.commands) {
@@ -75,10 +82,12 @@ export function readAnalysis(raw:unknown) {
         const {location:{slotName},model,moduleId}=request.params
         output=unique(outputs,c.result.moduleId)
         const record=modules.get(output)
+        const address=bindingSlot(model,slotName)
         if (!record || !object(record.location) || record.location.slotName!==slotName ||
             record.model!==model || c.result.model!==model || (moduleId!==undefined && moduleId!==output)
-            || record.serialNumber!==c.result.serialNumber || Object.hasOwn(positions,slotName)) fail('module binding')
-        positions[slotName]=model
+            || record.serialNumber!==c.result.serialNumber || Object.hasOwn(positions,address) || (model==='flexStackerModuleV1' && !/^[A-D]3$/.test(slotName))) fail('module binding')
+        positions[address]=model
+        moduleSlots.set(output,address)
         loaded.add(output)
         break
       }
@@ -91,6 +100,26 @@ export function readAnalysis(raw:unknown) {
         positions[mount]=pipettePart(pipetteName)
         break
       }
+      case 'loadLabware':
+      case 'loadLid': {
+        output=unique(outputs,c.result.labwareId)
+        const record=objects.get(output)
+        const placement=validatePlacement(request,output,record,c.result)
+        const {location}=request.params
+        if (typeof location==='object') {
+          if ('moduleId' in location && !loaded.has(location.moduleId)) fail('unbound parent module')
+          if ('labwareId' in location && !objectIds.has(location.labwareId)) fail('unbound parent object')
+          if (request.commandType==='loadLid' &&
+              (!('labwareId' in location) || objects.get(location.labwareId)?.lid_id!==output)) fail('lid relationship')
+        }
+        placements.push(placement)
+        objectIds.add(output)
+        break
+      }
+      case 'reloadLabware':
+        if (!objectIds.has(request.params.labwareId) || request.params.labwareId!==c.result.labwareId ||
+            c.result.offsetId!=null) fail('reload binding')
+        break
       case 'createCSV': {
         // The offline analyzer can return an empty file ID. It has meaning only
         // within one analysis, and two such IDs are ambiguous.
@@ -121,12 +150,36 @@ export function readAnalysis(raw:unknown) {
     }
     steps.push(Object.freeze({id,request,...(output!==undefined && {output})}))
   }
-  if (modules.size+pipettes.size!==outputs.size-timers.size-files.size) fail('unreferenced hardware')
+  if (objects.size!==objectIds.size) fail('unreferenced labware')
+  const requestsById=new Map(placements.map(item=>[item.id,item.request]))
+  for (const [id,record] of objects) {
+    if (record.lid_id==null) continue
+    const lid=requestsById.get(identifier(record.lid_id))
+    if (lid?.commandType!=='loadLid' || typeof lid.params.location!=='object' ||
+        !('labwareId' in lid.params.location) || lid.params.location.labwareId!==id) fail('invalid lid')
+  }
+  if (modules.size+pipettes.size+objectIds.size!==outputs.size-timers.size-files.size) fail('unreferenced hardware')
   const camera=steps.some(s=>s.request.commandType==='captureImage')
   if (object(raw.commandPreconditions) && raw.commandPreconditions.isCameraUsed!==undefined &&
       raw.commandPreconditions.isCameraUsed!==camera) fail('camera precondition')
   const target=hardwareTarget(positions,undefined,'dependencies')
-  return Object.freeze({target,camera,apiVersion:version.join('.'),steps:Object.freeze(steps)})
+  const source=Object.freeze({
+    target,camera,apiVersion:version.join('.'),steps:Object.freeze(steps),
+    placements:Object.freeze(placements),moduleSlots:Object.freeze(Object.fromEntries(moduleSlots)),
+  })
+  if (placements.length) {
+    const preview=new Devices()
+    preview.reconcile(placeObjects(planHardware({},target),placements,moduleSlots).next)
+    const ids=new Map<string,string>()
+    for (const [i,{request,output}] of steps.entries()) {
+      if (request.commandType!=='loadModule' && !isObjectRequest(request)) continue
+      const command=translate(resolve(request,ids),preview,true)
+      const id=identifier(command.id)
+      if (output!==undefined) ids.set(output,id)
+      if (isObjectRequest(request)) validateObjectResult(preview,id,raw.commands[i].result,ids)
+    }
+  }
+  return source
 }
 
 function resolve(request:DeviceRequest, ids:Map<string,string>):DeviceRequest {
@@ -137,6 +190,18 @@ function resolve(request:DeviceRequest, ids:Map<string,string>):DeviceRequest {
   }
   if (request.commandType==='loadPipette' && request.params.pipetteId!==undefined) {
     const {pipetteId:_,...params}=request.params
+    return parseRequest({...request,params})
+  }
+  if (request.commandType==='reloadLabware')
+    return parseRequest({...request,params:{labwareId:lookup(request.params.labwareId)}})
+  if (request.commandType==='loadLabware' || request.commandType==='loadLid') {
+    const params:Data={...request.params}
+    delete params.labwareId
+    const parent=request.params.location
+    if (typeof parent==='object') {
+      if ('moduleId' in parent) params.location={moduleId:lookup(parent.moduleId)}
+      if ('labwareId' in parent) params.location={labwareId:lookup(parent.labwareId)}
+    }
     return parseRequest({...request,params})
   }
   if (request.commandType==='csvWriteRow')
@@ -154,7 +219,8 @@ export function previewAnalysis(initial:Assembly,source:Analysis,canCapture=fals
   // Check all references, options and model families on a detached tree before
   // a simulation layout can be installed or an earlier light/home can run.
   const preview=new Devices()
-  const planned=planHardware(initial,source.target)
+  const planned=placeObjects(planHardware(initial,source.target),
+    source.placements,new Map(Object.entries(source.moduleSlots)))
   preview.reconcile(planned.next)
   const previewIds=new Map<string,string>()
   const files=new RunFiles()
@@ -172,10 +238,11 @@ export function previewAnalysis(initial:Assembly,source:Analysis,canCapture=fals
 export type SequenceStep=Readonly<{id?:string; request:DeviceRequest; output?:string}>
 // Both the on-device runner and headless analysis submission use exactly this
 // loop. A screen can observe a boundary, never reorder or synthesize commands.
-export function runSequence(session:RunSession,steps:readonly SequenceStep[],onStep?:(index:number)=>void) {
+export async function runSequence(session:RunSession,steps:readonly SequenceStep[],onStep?:(index:number)=>void) {
+  const sequence=validateSequence(steps)
   return session.runDevice(async()=>{
     const ids=new Map<string,string>()
-    for (const [index,{id,request,output}] of steps.entries()) {
+    for (const [index,{id,request,output}] of sequence.entries()) {
       if (!session.active) throw new CommandError('RunClosed')
       const live=id===undefined ? request : resolve(request,ids)
       onStep?.(index)
@@ -189,9 +256,19 @@ export function runSequence(session:RunSession,steps:readonly SequenceStep[],onS
 export async function prepareAnalysis(flex:Flex,raw:unknown,strategy:RunStrategy='verify') {
   const source=readAnalysis(raw)
   const initial=flex.assembly
-  previewAnalysis(initial,source,!!flex.frameCapture)
-  const prepared=await flex.prepareRun(source.target,strategy,initial)
-  if (!prepared.ready) return prepared
-  const {session,changes,changed}=prepared
-  return Object.freeze({ready:true as const,session,strategy,changes,changed,source,run:()=>runSequence(session,source.steps)})
+  if (strategy!=='verify' && strategy!=='simulate') throw new CommandError('InvalidRunStrategy')
+  if (flex.engine.blocked) throw new CommandError('DeviceBusy')
+  const plan=previewAnalysis(initial,source,!!flex.frameCapture)
+  if (!plan.ready) {
+    if (strategy==='verify') {
+      flex.invalidatePreparation()
+      return Object.freeze({ready:false as const,strategy,changes:plan.changes,changed:false as const})
+    }
+    await flex.applyProtocolLayout(initial,plan.next)
+  }
+  const prepared=await flex.prepareRun(hardwareRequirements(plan.next,true),'verify',plan.next)
+  if (!prepared.ready) throw new CommandError('StaleLayout')
+  const {session}=prepared
+  return Object.freeze({ready:true as const,session,strategy,changes:plan.changes,changed:!plan.ready,
+    source,run:()=>runSequence(session,source.steps)})
 }

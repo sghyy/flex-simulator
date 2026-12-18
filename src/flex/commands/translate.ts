@@ -1,3 +1,4 @@
+import {objectCommands,resolveObject} from './objects.ts'
 import { frameOptions } from './capture.ts'
 import {fileCommands} from './runFiles.ts'
 import type { Command } from '../hardware/plan.ts'
@@ -6,7 +7,7 @@ import type { Device, Devices } from '../runtime/devices.ts'
 import { commandCapability } from '../core/capabilities.ts'
 import type { DeviceRequest } from './request.ts'
 
-export const bindings = ['loadModule','loadPipette'] as const
+export const bindings = ['loadModule','loadPipette',...objectCommands] as const
 const foreground = [
   'home','retractAxis','identifyModule','comment','setRailLights','setStatusBar','waitForDuration','createTimer','waitForTasks',
   'simulator/openDoor','simulator/closeDoor','robot/openGripperJaw','robot/closeGripperJaw',
@@ -62,10 +63,8 @@ export function installedDevice(devices: Devices, request: DeviceRequest): Devic
     if(request.params.moduleId!==undefined) unsupported('moduleId')
     const {model, location} = request.params
     const slot = location.slotName
-    const outer=slot.endsWith('4') && model==='flexStackerModuleV1'
-    const carrier=devices.at(outer ? slot[0]+'3' : slot)
-    if (carrier?.part==='stacker' && model==='flexStackerModuleV1' && !outer)
-      throw new CommandError('ModuleNotLoadedError',slot)
+    // Flex mounts a stacker on column 3. Its public address is column 4.
+    const carrier=devices.at(slot)
     const module = devices.blockAt(slot)?.model===model ? devices.blockAt(slot) : carrier
     if (module?.definition?.kind !== 'module' || module.model !== model) throw new CommandError('ModuleNotLoadedError',slot)
     return module
@@ -95,6 +94,9 @@ export function translate(request: DeviceRequest, devices: Devices, inSession: b
   switch (request.commandType) {
     case 'captureImage': frameOptions(request); break
     case 'createCSV': case 'csvWriteRow': break
+    case 'loadLabware': case 'loadLid': case 'reloadLabware':
+      out.id=resolveObject(devices,request).id
+      break
     case 'loadModule': case 'loadPipette':
       out.id = installedDevice(devices,request).id
       break

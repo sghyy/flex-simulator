@@ -26,7 +26,7 @@ for (const {name} of valid) test('official analysis 10.1.0 → device session: '
   assert.equal(waits,name==='pause'?1:0)
   assert.equal(flex.engine.blocked,false)
   assert.equal(session.history.length,frozen.commands.length)
-  assert.equal(session.bindings.length,frozen.modules.length)
+  assert.equal(session.bindings.length,frozen.modules.length+frozen.labware.length+frozen.pipettes.length)
   for (const [index,c] of frozen.commands.entries()) {
     const entry=session.history[index]
     assert.equal(entry.status,c.status)
@@ -36,6 +36,23 @@ for (const {name} of valid) test('official analysis 10.1.0 → device session: '
     assert.equal(entry.sourceId,c.id)
     assert.ok(Object.isFrozen(entry.request.params))
     assert.deepEqual(analysis.steps[index].request.params,c.params)
+    if (c.commandType==='loadLabware' || c.commandType==='loadLid') {
+      const params=structuredClone(c.params)
+      const path=structuredClone(c.result.locationSequence)
+      for (const node of [params.location,...path]) for(const field of ['moduleId','labwareId','lidId']) {
+        if (field in node) node[field]=ids[node[field]]
+      }
+      const {labwareId}=c.result
+      assert.deepEqual(entry.request.params,params)
+      assert.equal(entry.result,ids[labwareId])
+      assert.notEqual(entry.result,labwareId)
+      assert.deepEqual(entry.receipt,{
+        labwareId:ids[labwareId],
+        definitionUri:frozen.labware.find(item=>item.id===labwareId).definitionUri,
+        locationSequence:path,
+      })
+      continue
+    }
     if (c.commandType==='loadModule') {
       const device=flex.engine.devices.at(c.params.location.slotName)
       assert.equal(device.model,c.result.model)

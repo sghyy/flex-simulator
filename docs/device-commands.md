@@ -15,14 +15,14 @@
 | 入口 | 名称数 | 请求结构数 |
 | --- | --- | --- |
 | 独立虚拟入口 | 37 | 37 |
-| 需要会话 | 7 | 6 |
+| 需要会话 | 10 | 9 |
 | 内部 | 10 | 10 |
-| 未接通 | 57 | 57 |
+| 未接通 | 54 | 54 |
 | 不适用 | 2 | 2 |
 
 ## 官方离线分析样例
 
-[固定样例](../tests/reference/analyses.json)按整组分析结果统计。正例 6 组，共 27 条记录，涉及 14 个命令名。未通过样例 2 组，共 3 条记录，涉及 2 个命令名。后者可能包含分析中止前已成功的命令，不能据此认定该命令执行失败。
+[固定样例](../tests/reference/analyses.json)按整组分析结果统计。正例 9 组，共 37 条记录，涉及 16 个命令名。未通过样例 2 组，共 3 条记录，涉及 2 个命令名。后者可能包含分析中止前已成功的命令，不能据此认定该命令执行失败。
 
 | 样例 | 分析结果 | 命令记录数 |
 | --- | --- | --- |
@@ -34,6 +34,9 @@
 | `rejected` | `not-ok` | 2 |
 | `missing` | `parameter-value-required` | 1 |
 | `csv` | `ok` | 5 |
+| `wares` | `ok` | 5 |
+| `covered` | `ok` | 3 |
+| `stacker` | `ok` | 2 |
 
 下表按原始命令名统计。单次出现仅显示样例名，多次出现附次数，破折号表示未出现。别名和规范名分开计数。`pause` → `waitForResume`。
 
@@ -85,15 +88,15 @@
 | `heaterShaker/setShakeSpeed` | `SetShakeSpeedCreate` | 独立虚拟入口 | 部分支持 | — | — |
 | `heaterShaker/setTargetTemperature` | `SetTargetTemperatureCreate` | 独立虚拟入口 | 部分支持 | — | — |
 | `heaterShaker/waitForTemperature` | `WaitForTemperatureCreate` | 独立虚拟入口 | 部分支持 | — | — |
-| `home` | `HomeCreate` | 独立虚拟入口 | 部分支持 | display、lid、timer、pair、pause、csv | rejected、missing |
+| `home` | `HomeCreate` | 独立虚拟入口 | 部分支持 | display、lid、timer、pair、pause、csv、wares、covered、stacker | rejected、missing |
 | `identifyModule` | `IdentifyModuleCreate` | 独立虚拟入口 | 部分支持 | — | — |
 | `liquidProbe` | `LiquidProbeCreate` | 未接通 | 未实现 | — | — |
-| `loadLabware` | `LoadLabwareCreate` | 未接通 | 未实现 | — | — |
-| `loadLid` | `LoadLidCreate` | 未接通 | 未实现 | — | — |
+| `loadLabware` | `LoadLabwareCreate` | 需要会话 | 部分支持 | wares ×4、covered | — |
+| `loadLid` | `LoadLidCreate` | 需要会话 | 部分支持 | covered | — |
 | `loadLidStack` | `LoadLidStackCreate` | 未接通 | 未实现 | — | — |
 | `loadLiquid` | `LoadLiquidCreate` | 未接通 | 未实现 | — | — |
 | `loadLiquidClass` | `LoadLiquidClassCreate` | 未接通 | 未实现 | — | — |
-| `loadModule` | `LoadModuleCreate` | 需要会话 | 部分支持 | lid、pair ×2 | — |
+| `loadModule` | `LoadModuleCreate` | 需要会话 | 部分支持 | lid、pair ×2、stacker | — |
 | `loadPipette` | `LoadPipetteCreate` | 需要会话 | 部分支持 | — | — |
 | `magneticModule/disengage` | `DisengageCreate` | 不适用 | 不适用 | — | — |
 | `magneticModule/engage` | `EngageCreate` | 不适用 | 不适用 | — | — |
@@ -107,7 +110,7 @@
 | `pickUpTip` | `PickUpTipCreate` | 未接通 | 部分支持 | — | — |
 | `prepareToAspirate` | `PrepareToAspirateCreate` | 未接通 | 部分支持 | — | — |
 | `pressureDispense` | `PressureDispenseCreate` | 未接通 | 未实现 | — | — |
-| `reloadLabware` | `ReloadLabwareCreate` | 未接通 | 未实现 | — | — |
+| `reloadLabware` | `ReloadLabwareCreate` | 需要会话 | 部分支持 | — | — |
 | `retractAxis` | `RetractAxisCreate` | 独立虚拟入口 | 部分支持 | — | — |
 | `robot/closeGripperJaw` | `CloseGripperJawCreate` | 独立虚拟入口 | 部分支持 | — | — |
 | `robot/moveAxesRelative` | `MoveAxesRelativeCreate` | 独立虚拟入口 | 部分支持 | — | — |

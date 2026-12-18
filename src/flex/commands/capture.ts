@@ -24,10 +24,13 @@ export class RunFrames {
   private readonly images=new Map<string, Uint8Array>()
   private readonly provider?: FrameProvider
   constructor(provider?:FrameProvider) { this.provider=provider }
+  get available() { return !!this.provider }
   snapshot() {
     return Object.freeze(Object.fromEntries([...this.images].map(([key,bytes])=>[key,bytes.slice()])))
   }
-  async capture(request:CaptureRequest, id:string, current:()=>boolean):Promise<Readonly<Receipt>> {
+  async capture(
+    request:CaptureRequest, id:string, current:()=>boolean, commit:(receipt:Readonly<Receipt>)=>void,
+  ):Promise<string> {
     if (!this.provider) throw new CommandError('CameraUnavailable')
     const {fileName,resolution}=frameOptions(request)
     const name=fileName ?? 'view-'+(this.images.size+1)+'.png'
@@ -36,8 +39,10 @@ export class RunFrames {
     // Cancellation and session replacement can happen during canvas encoding.
     if (!current()) throw new CommandError('RunStopped')
     if (!(frame instanceof Uint8Array) || !frame.byteLength) throw new CommandError('CameraUnavailable')
+    // Publish the image and receipt in the same turn. A stop in a later
+    // microtask must see both or neither, even before this promise settles.
     this.images.set(name,frame.slice())
-    // Defaults expressed in the command result's percent scale.
-    return Object.freeze({fileId:id, resolution, zoom:1, pan:null, brightness:50, contrast:50, saturation:50})
+    commit(Object.freeze({fileId:id, resolution, zoom:1, pan:null, brightness:50, contrast:50, saturation:50}))
+    return id
   }
 }

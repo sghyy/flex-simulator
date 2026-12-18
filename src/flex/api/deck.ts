@@ -2,7 +2,7 @@ import layout from '../../../data/assembly/fixtures.json' with { type: 'json' }
 import catalog from '../../../data/definitions/hardware.json' with { type: 'json' }
 import metadata from '../data/objects.json' with { type: 'json' }
 import { CommandError } from '../engine/errors.ts'
-import { fixtures, support, type Assembly } from '../runtime/assembly.ts'
+import { fixtures, labwareSlot, type Assembly } from '../runtime/assembly.ts'
 import type { Device, Devices } from '../runtime/devices.ts'
 import { Location, Point, type Labware, type PointMm } from '../runtime/spatial.ts'
 
@@ -42,11 +42,7 @@ export function slotName(key: DeckLocation) {
   return id
 }
 
-// A shared fixture occupies the physical slot in the assembly tree.
-// Its ordinary deck surface still belongs to the public column-3 address.
-export function labwareSlot(assembly: Assembly, id: string) {
-  return /^[A-D]3$/.test(id) && support(assembly, id + '+') === 'deck' ? id + '+' : id
-}
+export { labwareSlot } from '../runtime/assembly.ts'
 
 // A live view. Occupants are re-read for every lookup; the definition order
 // is stable even when no staging plates are installed.

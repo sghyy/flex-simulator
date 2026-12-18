@@ -10,7 +10,7 @@ import {
   type Instance,
   type Layout,
 } from './assembly.ts'
-import { parseRequest } from '../commands/request.ts'
+import { validateSequence } from '../runner/runSession.ts'
 import type { ParameterValue, ProtocolParameter, SetupRow } from './protocolView.ts'
 
 export type Values = Readonly<Record<string, ParameterValue>>
@@ -51,14 +51,12 @@ export function defaultValues(source: ProtocolSource): Values {
 }
 export function checkedAnalysis(input: ProtocolAnalysis): ProtocolAnalysis {
   if (!input.analysisId.trim() || !input.steps.length) throw new Error('InvalidAnalysis')
-  const steps = input.steps.map(({ label, request, id, output }) => Object.freeze({
-    label,request:parseRequest(request),...(id!==undefined && {id}),...(output!==undefined && {output}),
-  }))
+  const steps = validateSequence(input.steps)
   return Object.freeze({
     analysisId: input.analysisId,
     ...(input.origin && {origin:input.origin}),
     layout: Object.freeze({ ...input.layout }),
-    steps: Object.freeze(steps),
+    steps,
   })
 }
 const english: Record<string, string> = {

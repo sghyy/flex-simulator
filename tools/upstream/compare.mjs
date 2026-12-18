@@ -12,7 +12,7 @@ import index from '../../data/compatibility/commands/index.json' with { type: 'j
 import calls from '../../data/compatibility/mappings/index.json' with { type: 'json' }
 import { pathToFileURL } from 'node:url'
 
-// Normalize only ephemeral timer IDs. Parameter types, argument order,
+// Normalize ephemeral timer IDs and verified session-local command keys. Parameter types, argument order,
 // return values and engine results are compared without coercion.
 export async function compareControls(reference = controls) {
   assert.equal(reference.commit, baseline.sourceCommit)
@@ -62,7 +62,13 @@ export async function compareControls(reference = controls) {
           assert.fail('Unsupported control fixture')
       }
       const commands = structuredClone(flex.engine.history.slice(before))
-      for (const cmd of commands) {
+      for (const [i,cmd] of commands.entries()) {
+        // The control fixture carries no run identity. Check the generated
+        // key against both histories before comparing the portable fields.
+        const entry = session.history[before + i]
+        assert.equal(cmd.key, entry.id)
+        assert.equal(entry.command.key, cmd.key)
+        delete cmd.key
         if (cmd.result?.task_id) cmd.result.task_id = normalized(cmd.result.task_id)
         for (const record of [cmd.params, cmd.result])
           if (record?.task_ids) record.task_ids = record.task_ids.map(normalized)

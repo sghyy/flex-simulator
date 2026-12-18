@@ -197,6 +197,12 @@ export function support(s: Assembly, slot: string): string | undefined {
   if (['stackerMagnetic', 'stagingMagnetic'].includes(p)) return 'magnetic'
   return p
 }
+// A shared fixture occupies the physical slot in the assembly tree.
+// Its ordinary deck surface still belongs to the public column-3 address.
+export function labwareSlot(assembly: Assembly, id: string) {
+  return /^[A-D]3$/.test(id) && support(assembly, id + '+') === 'deck' ? id + '+' : id
+}
+
 export function options(slot: string, s: Assembly = {}): Part[] {
   if (slot === 'left' || slot === 'right') return [...pipettes]
   if (slot === 'extension') return ['grip']

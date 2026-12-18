@@ -106,7 +106,7 @@ export class ModuleContext extends Device {
   // The stacker's fixture is mounted in column 3. Its module address is
   // in column 4. An independent magnetic block can occupy column 3.
   get moduleSlot() {
-    return this.part === 'stacker' ? this.mount[0] + '4' : this.mount
+    return this.bindingSlot
   }
   override get parent() {
     return this.moduleSlot

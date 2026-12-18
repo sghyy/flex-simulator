@@ -75,6 +75,12 @@ export function initialState(part: string): MechanicalState {
   }
 }
 
+// The outer column is the public address of the tower. Its physical
+// carrier, serialized mount and loadModule request remain in column 3.
+export function bindingSlot(model:string,mount:string) {
+  return model==='flexStackerModuleV1' ? mount[0]+'4' : mount
+}
+
 export class Device {
   readonly id: string
   readonly part: string
@@ -102,6 +108,9 @@ export class Device {
   get mount(): string {
     if (!this.valid) throw new Error('Detached hardware instance')
     return this.tree.slotOf(this.id)
+  }
+  get bindingSlot() {
+    return bindingSlot(this.model,this.mount)
   }
   get parent(): Device | string {
     return this.assemblyParent

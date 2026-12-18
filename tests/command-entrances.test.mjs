@@ -15,7 +15,7 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve))
 function sharedLayout() {
   return change({},{kind:'set',slot:'left',part:'single50'})
 }
-for (const name of ['lid','display','pair','csv','pause','timer']) {
+for (const name of ['lid','display','pair','csv','pause','timer','wares','covered','stacker']) {
   test('controller and headless consume the same analysis: '+name,async()=>{
     const raw=sample(name)
     const f=new Flex(sharedLayout())
