@@ -17,7 +17,7 @@ export { API_VERSION, Liquid, Deck }
 import { RunSession } from '../runner/runSession.ts'
 export { RunSession }
 export { Labware, Well, Tip, Point, Location } from '../runtime/spatial.ts'
-import { Labware, Well, Location } from '../runtime/spatial.ts'
+import { Labware, Well, Location, matchDefinition, matchLids, type DefinitionInput, type StackRequest } from '../runtime/spatial.ts'
 import {
   planHardware,
   type HardwareDifference,
@@ -84,6 +84,15 @@ export class RobotContext {
     }
     return Object.freeze(map)
   }
+  async move_axes_to({axis_map, critical_point, speed}: {
+    axis_map:Readonly<Record<string,number>>; critical_point?:Readonly<Record<string,number>>|null; speed?:number|null
+  }) {
+    if (critical_point != null) throw new CommandError('UnsupportedOffset')
+    await this.perform({commandType:'robot/moveAxesTo', axes:this.build_axis_map({axis_map}), speed:speed ?? undefined})
+  }
+  async move_axes_relative({axis_map, speed}: {axis_map:Readonly<Record<string,number>>; speed?:number|null}) {
+    await this.perform({commandType:'robot/moveAxesRelative', axes:this.build_axis_map({axis_map}), speed:speed ?? undefined})
+  }
   get definition() {
     return definitionFor('robot')
   }
@@ -122,7 +131,13 @@ export class RobotContext {
   }
 }
 
+type CaptureOptions = { home_before?:boolean|null; filename?:string|null; resolution?:readonly [number,number]|null;
+  zoom?:number|null; contrast?:number|null; brightness?:number|null; saturation?:number|null }
+type CaptureFrame = (size?:readonly [number,number]) => Promise<Uint8Array>
 export class Flex {
+  private capture?: CaptureFrame
+  bindFrameCapture(provider: CaptureFrame) { this.capture = provider }
+  get frameCapture() { return this.capture }
   readonly engine: Engine
   readonly robot: RobotContext
   private commitLayout?: LayoutCommit
@@ -307,7 +322,7 @@ export class ProtocolContext {
           return (ware: Labware) => context.bindLabware(ware)
         if (key === 'run')
           return (commandType: string, fields = {}) =>
-            context.dispatch({ ...fields, commandType, id: target.id })
+            context.dispatch({ ...fields, commandType, id: commandType === 'home' || commandType === 'waitForTasks' ? undefined : target.id })
         const value = Reflect.get(target, key, preferences && key !== 'state' ? receiver : target)
         if (typeof value === 'function') return value.bind(receiver)
         return value
@@ -329,6 +344,27 @@ export class ProtocolContext {
   async clear_commands() { this.log.length = 0; this.watching = true }
   async cleanup() { this.watching = false }
   get params() { return this.inputs }
+  private readonly images = new Map<string, Uint8Array>()
+  get captured_images() {
+    return Object.freeze(Object.fromEntries([...this.images].map(([name,bytes]) => [name,bytes.slice()])))
+  }
+  async capture_image(options: CaptureOptions = {}) {
+    this.ensureOpen()
+    const snapshot = this.flex.frameCapture
+    if (!snapshot) throw new CommandError('CameraUnavailable')
+    if (this.session ? !this.session.active : this.flex.engine.blocked) throw new CommandError('DeviceBusy')
+    const {resolution,filename,home_before,zoom,contrast,brightness,saturation} = options
+    if ([zoom,contrast,brightness,saturation].some(v => v != null)) throw new CommandError('UnsupportedCameraOption')
+    if (resolution && (resolution.length !== 2 || resolution.some(n => !Number.isInteger(n) || n < 1 || n > 4096)))
+      throw new CommandError('InvalidResolution')
+    const key = filename ?? 'view-' + (this.images.size + 1) + '.png'
+    if (!key.trim() || /[\\/\0]/.test(key) || this.images.has(key)) throw new CommandError('InvalidFilename')
+    if (home_before) await this.home()
+    const bytes = await snapshot(resolution ?? undefined)
+    this.ensureOpen()
+    if (!bytes.byteLength) throw new CommandError('CameraUnavailable')
+    this.images.set(key, bytes.slice())
+  }
   get bundled_data(): Readonly<Record<string, Uint8Array>> { return Object.freeze({}) }
   async create_csv(options: ConstructorParameters<typeof CSVContext>[0]) {
     this.ensureOpen()
@@ -359,7 +395,16 @@ export class ProtocolContext {
     const sequence = (function* () {
       const group = context.startGroup(options)
       try { yield null }
-      finally { void group.end_group() }
+      finally {
+        // A synchronous iterator cannot await end_group(). Remove the scope
+        // even if an explicit inner group was accidentally left open.
+        if (context.groups.at(-1) !== group) {
+          const index = context.groups.indexOf(group)
+          if (index >= 0) context.groups.splice(index, 1)
+          throw new CommandError('GroupOrder')
+        }
+        group.closeNow()
+      }
     })()
     return sequence
   }
@@ -516,6 +561,42 @@ export class ProtocolContext {
     const bound = this.bindLabware(ware)
     if (lid && ware.child) this.bindLabware(ware.child)
     return label == null ? bound : bound.bindLabel(label)
+  }
+  private installed(location: DeckLocation | object) {
+    this.ensureOpen()
+    return this.flex.engine.devices.spatial.labware(labwareSlot(this.flex.assembly, address(location)))
+  }
+  async load_labware_from_definition({labware_def,location,label}: {
+    labware_def:DefinitionInput; location:DeckLocation | object; label?:string|null
+  }) {
+    const ware = matchDefinition(this.installed(location),labware_def)
+    return this.resolveWare({load_name:ware.load_name,location,label})
+  }
+  async load_adapter_from_definition({adapter_def,location}: {
+    adapter_def:DefinitionInput; location:DeckLocation | object
+  }) {
+    return this.bindLabware(matchDefinition(this.installed(location),adapter_def,true))
+  }
+  async load_lid_stack(options:StackRequest & {location:DeckLocation | Labware; adapter?:string|null
+    adapter_version?:number|null; adapter_namespace?:string|null}) {
+    this.ensureOpen()
+    const {location,adapter,adapter_namespace,adapter_version} = options
+    if (location instanceof Labware && (!location.valid || this.labwares.get(location.id) !== location)) {
+      const parent = location.valid && location.parent
+      if (this.session || !(parent instanceof Labware) || this.labwares.get(parent.id) !== parent ||
+          parent.child !== location) throw new CommandError('LabwareNotLoadedError')
+    }
+    const first = location instanceof Labware ? location.child : this.installed(location)
+    if (adapter != null || adapter_version != null || adapter_namespace != null) {
+      if (!first?.is_adapter || first.load_name !== adapter ||
+          (adapter_version != null && first.version !== adapter_version) ||
+          (adapter_namespace != null && first.namespace !== adapter_namespace))
+        throw new CommandError('AdapterNotLoadedError')
+    }
+    const layers = matchLids(adapter ? first?.child : first,options)
+    if (location instanceof Labware) this.bindLabware(location)
+    if (adapter && first) this.bindLabware(first)
+    return layers.map(layer => this.bindLabware(layer))[0]
   }
   async load_labware_by_name(options: WareOptions) { return this.resolveWare(options) }
   async load_adapter(options: WareOptions) { return this.resolveWare(options, true) }

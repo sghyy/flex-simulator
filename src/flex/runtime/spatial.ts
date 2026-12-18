@@ -62,6 +62,49 @@ export type LabwareScope = {
   bind: (item: Labware) => Labware
 }
 
+// A definition can bind a registered model only. Compare the dimensions and
+// every local marker before a binding, label or session mutation is visible.
+export type DefinitionInput = Readonly<{
+  namespace:string; version:number; parameters:{loadName:string; isTiprack?:boolean}
+  dimensions?: {xDimension:number; yDimension:number; zDimension:number}
+  wells: Readonly<Record<string,unknown>>
+}>
+export function matchDefinition(ware:Labware | null | undefined, input:DefinitionInput, adapter = false) {
+  if (!ware?.valid || !input || !input.parameters || input.parameters.loadName !== ware.load_name ||
+      input.namespace !== ware.namespace || input.version !== ware.version || (adapter && !ware.is_adapter))
+    throw new CommandError('LabwareNotLoadedError')
+  const size = input.dimensions, reference = ware.sizeMm
+  if (!size || !reference || reference[0] !== size.xDimension || reference[1] !== size.yDimension ||
+      reference[2] !== size.zDimension || input.parameters.isTiprack !== ware.is_tiprack ||
+      !input.wells || Object.keys(input.wells).length !== ware.wells().length)
+    throw new CommandError('DefinitionMismatch')
+  for (const well of ware.wells()) {
+    const item = input.wells[well.well_name]
+    if (!item || typeof item !== 'object') throw new CommandError('DefinitionMismatch')
+    const row = item as Record<string,unknown>
+    if (row.x !== well.localMm[0] || row.y !== well.localMm[1] || row.z !== well.localMm[2] ||
+        row.depth !== well.depthMm || row.totalLiquidVolume !== well.max_volume ||
+        (row.diameter ?? null) !== well.diameter || (row.xDimension ?? null) !== well.length ||
+        (row.yDimension ?? null) !== well.width) throw new CommandError('DefinitionMismatch')
+  }
+  return ware
+}
+export type StackRequest = {load_name:string; quantity:number; namespace?:string|null; version?:number|null}
+export function matchLids(start:Labware | null | undefined, options:StackRequest) {
+  if (!Number.isSafeInteger(options.quantity) || options.quantity < 1) throw new CommandError('InvalidStackSize')
+  let lid = start
+  const layers:Labware[] = []
+  for (let i=0; i<options.quantity; i++) {
+    if (!lid?.valid || !description(lid.device.part).lid || lid.load_name !== options.load_name ||
+      (options.namespace != null && options.namespace !== lid.namespace) ||
+      (options.version != null && options.version !== lid.version)) throw new CommandError('LidNotLoadedError')
+    layers.push(lid)
+    lid = lid.child
+  }
+  if (lid) throw new CommandError('InvalidStackSize')
+  return layers
+}
+
 export class Labware {
   readonly device: Device
   readonly sizeMm?: PointMm
@@ -208,6 +251,15 @@ export class Labware {
     const bound = this.#scope?.bind(child) ?? child
     if (lid != null && child.child) this.#scope?.bind(child.child)
     return bound.bindLabel(label)
+  }
+  async load_labware_from_definition({definition,label}: {definition: DefinitionInput; label?: string|null}) {
+    const child = matchDefinition(this.child,definition)
+    return this.load_labware({name:child.load_name, label})
+  }
+  async load_lid_stack(options:StackRequest) {
+    if (!this.valid) throw new CommandError('LabwareNotLoadedError')
+    const layers = matchLids(this.child,options)
+    return layers.map(ware => this.#scope?.bind(ware) ?? ware)[0]
   }
   __getitem__({ key }: { key: string }) {
     if (typeof key !== 'string') throw new CommandError('TypeError')

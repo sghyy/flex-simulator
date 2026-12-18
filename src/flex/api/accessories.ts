@@ -57,7 +57,9 @@ export class GroupedSteps {
     this.close = close
   }
   get done() { return this.finished }
-  async end_group() {
+  async end_group() { this.closeNow() }
+  /** @internal IteratorClose must surface failures synchronously. */
+  closeNow() {
     if (this.finished) throw new CommandError('GroupAlreadyEnded')
     this.close()
     this.finished = true

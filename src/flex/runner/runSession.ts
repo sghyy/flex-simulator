@@ -168,6 +168,8 @@ export class RunSession {
     const payload = structuredClone(command)
     // The pinned command index maps the legacy pause name to waitForResume.
     if (payload.commandType === 'pause') payload.commandType = 'waitForResume'
+    if (Array.isArray(payload.frames)) { payload.frames.forEach(Object.freeze); Object.freeze(payload.frames) }
+    if (payload.axes) Object.freeze(payload.axes)
     if (Array.isArray(payload.taskIds)) Object.freeze(payload.taskIds)
     const index = this.records.length
     this.records.push(

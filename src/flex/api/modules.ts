@@ -1,3 +1,6 @@
+import { matchDefinition, type DefinitionInput } from '../runtime/spatial.ts'
+import type { Dependencies } from '../core/dependencies.ts'
+import type { Indicator } from '../simulation/indicators.ts'
 import { Device, type Devices } from '../runtime/devices.ts'
 import type { Labware } from '../runtime/spatial.ts'
 import { description } from '../runtime/locations.ts'
@@ -104,6 +107,13 @@ export class ModuleContext extends Device {
   protected bindLabware(ware: Labware) {
     return ware
   }
+  async load_adapter_from_definition({definition}: {definition:DefinitionInput}) {
+    return this.bindLabware(matchDefinition(this.labware,definition,true))
+  }
+  async load_labware_from_definition({definition,label}: {definition:DefinitionInput; label?:string|null}) {
+    const ware = matchDefinition(this.labware,definition)
+    return this.load_labware({name:ware.load_name,label})
+  }
   async load_adapter(options: Binding) {
     if (!this.valid) throw new CommandError('ModuleNotLoadedError')
     const adapter = match(this.labware, options)
@@ -135,7 +145,7 @@ export class ModuleContext extends Device {
   }
   protected async run(commandType: string, fields: Partial<Command> = {}) {
     if (!this.valid) throw new CommandError('ModuleNotLoadedError')
-    return this.engine.execute({ ...fields, commandType, id: this.id })
+    return this.engine.execute({ ...fields, commandType, id: commandType === 'waitForTasks' ? undefined : this.id })
   }
   protected async background(commandType: string, value: number) {
     const id = await this.run(commandType, { value })
@@ -143,10 +153,20 @@ export class ModuleContext extends Device {
     if (!timer) throw new CommandError('ExpiredTimer')
     return new Task(timer)
   }
+  protected async startDisplay(commandType:string, frames:readonly Indicator[], repetitions:number) {
+    const id = await this.run(commandType,{frames,repetitions})
+    const data = id && this.engine.clock.task(id)
+    if (!data) throw new CommandError('ExpiredTimer')
+    return new Task(data)
+  }
   protected temperatureView(channel: 'block' | 'lid', initial: number | null) {
     // Use the actual registry identity even when invoked on a run proxy.
     const device = this.tree.byId(this.id)
     if (!this.valid || !device) throw new CommandError('ModuleNotLoadedError')
+    const display = channel === 'block' && this.engine.indicators.view(device)
+    if (display && display.kind === 'block') return {
+      status:display.changing ? 'changing' : 'holding at target', value:display.changing ? null : display.value,
+    }
     const current = this.engine.transition(device, channel)
     const target = channel === 'lid' ? device.state.lidTarget : device.state.targetTemperature
     if (!current) return { status: target == null ? 'idle' : 'holding at target', value: target ?? initial }
@@ -186,7 +206,34 @@ export class TemperatureModuleContext extends ModuleContext {
 
 type BlockOptions = { temperature: number; ramp_rate?: number | null; block_max_volume?: number | null }
 
+type DisplayProfile = {steps:readonly Dependencies['ThermocyclerStep'][]; repetitions:number; block_max_volume?:number|null}
+function time(seconds?: number|null, minutes?: number|null) {
+  const values = [seconds ?? 0,minutes ?? 0]
+  if (values.some(n => !Number.isFinite(n) || n < 0)) throw new CommandError('InvalidDuration')
+  return (values[0]+60*values[1])*1000
+}
 export class ThermocyclerContext extends ModuleContext {
+  private get profile() {
+    const device = this.tree.byId(this.id)
+    if (!this.valid || !device) throw new CommandError('ModuleNotLoadedError')
+    return this.engine.indicators.view(device)
+  }
+  get current_cycle_index() { return this.profile?.cycle ?? null }
+  get total_cycle_count() { return this.profile?.cycles ?? null }
+  get current_step_index() { return this.profile?.step ?? null }
+  get total_step_count() { return this.profile?.steps ?? null }
+  get hold_time() { return this.profile?.hold ?? null }
+  async start_execute_profile(options:DisplayProfile) {
+    if (options.block_max_volume != null || options.steps.some(s => s.ramp_rate != null))
+      throw new CommandError('UnsupportedThermalModel')
+    return this.startDisplay('thermocycler/startRunExtendedProfile',options.steps.map(s => ({
+      kind:'block', value:s.temperature, holdMs:time(s.hold_time_seconds,s.hold_time_minutes),
+    })),options.repetitions)
+  }
+  async execute_profile(options:DisplayProfile) {
+    const task = await this.start_execute_profile(options)
+    await this.run('waitForTasks',{taskIds:[task.id]})
+  }
   get block_target_temperature() {
     return this.state.targetTemperature ?? null
   }
@@ -217,7 +264,9 @@ export class ThermocyclerContext extends ModuleContext {
     hold_time_minutes?: number | null
   }) {
     if (options.hold_time_minutes != null || options.hold_time_seconds != null)
-      throw new CommandError('UnsupportedThermalModel')
+      return this.execute_profile({steps:[{temperature:options.temperature,ramp_rate:options.ramp_rate,
+        hold_time_minutes:options.hold_time_minutes ?? 0,hold_time_seconds:options.hold_time_seconds ?? 0}],
+        repetitions:1,block_max_volume:options.block_max_volume})
     await this.start_set_block_temperature(options)
     await this.run('thermocycler/waitForBlockTemperature')
   }
@@ -347,6 +396,9 @@ export class FlexStackerContext extends ModuleContext {
     const count = Math.floor((dimensions.maxStackerFillHeight - overlap) / (height - overlap))
     return Object.freeze(labware.slice(0, Math.max(0, count)))
   }
+  get_current_storable_labware_from_list({labware}:{labware:readonly Labware[]}) {
+    return this.get_max_storable_labware_from_list({labware}).slice(this.get_stored_labware().length)
+  }
   get_stored_labware(): readonly Labware[] {
     if (!this.valid) throw new CommandError('ModuleNotLoadedError')
     // flex-static/1 models the shuttle, not the internal magazine. An
@@ -355,7 +407,35 @@ export class FlexStackerContext extends ModuleContext {
   }
 }
 
+type PumpOptions = {duration_s?:number|null; ramp_rate?:number|null; timeout_s?:number|null
+  vent_after?:boolean|null; equalize_timeout_s?:number|null}
 export class VacuumModuleContext extends ModuleContext {
+  private displayPump(kind:'pressure'|'power', value:number, options:PumpOptions) {
+    if (options.timeout_s != null || options.equalize_timeout_s != null || options.ramp_rate != null ||
+      options.duration_s == null) throw new CommandError('UnsupportedDisplayTiming')
+    return this.startDisplay(kind === 'power' ? 'vacuumModule/startSetVacuumPower' : 'vacuumModule/startSetVacuumPressure',
+      [{kind,value,holdMs:time(options.duration_s),vent:options.vent_after ?? false}],1)
+  }
+  async start_set_vacuum_power(options:PumpOptions & {percent_power:number}) {
+    return this.displayPump('power',options.percent_power,options)
+  }
+  async start_set_vacuum_pressure(options:PumpOptions & {gauge_pressure_mbar:number}) {
+    return this.displayPump('pressure',options.gauge_pressure_mbar,options)
+  }
+  async start_execute_profile(options:{steps:readonly Dependencies['VacuumModuleStep'][]; repetitions?:number
+    vent_after?:boolean; equalize_timeout_s?:number|null}) {
+    if (options.equalize_timeout_s != null) throw new CommandError('UnsupportedDisplayTiming')
+    const frames = options.steps.map((s): Indicator => {
+      if (s.ramp_rate != null || s.timeout_seconds != null || s.vent_after != null ||
+        (s.enable_pump !== false && (s.percent_power == null) === (s.gauge_pressure_mbar == null)))
+        throw new CommandError('UnsupportedDisplayTiming')
+      return {kind:s.enable_pump === false ? 'off' : s.percent_power != null ? 'power' : 'pressure',
+        value:s.percent_power ?? s.gauge_pressure_mbar ?? 0, holdMs:time(s.hold_time_seconds,s.hold_time_minutes),
+        vent:options.vent_after}
+    })
+    return this.startDisplay('vacuumModule/startRunProfile',frames,options.repetitions ?? 1)
+  }
+  async stop_vacuum_pump() { await this.run('vacuumModule/stopVacuum') }
   get manifold_dock() {
     return Object.freeze({ addressable_area_name: this.model + 'Dock' + this.mount[0] + '4' })
   }

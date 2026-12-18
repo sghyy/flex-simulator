@@ -4,7 +4,7 @@ import type { APIVersion } from '../api/values.ts'
 import type { DeckLocation, DeckItem, SlotDefV3 } from '../api/deck.ts'
 import type { LabwareParameters2, Point, Location } from '../runtime/locations.ts'
 import type { ParameterChoice, UserValue, CSVParameter } from '../api/parameters.ts'
-import type { Labware, Well } from '../runtime/spatial.ts'
+import type { Labware, Well, DefinitionInput } from '../runtime/spatial.ts'
 import type { ModuleContext } from '../api/modules.ts'
 import type { NozzleLayout } from '../api/instrument.ts'
 type Properties = Readonly<Record<string, unknown>>
@@ -34,7 +34,7 @@ export interface Dependencies {
   LiquidTrackingType: number | Readonly<{ min: number; max: number }>
   PlungerSpeeds: Speed
   AdvancedLiquidHandling: Well | readonly Well[] | readonly (readonly Well[])[]
-  LabwareDefinition: Readonly<{ namespace:string; version:number; parameters:LabwareParameters2; wells: Properties }>
+  LabwareDefinition: DefinitionInput
   NozzleMapInterface: Readonly<{active_nozzles: readonly string[]}>
   LabwareParameters2: LabwareParameters2
   LabwareParameters3: LabwareParameters2
@@ -56,12 +56,14 @@ export interface Dependencies {
   StringAxisMap: Readonly<Record<string,number>>
   PlungerPositionTypes: 'top'|'bottom'|'blow_out'|'drop_tip'
   PipetteActionTypes: 'aspirate'|'dispense'|'blowout'
-  ThermocyclerStep: Readonly<{temperature:number; hold_time_minutes?:number; hold_time_seconds?:number}>
+  ThermocyclerStep: Readonly<{temperature:number; ramp_rate?:number|null; hold_time_minutes?:number; hold_time_seconds?:number}>
   Coordinate: Position
   PositionReference: Ref
   TransferTipPolicyV2: TipPolicy
   DeckSlotName: string
-  VacuumModuleStep: Properties
+  VacuumModuleStep: Readonly<{percent_power?:number|null; gauge_pressure_mbar?:number|null; enable_pump?:boolean
+    hold_time_seconds?:number|null; hold_time_minutes?:number|null; ramp_rate?:number|null
+    timeout_seconds?:number|null; vent_after?:boolean|null}>
   WellGeometry: Readonly<{depth:number; diameter:number|null; max_volume:number}>
   SharedDataAspirateProperties: Properties
   SharedDataBlowoutProperties: Properties

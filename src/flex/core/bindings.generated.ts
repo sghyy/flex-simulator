@@ -106,6 +106,7 @@ export interface DisposalTarget {
 
 /** api/src/opentrons/protocol_api/module_contexts.py#L1393 */
 export interface FlexStackerContext extends ModuleContext {
+  get_current_storable_labware_from_list(options: { labware: ReadonlyArray<Handles.Labware> }): ReadonlyArray<Labware>
   get_max_storable_labware_from_list(options: { labware: ReadonlyArray<Handles.Labware>; stacking_offset_z?: number | null }): ReadonlyArray<Labware>
   get_stored_labware(): ReadonlyArray<Labware>
   get serial_number(): string
@@ -153,10 +154,14 @@ export interface InstrumentContext {
   configure_nozzle_layout(options: { style: External<"NozzleLayout">; start?: string | null; end?: string | null; front_right?: string | null; back_left?: string | null; tip_racks?: ReadonlyArray<Handles.Labware> | null }): Promise<void>
   current_tip_source_well(): Well | null
   get current_volume(): number
+  get default_speed(): number
+  set default_speed(value: number)
+  delay(options?: { args?: ReadonlyArray<unknown>; kwargs?: Readonly<Record<string, unknown>> }): Promise<void>
   detect_liquid_presence(options: { well: Handles.Well }): Promise<boolean>
   dispense(options?: { volume?: number | null; location?: External<"Location"> | Handles.Well | Handles.TrashBin | Handles.WasteChute | null; rate?: number; push_out?: number | null; flow_rate?: number | null; end_location?: External<"Location"> | null; movement_delay?: number | null }): Promise<InstrumentContext>
   drop_tip(options?: { location?: External<"Location"> | Handles.Well | Handles.TrashBin | Handles.WasteChute | null; home_after?: boolean | null; alternate_drop_location?: boolean | null }): Promise<InstrumentContext>
   get has_tip(): boolean
+  home(): Promise<InstrumentContext>
   get hw_pipette(): External<"PipetteDict">
   get liquid_presence_detection(): boolean
   set liquid_presence_detection(value: boolean)
@@ -168,6 +173,7 @@ export interface InstrumentContext {
   pick_up_tip(options?: { location?: External<"Location"> | Handles.Well | Handles.Labware | null; presses?: number | null; increment?: number | null; prep_after?: boolean | null }): Promise<InstrumentContext>
   prepare_to_aspirate(): Promise<void>
   require_liquid_presence(options: { well: Handles.Well }): Promise<void>
+  reset_tipracks(): Promise<void>
   return_tip(options?: { home_after?: boolean | null }): Promise<InstrumentContext>
   get starting_tip(): Well | null
   set starting_tip(value: Handles.Well | null)
@@ -193,6 +199,8 @@ export interface Labware {
   get is_tiprack(): boolean
   load_empty(options: { wells: ReadonlyArray<Handles.Well | string> }): Promise<void>
   load_labware(options: { name: string; label?: string | null; lid?: string | null; namespace?: string | null; version?: number | null; lid_namespace?: string | null; lid_version?: number | null }): Promise<Labware>
+  load_labware_from_definition(options: { definition: External<"LabwareDefinition">; label?: string | null }): Promise<Labware>
+  load_lid_stack(options: { load_name: string; quantity: number; namespace?: string | null; version?: number | null }): Promise<Labware>
   load_liquid(options: { wells: ReadonlyArray<string | Handles.Well>; volume: number; liquid: Handles.Liquid }): Promise<void>
   load_liquid_by_well(options: { volumes: ReadonlyMap<string | Handles.Well, number>; liquid: Handles.Liquid }): Promise<void>
   get load_name(): string
@@ -268,8 +276,10 @@ export interface ModuleContext {
   get api_version(): External<"APIVersion">
   get labware(): Labware | null
   load_adapter(options: { name: string; namespace?: string | null; version?: number | null }): Promise<Labware>
+  load_adapter_from_definition(options: { definition: External<"LabwareDefinition"> }): Promise<Labware>
   load_labware(options: { name: string; label?: string | null; namespace?: string | null; version?: number | null; adapter?: string | null; lid?: string | null; adapter_namespace?: string | null; adapter_version?: number | null; lid_namespace?: string | null; lid_version?: number | null }): Promise<Labware>
   load_labware_by_name(options: { name: string; label?: string | null; namespace?: string | null; version?: number | null }): Promise<Labware>
+  load_labware_from_definition(options: { definition: External<"LabwareDefinition">; label?: string | null }): Promise<Labware>
   get model(): External<"ModuleModel">
   get parent(): string
   get type(): External<"ModuleType">
@@ -317,6 +327,7 @@ export interface PointTarget {
 export interface ProtocolContext {
   get api_version(): External<"APIVersion">
   get bundled_data(): Readonly<Record<string, Uint8Array>>
+  capture_image(options?: { home_before?: boolean | null; filename?: string | null; resolution?: readonly [number, number] | null; zoom?: number | null; contrast?: number | null; brightness?: number | null; saturation?: number | null }): Promise<void>
   cleanup(): Promise<void>
   clear_commands(): Promise<void>
   commands(): ReadonlyArray<string>
@@ -332,9 +343,12 @@ export interface ProtocolContext {
   home(): Promise<void>
   is_simulating(): boolean
   load_adapter(options: { load_name: string; location: External<"DeckLocation"> | OffDeckType | External<"ModuleFixtureLocation">; namespace?: string | null; version?: number | null }): Promise<Labware>
+  load_adapter_from_definition(options: { adapter_def: External<"LabwareDefinition">; location: External<"DeckLocation"> | OffDeckType }): Promise<Labware>
   load_instrument(options: { instrument_name: string; mount?: External<"Mount"> | string | null; tip_racks?: ReadonlyArray<Handles.Labware> | null; replace?: boolean; liquid_presence_detection?: boolean | null }): Promise<InstrumentContext>
   load_labware(options: { load_name: string; location: External<"DeckLocation"> | OffDeckType | External<"ModuleFixtureLocation">; label?: string | null; namespace?: string | null; version?: number | null; adapter?: string | null; lid?: string | null; adapter_namespace?: string | null; adapter_version?: number | null; lid_namespace?: string | null; lid_version?: number | null }): Promise<Labware>
   load_labware_by_name(options: { load_name: string; location: External<"DeckLocation">; label?: string | null; namespace?: string | null; version?: number }): Promise<Labware>
+  load_labware_from_definition(options: { labware_def: External<"LabwareDefinition">; location: External<"DeckLocation"> | OffDeckType; label?: string | null }): Promise<Labware>
+  load_lid_stack(options: { load_name: string; location: External<"DeckLocation"> | Handles.Labware; quantity: number; adapter?: string | null; namespace?: string | null; version?: number | null; adapter_namespace?: string | null; adapter_version?: number | null }): Promise<Labware>
   load_module(options: { module_name: string; location?: External<"DeckLocation"> | null; configuration?: string | null }): Promise<External<"ModuleTypes">>
   load_trash_bin(options: { location: External<"DeckLocation"> }): Promise<TrashBin>
   load_waste_chute(): Promise<WasteChute>
@@ -381,6 +395,8 @@ export interface RobotContext {
   get api_version(): External<"APIVersion">
   build_axis_map(options: { axis_map: External<"StringAxisMap"> }): External<"AxisMapType">
   close_gripper_jaw(options?: { force?: number | null }): Promise<void>
+  move_axes_relative(options: { axis_map: External<"AxisMapType"> | External<"StringAxisMap">; speed?: number | null }): Promise<void>
+  move_axes_to(options: { axis_map: External<"AxisMapType"> | External<"StringAxisMap">; critical_point?: External<"AxisMapType"> | External<"StringAxisMap"> | null; speed?: number | null }): Promise<void>
   open_gripper_jaw(): Promise<void>
 }
 
@@ -427,9 +443,13 @@ export interface ThermocyclerContext extends ModuleContext {
   get block_temperature(): number | null
   get block_temperature_status(): string
   close_lid(): Promise<string>
+  get current_cycle_index(): number | null
+  get current_step_index(): number | null
   deactivate(): Promise<void>
   deactivate_block(): Promise<void>
   deactivate_lid(): Promise<void>
+  execute_profile(options: { steps: ReadonlyArray<External<"ThermocyclerStep">>; repetitions: number; block_max_volume?: number | null }): Promise<void>
+  get hold_time(): number | null
   get lid_position(): string | null
   get lid_target_temperature(): number | null
   get lid_temperature(): number | null
@@ -438,8 +458,11 @@ export interface ThermocyclerContext extends ModuleContext {
   get serial_number(): string
   set_block_temperature(options: { temperature: number; hold_time_seconds?: number | null; hold_time_minutes?: number | null; ramp_rate?: number | null; block_max_volume?: number | null }): Promise<void>
   set_lid_temperature(options: { temperature: number }): Promise<void>
+  start_execute_profile(options: { steps: ReadonlyArray<External<"ThermocyclerStep">>; repetitions: number; block_max_volume?: number | null }): Promise<Task>
   start_set_block_temperature(options: { temperature: number; ramp_rate?: number | null; block_max_volume?: number | null }): Promise<Task>
   start_set_lid_temperature(options: { temperature: number }): Promise<Task>
+  get total_cycle_count(): number | null
+  get total_step_count(): number | null
 }
 
 /** api/src/opentrons/protocol_api/_liquid_properties.py#L156 */
@@ -498,6 +521,10 @@ export interface VacuumModuleContext extends ModuleContext {
   get min_gauge_pressure_mbar(): number
   open_vent(options?: { equalize_timeout_s?: number | null }): Promise<void>
   get serial_number(): string
+  start_execute_profile(options: { steps: ReadonlyArray<External<"VacuumModuleStep">>; repetitions?: number; vent_after?: boolean; equalize_timeout_s?: number | null }): Promise<Task>
+  start_set_vacuum_power(options: { percent_power: number; duration_s?: number | null; ramp_rate?: number | null; timeout_s?: number | null; vent_after?: boolean | null; equalize_timeout_s?: number | null }): Promise<Task>
+  start_set_vacuum_pressure(options: { gauge_pressure_mbar: number; duration_s?: number | null; ramp_rate?: number | null; timeout_s?: number | null; vent_after?: boolean | null; equalize_timeout_s?: number | null }): Promise<Task>
+  stop_vacuum_pump(): Promise<void>
 }
 
 /** api/src/opentrons/protocol_api/disposal_locations.py#L163 */

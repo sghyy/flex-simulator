@@ -49,6 +49,7 @@ for (const [key, { model, version, wells }] of Object.entries(spatial.definition
   const record = {
     namespace: raw.namespace,
     displayName: raw.metadata.displayName,
+    lid: raw.allowedRoles?.includes('lid') ?? false,
     adapter: raw.allowedRoles?.includes('adapter') ?? false,
     parameters: raw.parameters,
     stackingOffsetZ: raw.stackingOffsetWithLabware?.[model]?.z ?? raw.stackingOffsetWithLabware?.default?.z,

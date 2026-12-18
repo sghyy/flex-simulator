@@ -144,6 +144,20 @@ try {
   await read(() => flexDebug.machine.screen.tap(512, 512))
   assert.equal(await lcd(), inactive)
   await shot('04-closed')
+  const capture = await read(async () => {
+    const api = flexDebug.flex.createProtocolContext()
+    await api.capture_image({filename:'inspection.png',resolution:[360,240]})
+    const data = api.captured_images['inspection.png']
+    const bitmap = await createImageBitmap(new Blob([data], {type:'image/png'}))
+    const temp = document.createElement('canvas')
+    temp.width = bitmap.width
+    temp.height = bitmap.height
+    const ctx = temp.getContext('2d')
+    ctx.drawImage(bitmap,0,0)
+    const palette = new Set(ctx.getImageData(0,0,temp.width,temp.height).data)
+    return [bitmap.width,bitmap.height,palette.size > 16]
+  })
+  assert.deepEqual(capture,[360,240,true])
 
   const pauseMidway = async () => {
     await read(() => {

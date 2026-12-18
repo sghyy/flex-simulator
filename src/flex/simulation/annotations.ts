@@ -13,9 +13,14 @@ export const annotationCommands = Object.freeze([
 // A single visual channel holds a label and a counter. No flow model, recipes,
 // sensor readings, inferred liquid classes, or calibration data are involved.
 export class Annotations {
-  private readonly channels = new WeakMap<Device, VisualChannel>()
-  private owner?: {id: string; view: View}
-  attach(id: string, view: View) { this.owner = {id, view} }
+  // Match the lifetime of the associated Well views. A run may end while
+  // a tip is still mounted. Its visual counters must not enter the next run.
+  private readonly live = new WeakMap<Device, VisualChannel>()
+  private owner?: {id: string; view: View; channels: WeakMap<Device, VisualChannel>}
+  private get channels() { return this.owner?.channels ?? this.live }
+  attach(id: string, view: View) {
+    if (this.owner?.id !== id) this.owner = {id, view, channels: new WeakMap()}
+  }
   release(id: string) { if (this.owner?.id === id) this.owner = undefined }
   well(physical: Well, runId?: string) {
     if (!runId) return physical
@@ -26,10 +31,15 @@ export class Annotations {
     const entry = this.channels.get(tool)
     return entry && tipId === entry.tipId ? entry : undefined
   }
-  remove(tool: Device) { this.channels.delete(tool) }
+  remove(tool: Device) {
+    this.live.delete(tool)
+    this.owner?.channels.delete(tool)
+  }
   plan(action: string, tool: Device, tipId: string, value?: number, well?: Well) {
     const capacity = tool.definition?.nominalCapacityUl
     if (!capacity) throw new CommandError('MissingDefinition')
+    const channels = this.channels
+    const snapshot = channels.get(tool)
     const previous = this.contents(tool, tipId)
     const held = previous?.contents ?? {liquid:null, volume:0}
     const air = previous?.air ?? 0
@@ -67,7 +77,8 @@ export class Annotations {
     return {
       volume:next.volume,
       commit: () => {
-        if (!tool.valid || (well && (!well.valid || source !== well.virtualLiquid)))
+        if (channels !== this.channels || channels.get(tool) !== snapshot ||
+            !tool.valid || (well && (!well.valid || source !== well.virtualLiquid)))
           throw new CommandError('StaleAnnotation')
         if (well && update) well.replaceAnnotation(source, update)
         this.channels.set(tool, Object.freeze({tipId, contents:Object.freeze(next), air:nextAir}))

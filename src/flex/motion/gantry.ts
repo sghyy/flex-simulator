@@ -31,7 +31,7 @@ export function atServicePosition(p: RigPose, mode: Service): boolean {
 
 // Visual trapezoidal profiles using defaults_ot3.py axis limits. A short leg
 // never hits cruise speed. All moving axes share one normalized path clock.
-export function leg(a: RigPose, b: RigPose, hasHead: boolean) {
+export function leg(a: RigPose, b: RigPose, hasHead: boolean, limit = Infinity) {
   const dx = Math.abs(b.x - a.x)
   const dy = Math.abs(b.y - a.y)
   const dz = Math.max(Math.abs(b.left - a.left), Math.abs(b.right - a.right))
@@ -39,7 +39,7 @@ export function leg(a: RigPose, b: RigPose, hasHead: boolean) {
   if (!dx && !dy && !dz && !de) return
   const accel = Math.min((hasHead ? 700 : 800) / dx, 600 / dy, 150 / dz, 150 / de)
   const speed = Math.min(
-    400 / Math.hypot(dx, dy),
+    Math.min(limit, 400) / Math.hypot(dx, dy),
     350 / dx,
     300 / dy,
     (hasHead ? 35 : 100) / dz,

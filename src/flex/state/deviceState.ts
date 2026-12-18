@@ -1,3 +1,4 @@
+import { Indicators } from '../simulation/indicators.ts'
 import { Annotations } from '../simulation/annotations.ts'
 import type { Devices } from '../runtime/devices.ts'
 import type { Assembly } from '../runtime/assembly.ts'
@@ -7,6 +8,7 @@ import { ModuleEffects } from '../engine/moduleEffects.ts'
 
 export class DeviceState {
   readonly devices: Devices
+  readonly indicators = new Indicators()
   readonly annotations = new Annotations()
   readonly effects = new ModuleEffects()
   pose: RigPose = home
@@ -33,6 +35,7 @@ export class DeviceState {
     this.devices.reconcile(next)
     this.lastSlot = undefined
     this.effects.reconcile()
+    this.indicators.reconcile()
     this.layoutRevision++
   }
   commitMotion(pose: RigPose, door: number, slot: string | undefined, invalidate: boolean) {

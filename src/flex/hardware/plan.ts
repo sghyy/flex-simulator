@@ -1,3 +1,5 @@
+import { indicatorCommands, type Indicator } from '../simulation/indicators.ts'
+import hardware from '../data/hardware.ts'
 import { annotationCommands } from '../simulation/annotations.ts'
 import type { Device, MechanicalState } from '../runtime/devices.ts'
 import { base, heads } from '../runtime/assembly.ts'
@@ -64,6 +66,8 @@ export const supportedCommands = Object.freeze([
   ...Object.keys(mechanics),
   ...moduleCommands,
   ...annotationCommands,
+  ...indicatorCommands,
+  'robot/moveAxesTo', 'robot/moveAxesRelative',
   'moveLabware',
   'pickUpTip',
   'dropTip',
@@ -79,6 +83,10 @@ export const supportedCommands = Object.freeze([
 type Service = 'front' | 'front96' | 'lower96'
 export type Command = {
   commandType: string
+  frames?: readonly Indicator[]
+  repetitions?: number
+  axes?: Readonly<Record<string, number>>
+  speed?: number
   key?: string
   /** @deprecated All previews now continue from the visible rig pose. */
   continuous?: boolean
@@ -146,7 +154,10 @@ export function planHardwareCommand(state: DeviceState, clock: SimulationClock, 
     return nextPose
   }
   const axes = (end: RigPose) => {
-    const path = leg(nextPose, end, linked)
+    if (command.speed !== undefined && (!Number.isFinite(command.speed) || command.speed <= 0))
+      throw new CommandError('InvalidSpeed')
+    const path = leg(nextPose, end, linked, command.speed)
+    if (path && !Number.isFinite(path.duration)) throw new CommandError('InvalidSpeed')
     if (path) steps.push({ kind: 'axes', path: { ...path, end } })
     nextPose = end
     resetLocations = true
@@ -172,6 +183,26 @@ export function planHardwareCommand(state: DeviceState, clock: SimulationClock, 
     const duration = clock.remaining(command.taskIds, runId)
     params.task_ids = Object.freeze([...command.taskIds])
     steps.push({ kind: 'wait', duration })
+  } else if (commandType === 'robot/moveAxesTo' || commandType === 'robot/moveAxesRelative') {
+    // Public XY coordinates describe the carriage. The mesh stores offsets
+    // from its authored home. Leave the vertical slides completely alone.
+    const map = command.axes
+    if (target || !map || !Object.keys(map).length ||
+        Object.keys(map).some(k => (k !== 'X' && k !== 'Y') || !Number.isFinite(map[k])))
+      throw new CommandError('UnsupportedAxisMap')
+    if (nextPose.left || nextPose.right || nextPose.extension) throw new CommandError('UnretractedAxis')
+    const relative = commandType === 'robot/moveAxesRelative'
+    const [x] = hardware.mounts.carriage, [, y] = hardware.mounts.gantry
+    const end = {...nextPose,
+      x: map.X === undefined ? nextPose.x : relative ? nextPose.x + map.X : map.X - x,
+      y: map.Y === undefined ? nextPose.y : relative ? nextPose.y + map.Y : map.Y - y,
+    }
+    if (end.x > 0 || end.y > 0 || end.x < -x || end.y < -y) throw new CommandError('OutOfBounds')
+    checkTipPath(state.devices, end, undefined, nextPose)
+    Object.assign(params, map)
+    if (command.speed !== undefined) params.speed = command.speed
+    axes(end)
+    nextSlot = undefined
   } else if (annotationCommands.includes(commandType)) {
     if (!target || target.definition?.kind !== 'pipette') throw new CommandError('InstrumentNotLoadedError')
     const held = state.devices.spatial.heldTips(target)
@@ -282,7 +313,21 @@ export function planHardwareCommand(state: DeviceState, clock: SimulationClock, 
     const { commit, ...preview } = plan
     steps.push({ kind: 'tip', plan: Object.freeze(preview) })
     sideEffect = commit
+  } else if (indicatorCommands.some(name => name === commandType)) {
+    if (!target) throw new CommandError('ModuleNotLoadedError')
+    const apply = state.indicators.prepare(target,commandType,command.frames,command.repetitions)
+    params.moduleId = target.id
+    params.steps = command.frames?.length ?? 0
+    params.repetitions = command.repetitions ?? 1
+    sideEffect = () => {
+      result = apply(state.devices,clock,runId)
+      if (commandType === 'vacuumModule/stopVacuum')
+        state.devices.commit(target,{pumpMode:'off',pumpIndicator:null})
+    }
   } else if (moduleCommands.includes(commandType)) {
+    if (target && state.indicators.view(target) && (commandType.startsWith('vacuumModule/') ||
+        (commandType.startsWith('thermocycler/') && commandType.includes('Block') && !commandType.endsWith('deactivateBlock'))))
+      throw new CommandError('ModuleBusy')
     const effect = state.effects.plan(commandType, target, command.value, clock.now)
     if (
       (commandType === 'heaterShaker/setShakeSpeed' ||
@@ -302,6 +347,7 @@ export function planHardwareCommand(state: DeviceState, clock: SimulationClock, 
     // it at commit, after any visible pre-motion, on the same clock as its
     // display effect. A superseding command invalidates only that channel.
     sideEffect = () => {
+      if (commandType === 'thermocycler/deactivateBlock') state.indicators.cancel(target!)
       const id = effect.taskDuration === undefined ? undefined : clock.create(effect.taskDuration, runId)
       effect.commit?.(clock.now, id ? () => clock.cancel(id) : undefined)
       result = id
@@ -397,7 +443,7 @@ export function planHardwareCommand(state: DeviceState, clock: SimulationClock, 
       commit()
       if (commandType === 'createTimer')
         trace.result = Object.freeze({ task_id: result!, time: params.time })
-      else if (result && moduleCommands.includes(commandType)) trace.result = Object.freeze({ task_id: result })
+      else if (result && (moduleCommands.includes(commandType) || indicatorCommands.some(n => n === commandType))) trace.result = Object.freeze({ task_id: result })
       else if (commandType === 'waitForTasks') trace.result = Object.freeze({ task_ids: params.task_ids })
       else if (['comment', 'waitForDuration', 'setRailLights'].includes(commandType))
         trace.result = Object.freeze({})

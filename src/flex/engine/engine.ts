@@ -185,6 +185,7 @@ export class Engine {
       ms -= duration
     }
   }
+  get indicators() { return this.state.indicators }
   get annotations() { return this.state.annotations }
   get revision() {
     return this.state.layoutRevision
@@ -213,6 +214,7 @@ export class Engine {
     if (owner.kind === 'run') {
       this.lastCommit = undefined
       this.clock.release(owner.id)
+      this.indicators.sample(this.devices)
       this.state.annotations.release(owner.id)
       this.hold = false
       this.changed()
@@ -397,13 +399,14 @@ export class Engine {
     if (!job) {
       if (this.clock.advanceIdle(deltaMs, this.state.effects.deadline, this.continuousPending)) {
         const settled = this.state.effects.sample(this.devices, this.now)
-        if (settled || (!this.backgroundPending && !this.continuousPending)) this.changed()
+        if (this.indicators.sample(this.devices) || settled || (!this.backgroundPending && !this.continuousPending)) this.changed()
       }
       return
     }
     job.elapsed = Math.min(job.duration, job.elapsed + deltaMs * this.clock.speed)
     this.clock.advance(Math.max(0, job.started + job.elapsed - this.clock.now))
     this.state.effects.sample(this.devices, this.now)
+    this.indicators.sample(this.devices)
     let remaining = job.elapsed === job.duration ? Infinity : job.elapsed
     try {
       for (const [i, step] of job.steps.entries()) {

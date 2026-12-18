@@ -6,7 +6,6 @@ import {
   TouchTipProperties, BlowoutProperties, NozzleLayout, requireMember,
 } from '../src/flex/api/flex.ts'
 import { reviewAssembly } from '../src/ui/motionReview.ts'
-import { hardwareRequirements } from '../src/flex/runtime/runSetup.ts'
 import { change } from '../src/flex/runtime/assembly.ts'
 import { Annotations } from '../src/flex/simulation/annotations.ts'
 
@@ -78,10 +77,20 @@ test('instrument settings are isolated and invalid layout changes are atomic', a
   const tool = await ctx.load_instrument({instrument_name:f.pipettes.left.model})
   const rack = await ctx.load_labware({load_name:'filter-50ul',location:'C2'})
   assert.equal(tool.type,'multi')
+  const speed = tool.default_speed
+  assert.throws(() => { tool.default_speed = 0 })
+  assert.equal(tool.default_speed,speed)
+  tool.default_speed = speed / 2
+  assert.equal(tool.default_speed,speed/2)
   assert.equal(tool.hw_pipette.max_volume,tool.max_volume)
   await tool.configure_nozzle_layout({style:NozzleLayout.SINGLE,start:'A1',tip_racks:[rack]})
   tool.starting_tip = rack.wells()[0]
   assert.equal(tool.active_channels,1)
+  await rack.set_empty()
+  await tool.reset_tipracks()
+  assert.ok(rack.next_tip())
+  assert.equal(tool.starting_tip,null)
+  tool.starting_tip = rack.wells()[0]
   await assert.rejects(tool.configure_nozzle_layout({style:'ROW',start:'invalid'}))
   assert.equal(tool.starting_tip,rack.wells()[0])
   assert.throws(() => { tool.tip_racks = [rack,rack] })
@@ -213,4 +222,68 @@ test('virtual metadata serializes detached values and validates object-specific 
   const clearance = new Clearances(0,0)
   clearance.aspirate = clearance.dispense = 0
   assert.equal(clearance.aspirate,clearance.dispense)
+})
+
+test('definitions are checked before attachment and a partial lid stack cannot be bound', async () => {
+  const f = new Flex(change({}, {kind:'preset', name:'vacuum'}))
+  const ctx = f.createProtocolContext()
+  const adapter = f.engine.devices.spatial.labware('D2')
+  const child = adapter.child
+  function definition(ware) {
+    const [xDimension,yDimension,zDimension] = ware.sizeMm
+    const wells = Object.fromEntries(ware.wells().map(w => [w.well_name,{
+      x:w.localMm[0], y:w.localMm[1], z:w.localMm[2], depth:w.depth, diameter:w.diameter,
+      totalLiquidVolume:w.max_volume,xDimension:w.length,yDimension:w.width,
+    }]))
+    return {namespace:ware.namespace,version:ware.version,parameters:ware.parameters,
+      dimensions:{xDimension,yDimension,zDimension},wells}
+  }
+  const def = definition(adapter)
+  await assert.rejects(ctx.load_adapter_from_definition({adapter_def:{...def,version:-1},location:'D2'}))
+  assert.deepEqual(ctx.loaded_labwares,{})
+  assert.equal(await ctx.load_adapter_from_definition({adapter_def:def,location:'D2'}),adapter)
+  const data = definition(child)
+  data.wells.A1.x++
+  await assert.rejects(adapter.load_labware_from_definition({definition:data}),{name:'DefinitionMismatch'})
+  assert.equal(await adapter.load_labware_from_definition({definition:definition(child)}),child)
+  const lid = {load_name:child.child.load_name,quantity:1}
+  assert.equal(await child.load_lid_stack(lid),child.child)
+  assert.equal(await ctx.load_lid_stack({...lid,location:child}),child.child)
+  await assert.rejects(ctx.load_lid_stack({...lid,location:child,quantity:2}))
+})
+
+test('closing an out-of-order group iterator reports its error synchronously and releases its scope',async () => {
+  const ctx = new Flex().createProtocolContext()
+  const outer = await ctx.group_steps({name:'Outer'})
+  outer.next()
+  const inner = await ctx.create_and_start_step_group({name:'Inner'})
+  assert.throws(() => outer.return(),{name:'GroupOrder'})
+  await inner.end_group()
+  await ctx.comment({msg:'Independent'})
+  assert.deepEqual(ctx.commands(),['Independent'])
+})
+
+test('visual counters are isolated across runs and pending updates cannot outlive their owner', () => {
+  const labels = new Annotations()
+  const device = {valid:true, definition:{nominalCapacityUl:1}}
+  const view = ware => ware
+  const edit = () => labels.plan('prepareToAspirate',device,'marker')
+  const read = () => labels.contents(device,'marker')
+  edit().commit()
+  const live = read()
+  labels.attach('first',view)
+  assert.equal(read(),undefined)
+  const old = edit()
+  edit().commit()
+  assert.throws(() => old.commit(),{name:'StaleAnnotation'})
+  const expired = edit()
+  labels.release('first')
+  assert.equal(read(),live)
+  labels.attach('second',view)
+  labels.release('first')
+  assert.equal(read(),undefined)
+  assert.throws(() => expired.commit(),{name:'StaleAnnotation'})
+  labels.remove(device)
+  labels.release('second')
+  assert.equal(read(),undefined)
 })

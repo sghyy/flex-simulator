@@ -2,7 +2,7 @@ import { Device, type Devices } from '../runtime/devices.ts'
 import { CommandError, type Engine, type Command } from '../engine/engine.ts'
 import { Labware, Well, Location } from '../runtime/spatial.ts'
 import { TrashBin, WasteChute } from './accessories.ts'
-import { API_VERSION, boolean } from './values.ts'
+import { API_VERSION, boolean, positive } from './values.ts'
 import { Clearances } from './properties.ts'
 type VolumeOptions = {
   volume?:number | null; location?:Well | Location | null; rate?:number; flow_rate?:number | null
@@ -35,6 +35,9 @@ export class InstrumentPreferences {
   racks: readonly Labware[] = Object.freeze([])
   first: Well | null = null
   detection = false
+  // protocol_api/core/engine/protocol.py sets this on loading. The visual
+  // planner still applies the lower limits of each individual slide.
+  movementSpeed = 400
   readonly clearances = new Clearances(1,1)
   layout?: string
   disposal?: Labware | TrashBin | WasteChute
@@ -50,6 +53,22 @@ export class InstrumentContext extends Device {
     if (!this.valid) throw new CommandError('InstrumentNotLoadedError')
   }
   get api_version() { return API_VERSION }
+  get default_speed() { return this.preferences.movementSpeed }
+  set default_speed(value:number) { this.ensureAttached(); this.preferences.movementSpeed = positive(value) }
+  async reset_tipracks() {
+    const racks = this.tip_racks
+    this.ensureAttached()
+    if (this.engine.blocked) throw new CommandError('DeviceBusy')
+    const spatial = this.tree.spatial
+    validateRacks(this.tree,racks)
+    if (racks.some(r => r.device.part === 'rack' || r.device.part === 'covered'))
+      throw new CommandError('LabwareIsNotTipRackError')
+    for (const d of this.tree.all)
+      if (spatial.heldTips(d).some(m => racks.some(r => r.physical === m.tip.origin.parent)))
+        throw new CommandError('TipsStillAttached')
+    for (const rack of racks) spatial.updateRack(rack.physical,true)
+    this.starting_tip = null
+  }
   get type() { return this.channels === 1 ? 'single' : 'multi' }
   get max_volume() {
     const value = this.definition?.nominalCapacityUl
@@ -117,6 +136,16 @@ export class InstrumentContext extends Device {
     const device = this.tree.byId(this.id)
     if (!this.valid || !device) throw new CommandError('InstrumentNotLoadedError')
     return this.tree.spatial.heldTips(device)
+  }
+  async home() {
+    this.ensureAttached()
+    await this.run('home')
+    return this
+  }
+  // Deprecated by the upstream API. Only the no-argument call remains valid.
+  async delay({args, kwargs}: {args?:readonly unknown[];kwargs?:Readonly<Record<string,unknown>>} = {}) {
+    this.ensureAttached()
+    if (args?.length || (kwargs && Object.keys(kwargs).length)) throw new CommandError('UnsupportedAPIError')
   }
   get current_volume() {
     const matches = this.held()
@@ -232,8 +261,7 @@ export class InstrumentContext extends Device {
   async move_to(input: Move | Well, options: TipSelection = {}) {
     const args = input instanceof Well ? {location:input, ...options} : input
     const {nozzle = 'A1'} = args
-    if ('force_direct' in args && args.force_direct || 'minimum_z_height' in args && args.minimum_z_height != null ||
-        'speed' in args && args.speed != null) throw new CommandError('UnsupportedMotionOption')
+    if ('force_direct' in args && args.force_direct || 'minimum_z_height' in args && args.minimum_z_height != null) throw new CommandError('UnsupportedMotionOption')
     const location = args.location instanceof Location ? args.location.labware : args.location
     if (!(location instanceof Well)) throw new CommandError('InvalidWell')
     if (args.location instanceof Location) {
@@ -242,7 +270,7 @@ export class InstrumentContext extends Device {
           point.y !== args.location.point.y || point.z !== args.location.point.z)
         throw new CommandError('UnsupportedOffset')
     }
-    await this.run('moveToWell', this.location(location, nozzle))
+    await this.run('moveToWell', {...this.location(location, nozzle), speed:'speed' in args ? args.speed ?? this.default_speed : this.default_speed})
     return this
   }
   get active_channels() {
@@ -250,6 +278,6 @@ export class InstrumentContext extends Device {
   }
   protected async run(commandType: string, fields: Partial<Command> = {}) {
     if (!this.valid) throw new CommandError('InstrumentNotLoadedError')
-    return this.engine.execute({ ...fields, commandType, id: this.id })
+    return this.engine.execute({ ...fields, commandType, id: commandType === 'home' ? undefined : this.id })
   }
 }

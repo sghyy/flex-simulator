@@ -55,6 +55,8 @@ export type MechanicalState = Readonly<{
   targetTemperature?: number | null
   temperatureStatus?: 'idle' | 'changing' | 'holding'
   ventOpen?: boolean
+  pumpMode?: 'power'|'pressure'|'off'
+  pumpIndicator?: number | null
   lidTarget?: number | null
   lidTemperatureStatus?: 'idle' | 'changing' | 'holding'
 }>

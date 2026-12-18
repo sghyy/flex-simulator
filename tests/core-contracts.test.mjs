@@ -120,7 +120,7 @@ test('opt-in guard blocks unsupported getters, setters and calls before dispatch
   assert.equal(ctx.robot, original.robot)
   assert.equal(String(ctx.api_version), '2.31')
   assert.ok(ctx.is_simulating())
-  assert.throws(() => ctx.capture_image(), { reason: 'unimplemented', capability: 'ProtocolContext.capture_image' })
+  assert.throws(() => ctx.move_lid(), { reason: 'unimplemented', capability: 'ProtocolContext.move_lid' })
   assert.throws(() => ctx.api_version = '2.29', { reason: 'read-only' })
   assert.throws(() => guardedApi('ProtocolContext', original, '2.20').robot, { reason: 'outside-version' })
   assert.throws(() => guardedApi('Well', {}).has_tip, { reason: 'unbound' })

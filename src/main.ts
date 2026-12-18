@@ -109,6 +109,8 @@ async function start() {
   view.controls.addEventListener('change', () => {
     moved = true
   })
+  // The framebuffer is transient. Copy only a requested frame, before the HUD.
+  let copyFrame: (() => void) | undefined
   function frame(t: number) {
     scheduled = false
     if (!ready || document.hidden) return
@@ -137,6 +139,7 @@ async function start() {
       camera.updateProjectionMatrix()
     }
     pass.render(scene, camera, dirty, focus)
+    copyFrame?.()
     dirty = false
     if (moved && !menu.busy && !menu.switching) {
       const gap = t - lastMotion
@@ -392,6 +395,32 @@ async function start() {
     (message) => actions.announce(message),
     (on) => studio.setRailLights(on),
   )
+  device.flex.bindFrameCapture(size => new Promise((resolve, reject) => {
+    if (copyFrame || document.hidden) { reject(new Error('CameraUnavailable')); return }
+    const timeout = window.setTimeout(() => {
+      copyFrame = undefined
+      reject(new Error('CameraTimeout'))
+    }, 10000)
+    copyFrame = () => {
+      copyFrame = undefined
+      clearTimeout(timeout)
+      try {
+        const output = document.createElement('canvas')
+        output.width = size?.[0] ?? canvas.width
+        output.height = size?.[1] ?? canvas.height
+        const context = output.getContext('2d')
+        if (!context) throw new Error('CameraUnavailable')
+        const scale = Math.max(output.width/canvas.width, output.height/canvas.height)
+        const width = canvas.width * scale, height = canvas.height * scale
+        context.drawImage(canvas, (output.width-width)/2, (output.height-height)/2, width, height)
+        output.toBlob(blob => {
+          if (!blob) { reject(new Error('CameraUnavailable')); return }
+          void blob.arrayBuffer().then(buffer => resolve(new Uint8Array(buffer)), reject)
+        }, 'image/png')
+      } catch (e) { reject(e) }
+    }
+    invalidate()
+  }))
   const operator = operatorControls(machine.manual, device.flex.engine, device.operator)
   const actions = commands(
     menu,

@@ -1,8 +1,9 @@
 import { CommandError } from '../engine/errors.ts'
 
+import { maximum } from '../core/catalog.generated.ts'
 export const API_VERSION = Object.freeze({
-  major: 2, minor: 31,
-  toString() { return '2.31' },
+  major: Number(maximum.split('.')[0]), minor: Number(maximum.split('.')[1]),
+  toString() { return maximum },
 })
 export type APIVersion = Pick<typeof API_VERSION, 'major' | 'minor'>
 export type LiquidOptions = { name: string; description?: string | null; display_color?: string | null }

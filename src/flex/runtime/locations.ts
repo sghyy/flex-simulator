@@ -55,6 +55,7 @@ type Shape = Readonly<{
 type Metadata = Readonly<{
   namespace: string
   displayName: string
+  lid: boolean
   adapter: boolean
   parameters: LabwareParameters2
   stackingOffsetZ?: number

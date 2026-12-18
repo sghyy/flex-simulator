@@ -27,7 +27,7 @@ const subset = {
   TrashBin: 'area_name height location offset top',
   WasteChute: 'area_name height location offset top',
   AbsorbanceReaderContext: 'is_lid_on close_lid open_lid serial_number',
-  FlexStackerContext: 'get_max_storable_labware_from_list get_stored_labware serial_number',
+  FlexStackerContext: 'get_current_storable_labware_from_list get_max_storable_labware_from_list get_stored_labware serial_number',
   HeaterShakerContext: `current_temperature close_labware_latch current_speed deactivate_heater deactivate_shaker
     labware_latch_status open_labware_latch serial_number set_and_wait_for_shake_speed
     set_and_wait_for_temperature set_shake_speed set_target_temperature speed_status
@@ -36,25 +36,26 @@ const subset = {
     mount move_to name pick_up_tip return_tip api_version configure_nozzle_layout type max_volume hw_pipette
     starting_tip starting_tip.setter tip_racks tip_racks.setter liquid_presence_detection liquid_presence_detection.setter
     trash_container trash_container.setter current_volume well_bottom_clearance aspirate dispense air_gap blow_out
-    prepare_to_aspirate detect_liquid_presence require_liquid_presence`,
+    default_speed default_speed.setter reset_tipracks home delay prepare_to_aspirate detect_liquid_presence require_liquid_presence`,
   Labware: `__getitem__ api_version calibrated_offset child columns columns_by_index columns_by_name
-    highest_z is_adapter is_tiprack load_empty load_labware load_liquid load_liquid_by_well load_name
+    highest_z is_adapter is_tiprack load_empty load_labware load_labware_from_definition load_lid_stack load_liquid load_liquid_by_well load_name
     magdeck_engage_height name next_tip parameters parent quirks reset rows rows_by_index rows_by_name
     separate_calibration set_empty tip_length uri well wells wells_by_index wells_by_name`,
-  ModuleContext: 'api_version type labware model parent load_adapter load_labware load_labware_by_name',
+  ModuleContext: 'api_version type labware model parent load_adapter load_labware load_labware_by_name load_labware_from_definition load_adapter_from_definition',
   ProtocolContext: `api_version comment create_timer deck delay door_closed home is_simulating
     load_instrument load_labware load_module loaded_instruments loaded_labwares loaded_modules
     move_labware pause rail_lights_on resume robot set_rail_lights wait_for_tasks
-    bundled_data cleanup clear_commands commands create_and_start_step_group create_csv define_liquid group_steps
-    load_adapter load_labware_by_name load_trash_bin load_waste_chute location_cache location_cache.setter params`,
-  RobotContext: 'build_axis_map api_version close_gripper_jaw open_gripper_jaw',
+    bundled_data capture_image cleanup clear_commands commands create_and_start_step_group create_csv define_liquid group_steps
+    load_adapter load_labware_by_name load_adapter_from_definition load_labware_from_definition load_lid_stack load_trash_bin load_waste_chute location_cache location_cache.setter params`,
+  RobotContext: 'build_axis_map move_axes_to move_axes_relative api_version close_gripper_jaw open_gripper_jaw',
   Task: 'created_at done finished_at started',
   TemperatureModuleContext: 'temperature await_temperature deactivate serial_number set_temperature start_set_temperature status target',
-  ThermocyclerContext: `block_temperature lid_temperature block_target_temperature block_temperature_status close_lid deactivate
+  ThermocyclerContext: `current_cycle_index total_cycle_count current_step_index total_step_count hold_time
+    execute_profile start_execute_profile block_temperature lid_temperature block_target_temperature block_temperature_status close_lid deactivate
     deactivate_block deactivate_lid lid_position lid_target_temperature lid_temperature_status
     open_lid serial_number set_block_temperature set_lid_temperature start_set_block_temperature
     start_set_lid_temperature`,
-  VacuumModuleContext: 'manifold_dock min_gauge_pressure_mbar max_gauge_pressure_mbar close_vent open_vent serial_number',
+  VacuumModuleContext: 'start_execute_profile start_set_vacuum_power start_set_vacuum_pressure stop_vacuum_pump manifold_dock min_gauge_pressure_mbar max_gauge_pressure_mbar close_vent open_vent serial_number',
   Well: `api_version bottom center current_liquid_volume depth diameter display_name from_center_cartesian
     has_tip has_tracked_liquid length load_liquid max_volume meniscus parent top well_name width`,
 }
@@ -114,9 +115,11 @@ export function memberPolicy(className, name, declaration, mapping) {
 // Canonical engine capability names only. Tests check that this list stays
 // synchronized with the live engine and the session's intercepted controls.
 export const reviewedCommands = new Set(words(`
+  thermocycler/startRunExtendedProfile vacuumModule/startRunProfile vacuumModule/startSetVacuumPower
+  vacuumModule/startSetVacuumPressure vacuumModule/stopVacuum
   thermocycler/openLid thermocycler/closeLid heaterShaker/openLabwareLatch
   heaterShaker/closeLabwareLatch absorbanceReader/openLid absorbanceReader/closeLid
-  robot/openGripperJaw robot/closeGripperJaw simulator/openDoor simulator/closeDoor
+  robot/moveAxesTo robot/moveAxesRelative robot/openGripperJaw robot/closeGripperJaw simulator/openDoor simulator/closeDoor
   temperatureModule/setTargetTemperature temperatureModule/deactivate temperatureModule/waitForTemperature
   heaterShaker/setTargetTemperature heaterShaker/waitForTemperature heaterShaker/deactivateHeater
   heaterShaker/setShakeSpeed heaterShaker/setAndWaitForShakeSpeed heaterShaker/deactivateShaker
