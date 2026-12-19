@@ -1,6 +1,6 @@
 {
   "name": "flex-simulator",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -16,6 +16,11 @@
     "build:offline": "npm run build:review && node scripts/bundle-offline.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --experimental-strip-types --test tests/*.test.mjs tests/definitions/*.test.mjs",
+    "audit:tips": "node --experimental-strip-types --test tests/playback-inventory.test.mjs tests/playback-tips-audit.test.mjs tests/tip-geometry.test.mjs tests/tip-clearance.test.mjs",
+    "audit:carry": "node --experimental-strip-types --test tests/playback-carry-audit.test.mjs tests/carry-motion.test.mjs tests/playback-layout.test.mjs",
+    "audit:coordinates": "node --experimental-strip-types --test tests/playback-coordinates.test.mjs tests/playback-motion.test.mjs",
+    "audit:modules": "node --experimental-strip-types --test tests/playback-modules.test.mjs tests/playback-stacker.test.mjs tests/shaker-motion.test.mjs tests/reader-motion.test.mjs tests/cycler-motion.test.mjs tests/fixture-motion.test.mjs",
+    "audit:timeline": "node --experimental-strip-types --test tests/timeline-navigation.test.mjs tests/timeline-differences.test.mjs tests/playback.test.mjs tests/playback-lifecycle.test.mjs",
     "test:playback": "node --experimental-strip-types --test tests/playback*.test.mjs && node tests/playback-browser.mjs",
     "test:timeline": "node tests/timeline-browser.mjs",
     "test:inspector": "node tests/inspector-browser.mjs",
