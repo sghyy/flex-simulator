@@ -1,7 +1,10 @@
 import type { Cue } from './timeline.ts'
+import { lastAt } from '../timeline/navigation.ts'
 
 /** Absolute time in ms. Scrubbing never replays historical side effects. */
 export class PlaybackClock {
+  /** Optional stop for inspecting one clip. Never seek backward to a stale boundary. */
+  previewEnd?: number
   readonly cues: readonly Cue[]
   readonly duration: number
   private anchor?: number
@@ -23,27 +26,19 @@ export class PlaybackClock {
   get cue() { return this.cues[this.cursor] }
   get playing() { return this.running }
   get ended() { return this.position >= this.duration }
+  /** Hover and touch previews use exactly the same boundary rule as seek. */
+  indexAt(ms: number) {
+    return Math.max(0, lastAt(this.cues, ms, cue => cue.start))
+  }
   private place(ms: number) {
     this.position = Math.max(0, Math.min(ms, this.duration))
-    let lo = 0, hi = this.cues.length
-    while (lo + 1 < hi) {
-      const mid = (hi + lo) >>> 1
-      if (this.cues[mid].start <= this.position) lo = mid
-      else hi = mid
-    }
-    this.cursor = lo
+    this.cursor = this.indexAt(this.position)
   }
   seek(ms: number) {
     if (!Number.isFinite(ms)) return
     this.place(ms)
     this.anchor = undefined
-    let lo = 0, hi = this.pauses.length
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1
-      if (this.pauses[mid] <= this.position) lo = mid + 1
-      else hi = mid
-    }
-    this.stop = this.pauses[lo] ?? this.duration
+    this.stop = this.pauses[lastAt(this.pauses, this.position, at => at)+1] ?? this.duration
     if (this.ended) this.running = false
   }
   step(direction: -1 | 1) {
@@ -68,7 +63,9 @@ export class PlaybackClock {
       this.anchor = now
       this.anchorTime = this.position
     }
-    this.place(Math.min(this.stop, this.anchorTime + Math.max(0, now - this.anchor) * this.rate))
-    if (this.time >= this.stop) this.running = false
+    const stop = this.previewEnd != null && this.previewEnd >= this.position
+      ? Math.min(this.stop, this.previewEnd) : this.stop
+    this.place(Math.min(stop, this.anchorTime + Math.max(0, now - this.anchor) * this.rate))
+    if (this.time >= stop) this.running = false
   }
 }

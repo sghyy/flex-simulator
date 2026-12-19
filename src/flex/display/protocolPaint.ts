@@ -1,11 +1,4 @@
 import { icon, type Glyph } from './art.ts'
-import type {
-  ProtocolView,
-  ProtocolAction,
-  ProtocolParameter,
-  ParameterValue,
-} from '../runtime/protocolView.ts'
-
 export const INK = '#16212d',
   MUTED = '#4a4c4e',
   GREY = '#737578',
@@ -25,30 +18,6 @@ export const PURPLE = '#9e39a8',
 
 type Run = () => void
 export type ProtocolHit = { x: number; y: number; w: number; h: number; run: Run; hold?: Run }
-export type Dialog =
-  | 'menu'
-  | 'delete'
-  | 'readOnly'
-  | 'attach'
-  | 'exitQuick'
-  | 'instructions'
-  | 'offset'
-  | 'liquidDetail'
-  | 'reset'
-  | 'discard'
-  | 'exit'
-  | 'apply'
-  | 'missing'
-  | 'attachment'
-  | 'door'
-  | 'notice'
-  | 'stop'
-  | 'error'
-  | 'tips'
-export type Actions = {
-  send: (action: ProtocolAction) => void
-  open: (dialog?: Dialog) => void
-}
 type Copy = (en: string, zh: string) => string
 
 // All measurements use display pixels. The hit list and painting share the same viewport.
@@ -269,13 +238,6 @@ export function painter(ctx: CanvasRenderingContext2D, zh: boolean, offset: numb
 }
 export type Painter = ReturnType<typeof painter>
 
-export const changed = (v: ProtocolView) => v.params.some((p) => p.value !== p.default)
-export const valueLabel = (p: ProtocolParameter, value: ParameterValue, t: Copy) =>
-  typeof value === 'boolean'
-    ? value
-      ? t('Yes', '是')
-      : t('No', '否')
-    : (p.options?.find((o) => o.value === value)?.label ?? String(value))
 export const two = (n: number) => String(n).padStart(2, '0')
 export function stamp(ms: number) {
   const d = new Date(ms)

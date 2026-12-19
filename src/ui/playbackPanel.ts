@@ -1,5 +1,6 @@
 import { locale, t } from '../i18n.ts'
 import type { FilePlayback } from '../flex/playback/player.ts'
+import type { Lane, Marker } from '../flex/timeline/navigation.ts'
 import type { Menu, Command } from './hud.ts'
 
 type Tools = {
@@ -8,25 +9,100 @@ type Tools = {
   text(value:string,x:number,y:number,size?:number,color?:string,weight?:number,align?:CanvasTextAlign,width?:number):void
   add(label:string,x:number,y:number,w:number,h:number,action:()=>void):boolean
 }
-export type SeekRegion = { x:number; y:number; width:number; height:number }
+type Region = { x:number; y:number; width:number; height:number }
+export type SeekRegion = Region & { list?:Region }
 const white = '#f3fbff', dim = '#b8cedb', aqua = '#90efdb'
 const time = (ms:number, fine:boolean) => {
   const sec = Math.floor(ms/1000)
   return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+(fine?'.'+Math.floor(ms%1000/100):'')
 }
 const endpointOnly = new Set(['touchTip','liquidProbe','tryLiquidProbe','aspirateWhileTracking','dispenseWhileTracking'])
-const names: Record<string, string> = {
-  home:'归位', comment:'说明', loadPipette:'登记移液器', loadModule:'登记模块', loadLabware:'定位耗材',
-  loadLid:'定位盖体', moveLabware:'转移耗材', moveToWell:'移至孔位', moveToCoordinates:'移至坐标',
-  moveRelative:'相对移动', 'robot/moveTo':'移动挂载', 'robot/moveAxesTo':'按轴定位',
-  'robot/moveAxesRelative':'按轴移动', 'robot/openGripperJaw':'张开夹爪', 'robot/closeGripperJaw':'闭合夹爪',
-  'thermocycler/openLid':'热循环仪开盖', 'thermocycler/closeLid':'热循环仪关盖',
-  'heaterShaker/openLabwareLatch':'打开锁扣', 'heaterShaker/closeLabwareLatch':'关闭锁扣',
-  'heaterShaker/setAndWaitForShakeSpeed':'振荡', 'heaterShaker/deactivateShaker':'停止振荡',
-  'absorbanceReader/openLid':'读板仪开盖','absorbanceReader/closeLid':'读板仪关盖',
-  retractAxis:'收回挂载', waitForDuration:'等待', waitForResume:'等待继续', pause:'暂停',
-  setRailLights:'轨道灯', setStatusBar:'状态灯', pickUpTip:'取枪头',dropTip:'退枪头',
-  aspirate:'吸液',dispense:'分液', createTimer:'计时开始', waitForTasks:'等待任务',
+const precise = (ms:number) => time(ms,false)+'.'+String(Math.floor(ms%1000)).padStart(3,'0')
+const tint = (priority:Marker['priority']) => priority==='error'?'#ff9487':priority==='pause'?'#ffce80':aqua
+
+// Canvas fillText squeezes long names to the requested width. Clip the
+// display label instead and keep the original in the accessible button.
+function cut(value:string,width:number,size:number) {
+  let units=0, prefix=''
+  for (const ch of value) {
+    units+=ch.charCodeAt(0)>255?1:.57
+    if (units*size>width) return prefix.slice(0,-1)+'…'
+    prefix+=ch
+  }
+  return prefix
+}
+
+function navigator(player:FilePlayback, w:number, bottom:number, p:Tools):Region {
+  const {clock,browser}=player.current!
+  const {surfaceBox,text,add,box}=p
+  const narrow=w<660, compact=bottom<335
+  const width=Math.min(392,w-24), x=narrow?(w-width)/2:14
+  const heading=compact?86:121, rowHeight=compact?36:46
+  const available=bottom-66
+  const count=Math.min(10, Math.max(1,Math.floor((available-heading-9)/rowHeight)))
+  const height=heading+count*rowHeight+9
+  const y=Math.max(4,bottom-height)
+  const rows=browser.visible(count)
+  const total=browser.rows.length, top=browser.first
+  const english=locale()==='en-US'
+  surfaceBox(x,y,width,height,16,true)
+  box(x+1,y+1,width-2,height-2,16,'#0e1d2edf')
+  const action=(name:string,caption:string,left:number,top:number,wide:number,run:()=>void,selected=false)=>{
+    const hot=add(name,left,top,wide,33,run)
+    box(left,top,wide,33,9,selected?'#205654':hot?'#375067':'#21364b')
+    text(caption,left+wide/2,top+16.5,caption.length===1?17:12,selected?aqua:white,600,'center',wide-7)
+  }
+  const tabs:[Lane,string][]=[['commands',t('命令','Commands')],['segments',t('动作片段','Segments')],['events',t('关键事件','Events')]]
+  const totalLabel=total?(top+1)+'–'+(top+rows.length)+' / '+total:'0'
+  if (!compact) {
+    text(browser.group?t('事件组','Event group'):t('回放索引','Timeline'),x+17,y+23,15,white,650,'left')
+    text(totalLabel,x+width-134,y+23,12,dim,500,'right',width-245)
+  }
+  const pageY=y+(compact?6:7)
+  const pageWidth=compact?30:34
+  const pager=x+width-3*(pageWidth+4)-7
+  action(t('上一页','Previous page'),'‹',pager,pageY,pageWidth,()=>player.scroll(-count))
+  action(t('下一页','Next page'),'›',pager+pageWidth+4,pageY,pageWidth,()=>player.scroll(count))
+  action(t('关闭索引','Close timeline'),'×',pager+2*(pageWidth+4),pageY,pageWidth,()=>player.browse())
+  const ty=y+(compact?6:46)
+  const tw=((compact?pager-x:width-8)-14)/3
+  tabs.forEach(([lane,label],i)=>action(label,label,x+10+i*tw,ty,tw-3,()=>player.browse(lane),browser.lane===lane))
+  const fy=ty+38
+  const clear=browser.query || browser.group
+  const searchWidth=width-21-(clear?37:0)
+  const hot=add(t('搜索回放','Search replay'),x+10,fy,searchWidth,32,player.find)
+  box(x+10,fy,searchWidth,32,8,'#0a1524',player.searching?aqua:hot?'#69869a':'#32485c')
+  const placeholder=browser.group?t('搜索组内事件','Search this group'):t('按名称、ID 或 #步号查找','Find by name, ID or #step')
+  const query=browser.query+(player.searching?'│':'')
+  text(cut(query||placeholder,searchWidth-20,13),x+20,fy+16,13,query?white:dim,500,'left',searchWidth-20)
+  if (clear) {
+    if (browser.query) action(t('清除搜索','Clear search'),'×',x+width-43,fy,32,player.clearFind)
+    else action(t('全部事件','All events'),'↗',x+width-43,fy,32,()=>player.browse('events'))
+  }
+  const listY=y+heading
+  if (!rows.length) text(t('没有匹配条目','No matches'),x+width/2,listY+rowHeight/2,13,dim,500)
+  const segment=browser.index.active(clock.time)
+  rows.forEach((row,i)=>{
+    const at=listY+i*rowHeight, mid=at+rowHeight/2
+    const selected=row.lane==='commands'?clock.index===row.source:
+      row.lane==='segments'?segment===row:clock.time===row.at
+    const title=english?row.en:row.label
+    const step='#'+(row.source+1)
+    const button=t('跳至 ','Jump to ')+step+' · '+title+' · '+precise(row.at)+' · '+(top+i+1)
+    const hot=add(button,x+8,at,width-18,rowHeight,()=>player.jump(row.at,narrow||compact))
+    if (selected||hot) box(x+8,at,width-18,rowHeight-1,8,selected?'#1d484d':'#243d53')
+    const color=tint(row.priority)
+    box(x+15,mid-3,6,6,3,color)
+    text(step,x+29,mid,11.5,selected?white:dim,600,'left',44)
+    text(cut(title,width-176,13),x+79,mid,13,selected?color:white,600,'left',width-176)
+    text(precise(row.at),x+width-21,mid,12,selected?aqua:dim,500,'right',78)
+  })
+  if (total>count) {
+    const track=count*rowHeight-6, knob=Math.max(12,track*count/total)
+    box(x+width-9,listY+3,3,track,2,'#243c50')
+    box(x+width-9,listY+3+(track-knob)*top/(total-count),3,knob,2,'#90b9c5')
+  }
+  return {x,y:listY,width,height:count*rowHeight}
 }
 
 export function playbackEntry(player: FilePlayback, width: number, dark: boolean, p: Tools) {
@@ -53,7 +129,7 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     if(!player.loading)btn(t('退出回放','Exit replay'),t('退出','Exit'),w/2-38,h/2+44,76,()=>void player.close())
     return
   }
-  const {clock,movie}=active
+  const {clock,movie,browser}=active
   const { command,issue,pause }=clock.cue
   const warning=player.error||issue
   const english=locale()==='en-US'
@@ -74,25 +150,42 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   }
   surfaceBox(w-109,14,95,42,14,true)
   btn(t('退出回放','Exit replay'),t('退出回放','Exit replay'),w-106,17,89,()=>void player.close())
-  surfaceBox(x,y,railWidth,102,17,true)
+  const overview=browser.index.project(railWidth-34)
+  const offset=overview.markers.length?32:0
+  const top=y-offset
+  surfaceBox(x,top,railWidth,102+offset,17,true)
   const end=clock.ended
   const waiting=pause&&!clock.playing&&!end
   const status=warning?t('已停止','Stopped'):end?t('已结束','End'):waiting?t('等待继续','Waiting'):clock.playing?t('播放中','Playing'):t('已暂停','Paused')
   const type=command.commandType
-  const label=english?type:(Object.hasOwn(names,type)?names[type]:type)
-  const detail=String(command.params.message??'')
+  const row=browser.index.commands[clock.index]
+  const label=english?row.en:row.label
   const count=(clock.index+1)+' / '+movie.count
   const tWidth=small?91:124
-  text(status,x+15,y+21,12,warning?'#ffb986':aqua,650,'left',57)
-  text(count+'   '+label+(detail?' · '+detail:''),x+79,y+21,13,white,600,'left',railWidth-96-tWidth)
+  text(status,x+15,top+21,12,warning?'#ffb986':aqua,650,'left',57)
+  text(cut(count+'   '+label,railWidth-96-tWidth,13),x+79,top+21,13,white,600,'left',railWidth-96-tWidth)
   const fine=movie.duration<10000
-  text(time(clock.time,fine)+' / '+time(movie.duration,fine),x+railWidth-16,y+21,12,dim,550,'right',tWidth)
+  text(time(clock.time,fine)+' / '+time(movie.duration,fine),x+railWidth-16,top+21,12,dim,550,'right',tWidth)
   const sx=x+17, sw=railWidth-34, sy=y+46
   box(sx,sy-2,sw,4,2,'#42596b')
   const fill=sw*clock.time/clock.duration
   if(fill>0)box(sx,sy-2,fill,4,2,aqua)
-  if(movie.cues.length<65)for(const cue of movie.cues.slice(1)){
-    box(sx+sw*cue.start/clock.duration-1,sy-3,2,6,1, cue.pause?'#ffcf7a':'#122735aa')
+  for (const tick of overview.ticks) box(sx+tick-.75,sy-3,1.5,6,1,'#132238b8')
+  for(const group of overview.markers) {
+    const px=sx+group.fraction*sw
+    const first=group.entries[0], n=group.entries.length
+    const multi=n>1
+    const title=multi?t('展开事件组','Expand events')+' × '+n:
+      t('定位事件','Go to event')+' · '+(english?first.en:first.label)
+    const hot=add(title+' · #'+(first.source+1)+' · '+precise(first.at),px-16,sy-43,32,30,
+      ()=>multi?player.browse('events',group):player.jump(first.at))
+    const color=tint(group.priority)
+    const selected=hot || browser.group===group
+    const caption=multi?(n>999?'999+':String(n)):group.priority==='pause'?'Ⅱ':group.priority==='error'?'!':''
+    const mw=caption?Math.max(20,caption.length*5+9):10
+    box(px-.65,sy-23,1.3,16,1,color+'ad')
+    box(px-mw/2,sy-(caption?38:33),mw,caption?20:10,6,selected?color:caption?'#213c4f':color,caption?color+'95':undefined)
+    if(caption) text(caption,px,sy-28,11.5,selected?'#0d3339':color,650)
   }
   box(sx+fill-6,sy-6,12,12,6,white)
   const at=y+58, bw=small?40:46
@@ -102,14 +195,35 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   btn(playTitle,clock.playing?'Ⅱ':end?'↻':'▶',position+bw+5,at,bw+6,player.toggle,true)
   btn(t('下一步','Next step'),'▶|',position+2*bw+16,at,bw,()=>player.step(1))
   const ext=movie.layout.approximated.length
-  const info=endpointOnly.has(type) ? t('按终点示意','Endpoint only') :
+  const part=browser.index.active(clock.time)
+  const timing=clock.cue.timing
+  const info=timing==='endpoint'||endpointOnly.has(type) ? t('按终点示意','Endpoint only') :
     command.params.skipIfMountPositionOk ? t('条件归位 · 保留姿态','Conditional · pose held') :
-    movie.modules.summary(clock.time,english) || (ext?t('简化几何 × ','Approx. geometry × ')+ext:t('视觉时长','Visual timing'))
-  text(info,x+3*bw+38,at+18,12,dim,500,'left',railWidth-3*bw-120)
+    movie.modules.summary(clock.time,english) || (part?(english?part.en:part.label):
+      ext?t('简化几何 × ','Approx. geometry × ')+ext:timing==='recorded'?t('记录时长','Recorded'):
+      timing==='state'?t('状态变化','State only'):t('视觉时长','Visual timing'))
+  const actionWidth=small?62:86
+  const infoWidth=railWidth-3*bw-actionWidth-120
+  text(cut(info,infoWidth,12),x+3*bw+38,at+18,12,dim,500,'left',infoWidth)
+  btn(t('回放索引','Timeline'),t('索引','Timeline'),x+railWidth-78-actionWidth,at,actionWidth,
+    ()=>player.browse(browser.open?undefined:'commands'),browser.open)
   btn(t('切换倍速','Playback speed'),clock.speed+'×',x+railWidth-72,at,62,player.speed)
   if(warning){
-    surfaceBox(x,y-47,railWidth,38,12,true)
-    text(warning,x+railWidth/2,y-28,13,'#ffcb9b',600,'center',railWidth-24)
+    surfaceBox(x,top-47,railWidth,38,12,true)
+    text(warning,x+railWidth/2,top-28,13,'#ffcb9b',600,'center',railWidth-24)
   }
-  return {x:sx,y:sy-12,width:sw,height:24}
+  const list=browser.open ? navigator(player,w,top-(warning?54:10),p) : undefined
+  if (player.tooltip!==undefined) {
+    const ms=player.tooltip, i=clock.indexAt(ms)
+    const here=browser.index.commands[i], phase=browser.index.active(ms)
+    const width=Math.min(292,railWidth-8)
+    const left=Math.max(x+4,Math.min(x+railWidth-width-4,sx+sw*ms/clock.duration-width/2))
+    const up=top-68
+    box(left,up,width,58,12,'#0c1c2cf7','#6e98aa')
+    text('#'+(i+1)+'   '+cut(english?here.en:here.label,width-156,12),left+13,up+17,12.5,white,650,'left',width-108)
+    text(precise(ms),left+width-13,up+17,12,aqua,600,'right',82)
+    const caption=phase?(english?phase.en:phase.label):precise(here.at)+' – '+precise(here.end)
+    text(cut(caption,width-26,12),left+13,up+39,12,dim,500,'left',width-26)
+  }
+  return {x:sx,y:sy-12,width:sw,height:24,list}
 }

@@ -1,10 +1,11 @@
+import { createLayoutView } from '../src/flex/playback/layoutView.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, Group, Raycaster, Vector3 } from 'three'
 import { matchingPart } from '../src/flex/geometry/catalogue.ts'
 import { shapeProfile } from '../src/flex/geometry/shape.ts'
 import { createShapePool } from '../src/flex/geometry/shell.ts'
-import { buildLayout, createLayoutView } from '../src/flex/playback/layout.ts'
+import { buildLayout } from '../src/flex/playback/layout.ts'
 import catalogue from '../src/flex/data/spatial.json' with { type: 'json' }
 import objects from '../src/flex/data/objects.json' with { type: 'json' }
 

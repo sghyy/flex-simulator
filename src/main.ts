@@ -111,7 +111,6 @@ async function start() {
     moved = true
   })
   // The framebuffer is transient. Copy only a requested frame, before the HUD.
-  let copyFrame: (() => void) | undefined
   function frame(t: number) {
     scheduled = false
     if (!ready || document.hidden) return
@@ -126,7 +125,6 @@ async function start() {
     } else {
       installation.tick(t)
       runtime.tick(t)
-      machine.screen.tickProtocol()
     }
     graphics.setInstalling(!!menu.installation)
     if (view.animate(t, installation.suspendWalk)) invalidate()
@@ -144,7 +142,6 @@ async function start() {
       camera.updateProjectionMatrix()
     }
     pass.render(scene, camera, dirty, focus)
-    copyFrame?.()
     dirty = false
     if (moved && !menu.busy && !menu.switching) {
       const gap = t - lastMotion
@@ -393,33 +390,7 @@ async function start() {
     (on) => studio.setRailLights(on),
     () => renderDeckPreview(renderer,scene,machine.root),
   )
-  device.flex.bindFrameCapture(size => new Promise((resolve, reject) => {
-    if (copyFrame || document.hidden) { reject(new Error('CameraUnavailable')); return }
-    const timeout = window.setTimeout(() => {
-      copyFrame = undefined
-      reject(new Error('CameraTimeout'))
-    }, 10000)
-    copyFrame = () => {
-      copyFrame = undefined
-      clearTimeout(timeout)
-      try {
-        const output = document.createElement('canvas')
-        output.width = size?.[0] ?? canvas.width
-        output.height = size?.[1] ?? canvas.height
-        const context = output.getContext('2d')
-        if (!context) throw new Error('CameraUnavailable')
-        const scale = Math.max(output.width/canvas.width, output.height/canvas.height)
-        const width = canvas.width * scale, height = canvas.height * scale
-        context.drawImage(canvas, (output.width-width)/2, (output.height-height)/2, width, height)
-        output.toBlob(blob => {
-          if (!blob) { reject(new Error('CameraUnavailable')); return }
-          void blob.arrayBuffer().then(buffer => resolve(new Uint8Array(buffer)), reject)
-        }, 'image/png')
-      } catch (e) { reject(e) }
-    }
-    invalidate()
-  }))
-  const operator = operatorControls(machine.manual, device.flex.engine, device.operator)
+  const operator = operatorControls(machine.manual, device.scene, device.operator)
   const actions = commands(
     menu,
     machine,
@@ -491,17 +462,25 @@ async function start() {
     },
     () => preferences.getEffectiveSettings().general.manualActions,
   )
+  let restoreView: ReturnType<typeof view.bookmark> | undefined
+  let playbackOwner: ReturnType<typeof device.scene.acquire> | undefined
   menu.playback = filePlayback({
     menu, machine, bench, canvas,
-    available: () => ready && !device.flex.engine.busy && !device.flex.engine.reserved &&
+    available: () => ready && !device.scene.blocked &&
       !machine.manual.busy && !work?.busy && !work?.carrying && !work?.inspecting,
     prepare() {
+      playbackOwner=device.scene.acquire('playback')
+      restoreView=view.bookmark()
       view.halt()
       mouse.release()
       machine.highlight(undefined)
     },
     refresh: update,
     resume() {
+      if(restoreView)menu.index=restoreView()
+      restoreView=undefined
+      if(playbackOwner)device.scene.release(playbackOwner)
+      playbackOwner=undefined
       runtime.refresh()
       syncReceptacle()
     },
@@ -624,7 +603,8 @@ async function start() {
   if (import.meta.env.DEV)
     Object.assign(window, {
       flexDebug: {
-        flex: runtime.flex,
+        device: runtime.scene.inspection(),
+        invalidate,
         playback: menu.playback,
         work,
         hands,

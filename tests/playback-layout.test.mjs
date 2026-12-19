@@ -1,9 +1,10 @@
+import { createLayoutView } from '../src/flex/playback/layoutView.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, Vector3, Box3 } from 'three'
-import references from './reference/analyses.json' with { type: 'json' }
+import references from './fixtures/analyses.json' with { type: 'json' }
 import {
-  buildLayout, placementFor, createLayoutView, addressOrigin,
+  buildLayout, placementFor, addressOrigin,
 } from '../src/flex/playback/layout.ts'
 
 const reference = name => references.cases.find(c => c.name === name).analysis

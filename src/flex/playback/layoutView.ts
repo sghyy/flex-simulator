@@ -1,7 +1,7 @@
 import { Group, InstancedMesh } from 'three'
 import { createShapePool } from '../geometry/shell.ts'
 import type { ReplayLayout, ReplayWare } from './layout.ts'
-import type { PlaybackMachine } from './types.ts'
+import type { PlaybackMachine } from './viewTypes.ts'
 
 /** Add loose/unknown meshes without inserting foreign parts into the user's assembly. */
 export async function createLayoutView(machine:PlaybackMachine,layout:ReplayLayout) {

@@ -43,6 +43,9 @@ export type Cue = {
   /** Pause when crossing this cue during continuous playback, never during a seek. */
   pause: boolean
   issue?: string
+  segments?: readonly { start:number; end:number; kind:string; label:string; en:string }[]
+  events?: readonly { at:number; kind:string; label:string; en:string }[]
+  timing?: 'estimated'|'recorded'|'state'|'endpoint'
 }
 
 const passive = new Set([

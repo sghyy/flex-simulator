@@ -1,12 +1,13 @@
+import { createLayoutView } from './layoutView.ts'
+import { createModuleView } from './modulesView.ts'
+import { createMotionView } from './motionView.ts'
 import { t } from '../../i18n.ts'
 import type { Bench } from '../../world/bench.ts'
 import type { Menu } from '../../ui/hud.ts'
-import type { PlaybackMachine } from './types.ts'
+import type { PlaybackMachine } from './viewTypes.ts'
 import { makeRecording, type Recording } from './timeline.ts'
 import { PlaybackClock } from './clock.ts'
-import { createMotionView } from './motion.ts'
-import { createLayoutView } from './layout.ts'
-import { createModuleView } from './modules.ts'
+import { timelineBrowser, type Lane, type Marker } from '../timeline/navigation.ts'
 
 type Host = {
   menu: Menu
@@ -24,7 +25,13 @@ type Host = {
   chute(on: boolean): void
 }
 
-type Preview = { movie: Recording; clock: PlaybackClock; apply(ms: number): void; dispose(): void }
+type Preview = {
+  movie: Recording
+  clock: PlaybackClock
+  browser: ReturnType<typeof timelineBrowser>
+  apply(ms: number): void
+  dispose(): void
+}
 
 export function filePlayback(host: Host) {
   const { menu, machine, bench, canvas } = host
@@ -41,7 +48,38 @@ export function filePlayback(host: Host) {
   input.id = 'analysis-file'
   document.body.append(input)
 
+  // Only the input method needs a native field (IME, paste, phone keyboard).
+  // All visible controls, text and list rows stay in the simulator HUD.
+  let tooltip: number | undefined
+  const search = document.createElement('input')
+  search.type = 'search'
+  search.id = 'replay-find'
+  search.className = 'accessible'
+  search.style.fontSize = '16px'
+  search.autocomplete = 'off'
+  search.spellcheck = false
+  search.maxLength = 128
+  search.tabIndex = -1
+  search.addEventListener('input', () => {
+    if (!preview?.browser.open) return
+    preview.browser.filter(search.value)
+    host.repaint()
+  })
+  search.addEventListener('keydown', e => {
+    e.stopPropagation()
+    if (e.isComposing) return
+    if (e.key === 'Escape' || e.key === 'Enter') {
+      e.preventDefault()
+      const entry = preview?.browser.rows[0]
+      if (entry && e.key === 'Enter') jump(entry.at, true)
+      else search.blur()
+    }
+  })
+  search.addEventListener('blur', () => { if (preview && !loading) host.repaint() })
+
   function release() {
+    search.remove()
+    tooltip = undefined
     preview?.dispose()
     machine.screen.showReplay()
     preview = undefined
@@ -104,7 +142,7 @@ export function filePlayback(host: Host) {
         const mods = createModuleView(machine, layout, movie.modules, host.lights)
         clean.unshift(() => mods.dispose())
         const view = {
-          movie, clock: new PlaybackClock(movie),
+          movie, clock: new PlaybackClock(movie), browser: timelineBrowser(movie),
           apply(ms: number) {
             motion.apply(ms)
             mods.apply(ms)
@@ -209,10 +247,11 @@ export function filePlayback(host: Host) {
     else { clock.play(); paint() }
     host.repaint()
   }
-  function seek(fraction: number) {
+  function seek(fraction: number, showTime = false) {
     if (!preview || loading || error) return
     const {clock} = preview
     clock.seek(fraction * clock.duration)
+    tooltip=showTime?clock.time:undefined
     paint()
     host.repaint()
   }
@@ -220,6 +259,62 @@ export function filePlayback(host: Host) {
     if (!preview || loading || error) return
     preview.clock.step(d)
     paint()
+    host.repaint()
+  }
+  function browse(lane?: Lane, group?: Marker) {
+    if (!preview || loading) return
+    const {browser,clock}=preview
+    search.remove()
+    tooltip=undefined
+    if (lane) {
+      browser.show(lane,clock.time,group)
+      search.value=browser.query
+    } else browser.close()
+    host.repaint()
+  }
+  function find() {
+    if (!preview || loading) return
+    if (!preview.browser.open) browse('commands')
+    search.ariaLabel=t('搜索回放','Search replay')
+    if (!search.isConnected) document.body.append(search)
+    search.focus({preventScroll:true})
+    search.select()
+    host.repaint()
+  }
+  function clearFind() {
+    if (!preview || loading) return
+    search.value=''
+    preview.browser.filter('')
+    host.repaint()
+  }
+  function scroll(rows:number) {
+    if (!preview?.browser.open || loading) return
+    preview.browser.scroll(rows)
+    host.repaint()
+  }
+  function jump(at:number, dismiss=false) {
+    if (!preview || loading || error) return
+    const {clock,browser}=preview
+    // Keep the original timestamp. Dividing then multiplying by duration
+    // can round a jump to the preceding frame at a shared boundary.
+    clock.pause()
+    clock.seek(at)
+    tooltip=undefined
+    search.remove()
+    if (dismiss) browser.close()
+    paint()
+    host.repaint()
+  }
+  function adjacent(lane:Lane,d:-1|1) {
+    if (!preview) return
+    const target=preview.browser.index.adjacent(lane,preview.clock.time,d)
+    if (target) jump(target.at)
+  }
+  function hint(fraction?:number) {
+    if (!preview || loading) return
+    const next = fraction===undefined ? undefined : fraction*preview.clock.duration
+    if (tooltip===next) return
+    tooltip=next
     host.repaint()
   }
   function speed() {
@@ -250,6 +345,9 @@ export function filePlayback(host: Host) {
     get loading() { return loading },
     get error() { return error },
     get current() { return preview },
+    get tooltip() { return tooltip },
+    get searching() { return document.activeElement===search },
+    browse,find,clearFind,scroll,jump,adjacent,hint,
     canOpen, pick() { if (canOpen()) input.click() }, open, close, tick, toggle, seek, step, speed,
   }
 }

@@ -1,4 +1,4 @@
-import type { Flex } from '../flex/api/flex'
+import type { SceneController } from '../flex/runtime/scene'
 import type { RunSetupControls, RunSetupView } from '../flex/display/runSetupPage'
 import type { Locale } from '../i18n'
 import { restoreSnapshot } from '../bench/stock'
@@ -16,6 +16,7 @@ import { partName } from './sceneText'
 type Profile = { id: string; zh: string; en: string; target: RunRequirements }
 type Feedback = 'verify' | 'applied' | 'undone' | 'failed'
 type Host = {
+  replace(initial:Assembly,next:Assembly):Promise<boolean>
   language(): Locale
   refresh(): void
   saved(): string | null
@@ -75,7 +76,7 @@ function rows(
   })
 }
 
-export function runSetupControls(flex: Flex, host: Host) {
+export function runSetupControls(flex: SceneController, host: Host) {
   // The comparison panel starts from the machine as installed. Only a real
   // saved layout or an explicitly supplied requirement can introduce a mismatch.
   let current: Profile & { state: Assembly } | undefined
@@ -86,27 +87,18 @@ export function runSetupControls(flex: Flex, host: Host) {
   let strategy: RunStrategy = 'verify'
   let pending = false
   let revision = 0
-  let prepared: { target: RunRequirements; sessionId: string } | undefined
+  let prepared: { target: RunRequirements; state: Assembly } | undefined
   let feedback: Feedback | undefined
   let cache: { target: RunRequirements; state: Assembly; plan?: HardwarePlan } | undefined
 
   function clearPreparation() {
-    // Settings owns only its own comparison session. Never invalidate an on-device preparation.
-    if (flex.runSession?.ready && flex.runSession.id === prepared?.sessionId) flex.invalidatePreparation()
     prepared = undefined
     feedback = undefined
     revision++
   }
 
   function sessionReady(target?: RunRequirements) {
-    const session = flex.runSession
-    return (
-      !!session &&
-      !!prepared &&
-      prepared.target === target &&
-      prepared.sessionId === session.id &&
-      session.ready
-    )
+    return prepared?.target===target && prepared?.state===flex.assembly
   }
 
   function profiles() {
@@ -156,7 +148,7 @@ export function runSetupControls(flex: Flex, host: Host) {
   }
 
   function busy() {
-    return pending || flex.engine.blocked
+    return pending || flex.blocked
   }
 
   async function submit(action: RunStrategy | 'undo') {
@@ -172,11 +164,13 @@ export function runSetupControls(flex: Flex, host: Host) {
         result = (await host.undo()) ? 'undone' : 'failed'
         if (result === 'undone') clearPreparation()
       } else {
-        const outcome = await flex.prepareRun(preview!.target, action, preview!.state)
-        if (outcome.ready) {
-          prepared = { target: preview!.target, sessionId: outcome.session.id }
-          if (outcome.changed) result = 'applied'
-        } else result = 'verify'
+        const plan=preview!.plan!
+        if(plan.ready) prepared={target:preview!.target,state:flex.assembly}
+        else if(action==='verify') result='verify'
+        else if(await host.replace(preview!.state,plan.next)) {
+          prepared={target:preview!.target,state:flex.assembly}
+          result='applied'
+        } else result='failed'
       }
     } catch {
       result = 'failed'
@@ -230,12 +224,12 @@ export function runSetupControls(flex: Flex, host: Host) {
           : 'Replacement will remove obstructing labware. You can undo this change.'
       } else if (ready) {
         message = zh
-          ? '硬件已核对，会话已准备，尚未启动。'
-          : 'Hardware checked. Session prepared, not started.'
+          ? '已核对，当前硬件与目标配置一致。'
+          : 'Layout verified.'
       } else if (plan.ready) {
         message = zh
-          ? '硬件匹配。确认后创建运行会话，不会自动启动。'
-          : 'Hardware matches. Confirm to prepare a session without starting it.'
+          ? '当前硬件与目标配置匹配。'
+          : 'Hardware matches the target layout.'
       }
       return {
         profiles: list.map(({ id, zh: caption, en }) => ({ id, title: zh ? caption : en })),
@@ -277,7 +271,7 @@ export function runSetupControls(flex: Flex, host: Host) {
     }
     const copy = structuredClone(target)
     clearPreparation()
-    custom = { id: 'run', zh: '当前运行的硬件要求', en: 'Current run requirements', target: copy }
+    custom = { id: 'run', zh: '参考配置', en: 'Reference layout', target: copy }
     selected = custom.id
     strategy = 'verify'
     host.refresh()

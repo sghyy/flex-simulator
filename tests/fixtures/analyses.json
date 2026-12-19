@@ -1,0 +1,3217 @@
+{
+  "software": "10.1.0",
+  "commit": "cb3227a0901b52ef7c737ffb530ec492110332c5",
+  "cases": [
+    {
+      "name": "display",
+      "sourceSha256": "2d1eeec13724bca430918a0d82e9132fb8ae9457e3382fcd3ab0e5289f9513fd",
+      "analysis": {
+        "files": [
+          {
+            "name": "display.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "10dd539e-c4f0-5b91-9190-1c747257770a",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "b6e01d18-cb66-5c54-a5b3-7efe179f8c58",
+            "commandType": "comment",
+            "key": "c9cac9dba72ab541665f112752004fbc",
+            "status": "succeeded",
+            "params": {
+              "message": "Display check"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "9f56a622-26b6-5535-b914-4d552f566644",
+            "commandType": "setRailLights",
+            "key": "6db9782e07208940e2e5ea84fff6db3b",
+            "status": "succeeded",
+            "params": {
+              "on": false
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "21070ad9-8d09-56e0-bfb9-16fab44f7814",
+            "commandType": "waitForDuration",
+            "key": "28f0399ba184f7a93670f5bc408924d1",
+            "status": "succeeded",
+            "params": {
+              "seconds": 0.75,
+              "message": "Pause"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "5d7c1996-ff16-50b7-9a87-e84932c3c6ab",
+            "commandType": "setRailLights",
+            "key": "9eb56f948254ff0225b9cced6e85e867",
+            "status": "succeeded",
+            "params": {
+              "on": true
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "lid",
+      "sourceSha256": "4bdc24f6255c63862c9221f151df54ac69e3de33ceece315345b7bcdcbfb16a7",
+      "analysis": {
+        "files": [
+          {
+            "name": "lid.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "3ced7f69-cd84-51b7-8a8b-17e08e402dcd",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "4ada8f99-41a0-5d85-aad7-2b04cb50255a",
+            "commandType": "loadModule",
+            "key": "8511b05ba5565bf0e6dcccd800e2ee23",
+            "status": "succeeded",
+            "params": {
+              "model": "thermocyclerModuleV2",
+              "location": {
+                "slotName": "B1"
+              }
+            },
+            "result": {
+              "moduleId": "b1276596-06c6-5d87-8b25-d24dba49689b",
+              "model": "thermocyclerModuleV2",
+              "serialNumber": "fake-serial-number-f7c821a7-dd99-54fe-b377-0738023e1ae5"
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "758ea1f5-1bc2-5e40-bafb-c67fc2dcd0ce",
+            "commandType": "thermocycler/closeLid",
+            "key": "1fa8b5e4da947c220b65699bd9b98156",
+            "status": "succeeded",
+            "params": {
+              "moduleId": "b1276596-06c6-5d87-8b25-d24dba49689b"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "c47ed024-ddf2-5578-aad7-4e2c0349d10e",
+            "commandType": "thermocycler/openLid",
+            "key": "2ffb56077cfae1dfaa75096e935d542f",
+            "status": "succeeded",
+            "params": {
+              "moduleId": "b1276596-06c6-5d87-8b25-d24dba49689b"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [
+          {
+            "id": "b1276596-06c6-5d87-8b25-d24dba49689b",
+            "model": "thermocyclerModuleV2",
+            "location": {
+              "slotName": "B1"
+            },
+            "serialNumber": "fake-serial-number-f7c821a7-dd99-54fe-b377-0738023e1ae5"
+          }
+        ],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "timer",
+      "sourceSha256": "83d50171233695d20d480c21c3e3d60c3ae30b3c87efc72ef39d1cfdcd696234",
+      "analysis": {
+        "files": [
+          {
+            "name": "timer.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "217904a2-b36e-5a54-9ebe-42175d867f8f",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "d3509cc5-f001-5319-a854-fec1151a8a36",
+            "commandType": "createTimer",
+            "key": "14a12a985e1f95e542d1c743c8b7c92e",
+            "status": "succeeded",
+            "params": {
+              "time": 0.25
+            },
+            "result": {
+              "task_id": "e3185c51-3563-58b1-9e60-02372d525fa6",
+              "time": 0.25
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "f560ff39-c33a-574e-a213-a137cf4e3237",
+            "commandType": "createTimer",
+            "key": "349f429ffb515e9d23ee57e05e1985c1",
+            "status": "succeeded",
+            "params": {
+              "time": 0.5
+            },
+            "result": {
+              "task_id": "8625e928-7052-5a3f-9e15-955133b5268b",
+              "time": 0.5
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "8b753778-26f6-56a8-86dc-c17b64b1ff74",
+            "commandType": "waitForTasks",
+            "key": "1de0f398be7ae32794cf79305ee32899",
+            "status": "succeeded",
+            "params": {
+              "task_ids": [
+                "8625e928-7052-5a3f-9e15-955133b5268b",
+                "e3185c51-3563-58b1-9e60-02372d525fa6"
+              ]
+            },
+            "result": {
+              "task_ids": [
+                "8625e928-7052-5a3f-9e15-955133b5268b",
+                "e3185c51-3563-58b1-9e60-02372d525fa6"
+              ]
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "pair",
+      "sourceSha256": "549e788502fdec63f7dd8bfad9d0a93e863b1a0c9860ca6bd6024d9e0a836a8f",
+      "analysis": {
+        "files": [
+          {
+            "name": "pair.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "0840cf74-dadd-5e21-b651-f69630aa66ee",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "5b8dde3e-3170-5ed1-9f53-557f182aea30",
+            "commandType": "loadModule",
+            "key": "8511b05ba5565bf0e6dcccd800e2ee23",
+            "status": "succeeded",
+            "params": {
+              "model": "heaterShakerModuleV1",
+              "location": {
+                "slotName": "B1"
+              }
+            },
+            "result": {
+              "moduleId": "40709e80-2c93-532e-a4d2-89dab3f27700",
+              "model": "heaterShakerModuleV1",
+              "serialNumber": "fake-serial-number-c885eb6b-e27b-5e79-a3f3-084f2234a8f9"
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "aedda69c-feaa-5c12-845d-3b212f60da5d",
+            "commandType": "loadModule",
+            "key": "b97e4480a1578eb15e73787ba193bdd5",
+            "status": "succeeded",
+            "params": {
+              "model": "heaterShakerModuleV1",
+              "location": {
+                "slotName": "D1"
+              }
+            },
+            "result": {
+              "moduleId": "6a74900f-783b-5c1e-b3e3-929d86c91462",
+              "model": "heaterShakerModuleV1",
+              "serialNumber": "fake-serial-number-a666365d-dcde-5a69-829f-48d6fdaeb500"
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "09168114-4d7d-52b4-b7e2-e40e238778f3",
+            "commandType": "heaterShaker/closeLabwareLatch",
+            "key": "8631b25703135de33bdb025aa0e77143",
+            "status": "succeeded",
+            "params": {
+              "moduleId": "40709e80-2c93-532e-a4d2-89dab3f27700"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "a87bc289-fd47-5c13-8508-a38a3e1cb03d",
+            "commandType": "heaterShaker/closeLabwareLatch",
+            "key": "3f1e23e38d2926478304d94b159477e4",
+            "status": "succeeded",
+            "params": {
+              "moduleId": "6a74900f-783b-5c1e-b3e3-929d86c91462"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "948a80ee-c56d-5a03-afc2-84bbdad26f99",
+            "commandType": "heaterShaker/openLabwareLatch",
+            "key": "dea9d073e8e901f5529e3fa3560bf212",
+            "status": "succeeded",
+            "params": {
+              "moduleId": "40709e80-2c93-532e-a4d2-89dab3f27700"
+            },
+            "result": {
+              "pipetteRetracted": true
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [
+          {
+            "id": "40709e80-2c93-532e-a4d2-89dab3f27700",
+            "model": "heaterShakerModuleV1",
+            "location": {
+              "slotName": "B1"
+            },
+            "serialNumber": "fake-serial-number-c885eb6b-e27b-5e79-a3f3-084f2234a8f9"
+          },
+          {
+            "id": "6a74900f-783b-5c1e-b3e3-929d86c91462",
+            "model": "heaterShakerModuleV1",
+            "location": {
+              "slotName": "D1"
+            },
+            "serialNumber": "fake-serial-number-a666365d-dcde-5a69-829f-48d6fdaeb500"
+          }
+        ],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "pause",
+      "sourceSha256": "1bffdcd3a54e0dd34ad2958bdd1e3ea8996cf835c92d2420958ca6092566a872",
+      "analysis": {
+        "files": [
+          {
+            "name": "pause.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "54e3f4b3-6ce1-57c9-9f56-d0755a54a28f",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "1c4e5077-6383-55c9-b81f-9a8ffb4e8d30",
+            "commandType": "waitForResume",
+            "key": "65f90190cb5d000643094487936972df",
+            "status": "succeeded",
+            "params": {
+              "message": "Confirm preview"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "bba207c1-a2be-5deb-98d2-4782f47d614e",
+            "commandType": "comment",
+            "key": "4ba42ce29bfcf9566aefc2a9ac30f24e",
+            "status": "succeeded",
+            "params": {
+              "message": "Preview confirmed"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "rejected",
+      "sourceSha256": "6d201337626367a308e26cbd68b9ecc62596f51bd6045467e4abbf498554abf5",
+      "analysis": {
+        "files": [
+          {
+            "name": "rejected.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "not-ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "2de0d9cf-bff3-557a-aaae-4bf8e33caa5b",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "959b70fa-c44c-5e89-a0b6-66d08ce30616",
+            "commandType": "comment",
+            "key": "c9cac9dba72ab541665f112752004fbc",
+            "status": "succeeded",
+            "params": {
+              "message": "Expected analysis failure"
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [
+          {
+            "id": "881ef6d1-13ae-5100-bc85-8720e7eba259",
+            "isDefined": false,
+            "errorType": "ExceptionInProtocolError",
+            "errorCode": "4000",
+            "detail": "ValueError [line 5]: Reference rejected",
+            "errorInfo": {},
+            "wrappedErrors": [
+              {
+                "id": "881ef6d1-13ae-5100-bc85-8720e7eba259",
+                "isDefined": false,
+                "errorType": "PythonException",
+                "errorCode": "4000",
+                "detail": "ValueError: Reference rejected",
+                "errorInfo": {
+                  "args": "('Reference rejected',)",
+                  "class": "ValueError"
+                },
+                "wrappedErrors": []
+              }
+            ]
+          }
+        ],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "missing",
+      "sourceSha256": "f97ae7b85916375a321786522163db2851bcc1b66c51c99851cef3f5f97d1e14",
+      "analysis": {
+        "files": [
+          {
+            "name": "missing.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "parameter-value-required",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [
+          {
+            "displayName": "Notes",
+            "variableName": "notes",
+            "type": "csv_file"
+          }
+        ],
+        "commands": [
+          {
+            "id": "540f5b06-bf44-56b0-86df-61f363cf7566",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [
+          {
+            "id": "b5db068c-b482-5f83-a5c0-a68b03f87cbe",
+            "isDefined": false,
+            "errorType": "ExceptionInProtocolError",
+            "errorCode": "4000",
+            "detail": "RuntimeParameterRequired [line 7]: Error 4010 RUNTIME_PARAMETER_VALUE_REQUIRED (RuntimeParameterRequired): CSV parameter needs to be set to a file for full analysis or run.",
+            "errorInfo": {},
+            "wrappedErrors": [
+              {
+                "id": "b5db068c-b482-5f83-a5c0-a68b03f87cbe",
+                "isDefined": false,
+                "errorType": "RuntimeParameterRequired",
+                "errorCode": "4010",
+                "detail": "CSV parameter needs to be set to a file for full analysis or run.",
+                "errorInfo": {},
+                "wrappedErrors": []
+              }
+            ]
+          }
+        ],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "csv",
+      "sourceSha256": "6551726b82ea10099bc9b8d4360b8b852341643c2112e0e84f8d0a48d2570559",
+      "analysis": {
+        "files": [
+          {
+            "name": "csv.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "35955eb6-b132-5d5e-8d0b-65a6d5eb7a5f",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "4572f3e1-3c36-595f-a8dc-9536ed452e4f",
+            "commandType": "createCSV",
+            "key": "4a9c5eae22215e4251c40753ec8ff024",
+            "status": "succeeded",
+            "params": {
+              "fileName": "Notes",
+              "columns": 2
+            },
+            "result": {
+              "fileId": "",
+              "columns": 2
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "1193fc71-9b29-501b-94c4-76dc07122670",
+            "commandType": "csvWriteRow",
+            "key": "ffa176884f4d51f043b2dbfa8f5b01c9",
+            "status": "succeeded",
+            "params": {
+              "fileId": "",
+              "rowData": [
+                "Name",
+                "Note"
+              ]
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "6f2fe9c8-5e30-5baf-8f55-e5325b7e8643",
+            "commandType": "csvWriteRow",
+            "key": "d596e8919afd069f7e9ee37668ecfa34",
+            "status": "succeeded",
+            "params": {
+              "fileId": "",
+              "rowData": [
+                "Preview",
+                "Text, \"quoted\""
+              ]
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "c8bdcced-76e3-5196-9c75-bf09eddaa64b",
+            "commandType": "csvWriteRow",
+            "key": "fe5dd7247a392c06e8f23a14f6429f0b",
+            "status": "succeeded",
+            "params": {
+              "fileId": "",
+              "rowData": [
+                "Short",
+                ""
+              ]
+            },
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "wares",
+      "sourceSha256": "0993c95412c74f08668f8ed63c31f41b6a6f9d8e4c3fbd737748ca266d4a6ff3",
+      "analysis": {
+        "files": [
+          {
+            "name": "wares.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "f92c466f-ee7a-5954-a6ec-1f80d5cf716c",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "b7deeee5-edcd-5b06-8cb4-9a7fd49efb9f",
+            "commandType": "loadLabware",
+            "key": "73d9d4d55ae8466f3a793ceb70545fa5",
+            "status": "succeeded",
+            "params": {
+              "location": {
+                "slotName": "A1"
+              },
+              "loadName": "corning_6_wellplate_16.8ml_flat",
+              "namespace": "opentrons",
+              "version": 5
+            },
+            "result": {
+              "labwareId": "f82b6fa8-5fe8-5d60-afd2-d02bc38044b8",
+              "locationSequence": [
+                {
+                  "kind": "onAddressableArea",
+                  "addressableAreaName": "A1"
+                },
+                {
+                  "kind": "onCutoutFixture",
+                  "possibleCutoutFixtureIds": [
+                    "singleLeftSlot"
+                  ],
+                  "cutoutId": "cutoutA1"
+                }
+              ],
+              "definition": {
+                "schemaVersion": 2,
+                "version": 5,
+                "namespace": "opentrons",
+                "metadata": {
+                  "displayName": "Corning 6 Well Plate 16.8 mL Flat",
+                  "displayCategory": "wellPlate",
+                  "displayVolumeUnits": "mL",
+                  "tags": []
+                },
+                "brand": {
+                  "brand": "Corning",
+                  "brandId": [
+                    "3335",
+                    "3506",
+                    "3516",
+                    "3471"
+                  ],
+                  "links": [
+                    "https://ecatalog.corning.com/life-sciences/b2c/US/en/Microplates/Assay-Microplates/96-Well-Microplates/Costar%C2%AE-Multiple-Well-Cell-Culture-Plates/p/3335"
+                  ]
+                },
+                "parameters": {
+                  "format": "irregular",
+                  "isTiprack": false,
+                  "loadName": "corning_6_wellplate_16.8ml_flat",
+                  "isMagneticModuleCompatible": false
+                },
+                "cornerOffsetFromSlot": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "ordering": [
+                  [
+                    "A1",
+                    "B1"
+                  ],
+                  [
+                    "A2",
+                    "B2"
+                  ],
+                  [
+                    "A3",
+                    "B3"
+                  ]
+                ],
+                "dimensions": {
+                  "yDimension": 85.47,
+                  "zDimension": 20.27,
+                  "xDimension": 127.76
+                },
+                "wells": {
+                  "B1": {
+                    "shape": "circular",
+                    "diameter": 35.433,
+                    "depth": 17.399,
+                    "totalLiquidVolume": 16800,
+                    "x": 24.76,
+                    "z": 2.871,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 23.19
+                  },
+                  "A1": {
+                    "shape": "circular",
+                    "diameter": 35.433,
+                    "depth": 17.399,
+                    "totalLiquidVolume": 16800,
+                    "x": 24.76,
+                    "z": 2.871,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 62.31
+                  },
+                  "B2": {
+                    "shape": "circular",
+                    "diameter": 35.433,
+                    "depth": 17.399,
+                    "totalLiquidVolume": 16800,
+                    "x": 63.88,
+                    "z": 2.871,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 23.19
+                  },
+                  "A2": {
+                    "shape": "circular",
+                    "diameter": 35.433,
+                    "depth": 17.399,
+                    "totalLiquidVolume": 16800,
+                    "x": 63.88,
+                    "z": 2.871,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 62.31
+                  },
+                  "B3": {
+                    "shape": "circular",
+                    "diameter": 35.433,
+                    "depth": 17.399,
+                    "totalLiquidVolume": 16800,
+                    "x": 103,
+                    "z": 2.871,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 23.19
+                  },
+                  "A3": {
+                    "shape": "circular",
+                    "diameter": 35.433,
+                    "depth": 17.399,
+                    "totalLiquidVolume": 16800,
+                    "x": 103,
+                    "z": 2.871,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 62.31
+                  }
+                },
+                "groups": [
+                  {
+                    "wells": [
+                      "A1",
+                      "B1",
+                      "A2",
+                      "B2",
+                      "A3",
+                      "B3"
+                    ],
+                    "metadata": {
+                      "wellBottomShape": "flat"
+                    }
+                  }
+                ],
+                "stackingOffsetWithLabware": {
+                  "opentrons_aluminum_flat_bottom_plate": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 4.5
+                  },
+                  "corning_6_wellplate_16.8ml_flat": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 1.74
+                  }
+                },
+                "stackingOffsetWithModule": {},
+                "allowedRoles": [],
+                "gripperOffsets": {},
+                "innerLabwareGeometry": {
+                  "conicalWell": {
+                    "sections": [
+                      {
+                        "shape": "conical",
+                        "bottomDiameter": 34.798,
+                        "topDiameter": 35.433,
+                        "topHeight": 17.399,
+                        "bottomHeight": 0.0,
+                        "xCount": 1,
+                        "yCount": 1
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "6c6d7523-095a-57e2-a77c-336454701218",
+            "commandType": "loadLabware",
+            "key": "50de88d471ad3910c29207fb6df4502e",
+            "status": "succeeded",
+            "params": {
+              "location": {
+                "slotName": "A2"
+              },
+              "loadName": "corning_6_wellplate_16.8ml_flat",
+              "namespace": "opentrons",
+              "version": 5
+            },
+            "result": {
+              "labwareId": "6b5c8651-b4d1-52a5-b68a-d2cb26b135bf",
+              "locationSequence": [
+                {
+                  "kind": "onAddressableArea",
+                  "addressableAreaName": "A2"
+                },
+                {
+                  "kind": "onCutoutFixture",
+                  "possibleCutoutFixtureIds": [
+                    "singleCenterSlot"
+                  ],
+                  "cutoutId": "cutoutA2"
+                }
+              ],
+              "definition": {
+                "schemaVersion": 2,
+                "version": 5,
+                "namespace": "opentrons",
+                "metadata": {
+                  "displayName": "Corning 6 Well Plate 16.8 mL Flat",
+                  "displayCategory": "wellPlate",
+                  "displayVolumeUnits": "mL",
+                  "tags": []
+                },
+                "brand": {
+                  "brand": "Corning",
+                  "brandId": [
+                    "3335",
+                    "3506",
+                    "3516",
+                    "3471"
+                  ],
+                  "links": [
+                    "https://ecatalog.corning.com/life-sciences/b2c/US/en/Microplates/Assay-Microplates/96-Well-Microplates/Costar%C2%AE-Multiple-Well-Cell-Culture-Plates/p/3335"
+                  ]
+                },
+                "parameters": {
+                  "format": "irregular",
+                  "isTiprack": false,
+                  "loadName": "corning_6_wellplate_16.8ml_flat",
+                  "isMagneticModuleCompatible": false
+                },
+                "cornerOffsetFromSlot": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "ordering": [
+                  [
+                    "A1",
+                    "B1"
+                  ],
+                  [
+                    "A2",
+                    "B2"
+                  ],
+                  [
+                    "A3",
+                    "B3"
+                  ]
+                ],
+                "dimensions": {
+                  "yDimension": 85.47,
+                  "zDimension": 20.27,
+                  "xDimension": 127.76
+                },
+                "wells": {
+                  "B1": {
+                    "shape": "circular",
+                    "diameter": 35.433,
+                    "depth": 17.399,
+                    "totalLiquidVolume": 16800,
+                    "x": 24.76,
+                    "z": 2.871,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 23.19
+                  },
+                  "A1": {
+                    "shape": "circular",
+                    "diameter": 35.433,
+                    "depth": 17.399,
+                    "totalLiquidVolume": 16800,
+                    "x": 24.76,
+                    "z": 2.871,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 62.31
+                  },
+                  "B2": {
+                    "shape": "circular",
+                    "diameter": 35.433,
+                    "depth": 17.399,
+                    "totalLiquidVolume": 16800,
+                    "x": 63.88,
+                    "z": 2.871,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 23.19
+                  },
+                  "A2": {
+                    "shape": "circular",
+                    "diameter": 35.433,
+                    "depth": 17.399,
+                    "totalLiquidVolume": 16800,
+                    "x": 63.88,
+                    "z": 2.871,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 62.31
+                  },
+                  "B3": {
+                    "shape": "circular",
+                    "diameter": 35.433,
+                    "depth": 17.399,
+                    "totalLiquidVolume": 16800,
+                    "x": 103,
+                    "z": 2.871,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 23.19
+                  },
+                  "A3": {
+                    "shape": "circular",
+                    "diameter": 35.433,
+                    "depth": 17.399,
+                    "totalLiquidVolume": 16800,
+                    "x": 103,
+                    "z": 2.871,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 62.31
+                  }
+                },
+                "groups": [
+                  {
+                    "wells": [
+                      "A1",
+                      "B1",
+                      "A2",
+                      "B2",
+                      "A3",
+                      "B3"
+                    ],
+                    "metadata": {
+                      "wellBottomShape": "flat"
+                    }
+                  }
+                ],
+                "stackingOffsetWithLabware": {
+                  "opentrons_aluminum_flat_bottom_plate": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 4.5
+                  },
+                  "corning_6_wellplate_16.8ml_flat": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 1.74
+                  }
+                },
+                "stackingOffsetWithModule": {},
+                "allowedRoles": [],
+                "gripperOffsets": {},
+                "innerLabwareGeometry": {
+                  "conicalWell": {
+                    "sections": [
+                      {
+                        "shape": "conical",
+                        "bottomDiameter": 34.798,
+                        "topDiameter": 35.433,
+                        "topHeight": 17.399,
+                        "bottomHeight": 0.0,
+                        "xCount": 1,
+                        "yCount": 1
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "e5a0a308-ab04-5f64-9274-848bd0af430e",
+            "commandType": "loadLabware",
+            "key": "a83392f86baf8cd5b4f0157c89d31dbd",
+            "status": "succeeded",
+            "params": {
+              "location": {
+                "slotName": "A3"
+              },
+              "loadName": "opentrons_12_well_aluminumblock_tough_22ml",
+              "namespace": "opentrons",
+              "version": 1
+            },
+            "result": {
+              "labwareId": "e21793a7-fd05-53b6-8cb6-4419495b2612",
+              "locationSequence": [
+                {
+                  "kind": "onAddressableArea",
+                  "addressableAreaName": "A3"
+                },
+                {
+                  "kind": "onCutoutFixture",
+                  "possibleCutoutFixtureIds": [
+                    "flexStackerModuleV1",
+                    "singleRightSlot",
+                    "stagingAreaRightSlot"
+                  ],
+                  "cutoutId": "cutoutA3"
+                }
+              ],
+              "definition": {
+                "schemaVersion": 2,
+                "version": 1,
+                "namespace": "opentrons",
+                "metadata": {
+                  "displayName": "Opentrons 12 Well Aluminum Block",
+                  "displayCategory": "adapter",
+                  "displayVolumeUnits": "\u00b5L",
+                  "tags": []
+                },
+                "brand": {
+                  "brand": "Opentrons",
+                  "brandId": [
+                    "991-00523"
+                  ]
+                },
+                "parameters": {
+                  "format": "96Standard",
+                  "quirks": [],
+                  "isTiprack": false,
+                  "loadName": "opentrons_12_well_aluminumblock_tough_22ml",
+                  "isMagneticModuleCompatible": false
+                },
+                "cornerOffsetFromSlot": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "ordering": [],
+                "dimensions": {
+                  "yDimension": 85.48,
+                  "zDimension": 27.75,
+                  "xDimension": 127.76
+                },
+                "wells": {},
+                "groups": [
+                  {
+                    "wells": [],
+                    "metadata": {}
+                  }
+                ],
+                "stackingOffsetWithLabware": {},
+                "stackingOffsetWithModule": {},
+                "allowedRoles": [
+                  "adapter"
+                ],
+                "gripperOffsets": {}
+              }
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "02c69ae0-68ae-51c4-a473-379eed2d8e34",
+            "commandType": "loadLabware",
+            "key": "596b975cce05f1835b73fd3e2e9c04b0",
+            "status": "succeeded",
+            "params": {
+              "location": {
+                "labwareId": "e21793a7-fd05-53b6-8cb6-4419495b2612"
+              },
+              "loadName": "opentrons_tough_12_reservoir_22ml",
+              "namespace": "opentrons",
+              "version": 3
+            },
+            "result": {
+              "labwareId": "12943626-96b3-56d3-bf3d-0db84f4295fb",
+              "locationSequence": [
+                {
+                  "kind": "onLabware",
+                  "labwareId": "e21793a7-fd05-53b6-8cb6-4419495b2612"
+                },
+                {
+                  "kind": "onAddressableArea",
+                  "addressableAreaName": "A3"
+                },
+                {
+                  "kind": "onCutoutFixture",
+                  "possibleCutoutFixtureIds": [
+                    "flexStackerModuleV1",
+                    "singleRightSlot",
+                    "stagingAreaRightSlot"
+                  ],
+                  "cutoutId": "cutoutA3"
+                }
+              ],
+              "definition": {
+                "schemaVersion": 2,
+                "version": 3,
+                "namespace": "opentrons",
+                "metadata": {
+                  "displayName": "Opentrons Tough 22mL 12 Well Reservoir",
+                  "displayCategory": "reservoir",
+                  "displayVolumeUnits": "mL",
+                  "tags": []
+                },
+                "brand": {
+                  "brand": "Opentrons",
+                  "brandId": [
+                    "999-00260"
+                  ],
+                  "links": [
+                    "https://opentrons.com/products/opentrons-tough-22-ml-12-well-reservoir-25-count/"
+                  ]
+                },
+                "parameters": {
+                  "format": "trough",
+                  "quirks": [
+                    "centerMultichannelOnWells",
+                    "touchTipDisabled",
+                    "offsetPipetteFor96GridSubwells"
+                  ],
+                  "isTiprack": false,
+                  "loadName": "opentrons_tough_12_reservoir_22ml",
+                  "isMagneticModuleCompatible": false
+                },
+                "cornerOffsetFromSlot": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "ordering": [
+                  [
+                    "A1"
+                  ],
+                  [
+                    "A2"
+                  ],
+                  [
+                    "A3"
+                  ],
+                  [
+                    "A4"
+                  ],
+                  [
+                    "A5"
+                  ],
+                  [
+                    "A6"
+                  ],
+                  [
+                    "A7"
+                  ],
+                  [
+                    "A8"
+                  ],
+                  [
+                    "A9"
+                  ],
+                  [
+                    "A10"
+                  ],
+                  [
+                    "A11"
+                  ],
+                  [
+                    "A12"
+                  ]
+                ],
+                "dimensions": {
+                  "yDimension": 85.48,
+                  "zDimension": 45.3,
+                  "xDimension": 127.76
+                },
+                "wells": {
+                  "A1": {
+                    "shape": "rectangular",
+                    "xDimension": 8.2,
+                    "yDimension": 70.7,
+                    "depth": 42.3,
+                    "totalLiquidVolume": 22000,
+                    "x": 14.38,
+                    "z": 3,
+                    "geometryDefinitionId": "MainWellGeometry",
+                    "y": 42.74
+                  },
+                  "A2": {
+                    "shape": "rectangular",
+                    "xDimension": 8.2,
+                    "yDimension": 70.7,
+                    "depth": 42.3,
+                    "totalLiquidVolume": 22000,
+                    "x": 23.38,
+                    "z": 3,
+                    "geometryDefinitionId": "MainWellGeometry",
+                    "y": 42.74
+                  },
+                  "A3": {
+                    "shape": "rectangular",
+                    "xDimension": 8.2,
+                    "yDimension": 70.7,
+                    "depth": 42.3,
+                    "totalLiquidVolume": 22000,
+                    "x": 32.38,
+                    "z": 3,
+                    "geometryDefinitionId": "MainWellGeometry",
+                    "y": 42.74
+                  },
+                  "A4": {
+                    "shape": "rectangular",
+                    "xDimension": 8.2,
+                    "yDimension": 70.7,
+                    "depth": 42.3,
+                    "totalLiquidVolume": 22000,
+                    "x": 41.38,
+                    "z": 3,
+                    "geometryDefinitionId": "MainWellGeometry",
+                    "y": 42.74
+                  },
+                  "A5": {
+                    "shape": "rectangular",
+                    "xDimension": 8.2,
+                    "yDimension": 70.7,
+                    "depth": 42.3,
+                    "totalLiquidVolume": 22000,
+                    "x": 50.38,
+                    "z": 3,
+                    "geometryDefinitionId": "MainWellGeometry",
+                    "y": 42.74
+                  },
+                  "A6": {
+                    "shape": "rectangular",
+                    "xDimension": 8.2,
+                    "yDimension": 70.7,
+                    "depth": 42.3,
+                    "totalLiquidVolume": 22000,
+                    "x": 59.38,
+                    "z": 3,
+                    "geometryDefinitionId": "MainWellGeometry",
+                    "y": 42.74
+                  },
+                  "A7": {
+                    "shape": "rectangular",
+                    "xDimension": 8.2,
+                    "yDimension": 70.7,
+                    "depth": 42.3,
+                    "totalLiquidVolume": 22000,
+                    "x": 68.38,
+                    "z": 3,
+                    "geometryDefinitionId": "MainWellGeometry",
+                    "y": 42.74
+                  },
+                  "A8": {
+                    "shape": "rectangular",
+                    "xDimension": 8.2,
+                    "yDimension": 70.7,
+                    "depth": 42.3,
+                    "totalLiquidVolume": 22000,
+                    "x": 77.38,
+                    "z": 3,
+                    "geometryDefinitionId": "MainWellGeometry",
+                    "y": 42.74
+                  },
+                  "A9": {
+                    "shape": "rectangular",
+                    "xDimension": 8.2,
+                    "yDimension": 70.7,
+                    "depth": 42.3,
+                    "totalLiquidVolume": 22000,
+                    "x": 86.38,
+                    "z": 3,
+                    "geometryDefinitionId": "MainWellGeometry",
+                    "y": 42.74
+                  },
+                  "A10": {
+                    "shape": "rectangular",
+                    "xDimension": 8.2,
+                    "yDimension": 70.7,
+                    "depth": 42.3,
+                    "totalLiquidVolume": 22000,
+                    "x": 95.38,
+                    "z": 3,
+                    "geometryDefinitionId": "MainWellGeometry",
+                    "y": 42.74
+                  },
+                  "A11": {
+                    "shape": "rectangular",
+                    "xDimension": 8.2,
+                    "yDimension": 70.7,
+                    "depth": 42.3,
+                    "totalLiquidVolume": 22000,
+                    "x": 104.38,
+                    "z": 3,
+                    "geometryDefinitionId": "MainWellGeometry",
+                    "y": 42.74
+                  },
+                  "A12": {
+                    "shape": "rectangular",
+                    "xDimension": 8.2,
+                    "yDimension": 70.7,
+                    "depth": 42.3,
+                    "totalLiquidVolume": 22000,
+                    "x": 113.38,
+                    "z": 3,
+                    "geometryDefinitionId": "MainWellGeometry",
+                    "y": 42.74
+                  }
+                },
+                "groups": [
+                  {
+                    "wells": [
+                      "A1",
+                      "A2",
+                      "A3",
+                      "A4",
+                      "A5",
+                      "A6",
+                      "A7",
+                      "A8",
+                      "A9",
+                      "A10",
+                      "A11",
+                      "A12"
+                    ],
+                    "metadata": {
+                      "wellBottomShape": "v"
+                    }
+                  }
+                ],
+                "stackingOffsetWithLabware": {
+                  "opentrons_12_well_aluminumblock_tough_22ml": {
+                    "x": 0.3,
+                    "y": 0,
+                    "z": 23.75
+                  }
+                },
+                "stackingOffsetWithModule": {},
+                "allowedRoles": [],
+                "gripperOffsets": {},
+                "innerLabwareGeometry": {
+                  "MainWellGeometry": {
+                    "sections": [
+                      {
+                        "shape": "cuboidal",
+                        "bottomXDimension": 7.5,
+                        "bottomYDimension": 70,
+                        "topXDimension": 8.2,
+                        "topYDimension": 70.7,
+                        "topHeight": 42.3,
+                        "bottomHeight": 2,
+                        "xCount": 1,
+                        "yCount": 1
+                      },
+                      {
+                        "shape": "cuboidal",
+                        "bottomXDimension": 2.15,
+                        "bottomYDimension": 67.46,
+                        "topXDimension": 7.5,
+                        "topYDimension": 70,
+                        "topHeight": 2,
+                        "bottomHeight": 0,
+                        "xCount": 1,
+                        "yCount": 1
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [
+          {
+            "id": "f82b6fa8-5fe8-5d60-afd2-d02bc38044b8",
+            "loadName": "corning_6_wellplate_16.8ml_flat",
+            "definitionUri": "opentrons/corning_6_wellplate_16.8ml_flat/5",
+            "location": {
+              "slotName": "A1"
+            }
+          },
+          {
+            "id": "6b5c8651-b4d1-52a5-b68a-d2cb26b135bf",
+            "loadName": "corning_6_wellplate_16.8ml_flat",
+            "definitionUri": "opentrons/corning_6_wellplate_16.8ml_flat/5",
+            "location": {
+              "slotName": "A2"
+            }
+          },
+          {
+            "id": "e21793a7-fd05-53b6-8cb6-4419495b2612",
+            "loadName": "opentrons_12_well_aluminumblock_tough_22ml",
+            "definitionUri": "opentrons/opentrons_12_well_aluminumblock_tough_22ml/1",
+            "location": {
+              "slotName": "A3"
+            }
+          },
+          {
+            "id": "12943626-96b3-56d3-bf3d-0db84f4295fb",
+            "loadName": "opentrons_tough_12_reservoir_22ml",
+            "definitionUri": "opentrons/opentrons_tough_12_reservoir_22ml/3",
+            "location": {
+              "labwareId": "e21793a7-fd05-53b6-8cb6-4419495b2612"
+            }
+          }
+        ],
+        "pipettes": [],
+        "modules": [],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "covered",
+      "sourceSha256": "e1daf7f1671ac21db1e48e1545831a614f05125bf5c608faa90631e89436bc7d",
+      "analysis": {
+        "files": [
+          {
+            "name": "covered.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "6f17b2e2-b9d0-5d34-a11d-c14bb89218c0",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "b1100877-20ed-5fa1-b613-49a3f63587d0",
+            "commandType": "loadLabware",
+            "key": "73d9d4d55ae8466f3a793ceb70545fa5",
+            "status": "succeeded",
+            "params": {
+              "location": {
+                "slotName": "B1"
+              },
+              "loadName": "corning_96_wellplate_360ul_flat",
+              "namespace": "opentrons",
+              "version": 5
+            },
+            "result": {
+              "labwareId": "a958aca1-6903-5655-a27c-18a4a29bc151",
+              "locationSequence": [
+                {
+                  "kind": "onAddressableArea",
+                  "addressableAreaName": "B1"
+                },
+                {
+                  "kind": "onCutoutFixture",
+                  "possibleCutoutFixtureIds": [
+                    "singleLeftSlot"
+                  ],
+                  "cutoutId": "cutoutB1"
+                }
+              ],
+              "definition": {
+                "schemaVersion": 2,
+                "version": 5,
+                "namespace": "opentrons",
+                "metadata": {
+                  "displayName": "Corning 96 Well Plate 360 \u00b5L Flat",
+                  "displayCategory": "wellPlate",
+                  "displayVolumeUnits": "\u00b5L",
+                  "tags": []
+                },
+                "brand": {
+                  "brand": "Corning",
+                  "brandId": [
+                    "3650",
+                    "3916",
+                    "3915",
+                    "3361",
+                    "3590",
+                    "9018",
+                    "3591",
+                    "9017",
+                    "3641",
+                    "3628",
+                    "3370",
+                    "2507",
+                    "2509",
+                    "2503",
+                    "3665",
+                    "3600",
+                    "3362",
+                    "3917",
+                    "3912",
+                    "3925",
+                    "3922",
+                    "3596",
+                    "3977",
+                    "3598",
+                    "3599",
+                    "3585",
+                    "3595",
+                    "3300",
+                    "3474"
+                  ],
+                  "links": [
+                    "https://ecatalog.corning.com/life-sciences/b2c/US/en/Microplates/Assay-Microplates/96-Well-Microplates/Corning%C2%AE-96-well-Solid-Black-and-White-Polystyrene-Microplates/p/corning96WellSolidBlackAndWhitePolystyreneMicroplates"
+                  ]
+                },
+                "parameters": {
+                  "format": "96Standard",
+                  "isTiprack": false,
+                  "loadName": "corning_96_wellplate_360ul_flat",
+                  "isMagneticModuleCompatible": false
+                },
+                "cornerOffsetFromSlot": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "ordering": [
+                  [
+                    "A1",
+                    "B1",
+                    "C1",
+                    "D1",
+                    "E1",
+                    "F1",
+                    "G1",
+                    "H1"
+                  ],
+                  [
+                    "A2",
+                    "B2",
+                    "C2",
+                    "D2",
+                    "E2",
+                    "F2",
+                    "G2",
+                    "H2"
+                  ],
+                  [
+                    "A3",
+                    "B3",
+                    "C3",
+                    "D3",
+                    "E3",
+                    "F3",
+                    "G3",
+                    "H3"
+                  ],
+                  [
+                    "A4",
+                    "B4",
+                    "C4",
+                    "D4",
+                    "E4",
+                    "F4",
+                    "G4",
+                    "H4"
+                  ],
+                  [
+                    "A5",
+                    "B5",
+                    "C5",
+                    "D5",
+                    "E5",
+                    "F5",
+                    "G5",
+                    "H5"
+                  ],
+                  [
+                    "A6",
+                    "B6",
+                    "C6",
+                    "D6",
+                    "E6",
+                    "F6",
+                    "G6",
+                    "H6"
+                  ],
+                  [
+                    "A7",
+                    "B7",
+                    "C7",
+                    "D7",
+                    "E7",
+                    "F7",
+                    "G7",
+                    "H7"
+                  ],
+                  [
+                    "A8",
+                    "B8",
+                    "C8",
+                    "D8",
+                    "E8",
+                    "F8",
+                    "G8",
+                    "H8"
+                  ],
+                  [
+                    "A9",
+                    "B9",
+                    "C9",
+                    "D9",
+                    "E9",
+                    "F9",
+                    "G9",
+                    "H9"
+                  ],
+                  [
+                    "A10",
+                    "B10",
+                    "C10",
+                    "D10",
+                    "E10",
+                    "F10",
+                    "G10",
+                    "H10"
+                  ],
+                  [
+                    "A11",
+                    "B11",
+                    "C11",
+                    "D11",
+                    "E11",
+                    "F11",
+                    "G11",
+                    "H11"
+                  ],
+                  [
+                    "A12",
+                    "B12",
+                    "C12",
+                    "D12",
+                    "E12",
+                    "F12",
+                    "G12",
+                    "H12"
+                  ]
+                ],
+                "dimensions": {
+                  "yDimension": 85.47,
+                  "zDimension": 14.22,
+                  "xDimension": 127.76
+                },
+                "wells": {
+                  "H1": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 14.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 11.24
+                  },
+                  "G1": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 14.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 20.24
+                  },
+                  "F1": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 14.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 29.24
+                  },
+                  "E1": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 14.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 38.24
+                  },
+                  "D1": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 14.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 47.24
+                  },
+                  "C1": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 14.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 56.24
+                  },
+                  "B1": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 14.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 65.24
+                  },
+                  "A1": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 14.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 74.24
+                  },
+                  "H2": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 23.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 11.24
+                  },
+                  "G2": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 23.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 20.24
+                  },
+                  "F2": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 23.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 29.24
+                  },
+                  "E2": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 23.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 38.24
+                  },
+                  "D2": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 23.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 47.24
+                  },
+                  "C2": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 23.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 56.24
+                  },
+                  "B2": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 23.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 65.24
+                  },
+                  "A2": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 23.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 74.24
+                  },
+                  "H3": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 32.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 11.24
+                  },
+                  "G3": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 32.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 20.24
+                  },
+                  "F3": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 32.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 29.24
+                  },
+                  "E3": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 32.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 38.24
+                  },
+                  "D3": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 32.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 47.24
+                  },
+                  "C3": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 32.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 56.24
+                  },
+                  "B3": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 32.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 65.24
+                  },
+                  "A3": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 32.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 74.24
+                  },
+                  "H4": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 41.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 11.24
+                  },
+                  "G4": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 41.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 20.24
+                  },
+                  "F4": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 41.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 29.24
+                  },
+                  "E4": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 41.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 38.24
+                  },
+                  "D4": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 41.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 47.24
+                  },
+                  "C4": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 41.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 56.24
+                  },
+                  "B4": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 41.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 65.24
+                  },
+                  "A4": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 41.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 74.24
+                  },
+                  "H5": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 50.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 11.24
+                  },
+                  "G5": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 50.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 20.24
+                  },
+                  "F5": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 50.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 29.24
+                  },
+                  "E5": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 50.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 38.24
+                  },
+                  "D5": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 50.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 47.24
+                  },
+                  "C5": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 50.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 56.24
+                  },
+                  "B5": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 50.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 65.24
+                  },
+                  "A5": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 50.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 74.24
+                  },
+                  "H6": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 59.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 11.24
+                  },
+                  "G6": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 59.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 20.24
+                  },
+                  "F6": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 59.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 29.24
+                  },
+                  "E6": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 59.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 38.24
+                  },
+                  "D6": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 59.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 47.24
+                  },
+                  "C6": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 59.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 56.24
+                  },
+                  "B6": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 59.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 65.24
+                  },
+                  "A6": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 59.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 74.24
+                  },
+                  "H7": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 68.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 11.24
+                  },
+                  "G7": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 68.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 20.24
+                  },
+                  "F7": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 68.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 29.24
+                  },
+                  "E7": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 68.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 38.24
+                  },
+                  "D7": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 68.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 47.24
+                  },
+                  "C7": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 68.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 56.24
+                  },
+                  "B7": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 68.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 65.24
+                  },
+                  "A7": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 68.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 74.24
+                  },
+                  "H8": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 77.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 11.24
+                  },
+                  "G8": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 77.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 20.24
+                  },
+                  "F8": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 77.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 29.24
+                  },
+                  "E8": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 77.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 38.24
+                  },
+                  "D8": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 77.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 47.24
+                  },
+                  "C8": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 77.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 56.24
+                  },
+                  "B8": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 77.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 65.24
+                  },
+                  "A8": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 77.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 74.24
+                  },
+                  "H9": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 86.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 11.24
+                  },
+                  "G9": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 86.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 20.24
+                  },
+                  "F9": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 86.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 29.24
+                  },
+                  "E9": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 86.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 38.24
+                  },
+                  "D9": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 86.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 47.24
+                  },
+                  "C9": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 86.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 56.24
+                  },
+                  "B9": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 86.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 65.24
+                  },
+                  "A9": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 86.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 74.24
+                  },
+                  "H10": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 95.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 11.24
+                  },
+                  "G10": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 95.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 20.24
+                  },
+                  "F10": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 95.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 29.24
+                  },
+                  "E10": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 95.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 38.24
+                  },
+                  "D10": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 95.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 47.24
+                  },
+                  "C10": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 95.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 56.24
+                  },
+                  "B10": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 95.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 65.24
+                  },
+                  "A10": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 95.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 74.24
+                  },
+                  "H11": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 104.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 11.24
+                  },
+                  "G11": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 104.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 20.24
+                  },
+                  "F11": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 104.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 29.24
+                  },
+                  "E11": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 104.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 38.24
+                  },
+                  "D11": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 104.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 47.24
+                  },
+                  "C11": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 104.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 56.24
+                  },
+                  "B11": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 104.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 65.24
+                  },
+                  "A11": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 104.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 74.24
+                  },
+                  "H12": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 113.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 11.24
+                  },
+                  "G12": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 113.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 20.24
+                  },
+                  "F12": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 113.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 29.24
+                  },
+                  "E12": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 113.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 38.24
+                  },
+                  "D12": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 113.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 47.24
+                  },
+                  "C12": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 113.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 56.24
+                  },
+                  "B12": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 113.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 65.24
+                  },
+                  "A12": {
+                    "shape": "circular",
+                    "diameter": 6.858,
+                    "depth": 10.668,
+                    "totalLiquidVolume": 360,
+                    "x": 113.37,
+                    "z": 3.552,
+                    "geometryDefinitionId": "conicalWell",
+                    "y": 74.24
+                  }
+                },
+                "groups": [
+                  {
+                    "wells": [
+                      "A1",
+                      "B1",
+                      "C1",
+                      "D1",
+                      "E1",
+                      "F1",
+                      "G1",
+                      "H1",
+                      "A2",
+                      "B2",
+                      "C2",
+                      "D2",
+                      "E2",
+                      "F2",
+                      "G2",
+                      "H2",
+                      "A3",
+                      "B3",
+                      "C3",
+                      "D3",
+                      "E3",
+                      "F3",
+                      "G3",
+                      "H3",
+                      "A4",
+                      "B4",
+                      "C4",
+                      "D4",
+                      "E4",
+                      "F4",
+                      "G4",
+                      "H4",
+                      "A5",
+                      "B5",
+                      "C5",
+                      "D5",
+                      "E5",
+                      "F5",
+                      "G5",
+                      "H5",
+                      "A6",
+                      "B6",
+                      "C6",
+                      "D6",
+                      "E6",
+                      "F6",
+                      "G6",
+                      "H6",
+                      "A7",
+                      "B7",
+                      "C7",
+                      "D7",
+                      "E7",
+                      "F7",
+                      "G7",
+                      "H7",
+                      "A8",
+                      "B8",
+                      "C8",
+                      "D8",
+                      "E8",
+                      "F8",
+                      "G8",
+                      "H8",
+                      "A9",
+                      "B9",
+                      "C9",
+                      "D9",
+                      "E9",
+                      "F9",
+                      "G9",
+                      "H9",
+                      "A10",
+                      "B10",
+                      "C10",
+                      "D10",
+                      "E10",
+                      "F10",
+                      "G10",
+                      "H10",
+                      "A11",
+                      "B11",
+                      "C11",
+                      "D11",
+                      "E11",
+                      "F11",
+                      "G11",
+                      "H11",
+                      "A12",
+                      "B12",
+                      "C12",
+                      "D12",
+                      "E12",
+                      "F12",
+                      "G12",
+                      "H12"
+                    ],
+                    "metadata": {
+                      "wellBottomShape": "flat"
+                    }
+                  }
+                ],
+                "stackingOffsetWithLabware": {
+                  "opentrons_universal_flat_adapter": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 10.22
+                  },
+                  "opentrons_aluminum_flat_bottom_plate": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 5.45
+                  },
+                  "corning_96_wellplate_360ul_flat": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 1.11
+                  }
+                },
+                "stackingOffsetWithModule": {},
+                "allowedRoles": [],
+                "gripperOffsets": {},
+                "gripForce": 15.0,
+                "gripHeightFromLabwareBottom": 12.2,
+                "innerLabwareGeometry": {
+                  "conicalWell": {
+                    "sections": [
+                      {
+                        "shape": "conical",
+                        "bottomDiameter": 6.35,
+                        "topDiameter": 6.858,
+                        "topHeight": 10.668,
+                        "bottomHeight": 0.0,
+                        "xCount": 1,
+                        "yCount": 1
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "31ce724a-2551-5c1f-bce5-80a03e6a93e5",
+            "commandType": "loadLid",
+            "key": "624ac9096adea5491521306cfbad5783",
+            "status": "succeeded",
+            "params": {
+              "location": {
+                "labwareId": "a958aca1-6903-5655-a27c-18a4a29bc151"
+              },
+              "loadName": "corning_96_wellplate_360ul_lid",
+              "namespace": "opentrons",
+              "version": 2
+            },
+            "result": {
+              "labwareId": "ee5a909f-cb59-54b8-876f-14f860d4d2c3",
+              "locationSequence": [
+                {
+                  "kind": "onLabware",
+                  "labwareId": "a958aca1-6903-5655-a27c-18a4a29bc151",
+                  "lidId": "ee5a909f-cb59-54b8-876f-14f860d4d2c3"
+                },
+                {
+                  "kind": "onAddressableArea",
+                  "addressableAreaName": "B1"
+                },
+                {
+                  "kind": "onCutoutFixture",
+                  "possibleCutoutFixtureIds": [
+                    "singleLeftSlot"
+                  ],
+                  "cutoutId": "cutoutB1"
+                }
+              ],
+              "definition": {
+                "schemaVersion": 2,
+                "version": 2,
+                "namespace": "opentrons",
+                "metadata": {
+                  "displayName": "Corning 96 Wellplate 360ul Lid",
+                  "displayCategory": "lid",
+                  "displayVolumeUnits": "\u00b5L",
+                  "tags": []
+                },
+                "brand": {
+                  "brand": "Corning",
+                  "brandId": []
+                },
+                "parameters": {
+                  "format": "irregular",
+                  "quirks": [
+                    "stackingMaxFive"
+                  ],
+                  "isTiprack": false,
+                  "loadName": "corning_96_wellplate_360ul_lid",
+                  "isMagneticModuleCompatible": false
+                },
+                "cornerOffsetFromSlot": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "ordering": [],
+                "dimensions": {
+                  "yDimension": 85,
+                  "zDimension": 10,
+                  "xDimension": 127
+                },
+                "wells": {},
+                "groups": [
+                  {
+                    "wells": [],
+                    "metadata": {}
+                  }
+                ],
+                "stackingOffsetWithLabware": {
+                  "corning_96_wellplate_360ul_flat": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 6.5
+                  },
+                  "corning_96_wellplate_360ul_lid": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 1
+                  },
+                  "opentrons_flex_deck_riser": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 34
+                  },
+                  "protocol_engine_lid_stack_object": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "stackingOffsetWithModule": {
+                  "thermocyclerModuleV2": {
+                    "x": 0,
+                    "y": 0,
+                    "z": 0
+                  }
+                },
+                "allowedRoles": [
+                  "labware",
+                  "lid"
+                ],
+                "gripperOffsets": {
+                  "lidDisposalOffsets": {
+                    "pickUpOffset": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "dropOffset": {
+                      "x": 0,
+                      "y": 5.0,
+                      "z": 50.0
+                    }
+                  }
+                },
+                "gripForce": 10.0,
+                "gripHeightFromLabwareBottom": 7.0,
+                "stackLimit": 5,
+                "compatibleParentLabware": [
+                  "protocol_engine_lid_stack_object",
+                  "opentrons_flex_deck_riser",
+                  "corning_96_wellplate_360ul_flat",
+                  "corning_96_wellplate_360ul_lid"
+                ]
+              }
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [
+          {
+            "id": "a958aca1-6903-5655-a27c-18a4a29bc151",
+            "loadName": "corning_96_wellplate_360ul_flat",
+            "definitionUri": "opentrons/corning_96_wellplate_360ul_flat/5",
+            "location": {
+              "slotName": "B1"
+            },
+            "lid_id": "ee5a909f-cb59-54b8-876f-14f860d4d2c3"
+          },
+          {
+            "id": "ee5a909f-cb59-54b8-876f-14f860d4d2c3",
+            "loadName": "corning_96_wellplate_360ul_lid",
+            "definitionUri": "opentrons/corning_96_wellplate_360ul_lid/2",
+            "location": {
+              "labwareId": "a958aca1-6903-5655-a27c-18a4a29bc151"
+            }
+          }
+        ],
+        "pipettes": [],
+        "modules": [],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    },
+    {
+      "name": "stacker",
+      "sourceSha256": "b128f4895ee36a45375a12ee750612431b251563b6db9f9e41d32f1df7e6224f",
+      "analysis": {
+        "files": [
+          {
+            "name": "stacker.py",
+            "role": "main"
+          }
+        ],
+        "config": {
+          "protocolType": "python",
+          "apiVersion": [
+            2,
+            31
+          ]
+        },
+        "metadata": {},
+        "result": "ok",
+        "robotType": "OT-3 Standard",
+        "runTimeParameters": [],
+        "commands": [
+          {
+            "id": "57372342-c20b-510f-ba06-c436d8108b26",
+            "commandType": "home",
+            "key": "50c7ae73a4e3f7129874f39dfb514803",
+            "status": "succeeded",
+            "params": {},
+            "result": {},
+            "notes": [],
+            "commandAnnotationIds": []
+          },
+          {
+            "id": "ddcceaf6-c4d3-5b93-9103-6226e2a1dade",
+            "commandType": "loadModule",
+            "key": "8511b05ba5565bf0e6dcccd800e2ee23",
+            "status": "succeeded",
+            "params": {
+              "model": "flexStackerModuleV1",
+              "location": {
+                "slotName": "A3"
+              }
+            },
+            "result": {
+              "moduleId": "8d1af2c9-07ec-5663-986b-acb583857a64",
+              "model": "flexStackerModuleV1",
+              "serialNumber": "fake-serial-number-d909b5cd-9406-576f-ab95-b2e671d507da"
+            },
+            "notes": [],
+            "commandAnnotationIds": []
+          }
+        ],
+        "labware": [],
+        "pipettes": [],
+        "modules": [
+          {
+            "id": "8d1af2c9-07ec-5663-986b-acb583857a64",
+            "model": "flexStackerModuleV1",
+            "location": {
+              "slotName": "A3"
+            },
+            "serialNumber": "fake-serial-number-d909b5cd-9406-576f-ab95-b2e671d507da"
+          }
+        ],
+        "liquids": [],
+        "liquidClasses": [],
+        "errors": [],
+        "commandAnnotations": [],
+        "commandPreconditions": {
+          "isCameraUsed": false
+        },
+        "labwareOffsets": []
+      }
+    }
+  ]
+}

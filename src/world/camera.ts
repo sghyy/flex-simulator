@@ -506,6 +506,16 @@ export function viewController(
   }
   return {
     controls,
+    bookmark() {
+      const saved=capture(index)
+      const tool=beforeTool,glass=beforeScreen
+      return ()=>{
+        travel(saved.index,saved,true,saved.freeLook)
+        beforeTool=tool
+        beforeScreen=glass
+        return saved.index
+      }
+    },
     enter,
     returnToOperator,
     standAt,

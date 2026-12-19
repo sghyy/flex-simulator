@@ -641,8 +641,8 @@ export function makeHud(
     box(0, 0, 1024, 600, 24, '#ffffff')
     text(t('配置比较', 'Compare hardware'), 40, 43, 33, ink, 700, 'left')
     text(
-      t('此处单独比较预设和存档。运行协议请前往设备触摸屏。',
-        'Compare presets and saves here. Start protocols on the touchscreen.'),
+      t('比较当前硬件与已保存的配置。',
+        'Compare installed hardware and saved layouts.'),
       40, 87, 22, gray, 500, 'left', 810,
     )
     comparisons.length = 0
@@ -1009,6 +1009,12 @@ export function makeHud(
       const r = scrub, z = scale
       if (x/z < r.x - 8 || x/z > r.x+r.width+8 || y/z < r.y || y/z > r.y+r.height) return
       return (clientX:number) => Math.max(0, Math.min(1, (clientX/z-r.x)/r.width))
+    },
+    timelineRowAt(x:number,y:number) {
+      const list=scrub?.list, browser=current.playback?.current?.browser
+      if (!list || !browser || x/scale<list.x || x/scale>=list.x+list.width ||
+        y/scale<list.y || y/scale>=list.y+list.height) return
+      return list.height*scale/browser.capacity
     },
     setHover,
     wheel: (dy: number) => {

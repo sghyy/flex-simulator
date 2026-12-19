@@ -1,12 +1,13 @@
+import { createModuleView } from '../src/flex/playback/modulesView.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { Group, Mesh, MeshStandardMaterial, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { buildModule, moduleFiles } from '../src/flex/visual/modules.ts'
-import { createModuleTrack, createModuleView } from '../src/flex/playback/modules.ts'
+import { createModuleTrack } from '../src/flex/playback/modules.ts'
 
-const ref = JSON.parse(await readFile(new URL('reference/analyses.json', import.meta.url)))
+const ref = JSON.parse(await readFile(new URL('fixtures/analyses.json', import.meta.url)))
 const loader = new GLTFLoader().register(() => ({
   name: 'NO_TEXTURES', loadTexture: async () => null,
 }))

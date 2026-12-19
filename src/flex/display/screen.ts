@@ -11,8 +11,6 @@ import type { DeckControls } from './deck'
 import { instrumentLabel, messages, type DisplayLanguage, type Message } from './messages'
 import { modulePage, type ModuleControls } from './moduleControls'
 import { painter } from './protocolPaint'
-import { createProtocolPage } from './protocolPage'
-import type { ProtocolControls } from '../runtime/protocolView'
 
 const W = 1024
 const H = 600
@@ -94,18 +92,8 @@ export function createScreen(onChange: () => void) {
   let instrumentControls: InstrumentControls | undefined
   let instrumentMenu = false
   let modules: ModuleControls | undefined
-  let protocol: ProtocolControls | undefined
-  const protocolPage = createProtocolPage(ctx, refresh, () => {
-    show(NAME)
-    refresh()
-  }, {
-    pipettes: () => [instruments.Left, instruments.Right],
-    instruments: () => show('Instruments'),
-    camera: () => ({enabled:preferences.data.camera, recovery:preferences.data.recoveryImage, stream:preferences.data.live}),
-    capture,
-  })
   const settings = createRobotSettings(ctx, preferences, {
-    assembly:()=>controls?.assembly(), history:()=>protocol?.read().history ?? [],
+    assembly:()=>controls?.assembly(), history:()=>[],
   },refresh,capture,lang=>selectLanguage(lang),on=>device?.leds(on))
   let moduleIndex = 0
   let fromDeck: Tab = NAME
@@ -159,7 +147,6 @@ export function createScreen(onChange: () => void) {
 
   function show(target: View) {
     instrumentMenu = false
-    protocolPage.close()
     if (target !== 'Settings' || view !== 'Settings') settings.close()
     tipRemoval.close()
     feedback = undefined
@@ -221,39 +208,7 @@ export function createScreen(onChange: () => void) {
     label(caption, 512, 460, 28, MUTED, 400, 'center')
   }
 
-  function dashboard() {
-    // ODD shows the latest run of each distinct protocol, not all executions.
-    const data = protocol?.read()
-    const recent = data?.history[0]
-    if (!data || !recent) return emptyPage(false)
-    const zh = language === 'zh-CN'
-    const ui = painter(ctx, zh, 0)
-    const missing = data.rows.some((row) => !row.match && row.kind !== 'labware')
-    const unavailable = !data.supported
-    const color = unavailable ? '#b41a27' : missing ? '#825512' : '#03683e'
-    const status = unavailable ? (zh ? '无法运行' : 'Unavailable')
-      : missing ? (zh ? '缺少硬件' : 'Missing hardware')
-      : (zh ? '运行工作准备完成' : 'Ready to run')
-    ui.label(zh ? '再次运行' : 'Run again', 40, 138, 22, MUTED)
-    box(40, 168, 413, 392, unavailable ? '#f8c8c9' : missing ? '#ffe1a4' : GREEN, 16, () => {
-      if (protocol?.read().history[0]?.runId !== recent.runId) return
-      show('Protocols')
-      protocolPage.openRecord(recent)
-    })
-    ui.mark(79, 214, !missing && !unavailable, 30, color)
-    ui.label(status, 106, 214, 23, color, 600, 323)
-    ui.lines(data.title, 365, 32, 700, 5).forEach((line, i) =>
-      ui.label(line, 64, 278 + i * 42, 32, INK, 700, 365),
-    )
-    const ending = zh
-      ? {completed: '已完成', stopped: '已取消', failed: '失败'}
-      : {completed: 'Completed', stopped: 'Canceled', failed: 'Failed'}
-    const minutes = Math.max(0, Math.round((Date.now() - recent.endedAt) / 60000))
-    const unit = minutes >= 1440 ? 'day' : minutes >= 60 ? 'hour' : 'minute'
-    const elapsed = minutes < 1 ? (zh ? '不到 1 分钟前' : 'less than a minute ago') :
-      new Intl.RelativeTimeFormat(language).format(-Math.floor(minutes / (unit === 'day' ? 1440 : unit === 'hour' ? 60 : 1)), unit)
-    ui.label(ending[recent.result] + ' ' + elapsed, 64, 522, 22, MUTED, 400, 365)
-  }
+  function dashboard() { emptyPage(false) }
 
   function hasCombinedMount() {
     return /96[- ]channel/i.test(instruments.Left ?? '')
@@ -542,11 +497,8 @@ export function createScreen(onChange: () => void) {
     } else if (isMount(view)) {
       instrumentDetail(view)
     } else if (view === 'Protocols') {
-      hits.push(...protocolPage.paint(protocol, language === 'zh-CN', (locked = false) => {
-        navigation()
-        if (!protocol) emptyPage(true)
-        if (locked) hits.length = 0
-      }))
+      navigation()
+      emptyPage(true)
     } else {
       navigation()
       if (view === 'Instruments') mounts()
@@ -607,12 +559,6 @@ export function createScreen(onChange: () => void) {
   function pressKey() {
     const page = [showroom, view, overlay, language, wizard?.step, instrumentMenu, moduleIndex,
       view==='Settings'?settings.key():null,tipRemoval.current, power,command,feedback]
-    if (protocol && (view === 'Protocols' || view === NAME)) {
-      const data = protocol.read()
-      return JSON.stringify([...page, protocolPage.key, data.id, data.runId, data.phase, data.busy,
-        data.ready, data.strategy, data.history[0]?.runId])
-    }
-    if (view === 'Protocols') return JSON.stringify([...page, protocolPage.key])
     return JSON.stringify(page)
   }
   function hitAt(x: number, y: number) {
@@ -651,22 +597,8 @@ export function createScreen(onChange: () => void) {
       return language
     },
     setLanguage,
-    tickProtocol() {
-      protocol?.tick?.()
-    },
-    bindProtocol(controls?: ProtocolControls) {
-      protocolPage.close()
-      protocol = controls
-      refreshProtocol()
-    },
     refreshProtocol,
     refreshRunSetup: refreshProtocol,
-    get waitingKey() {
-      return !showroom && view === 'Protocols' ? protocol?.waitingKey : undefined
-    },
-    get protocolActive() {
-      return !showroom && view === 'Protocols'
-    },
     get pressKey() {
       return pressKey()
     },
@@ -752,18 +684,10 @@ export function createScreen(onChange: () => void) {
         refresh()
       }
     },
-    swipe(dx: number) {
-      if (showroom || power || feedback || overlay || view !== 'Protocols' || !protocol || !Number.isFinite(dx)) return
-      resetSleep()
-      if (protocolPage.swipe(dx)) refresh()
-    },
+    swipe(_dx: number) {},
     scroll(deltaY: number) {
       if (showroom || power || feedback || overlay || !Number.isFinite(deltaY)) return
       resetSleep()
-      if (view === 'Protocols') {
-        if (protocolPage.scroll(deltaY)) refresh()
-        return
-      }
       if (view === 'Deck') {
         if (editor.scroll(deltaY)) refresh()
         return

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {makeRecording, readRecording} from '../src/flex/playback/timeline.ts'
 import {PlaybackClock} from '../src/flex/playback/clock.ts'
-import records from './reference/analyses.json' with {type:'json'}
+import records from './fixtures/analyses.json' with {type:'json'}
 
 const fixture=name=>structuredClone(records.cases.find(c=>c.name===name).analysis)
 const event=(commandType,params={})=>({commandType,params,result:{},status:'succeeded'})

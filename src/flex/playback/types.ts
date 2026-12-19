@@ -1,5 +1,3 @@
-import type { buildMachine } from '../visual/machine.ts'
-
 /** A recorded step. Coordinates and identifiers remain in their original analysis space. */
 export type AnalysisCommand = {
   index: number
@@ -11,5 +9,3 @@ export type AnalysisCommand = {
   error?: Record<string, any>
   key?: string
 }
-
-export type PlaybackMachine = ReturnType<typeof buildMachine>

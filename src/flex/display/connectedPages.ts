@@ -1,5 +1,5 @@
 import { rows, usbPort, type Assembly } from '../runtime/assembly.ts'
-import type { ProtocolRecord } from '../runtime/protocolView.ts'
+import type { ProtocolRecord } from './connectedFiles.ts'
 import { BLUE, INK, LIGHT_RED, MUTED, PALE, PANEL, RED, WHITE, type Painter } from './protocolPaint.ts'
 import { createPanelKeyboard } from './connectedKeyboard.ts'
 import { createFileManager } from './connectedFiles.ts'

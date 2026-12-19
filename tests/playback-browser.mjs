@@ -3,7 +3,7 @@ import {mkdirSync, writeFileSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {chromium} from 'playwright-core'
 import {createServer} from 'vite'
-import records from './reference/analyses.json' with {type:'json'}
+import records from './fixtures/analyses.json' with {type:'json'}
 
 const out=process.env.FLEX_REPLAY_CAPTURE
 if(out)mkdirSync(out,{recursive:true})
@@ -35,7 +35,7 @@ try{
   const file=(analysis,name='scene')=>({name:name+'.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(analysis))})
   const ref=n=>records.cases.find(x=>x.name===n).analysis
   const state=()=>page.evaluate(()=>({
-    original:flexDebug.flex.assembly===flexDebug.state,revision:flexDebug.flex.engine.revision,
+    original:flexDebug.device.assembly===flexDebug.state,revision:flexDebug.device.revision,
     ids:[...flexDebug.machine.installed.keys()].sort(),stored:localStorage.getItem('flex-simulator.10.1.0.layout')
   }))
   const open=async analysis=>{

@@ -9,7 +9,6 @@ import { create, fixtures, labwareSlot, options, parentOf, primary,
 import { completeFixture } from '../runtime/sharedFixtures.ts'
 import { carryShape } from '../motion/obstacles.ts'
 import type { AnalysisCommand } from './types.ts'
-export { createLayoutView } from './layoutView.ts'
 
 type Data = Record<string, any>
 export type Placement = { slot?: string; parentId?: string; position: PointMm; offDeck: boolean; offsetId?: string }

@@ -3,7 +3,7 @@ import geometry from '../../../data/kinematics/anchors.json' with { type: 'json'
 import { projectJoint } from '../visual/jointProjection.ts'
 import type { ReplayLayout } from './layout.ts'
 import type { ModulePose, ModuleTrack } from './modules.ts'
-import type { PlaybackMachine } from './types.ts'
+import type { PlaybackMachine } from './viewTypes.ts'
 
 // motion.apply can reparent this object or restore its resting position between
 // any two samples. Undo only the last displacement this projection still owns.

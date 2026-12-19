@@ -1,3 +1,6 @@
+import { createLayoutView } from '../src/flex/playback/layoutView.ts'
+import { createModuleView } from '../src/flex/playback/modulesView.ts'
+import { createMotionView } from '../src/flex/playback/motionView.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -6,9 +9,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import hw from '../src/flex/data/hardware.ts'
 import { buildModule, moduleFiles } from '../src/flex/visual/modules.ts'
 import { makeRecording } from '../src/flex/playback/timeline.ts'
-import { createLayoutView } from '../src/flex/playback/layout.ts'
-import { createMotionView } from '../src/flex/playback/motion.ts'
-import { createModuleView } from '../src/flex/playback/modules.ts'
 
 const world = node => node.getWorldPosition(new Vector3())
 const near = (a,b) => assert.ok(a.distanceTo(b)<1e-7, a.toArray()+' != '+b.toArray())

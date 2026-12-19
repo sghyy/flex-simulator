@@ -2,7 +2,6 @@ import { t } from '../../i18n.ts'
 import type { ReplayLayout } from './layout.ts'
 import type { AnalysisCommand } from './types.ts'
 
-export { createModuleView } from './modulesView.ts'
 
 type Key = { at: number }
 type Joint = Key & { from: number; to: number; duration: number }

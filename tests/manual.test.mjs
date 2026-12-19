@@ -4,10 +4,10 @@ import { Group, PerspectiveCamera, Vector3 } from 'three'
 import { manualAction, driverFrame, grip, marker } from '../src/flex/visual/manualAction.ts'
 import { deckHands } from '../src/flex/visual/deckHands.ts'
 import { manualSequence, operatorControls } from '../src/manualSequence.ts'
-import { Flex } from '../src/flex/api/flex.ts'
+import { createDevice } from '../src/app/device.ts'
 
 const point = new Vector3(0.232, -0.055, 0.083)
-function setup(engine) {
+function setup(scene) {
   const state = { paused: false, changed: 0, station: null, door: 0, enabled: true, releases: 0 }
   const manual = manualAction(
     (t) => (state.door = t),
@@ -31,7 +31,7 @@ function setup(engine) {
     () => state.enabled,
     () => state.paused,
     undefined,
-    engine && operatorControls(manual, engine).setDoor,
+    scene && operatorControls(manual, scene).setDoor,
   )
   manual.release = () => state.releases++
   function settle() {
@@ -41,20 +41,24 @@ function setup(engine) {
 }
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 test('Maintenance starts from the committed axes and returns home without changing the window', () => {
-  const { engine } = new Flex()
-  const { manual } = setup(engine)
-  const operator = operatorControls(manual, engine)
-  const pose = { x: -125, y: -88, left: 0, right: 0, extension: -46 }
-  engine.observe(1, pose)
+  const { scene } = createDevice({})
+  const { manual } = setup(scene)
+  const operator = operatorControls(manual, scene)
+  operator.setDoor(true)
+  operator.begin()
+  const move = operator.plan('front', false)
+  const pose = move.path.end
+  move.commit()
+  operator.end()
   assert.deepEqual(operator.maintenanceStart(), pose)
   operator.maintenanceHome()
   assert.deepEqual(operator.maintenanceStart(), { x: 0, y: 0, left: 0, right: 0, extension: 0 })
-  assert.equal(engine.motion.door, 1)
+  assert.equal(scene.motion.door, 1)
 })
 test('Manual and temporary installation windows commit endpoints, never sampled poses', () => {
-  const { engine } = new Flex()
-  const { manual, sequence, settle } = setup(engine)
-  const operator = operatorControls(manual, engine)
+  const { scene } = createDevice({})
+  const { manual, sequence, settle } = setup(scene)
+  const operator = operatorControls(manual, scene)
   let ms = 0
   const tick = (count, paused = false) => {
     for (let i = 0; i < count; i++) manual.tick(ms += 100, paused)
@@ -63,10 +67,10 @@ test('Manual and temporary installation windows commit endpoints, never sampled 
   tick(9)
   assert.ok(manual.openness > 0 && manual.openness < 1)
   tick(30, true)
-  assert.equal(engine.motion.door, 0)
-  assert.equal(engine.history.length, 0)
+  assert.equal(scene.motion.door, 0)
+  assert.equal(scene.session.kind, 'manual')
   tick(30)
-  assert.equal(engine.motion.door, 1)
+  assert.equal(scene.motion.door, 1)
   operator.setDoor(false)
   sequence.begin(false)
   sequence.show(undefined, 'instrument')
@@ -76,20 +80,18 @@ test('Manual and temporary installation windows commit endpoints, never sampled 
   sequence.finish(false)
   tick(30)
   assert.equal(manual.openness, 0)
-  assert.equal(engine.motion.door, 0)
-  assert.equal(engine.history.length, 2, 'Cancelled sweep must not publish a late endpoint')
+  assert.equal(scene.motion.door, 0)
+  assert.equal(scene.session, undefined, 'Cancelled sweep must release its lease')
   sequence.begin(false)
   sequence.skip()
-  assert.equal(engine.motion.door, 1)
+  assert.equal(scene.motion.door, 1)
   sequence.finish(false)
-  assert.equal(engine.motion.door, 0)
+  assert.equal(scene.motion.door, 0)
   sequence.begin(true)
-  assert.equal(engine.motion.door, 1)
+  assert.equal(scene.motion.door, 1)
   sequence.finish(true)
-  assert.equal(engine.motion.door, 1)
-  assert.deepEqual(engine.history.map(row => row.commandType), [
-    'simulator/openDoor', 'simulator/closeDoor', 'simulator/openDoor', 'simulator/closeDoor', 'simulator/openDoor',
-  ])
+  assert.equal(scene.motion.door, 1)
+  assert.equal(scene.session, undefined)
 })
 test('Both grips stay on a supported part during a cable or pin hand-off and user wait', () => {
   for (const [kind, id, style] of [

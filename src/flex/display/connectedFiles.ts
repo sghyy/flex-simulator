@@ -1,4 +1,4 @@
-import type { ProtocolRecord } from '../runtime/protocolView.ts'
+export type ProtocolRecord = {runId:string; title:string; startedAt:number; result:'completed'|'failed'|'stopped'}
 import {
   BLUE, DARK_GREEN, GREEN, INK, LIGHT_RED, MUTED, PANEL, RED, WHITE, stamp, type Painter,
 } from './protocolPaint.ts'

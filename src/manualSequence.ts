@@ -2,19 +2,19 @@ import type { OperatorGuide } from './world/installationCamera'
 import type { WorkStation } from './world/workPositions'
 import type { PartsTransfer } from './world/partsTransfer'
 import { marker, type HandFrame, type ManualAction, type ActionPrompt } from './flex/visual/manualAction.ts'
-import type { Engine } from './flex/engine/engine'
+import type { SceneController } from './flex/runtime/scene'
 import { OperatorSession } from './flex/sessions/operator.ts'
 
 // The user can start a job only while the device is idle. An existing job
 // owns its intermediate door movements, including restoration on cancellation.
-export function operatorControls(manual: ManualAction, engine: Engine, session = new OperatorSession(engine)) {
+export function operatorControls(manual: ManualAction, scene: SceneController, session = new OperatorSession(scene)) {
   return {
-    canStart: () => !engine.blocked,
+    canStart: () => !scene.blocked,
     begin: () => session.begin(),
     plan: session.plan.bind(session),
     end: () => session.end(),
     maintenanceStart() {
-      const { x, y, left, right, extension } = engine.motion
+      const { x, y, left, right, extension } = scene.motion
       return { x, y, left, right, extension }
     },
     maintenanceHome() {

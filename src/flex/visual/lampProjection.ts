@@ -1,11 +1,7 @@
-import type { StatusBarAnimation } from '../state/deviceState.ts'
+type StatusBarAnimation = 'idle' | 'confirm' | 'updating' | 'disco' | 'off'
+type LampMode = 'running'|'paused'|'waiting'
 import type { MeshStandardMaterial } from 'three'
-import type { RunStatus } from '../runner/runSession.ts'
-
-// Only the active foreground run owns the strip. The most recent, completed
-// RunSession can remain accessible after leaving the summary. Keep paused
-// output steady, without forcing animation frames for an otherwise idle view.
-function stripState(status?: RunStatus) {
+function stripState(status?: LampMode) {
   if (status === 'running') return 'running'
   if (status === 'waiting' || status === 'paused') return 'paused'
   return 'idle'
@@ -17,7 +13,7 @@ export function createLampProjection(invalidate: () => void) {
   const strip = new Set<MeshStandardMaterial>()
   let rails = true, enabled = true
   let state: string = stripState()
-  let activeRun: RunStatus | undefined
+  let activeRun: LampMode | undefined
   let transient:string | undefined
   let lastRequest = -1
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -60,7 +56,7 @@ export function createLampProjection(invalidate: () => void) {
     strip.forEach(paintStrip)
     invalidate()
   }
-  function sync(on: boolean, run?: RunStatus, request: StatusBarAnimation = 'idle', revision = 0) {
+  function sync(on: boolean, run?: LampMode, request: StatusBarAnimation = 'idle', revision = 0) {
     activeRun = run
     // A short visual acknowledgement, using only the palette exported in the GLB.
     // Rendering one more frame must never restart a transient.

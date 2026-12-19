@@ -8,7 +8,6 @@ import { addressOrigin, placementFor, type Placement, type ReplayLayout } from '
 import { displayTips, rackIndex, stageOrigin, toolGeometry, updateVacancies, type Side, type TipGroup, type Vacancies } from './motionTips.ts'
 import type { AnalysisCommand } from './types.ts'
 
-export { createMotionView } from './motionView.ts'
 
 const [closed, open] = model.parts.grip.joints.jaws.rangeMm
 const axes = { x: 'x', y: 'y', leftZ: 'left', rightZ: 'right', extensionZ: 'extension' } as const

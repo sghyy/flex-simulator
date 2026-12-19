@@ -2,7 +2,7 @@ import catalog from '../../../data/definitions/hardware.json' with { type: 'json
 import geometry from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import { deck, parentOf, reservedBy, usbPort, type Assembly } from './assembly.ts'
 import { home, type RigPose } from '../motion/gantry.ts'
-import { SpatialIndex, type Labware } from './spatial.ts'
+
 
 type Joint = Readonly<{ kind: string; axis?: string; rangeMm?: readonly number[]; clips?: readonly string[] }>
 type Registration = {
@@ -128,9 +128,6 @@ export class Device {
   get children(): Device[] {
     return this.tree.children(this)
   }
-  get labware(): Labware | null | undefined {
-    return this.tree.spatial.labware(this)
-  }
   get usbPort() {
     const slot = this.mount
     return this.part === 'magnetic' ? undefined : usbPort(this.tree.assembly, slot)
@@ -145,7 +142,6 @@ export type DeviceFactory = (tree: Devices, id: string, part: string) => Device
 // Views are keyed by instance ID, never by slot or by model. Replacing an
 // object (even at the same address) invalidates all handles to the old one.
 export class Devices {
-  readonly spatial = new SpatialIndex(this)
   private poseSource: () => RigPose = () => home
   setPoseSource(source: () => RigPose) {
     this.poseSource = source
@@ -200,7 +196,6 @@ export class Devices {
     this.states = states
     this.blocks = blocks
     this.current = next
-    this.spatial.reconcile()
   }
   stateOf(obj: Device) {
     const value = this.states.get(obj)

@@ -63,11 +63,11 @@ export function commands(
     update()
   }
   let ticket = 0
-  const { engine } = runtime.flex
+  const { scene: device } = runtime
   function cancel() {
     // A menu dismissal is never a request to stop a run or resume a paused one.
-    if (engine.reserved) return
-    if (engine.busy) engine.cancel()
+    if (s.playback?.active) return
+    if (device.busy) device.cancel()
     if (s.busy) {
       ticket++
       machine.cancel()
@@ -91,30 +91,13 @@ export function commands(
   function snapshot(): Snapshot {
     return { state: s.state, stock: s.stock }
   }
-  // The engine has already committed and reparented the payload. Never replay
-  // a transfer as a UI edit. A contiguous batch from one run is one undo step.
-  let batch: { run: string; last: Assembly } | undefined
-  runtime.onMove((old, next) => {
-    if (old === next) return
-    const run = engine.reserved ? runtime.flex.runSession?.id : undefined
-    if (!run || batch?.run !== run || batch.last !== old) remember(history, { state: old, stock: s.stock })
-    batch = run ? { run, last: next } : undefined
-    priorSetup = undefined
-    future.length = 0
-    s.canUndo = true
-    s.canRedo = false
-    s.selected = s.tray = null
-    s.moving = false
-    s.pending = s.group = undefined
-    s.page = 0
-  })
   async function apply(command: Change | 'undo' | 'redo' | StockCommand | RunLayout, guided = false) {
     // A wizard may commit its own final edit through the same transaction as
     // undo, quick setup and stock changes. Nothing else bypasses its lock.
-    if (s.busy || s.switching || engine.reserved || engine.busy || s.state !== runtime.flex.assembly) return
+    if (s.busy || s.switching || s.playback?.active || device.busy || s.state !== device.assembly) return
     if (s.installation) {
       if (!guided || typeof command === 'string' || !('expected' in command) || command.expected !== s.state) return
-    } else if (engine.blocked || (guided && typeof command !== 'string' && 'expected' in command)) return
+    } else if (device.blocked || (guided && typeof command !== 'string' && 'expected' in command)) return
     if (
       !guided &&
       s.environment === 'lab' &&
@@ -127,7 +110,7 @@ export function commands(
     let prepared: Awaited<ReturnType<Bench['prepare']>> | undefined
     try {
       const previous = snapshot()
-      const revision = engine.revision
+      const revision = device.revision
       let result: Snapshot | undefined
       let validated = false
       if (command === 'undo' || command === 'redo') result = (command === 'undo' ? history : future).at(-1)
@@ -142,12 +125,12 @@ export function commands(
         command.kind === 'install' ||
         command.kind === 'replace'
       ) {
-        result = { ...previous, state: runtime.flex.prepare(command) }
+        result = { ...previous, state: device.prepare(command) }
         validated = true
       } else result = transact(previous, s.environment, command)
       if (!result || (result.state === previous.state && result.stock === previous.stock)) return
       const next = result.state
-      if (!validated && next !== previous.state) engine.validateAssembly(next)
+      if (!validated && next !== previous.state) device.validateAssembly(next)
       // Idle fixture edits have no wizard. They must acquire an ordinary
       // configuration lease. An expired wizard above cannot take this route.
       edit = runtime.operator.prepare(next, guided && !!s.installation)
@@ -155,17 +138,16 @@ export function commands(
       machine.screen.refreshRunSetup()
       update()
       prepared = await bench.prepare(result, s.environment)
-      if (id !== ticket || engine.reserved || engine.busy || engine.revision !== revision ||
+      if (id !== ticket || s.playback?.active || device.busy || device.revision !== revision ||
           s.state !== previous.state || s.stock !== previous.stock) return
       const projectModel = next !== previous.state ? await machine.prepareAssembly(next) : undefined
       if (projectModel === false || id !== ticket || s.state !== previous.state || s.stock !== previous.stock) return
       edit.commit()
-      s.state = runtime.flex.assembly
+      s.state = device.assembly
       projectModel?.()
       prepared.commit()
       prepared = undefined
       s.stock = result.stock
-      batch = undefined
       if (command === 'undo') {
         history.pop()
         remember(future, previous)
@@ -231,12 +213,10 @@ export function commands(
       }
     }
   }
-  runtime.flex.bindLayoutCommit(async (initial, next) =>
-    (await apply({ kind: 'runSetup', initial, next })) === true,
-  )
   const canUndoSetup = () => !!priorSetup && history.at(-1) === priorSetup
   const undoSetup = async () => canUndoSetup() && (await apply('undo')) === true
-  const setup = runSetupControls(runtime.flex, {
+  const setup = runSetupControls(device, {
+    replace: async(initial,next)=>(await apply({kind:'runSetup',initial,next}))===true,
     language: locale,
     refresh: () => {
       if (s.settingsPage === 'compare') update()
@@ -248,7 +228,7 @@ export function commands(
 
   function file(action: 'save' | 'load' | 'export' | 'import') {
     if (s.busy || s.switching || s.environment !== 'show' ||
-        (engine.reserved && (action === 'load' || action === 'import'))) return
+        (s.playback?.active && (action === 'load' || action === 'import'))) return
     try {
       if (action === 'save') {
         localStorage.setItem(storage, saveSnapshot(snapshot()))
@@ -294,7 +274,7 @@ export function commands(
     }
   }
   function tray(value: Tray | null) {
-    if (s.switching || (engine.reserved && value)) return
+    if (s.switching || (s.playback?.active && value)) return
     cancel()
     s.selected = null
     s.settingsPage = null
@@ -306,10 +286,10 @@ export function commands(
   const zones = { show: false, lab: false }
   return {
     get protocolActive() {
-      return machine.screen.protocolActive && engine.reserved
+      return !!s.playback?.active
     },
     get deviceBusy() {
-      return engine.busy || engine.reserved
+      return device.busy || !!s.playback?.active
     },
     announce,
     setRunTarget: setup.setRunTarget,
@@ -346,7 +326,7 @@ export function commands(
       update()
     },
     async environment(id, focusScreen = false) {
-      if (s.switching || s.busy || engine.reserved || machine.manual.busy || id === s.environment) return
+      if (s.switching || s.busy || s.playback?.active || machine.manual.busy || id === s.environment) return
       if (s.installation || machine.screen.instrumentStep) {
         announce(t('请先完成或退出安装向导', 'Finish or exit the wizard first'))
         return
@@ -402,7 +382,7 @@ export function commands(
     },
     camera(i) {
       if (s.switching || s.installation || s.wizard || handwork()?.busy) return
-      if (engine.reserved && i >= benchCamera) return
+      if (s.playback?.active && i >= benchCamera) return
       if (i === 3 && s.environment === 'lab' && handwork()?.allowGlass() === false) return
       if (i >= benchCamera) mouse.release()
       if (s.settingsPage === 'workbench') s.settingsPage = null
@@ -431,7 +411,7 @@ export function commands(
       update()
     },
     config(slot) {
-      if (s.switching || (slot && (s.environment !== 'show' || engine.reserved))) return
+      if (s.switching || (slot && (s.environment !== 'show' || s.playback?.active))) return
       s.settingsPage = null
       if (slot && s.moving && s.selected) {
         void apply({ kind: 'move', from: s.selected, to: destination(s.state, s.selected, slot) ?? slot })
@@ -443,20 +423,20 @@ export function commands(
       update()
     },
     door() {
-      if (!engine.reserved) handwork()?.door()
+      if (!s.playback?.active) handwork()?.door()
     },
     preset(name) {
       if (s.environment !== 'show') return
       void apply({ kind: 'preset', name })
     },
     stage(part) {
-      if (!s.selected || s.busy || engine.reserved) return
+      if (!s.selected || s.busy || s.playback?.active) return
       s.pending = part === s.state[s.selected]?.part ? undefined : part
       s.message = ''
       update()
     },
     move() {
-      if (engine.reserved) return
+      if (s.playback?.active) return
       s.moving = true
       s.message = ''
       update()
@@ -498,7 +478,8 @@ export function listen(
   hud.walking.bind(view.stick)
   let scrub: {id:number; fraction:(x:number)=>number; resume:boolean} | undefined
   function endScrub() {
-    if (scrub?.resume && s.playback?.current && !s.playback.current.clock.ended) s.playback.toggle()
+    s.playback?.hint()
+    if (scrub?.resume && !document.hidden && s.playback?.current && !s.playback.current.clock.ended) s.playback.toggle()
     scrub = undefined
   }
   const spot = (e: MouseEvent) =>
@@ -585,6 +566,7 @@ export function listen(
   }
   type Gesture = ReturnType<typeof glassGesture>
   let press: {
+    rowHeight?: number
     id: number
     x: number
     y: number
@@ -683,13 +665,14 @@ export function listen(
       }
       if (s.switching || s.playback?.loading || scrub) return block(e)
       if (s.playback?.active && !press && e.button === 0) {
+        if (s.playback.searching) canvas.focus({preventScroll:true})
         const fraction = hud.scrubAt(e.clientX,e.clientY)
         if (fraction) {
           block(e)
           const resume = !!s.playback.current?.clock.playing
           scrub = { id:e.pointerId, fraction, resume }
           if (resume) s.playback.toggle()
-          s.playback.seek(fraction(e.clientX))
+          s.playback.seek(fraction(e.clientX),true)
           canvas.setPointerCapture(e.pointerId)
           return
         }
@@ -715,6 +698,7 @@ export function listen(
       // turns the camera. At reading distance the list owns the gesture.
       const scroll = screen && (e.pointerType !== 'touch' || glassInput.readable)
       press = {
+        rowHeight: s.playback?.active ? hud.timelineRowAt(e.clientX,e.clientY) : undefined,
         id: e.pointerId,
         x: e.clientX,
         y: e.clientY,
@@ -740,14 +724,16 @@ export function listen(
       if (mouse.owns()) return
       if (scrub?.id === e.pointerId) {
         block(e)
-        s.playback?.seek(scrub.fraction(e.clientX))
+        s.playback?.seek(scrub.fraction(e.clientX),true)
         return
       }
       if (!press) {
         const item = hud.hit(e.clientX, e.clientY)
         if (s.playback?.active) {
           hud.setHover(item?.title ?? '')
-          canvas.style.cursor = hud.scrubAt(e.clientX,e.clientY) ? 'ew-resize' : item?.title ? 'pointer' : 'grab'
+          const fraction=hud.scrubAt(e.clientX,e.clientY)
+          if (e.pointerType==='mouse') s.playback.hint(fraction?.(e.clientX))
+          canvas.style.cursor = fraction ? 'ew-resize' : item?.title ? 'pointer' : 'grab'
           return
         }
         hud.setHover(item?.title ?? '')
@@ -767,6 +753,15 @@ export function listen(
       if (e.pointerId !== press.id) return
       const p = press
       if (Math.hypot(p.x - e.clientX, p.y - e.clientY) > 5) p.drag = true
+      if (p.rowHeight && p.drag && s.playback?.active) {
+        const n=Math.trunc((p.y-e.clientY)/p.rowHeight)
+        if (n) {
+          s.playback.scroll(n)
+          p.y-=n*p.rowHeight
+        }
+        block(e)
+        return
+      }
       if (work.inspecting && p.drag && p.button === undefined) {
         work.rotate(e.clientX - p.x, e.clientY - p.y)
         p.x = e.clientX
@@ -859,6 +854,7 @@ export function listen(
   canvas.addEventListener('pointercancel', clearPress, true)
   canvas.addEventListener('lostpointercapture', clearPress, true)
   canvas.addEventListener('pointerleave', () => {
+    if (!scrub) s.playback?.hint()
     hud.setHover('')
     work.hover(false)
   })
@@ -885,6 +881,11 @@ export function listen(
     'wheel',
     (e) => {
       if (s.playback?.active) {
+        const height=hud.timelineRowAt(e.clientX,e.clientY)
+        if (height && e.deltaY) {
+          const amount=e.deltaMode===0?e.deltaY/height:e.deltaY
+          s.playback.scroll(Math.round(amount)||Math.sign(e.deltaY))
+        }
         if (s.environment === 'lab' || hud.hit(e.clientX,e.clientY)) block(e)
         return
       }
@@ -921,7 +922,13 @@ export function listen(
     if (player?.active) {
       if (e.ctrlKey || e.altKey || e.metaKey || player.loading || scrub) return
       if (e.target instanceof HTMLButtonElement && (e.key === ' ' || e.key === 'Enter')) return
-      if (e.key === 'Escape') void player.close()
+      if (e.key === 'Escape' && player.current?.browser.open) player.browse()
+      else if (e.key === 'Escape') void player.close()
+      else if (e.key === '/') player.find()
+      else if ((e.key==='PageUp'||e.key==='PageDown') && player.current?.browser.open)
+        player.scroll(player.current.browser.capacity*(e.key==='PageDown'?1:-1))
+      else if (e.shiftKey && (e.key==='ArrowLeft'||e.key==='ArrowRight'))
+        player.adjacent('segments',e.key==='ArrowRight'?1:-1)
       else if (e.key === ' ') { if (!e.repeat) player.toggle() }
       else if (e.key === 'ArrowLeft') player.step(-1)
       else if (e.key === 'ArrowRight') player.step(1)

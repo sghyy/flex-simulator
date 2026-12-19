@@ -1,10 +1,10 @@
+import { createLayoutView } from '../src/flex/playback/layoutView.ts'
+import { createMotionView } from '../src/flex/playback/motionView.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Group, Vector3 } from 'three'
-import records from './reference/analyses.json' with {type:'json'}
+import records from './fixtures/analyses.json' with {type:'json'}
 import { makeRecording } from '../src/flex/playback/timeline.ts'
-import { createLayoutView } from '../src/flex/playback/layout.ts'
-import { createMotionView } from '../src/flex/playback/motion.ts'
 import { PlaybackClock } from '../src/flex/playback/clock.ts'
 
 // Empty display objects. No protocol source and no dependency on the analyzer.

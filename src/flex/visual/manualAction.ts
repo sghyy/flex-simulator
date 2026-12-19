@@ -1,3 +1,4 @@
+import { doorMotion } from '../motion/controls.ts'
 import { MathUtils, Quaternion, Vector3, type Object3D, type PerspectiveCamera } from 'three'
 
 export type Grip = {
@@ -89,7 +90,7 @@ export function manualAction(
 ) {
   let openness = 0
   let sweep: {
-    from: number; to: number; elapsed: number; duration: number
+    from: number; to: number; elapsed: number; duration: number; action: ReturnType<typeof doorMotion>
     initial: number; prepare: number; release: number
     complete?: () => void
   } | undefined
@@ -129,8 +130,9 @@ export function manualAction(
       // The lift assist carries the upper arc. At the bottom, wait for
       // both hands before lifting, and for the sill before letting go.
       const prepare = range ? Math.max(0, inReach(openness) - initial) * 360 : 0
-      const duration = range ? Math.max(320, range * 1950) : 0
-      sweep = { from: openness, to: end, elapsed: 0, duration, initial, prepare, release: open ? 0 : 340, complete }
+      const action = doorMotion(openness,end)
+      const duration = action.duration
+      sweep = { action, from: openness, to: end, elapsed: 0, duration, initial, prepare, release: open ? 0 : 340, complete }
       last = undefined
     }
     invalidate()
@@ -140,8 +142,7 @@ export function manualAction(
     if (!paused) {
       sweep.elapsed += last === undefined ? 0 : MathUtils.clamp(now - last, 0, 120)
       const moving = sweep.elapsed - sweep.prepare
-      const fraction = sweep.duration ? MathUtils.smoothstep(moving, 0, sweep.duration) : 1
-      openness = MathUtils.lerp(sweep.from, sweep.to, fraction)
+      openness = sweep.action.sample(moving)
       const done = moving >= sweep.duration + sweep.release
       const complete = done ? sweep.complete : undefined
       if (done) {
