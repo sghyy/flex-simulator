@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {mkdirSync} from 'node:fs'
+import {mkdirSync,readFileSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {chromium} from 'playwright-core'
 import {createServer} from 'vite'
@@ -55,6 +55,22 @@ try {
   const base=await page.evaluate(()=>flexDebug.device.revision)
   await open()
   await shot('timeline')
+  await click('回放报告')
+  await locate('关闭报告')
+  const [download]=await Promise.all([page.waitForEvent('download'),click('导出回放报告')])
+  assert.equal(download.suggestedFilename(),'Flex-Replay-Report.json')
+  const exported=JSON.parse(readFileSync(await download.path(),'utf8'))
+  assert.equal(exported.format,'flex-replay-report/1')
+  assert.equal(exported.playable,film.commands.length)
+  assert.equal(exported.unvisited,0)
+  assert.equal(exported.commands,undefined)
+  assert.equal((await inspect()).ms,0)
+  await page.keyboard.press('Escape')
+  assert.equal(await page.evaluate(()=>!!flexDebug.playback.report),false)
+  await page.keyboard.press('i')
+  await click('查看仅事件记录')
+  assert.equal((await inspect()).query,'mode:marker')
+  await click('关闭索引')
   await click('展开事件组')
   const group=await inspect()
   assert.ok(group.group>1 && group.group===group.rows)
@@ -98,6 +114,8 @@ try {
   assert.equal((await inspect()).ms,clipStart)
   await page.setViewportSize({width:390,height:844})
   await stable()
+  await tap('回放报告')
+  await tap('关闭报告')
   await tap('回放索引')
   await shot('portrait')
   const item=await locate('跳至')
@@ -119,6 +137,8 @@ try {
   assert.equal(await page.evaluate(()=>flexDebug.playback.tooltip),undefined)
   await page.setViewportSize({width:844,height:390})
   await stable()
+  await tap('回放报告')
+  await tap('关闭报告')
   await tap('展开事件组')
   await shot('landscape')
   await tap('跳至')
@@ -126,6 +146,8 @@ try {
   await done()
   await page.evaluate(()=>flexDebug.preferences.setGeneral({language:'en-US'}))
   await open()
+  await tap('Replay report')
+  await tap('Close report')
   await tap('Timeline')
   await tap('Search replay')
   await page.keyboard.type('title-511')

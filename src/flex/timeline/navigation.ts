@@ -1,4 +1,5 @@
 import type { Cue } from '../playback/timeline.ts'
+import { routeOf } from '../playback/catalogue.ts'
 import type { Difference } from './clip.ts'
 
 /** Navigation is a read-only index over the completed recording, never a second clock. */
@@ -155,6 +156,17 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
       search.length=0
       previous=undefined
       return rows
+    }
+    const filter=/^(mode|type|timing):(.+)$/.exec(q)
+    if(filter){
+      previous=undefined
+      const value=filter[2].trim()
+      return rows.filter(row=>{
+        const cue=cues[row.source], type=cue.command.commandType
+        if(cue.issue && filter[1]!=='type')return false
+        const key=filter[1]==='mode'?routeOf(type):filter[1]==='timing'?cue.timing:type
+        return key?.toLowerCase()===value
+      })
     }
     if (/^#?\d+$/.test(q)) {
       previous=undefined

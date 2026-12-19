@@ -7,6 +7,7 @@ import type { Menu } from '../../ui/hud.ts'
 import type { PlaybackMachine } from './viewTypes.ts'
 import { makeRecording, type Recording } from './timeline.ts'
 import { PlaybackClock } from './clock.ts'
+import { replayReport, type ReplayReport } from './report.ts'
 import { timelineBrowser, type Lane, type Marker } from '../timeline/navigation.ts'
 
 type Host = {
@@ -26,6 +27,7 @@ type Host = {
 }
 
 type Preview = {
+  report?: ReplayReport
   movie: Recording
   clock: PlaybackClock
   browser: ReturnType<typeof timelineBrowser>
@@ -36,6 +38,7 @@ type Preview = {
 export function filePlayback(host: Host) {
   const { menu, machine, bench, canvas } = host
   let preview: Preview | undefined
+  let reporting=false
   let loading = false
   let error = ''
   let rollback: (() => Promise<void>) | undefined
@@ -78,6 +81,7 @@ export function filePlayback(host: Host) {
   search.addEventListener('blur', () => { if (preview && !loading) host.repaint() })
 
   function release() {
+    reporting=false
     search.remove()
     tooltip = undefined
     preview?.dispose()
@@ -264,6 +268,7 @@ export function filePlayback(host: Host) {
   }
   function browse(lane?: Lane, group?: Marker) {
     if (!preview || loading) return
+    reporting=false
     const {browser,clock}=preview
     search.remove()
     tooltip=undefined
@@ -272,6 +277,34 @@ export function filePlayback(host: Host) {
       search.value=browser.query
     } else browser.close()
     host.repaint()
+  }
+  function showReport(value:boolean) {
+    if(!preview || loading)return
+    if(value){
+      search.remove()
+      tooltip=undefined
+      preview.browser.close()
+      preview.report??=replayReport(preview.movie,preview.browser.index)
+    }
+    reporting=value
+    host.repaint()
+  }
+  function reportRows(query:string) {
+    if(!preview || loading)return
+    browse('commands')
+    search.value=query
+    preview.browser.filter(query)
+    host.repaint()
+  }
+  function exportReport() {
+    if(!preview || loading || !preview.report)return
+    const content=JSON.stringify({...preview.report,projectionError:error||undefined},null,2)
+    const href=URL.createObjectURL(new Blob([content],{type:'application/json'}))
+    const a=document.createElement('a')
+    a.href=href
+    a.download='Flex-Replay-Report.json'
+    a.click()
+    window.setTimeout(()=>URL.revokeObjectURL(href),1000)
   }
   function find() {
     if (!preview || loading) return
@@ -295,6 +328,7 @@ export function filePlayback(host: Host) {
   }
   function jump(at:number, dismiss=false) {
     if (!preview || loading || error) return
+    reporting=false
     const {clock,browser}=preview
     // Keep the original timestamp. Dividing then multiplying by duration
     // can round a jump to the preceding frame at a shared boundary.
@@ -346,6 +380,8 @@ export function filePlayback(host: Host) {
     get loading() { return loading },
     get error() { return error },
     get current() { return preview },
+    get report() {return reporting?preview?.report:undefined},
+    showReport,reportRows,exportReport,
     get tooltip() { return tooltip },
     get searching() { return document.activeElement===search },
     browse,find,clearFind,scroll,jump,adjacent,hint,
