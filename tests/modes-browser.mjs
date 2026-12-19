@@ -140,15 +140,18 @@ try {
   assert.equal(await step(), null)
   await key('4')
   same(await pose(), moved)
+  const hardwarePage = await read(() => flexDebug.machine.screen.canvas.toDataURL())
   await click('展厅')
   same(await pose(), orbit)
   assert.deepEqual(await device(), saved)
   await click('触摸屏')
-  await shot('summary')
-  const before = await read(() => flexDebug.machine.screen.canvas.toDataURL())
-  await p.mouse.click(631, 353)
+  await shot('shared-hardware')
+  const samePage = () => read(() => flexDebug.machine.screen.canvas.toDataURL())
+  assert.ok((await samePage()) === hardwarePage, 'hardware page survives changing rooms')
+  await screenTap(p, 500, 276)
+  await idle()
   assert.equal(await step(), null)
-  assert.equal(await read(() => flexDebug.machine.screen.canvas.toDataURL()), before)
+  assert.ok((await samePage()) !== hardwarePage, 'showroom explains the installation restriction')
   await click('进入实验室操作')
   assert.equal(await mode(), 'lab')
   await key('Escape')
@@ -177,7 +180,7 @@ try {
   assert.equal(await read(() => flexDebug.renderer.getContext().getError()), 0)
   assert.deepEqual(errors, [])
   console.log(
-    'Modes · shared machine and part identity, discarded draft, walking, wizard lock, bookmarks, read-only display, narrow layout and idle passed',
+    'Modes · shared machine and part identity, discarded draft, walking, wizard lock, bookmarks, shared display with lab-only installation, narrow layout and idle passed',
   )
 } finally {
   await browser?.close()

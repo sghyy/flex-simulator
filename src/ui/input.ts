@@ -1,3 +1,4 @@
+import { displayedAssembly, interaction } from './interaction.ts'
 import {
   project,
   transact,
@@ -41,7 +42,7 @@ export function commands(
   machine: Machine,
   view: View,
   update: () => void,
-  select: (environment: Menu['environment']) => Promise<void>,
+  prepareRoom: (environment: Menu['environment']) => Promise<() => void>,
   shadow: () => void,
   allowSettings: boolean,
   bench: Bench,
@@ -347,23 +348,27 @@ export function commands(
       update()
     },
     async environment(id, focusScreen = false) {
-      if (s.switching || s.busy || s.playback?.active || machine.manual.busy || id === s.environment) return
+      if (s.switching || machine.manual.busy || id === s.environment) return
       if (s.installation || machine.screen.instrumentStep) {
         announce(t('请先完成或退出安装向导', 'Finish or exit the wizard first'))
         return
       }
+      if (!interaction(s).canSwitchRoom || handwork()?.busy) return
       view.halt()
       s.switching = true
       s.message = ''
       update()
       let prepared: Awaited<ReturnType<Bench['prepare']>> | undefined
       try {
-        prepared = await bench.prepare(snapshot(), id)
-        await select(id)
+        // Keep the old scene live, including its one running clock. Neither
+        // asynchronous preparation publishes objects to the visible room.
+        const activate = await prepareRoom(id)
+        prepared = await bench.prepare({ state: displayedAssembly(s), stock: s.stock }, id)
         prepared.commit()
+        activate()
         prepared = undefined
         zones[s.environment] = s.zones
-        cancel()
+        if (!s.playback?.active) cancel()
         s.selected = null
         s.zones = zones[id]
         machine.screen.setShowroom(id === 'show')
@@ -382,11 +387,11 @@ export function commands(
           )
       } catch (e) {
         console.error(e)
-        announce('环境加载失败，已保留原场景，请重试')
+        announce(t('环境加载失败，已保留原场景，请重试', 'Room unavailable. Your current view is unchanged. Please retry.'))
       } finally {
         prepared?.discard()
         s.switching = false
-        machine.screen.refreshRunSetup()
+        // Room changes do not change the application or its scroll position.
         update()
       }
     },
@@ -398,6 +403,7 @@ export function commands(
       update()
     },
     zones() {
+      if (s.playback?.active) return
       s.zones = !s.zones
       update()
     },
@@ -433,7 +439,7 @@ export function commands(
       update()
     },
     config(slot) {
-      if (s.switching || (slot && (s.environment !== 'show' || s.playback?.active))) return
+      if (s.switching || (slot && !interaction(s).canConfigure)) return
       s.settingsPage = null
       if (slot && s.moving && s.selected) {
         void apply({ kind: 'move', from: s.selected, to: destination(s.state, s.selected, slot) ?? slot })
@@ -536,15 +542,20 @@ export function listen(
   const objectAt = (e: MouseEvent) =>
     actions.protocolActive ? undefined : work.hit((2 * e.clientX) / canvas.clientWidth - 1, 1 - (2 * e.clientY) / canvas.clientHeight)
   const glassActive = () =>
-    s.environment === 'lab' &&
-    !s.tray &&
-    !s.director?.active && !s.playback?.loading && !s.playback?.controlsVisible &&
-    s.settingsPage !== 'compare' &&
-    !s.switching &&
+    interaction(s).canUseScreen &&
     !view.transitioning &&
     (!s.installation || ('instrument' in s.installation && s.installation.phase === 'waiting'))
   function glass(hit: {x:number;y:number}, key: string, held: boolean) {
-    if (!glassActive() || key !== machine.screen.pressKey || !work.allowGlass()) return
+    if (!glassActive() || key !== machine.screen.pressKey) return
+    if (s.environment === 'show') {
+      // The orbit view has no arm reach requirement. An approach consumes
+      // the entire gesture so a hidden control cannot be triggered on arrival.
+      if (!guide.reach().readable) return actions.camera(3)
+      machine.screen.tap(hit.x, hit.y, held, key)
+      update()
+      return
+    }
+    if (!work.allowGlass()) return
     hud.walking.reset()
     view.halt()
     // A move consumes this click. Never deliver its old screen coordinates
@@ -576,11 +587,12 @@ export function listen(
     const captured = mouse.owns()
     const {readable, width, height} = guide.reach()
     const page = s.settingsPage
+    const room = s.environment
     const gesture = glassGesture({
       x, y, width, height,
       canHold: readable && machine.screen.canHold(hit.x, hit.y),
       current: () => glassActive() && key === machine.screen.pressKey &&
-          page === s.settingsPage && mouse.owns() === captured,
+          room === s.environment && page === s.settingsPage && mouse.owns() === captured,
       tap: (held) => glass(hit, key, held),
       scroll: (dy) => { if (readable) machine.screen.scroll(dy) },
       swipe: (dx) => { if (readable) machine.screen.swipe(dx) },
@@ -713,7 +725,6 @@ export function listen(
       const button = hud.hit(e.clientX, e.clientY)?.title
       if (s.playback?.controlsVisible && button === undefined) return block(e)
       if ((s.playback?.catalog||s.playback?.toolsOpen) && button === undefined)return block(e)
-      if (s.playback?.active && button === undefined && !glassActive()) return
       const port = button === undefined && !view.transitioning ? portAt(e) : undefined
       const hit = button === undefined && !port && glassActive() && !work.inspecting && !objectAt(e)
         ? pick(e) : undefined
@@ -721,7 +732,7 @@ export function listen(
       const screen = !!glassInput
       // While the device is distant, a drag starting on its glass still
       // turns the camera. At reading distance the list owns the gesture.
-      const scroll = screen && (e.pointerType !== 'touch' || glassInput.readable)
+      const scroll = screen && (s.environment === 'show' || e.pointerType !== 'touch' || glassInput.readable)
       press = {
         rowHeight: s.playback?.active ? hud.timelineRowAt(e.clientX,e.clientY) : undefined,
         id: e.pointerId,
@@ -754,7 +765,7 @@ export function listen(
       }
       if (!press) {
         const item = hud.hit(e.clientX, e.clientY)
-        if (s.playback?.active) {
+        if (s.playback?.controlsVisible) {
           hud.setHover(item?.title ?? '')
           const fraction=hud.scrubAt(e.clientX,e.clientY)
           if (e.pointerType==='mouse') s.playback.hint(fraction?.(e.clientX))
@@ -823,7 +834,7 @@ export function listen(
         if (item?.title === p.button) item.act()
         return
       }
-      if (item || s.playback?.active) return
+      if (item || !interaction(s).scene) return
       if (p.travelling && s.environment === 'lab') return
       if (p.port) {
         if (!view.transitioning && p.port === portAt(e)) s.installation?.choose(p.port)
@@ -864,7 +875,7 @@ export function listen(
       }
       if (target?.screen) {
         if (s.environment === 'show' && s.index !== 3) actions.camera(3)
-      } else if (!s.settingsPage && s.environment === 'show' && target?.slot) actions.config(target.slot)
+      } else if (!s.settingsPage && interaction(s).canConfigure && target?.slot) actions.config(target.slot)
       else if (!p.mouse && s.environment === 'lab' && s.index === 3) actions.camera(3)
       else if (s.hidden) actions.hide()
       else if (p.mouse && mouse.allowed() && mouseSetting() === 'capture' && !view.transitioning)
@@ -905,7 +916,7 @@ export function listen(
   canvas.addEventListener(
     'wheel',
     (e) => {
-      if(s.playback?.catalog||s.playback?.toolsOpen)return block(e)
+      if(s.switching||s.playback?.catalog||s.playback?.toolsOpen)return block(e)
       if (s.playback?.active && s.playback.controlsVisible) {
         const height=hud.timelineRowAt(e.clientX,e.clientY)
         if (height && e.deltaY) {
@@ -932,11 +943,10 @@ export function listen(
       } else if (hud.hit(e.clientX, e.clientY)) {
         block(e)
         if (s.selected) hud.wheel(e.deltaY)
-      } else if (s.environment === 'lab') {
+      } else if (glassActive() && !s.wizard && pick(e)?.screen) {
         block(e)
-        if (!mouse.owns() && glassActive() && !s.wizard && pick(e)?.screen && guide.reach().readable)
-          wheel(e)
-      }
+        if (guide.reach().readable) wheel(e)
+      } else if (s.environment === 'lab') block(e)
     },
     { capture: true, passive: false },
   )
@@ -957,14 +967,19 @@ export function listen(
         mouse.release()
         return
       }
+      if(s.settingsPage){
+        if(e.key==='Escape') actions.settings()
+        return
+      }
       if(key==='h'||(e.key==='Tab' && (mouse.owns()||e.target===canvas))){
         if(!e.repeat)player.showControls(!player.controlsVisible)
       }else if(!player.controlsVisible){
-        if(lab && key==='v'){if(!e.repeat)mouse.captureIfFree()}
+        if(key==='e'){if(!e.repeat)actions.environment(lab?'show':'lab')}
+        else if(lab && key==='v'){if(!e.repeat)mouse.captureIfFree()}
         else if(lab && e.key==='4'){if(!e.repeat)actions.camera(3)}
         else if(lab && view.walk(walkKey(e),true)){
           if(s.cursor && /^[wasd]$/.test(key))resume()
-        }else if(!lab && /^[1-3]$/.test(key))actions.camera(Number(key)-1)
+        }else if(!lab && /^[1-4]$/.test(key))actions.camera(Number(key)-1)
         else return
       }else if (e.key === 'Escape' && player.toolsOpen) player.showTools(false)
       else if (key==='r'){if(!e.repeat)player.reverse()}

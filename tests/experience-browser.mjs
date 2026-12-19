@@ -140,6 +140,16 @@ try{
       await until(()=>flexDebug.menu.captured&&!flexDebug.playback.controlsVisible)
       await key('Escape')
       await until(()=>!flexDebug.menu.captured)
+      const t = (await state()).t
+      for(let i=0;i<3;i++){
+        await click('显示播放控制')
+        await click('隐藏播放控制')
+        await page.mouse.click(96,365)
+        await until(()=>flexDebug.menu.captured)
+        assert.equal((await state()).t,t)
+        await key('Escape')
+        await until(()=>!flexDebug.menu.captured)
+      }
       await page.waitForTimeout(250)
     }
     await click('显示播放控制')

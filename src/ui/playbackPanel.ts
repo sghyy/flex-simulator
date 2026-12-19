@@ -275,12 +275,6 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     if(!player.loading)btn(t('退出回放','Exit replay'),t('退出','Exit'),w/2-38,h/2+44,76,()=>void player.close())
     return
   }
-  if(player.controlsVisible===false){
-    if(s.environment==='show' && !active.clock.playing && active.clock.cue?.pause && active.clock.time===active.clock.cue.start)
-      text(t('等待确认 · 打开播放器继续','Waiting · Open player to continue'),w-116,32,13,amber,600,'right',w-130)
-    if(!s.captured)btn(t('显示播放控制','Show controls'),t('播放器','Player'),w-105,14,90,()=>player.showControls(true))
-    return
-  }
   const {clock,query,browser}=active
   if(player.toolsOpen){ replayControls(player,s,w,h,p);return }
   const controls=prefs?.graphics.platform.panel

@@ -1,3 +1,4 @@
+import { interaction } from './interaction.ts'
 import { protocolLibrary } from './protocolLibrary.ts'
 import { destinations, project } from '../bench/stock'
 import type { Menu, Command } from './hudTypes'
@@ -667,7 +668,8 @@ export function makeHud(
       publish()
       return
     }
-    if (s.playback?.active) {
+    const access = interaction(s)
+    if (s.playback?.active && !access.scene) {
       scrub = playbackOverlay(s.playback, s, actions, width, height, { box, surfaceBox, text, add }, prefs)
       publish()
       return
@@ -748,6 +750,8 @@ export function makeHud(
       const labBar = !dark && !workbench
       const touchBar = labBar && matchMedia('(pointer: coarse)').matches
       const tools: { title: string; active: boolean; action: () => void }[] = []
+      if (s.playback?.active)
+        tools.push({ title: t('显示播放控制','Show controls'), active: false, action: () => s.playback?.showControls(true) })
       if (labBar && openTools && !actions.protocolActive)
         tools.push({ title: t('工具', 'Tools'), active: false, action: () => openTools?.() })
       if (!dark && !workbench && !actions.protocolActive)
@@ -758,7 +762,7 @@ export function makeHud(
         })
       if (!dark && workbench)
         tools.push({ title: t('结束查看', 'Done'), active: false, action: () => actions.camera(0) })
-      if (s.index === frontCamera)
+      if (!actions.protocolActive && s.index === frontCamera)
         tools.push({
           title: t('俯视台面', 'Top view'),
           active: false,
@@ -766,13 +770,13 @@ export function makeHud(
         })
       if (labBar && !touchBar)
         tools.push({ title: t('鼠标漫游', 'Mouse look'), active: false, action: actions.capture })
-      if (workbench)
+      if (!actions.protocolActive && workbench)
         tools.push({
           title: t('台前', 'Front view'),
           active: s.index === frontCamera,
           action: () => actions.camera(frontCamera),
         })
-      if (workbench || s.zones)
+      if (!actions.protocolActive && (workbench || s.zones))
         tools.push({
           title: s.zones ? t('隐藏分区', 'Hide zones') : t('显示分区', 'Show zones'),
           active: s.zones,
@@ -790,7 +794,7 @@ export function makeHud(
           action: actions.immersive,
         })
       }
-      if (s.index === benchCamera)
+      if (!actions.protocolActive && s.index === benchCamera)
         tools.push({
           title: t('台面清单', 'Inventory'),
           active: false,
@@ -828,7 +832,7 @@ export function makeHud(
           )
         const overflow =
           title === t('台面清单', 'Inventory') ? project(s.stock, s.environment).hidden.length : 0
-        const caption = overflow ? t('另有 ' + overflow + ' 件', '+' + overflow + ' more') : title
+        const caption = title === t('显示播放控制','Show controls') ? t('播放器','Player') : overflow ? t('另有 ' + overflow + ' 件', '+' + overflow + ' more') : title
         text(
           caption,
           bx + cell / 2 - 1,
@@ -850,15 +854,18 @@ export function makeHud(
         const title = t(view, ['Robot', 'Door', 'Deck', 'Screen', 'Setup'][i])
         const bx = x + 6 + 64 * i
         const active = i === 4 ? open : i === s.index
-        const hot = add(title, bx, y + 5, 61, 54, () =>
-          i === 4 ? actions.config(open ? null : 'left') : actions.camera(i),
-        )
+        const locked = i === 4 && actions.protocolActive
+        const hot = add(title, bx, y + 5, 61, 54, () => {
+          if (locked) actions.announce(t('退出回放后可修改配置', 'Exit replay to change setup'))
+          else if (i === 4) actions.config(open ? null : 'left')
+          else actions.camera(i)
+        })
         if (hot || active) box(bx, y + 5, 61, 54, 14, active ? '#294757' : '#233040')
-        const color = active ? '#a6f9fa' : hot ? '#fff' : '#c2cdda'
+        const color = locked ? '#718190' : active ? '#a6f9fa' : hot ? '#fff' : '#c2cdda'
         icon(i, bx + 31, y + 22, 20, color)
         text(title, bx + 31, y + 43, 11.5, color, 600)
       })
-      if (s.index === 3 && !drawing && !open && !s.tray && height >= 560) {
+      if (!actions.protocolActive && s.index === 3 && !drawing && !open && !s.tray && height >= 560) {
         const label = t('进入实验室操作', 'Operate in the lab')
         const hot = add(label, x + 91, y - 49, 186, 39, () => actions.environment('lab', true))
         box(x + 91, y - 49, 186, 39, 14, hot ? '#17675f' : '#163d45', '#71cdc5')

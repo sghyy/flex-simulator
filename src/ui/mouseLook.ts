@@ -1,3 +1,4 @@
+import { interaction } from './interaction.ts'
 import { t } from '../i18n'
 import type { Menu } from './hudTypes'
 import { benchCamera } from '../world/camera'
@@ -54,7 +55,7 @@ export function mouseLook(
   let releasedAt = -Infinity
   const owns = () => document.pointerLockElement === canvas
   const allowed = () =>
-    menu.environment === 'lab' && !menu.playback?.controlsVisible && !menu.switching && !menu.tray && menu.index < benchCamera
+    interaction(menu).canCapture && menu.index < benchCamera
   let reading = false
   function focus(active: boolean) {
     reading = active && owns()
