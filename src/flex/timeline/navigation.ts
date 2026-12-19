@@ -50,6 +50,21 @@ export function lastAt<T>(items:readonly T[], ms:number, key:(value:T)=>number) 
   return lo - 1
 }
 
+// Use the same pixel arithmetic as the rail, including fractional widths
+// and dense groups sharing one timestamp. Skip directly to the next gap.
+function nextPixel(rows:readonly Entry[], lo:number, scale:number, pixel:number, gap:number) {
+  let hi=rows.length
+  while (lo<hi) {
+    const mid=(lo+hi)>>>1
+    if(rows[mid].at*scale-pixel<gap)lo=mid+1
+    else hi=mid
+  }
+  return lo
+}
+
+const bySource=(row:Entry)=>row.source
+const inStepOrder=(rows:readonly Entry[])=>rows.every((r,i)=>i===0 || rows[i-1].source<=r.source)
+
 function indexCue(cue:Cue, source:number): Entry {
   const type = cue.command.commandType
   const name = Object.hasOwn(names,type) ? names[type] : type
@@ -65,44 +80,62 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
   const commands = cues.map(indexCue)
   const segments: Entry[] = []
   const events: Entry[] = []
-  const search: string[] = []
   cues.forEach((cue,i) => {
     const row = commands[i]
-    const {id,key,params:p,result:r} = cue.command
-    search.push([row.kind,row.label,id,key,p.moduleId,p.labwareId,p.pipetteId,p.wellName,p.loadName,
-      p.location?.slotName,p.newLocation?.slotName,r.moduleId,r.pipetteId,r.labwareId,cue.issue]
-      .filter(s=>typeof s==='string').join(' ').toLowerCase())
     for (const s of cue.segments ?? []) {
       segments.push({lane:'segments',source:i,at:s.start,end:s.end,kind:s.kind,label:s.label,en:s.en,priority:'normal'})
     }
     // Each source, phase and exact timestamp gets one annotation, even if a
     // renderer provided separate findings for individual scene objects.
-    const phases=new Map<string,Entry>()
+    let phases: Map<string,Difference[]> | undefined
     for (const e of cue.events ?? []) {
       const entry:Entry={lane:'events',source:i,at:e.at,end:e.at,kind:e.kind,label:e.label,en:e.en,
         priority:row.priority}
       if (e.differences?.length) {
         const key=e.kind+'@'+e.at
+        phases??=new Map()
         const prior=phases.get(key)
-        if (prior?.differences) {
-          prior.differences=[...prior.differences,...e.differences]
+        if (prior) {
+          for (const d of e.differences)prior.push(d)
           continue
         }
         if (!cue.issue) entry.priority='difference'
-        entry.differences=e.differences
-        phases.set(key,entry)
+        const items=[...e.differences]
+        entry.differences=items
+        phases.set(key,items)
       }
       events.push(entry)
     }
-    if (phases.size && row.priority==='normal') row.priority='difference'
+    if (phases && row.priority==='normal') row.priority='difference'
     if (cue.issue || (!cue.events?.length && (cue.pause || row.kind==='comment' || row.kind==='waitForDuration'))) {
       events.push({...row,lane:'events',end:row.at})
     }
   })
   segments.sort((a,b)=>a.at-b.at)
   events.sort((a,b)=>a.at-b.at)
-  const differences=events.filter(e=>e.differences?.length).map<Entry>(e=>({...e,lane:'differences'}))
+  const differences:Entry[]=[], flags:number[]=[]
+  events.forEach((e,i)=>{
+    if(e.differences?.length)differences.push({...e,lane:'differences'})
+    if(e.priority!=='normal')flags.push(i)
+  })
   const lanes = {commands,segments,events,differences}
+  // Time-sorted entries normally retain source order. If two cues overlap
+  // across a boundary, preserve their exact display order for numbered jumps.
+  const ordered={commands:true,segments:inStepOrder(segments),events:inStepOrder(events),differences:inStepOrder(differences)}
+  // Numbered searches, seeking and normal playback need no case-folded copy.
+  // Only materialize text for commands reached by a free-text query.
+  const search: string[] = []
+  let previous: {rows:readonly Entry[];query:string;result:readonly Entry[]}|undefined
+  function commandText(i:number) {
+    const row=commands[i], cue=cues[i]
+    const {id,key,params:p,result:r}=cue.command
+    let text=row.kind+' '+row.label
+    for(const s of [id,key,p.moduleId,p.labwareId,p.pipetteId,p.wellName,p.loadName,
+      p.location?.slotName,p.newLocation?.slotName,r.moduleId,r.pipetteId,r.labwareId,cue.issue]){
+      if(typeof s==='string')text+=' '+s
+    }
+    return text.toLowerCase()
+  }
   function details(action:Entry): Marker {
     return {fraction:action.at/Math.max(1,duration),priority:'difference',action,
       entries:(action.differences??[]).map(detail=>({
@@ -111,17 +144,49 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
       }))}
   }
   const starts = (e:Entry) => e.at
+  // Repeated scrubs compare only numbers, avoiding random reads of the
+  // larger entry objects on every binary-search probe.
+  const segmentTimes=segments.map(starts)
   function find(lane:Lane, query:string, group?:Marker): readonly Entry[] {
     const rows = group?.entries ?? lanes[lane]
     const q = query.trim().toLowerCase()
-    if (!q) return rows
+    if (!q) {
+      // Closing the browser or clearing a search releases the text cache.
+      search.length=0
+      previous=undefined
+      return rows
+    }
     if (/^#?\d+$/.test(q)) {
+      previous=undefined
       const step = Number(q.replace('#',''))-1
-      return rows.filter(r=>r.source===step)
+      if (step<0 || step>=commands.length) return []
+      if (group || !ordered[lane]) return rows.filter(r=>r.source===step)
+      if (lane==='commands') return [commands[step]]
+      return rows.slice(lastAt(rows,step-1,bySource)+1,lastAt(rows,step,bySource)+1)
     }
     const match=(d:Difference)=>[d.subject,d.code,d.detail,d.detailEn,d.evidence].join(' ').toLowerCase().includes(q)
-    return rows.filter(r=>search[r.source].includes(q) || r.differences?.some(match) || (r.detail && match(r.detail)) ||
-      (r.lane!=='commands' && [r.kind,r.label,r.en].join(' ').toLowerCase().includes(q)))
+    // Repeated segments often share one caption across thousands of steps.
+    // Keep just the last match per kind, scoped to this query.
+    const labels=new Map<string,{label:string;en:string;matches:boolean}>()
+    let source=-1, sourceMatch=false
+    // Typing one more character can only narrow a substring search within
+    // the same lane or group. Step numbers above are exact, not prefixes.
+    const candidates=previous?.rows===rows && q.startsWith(previous.query)?previous.result:rows
+    const result=candidates.filter(r=>{
+      if (r.source!==source) {
+        source=r.source
+        sourceMatch=(search[source]??=commandText(source)).includes(q)
+      }
+      if (sourceMatch || r.differences?.some(match) || (r.detail && match(r.detail))) return true
+      if (r.lane==='commands') return false
+      const prior=labels.get(r.kind)
+      if (prior && prior.label===r.label && prior.en===r.en) return prior.matches
+      const matches=[r.kind,r.label,r.en].join(' ').toLowerCase().includes(q)
+      labels.set(r.kind,{label:r.label,en:r.en,matches})
+      return matches
+    })
+    previous={rows,query:q,result}
+    return result
   }
 
   // Bound the work per paint by the available pixels, not the length of the
@@ -135,23 +200,24 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
     const ticks:number[] = []
     const markers:Marker[] = []
     const scale = size / Math.max(1,duration)
-    let last = 0
-    for (const row of commands) {
-      const px = row.at*scale
-      if (px-last >= 4 && px<size) {
-        ticks.push(px)
-        last=px
-      }
+    let tick=nextPixel(commands,0,scale,0,4)
+    while(tick<commands.length) {
+      const pixel=commands[tick].at*scale
+      if(pixel>=size)break
+      ticks.push(pixel)
+      tick=nextPixel(commands,tick+1,scale,pixel,4)
     }
-    for (const row of events) {
-      const pixel = row.at*scale
-      const group = markers.at(-1)
-      if (!group || pixel-group.fraction*size >= 36) {
-        markers.push({fraction:pixel/size,priority:row.priority,entries:[row]})
-      } else {
-        group.entries.push(row)
-        if (precedence[row.priority]>precedence[group.priority]) group.priority=row.priority
+    let start=0, flag=0
+    while(start<events.length) {
+      const fraction=events[start].at*scale/size
+      const end=nextPixel(events,start+1,scale,fraction*size,36)
+      let priority=events[start].priority
+      while(flag<flags.length && flags[flag]<end) {
+        const level=events[flags[flag++]].priority
+        if(precedence[level]>precedence[priority])priority=level
       }
+      markers.push({fraction,priority,entries:events.slice(start,end)})
+      start=end
     }
     return overview={ticks,markers}
   }
@@ -164,7 +230,7 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
     return before>=0?rows[before]:undefined
   }
   function active(ms:number) {
-    const row = segments[lastAt(segments,ms,starts)]
+    const row = segments[lastAt(segmentTimes,ms,value=>value)]
     return row && ms<row.end ? row : undefined
   }
   return {commands,segments,events,differences,details,find,project,adjacent,active}

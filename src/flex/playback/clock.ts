@@ -13,12 +13,17 @@ export class PlaybackClock {
   private position = 0
   private rate = 1
   private running = false
+  private readonly starts: number[]
   private pauses: number[]
   private stop = 0
   constructor(recording: { cues: readonly Cue[], duration: number }) {
     this.cues = recording.cues
     this.duration = recording.duration
-    this.pauses = this.cues.filter(c => c.pause).map(c => c.start)
+    this.pauses = []
+    this.starts = this.cues.map(c => {
+      if (c.pause) this.pauses.push(c.start)
+      return c.start
+    })
   }
   get time() { return this.position }
   get speed() { return this.rate }
@@ -28,7 +33,7 @@ export class PlaybackClock {
   get ended() { return this.position >= this.duration }
   /** Hover and touch previews use exactly the same boundary rule as seek. */
   indexAt(ms: number) {
-    return Math.max(0, lastAt(this.cues, ms, cue => cue.start))
+    return Math.max(0, lastAt(this.starts, ms, value => value))
   }
   private place(ms: number) {
     this.position = Math.max(0, Math.min(ms, this.duration))
