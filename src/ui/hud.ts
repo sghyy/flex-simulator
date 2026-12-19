@@ -1,3 +1,4 @@
+import { protocolLibrary } from './protocolLibrary.ts'
 import { destinations, project } from '../bench/stock'
 import type { Menu, Command } from './hudTypes'
 import { benchPanel, trayHeight } from './benchPanel'
@@ -661,6 +662,11 @@ export function makeHud(
     const dark = s.environment === 'show'
     toolbarBottom = 0
     scrub = undefined
+    if (s.playback?.catalog) {
+      protocolLibrary(s.playback,width,height,{box,surfaceBox,text,add})
+      publish()
+      return
+    }
     if (s.playback?.active) {
       scrub = playbackOverlay(s.playback, s, actions, width, height, { box, surfaceBox, text, add }, prefs)
       publish()
@@ -801,7 +807,7 @@ export function makeHud(
         })
       else if (labBar && returnToScreen)
         tools.push({ title: t('去触屏', 'Display'), active: true, action: () => actions.camera(3) })
-      const reserved = s.playback?.canOpen() ? (width < 462 ? 395 : 467) : 335
+      const reserved = s.playback?.canOpen() ? (width < 450 ? 425 : width < 535 ? 480 : 553) : 335
       const single = span >= reserved + columns * (labBar ? 82 : 100)
       const cell = Math.min(100, Math.floor((span - (single ? reserved : 44)) / Math.max(1, columns)))
       const x = single ? 202 : 18
@@ -950,7 +956,8 @@ export function makeHud(
       if (!scrub) return
       const r = scrub, z = scale
       if (x/z < r.x - 8 || x/z > r.x+r.width+8 || y/z < r.y || y/z > r.y+r.height) return
-      return (clientX:number) => Math.max(0, Math.min(1, (clientX/z-r.x)/r.width))
+      const from=r.from??0, range=(r.to??1)-from
+      return (clientX:number) => from+range*Math.max(0, Math.min(1, (clientX/z-r.x)/r.width))
     },
     timelineRowAt(x:number,y:number) {
       const list=scrub?.list, browser=current.playback?.current?.browser
@@ -966,7 +973,7 @@ export function makeHud(
       draw()
     },
     render() {
-      if (current && !current.playback?.active) cues.render(current, toolbarBottom)
+      if (current && !current.playback?.catalog && !current.playback?.active) cues.render(current, toolbarBottom)
       pointer.visible = current?.captured ?? false
       if (pointer.visible) {
         const { clientWidth: w, clientHeight: h } = renderer.domElement
