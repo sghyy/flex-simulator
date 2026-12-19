@@ -51,9 +51,14 @@ function describe(movie:Recording, cue:Cue):RunIntervention | undefined {
       ?? label(old.params.primaryLabware?.loadName) ?? label(old.params.primaryLabwareURI) ?? '—'
     break
   }
-  const count=kind==='fill' ? p.labwareToStore?.length ?? p.count ?? c.result.addedLabware?.length :
-    movie.modules.sample(cue.start).modules.get(p.moduleId)?.count
-  return {...header,kind,name,slot:moduleSlot(p.moduleId),count:Number.isSafeInteger(count)?count:undefined}
+  // The optional requested count is a target inventory, not the number
+  // transferred. Prefer the recorded change, then the two known totals.
+  const changed=kind==='fill' ? c.result.addedLabware : c.result.removedLabware
+  const before=movie.modules.sample(cue.start).modules.get(p.moduleId)?.count
+  const after=c.result.count
+  const count=Array.isArray(changed) ? changed.length :
+    before!==undefined && Number.isSafeInteger(after) ? (kind==='fill' ? after-before : before-after) : undefined
+  return {...header,kind,name,slot:moduleSlot(p.moduleId),count:count!==undefined && count>=0 ? count : undefined}
 }
 
 /** Only one active prompt is held. The wait duration belongs to the observer,

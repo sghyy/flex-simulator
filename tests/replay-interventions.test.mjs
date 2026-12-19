@@ -79,8 +79,8 @@ test('stacker prompts show prior inventory on the correct tower until confirmati
   const movie=makeRecording({commands:[
     cmd('loadModule',{location:{slotName:'A4'},model:'flexStackerModuleV1'},{moduleId:id}),
     cmd('flexStacker/setStoredLabware',{moduleId:id},{count:2,primaryLabwareDefinition:{metadata:{displayName:'Example'}}}),
-    cmd('flexStacker/fill',{...params,count:1},{count:3}),
-    cmd('flexStacker/empty',params,{count:0}), note
+    cmd('flexStacker/fill',{...params,count:5},{count:3}),
+    cmd('flexStacker/empty',{...params,count:1},{count:1}), note
   ]})
   const read=interventionReader(movie)
   const count=cue=>movie.modules.sample(cue.start).modules.get(id)?.count
@@ -89,10 +89,22 @@ test('stacker prompts show prior inventory on the correct tower until confirmati
   assert.ok(fill.pause&&empty.pause)
   assert.equal(count(fill),2)
   assert.equal(count(empty),3)
-  assert.equal(count(after),0)
+  assert.equal(count(after),1)
   const a=read(fill,0),b=read(empty,10)
   assert.deepEqual([a.kind,a.slot,a.count,a.name],['fill','A4',1,'Example'])
-  assert.deepEqual([b.kind,b.slot,b.count],['empty','A4',3])
+  assert.deepEqual([b.kind,b.slot,b.count],['empty','A4',2])
   for(const kind of ['fill','empty'])
-    assert.equal(interventionKind(cmd('flexStacker/'+kind,{moduleId:id,strategy:'manualWithoutPause'})),undefined)
+    assert.equal(interventionKind(cmd('flexStacker/'+kind,{moduleId:id,strategy:'logical'})),undefined)
+})
+
+test('a stacker result can identify moved items even without an earlier stock count',()=>{
+  const params={moduleId:'s',strategy:'manualWithPause',count:42}
+  const movie=makeRecording({commands:[
+    cmd('loadModule',{location:{slotName:'B4'},model:'flexStackerModuleV1'},{moduleId:'s'}),
+    cmd('flexStacker/empty',params,{count:0,removedLabware:[{primaryLabwareId:'one'}]}),
+    cmd('flexStacker/fill',params,{count:2,addedLabware:[{primaryLabwareId:'one'},{primaryLabwareId:'two'}]})
+  ]})
+  const read=interventionReader(movie)
+  assert.equal(read(movie.cues[1],10).count,1)
+  assert.equal(read(movie.cues[2],20).count,2)
 })
