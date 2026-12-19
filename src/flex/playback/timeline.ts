@@ -1,3 +1,4 @@
+import { Devices } from '../runtime/devices.ts'
 import { timing } from '../motion/timing.ts'
 import { caption, type Segment, type MotionEvent } from '../timeline/clip.ts'
 import type { AnalysisCommand } from './types.ts'
@@ -83,6 +84,8 @@ export function makeRecording(source: unknown, filename?: string) {
       if (command.error || (command.status && command.status !== 'succeeded')) {
         throw Error(t('命令未成功', 'Command did not succeed'))
       }
+      const issueAtLoad=layout.issues.get(command.index)
+      if (issueAtLoad) throw Error(issueAtLoad)
       const move = motion.decode(command, start)
       const action=motion.clip()
       const parallel=type==='flexStacker/store'||type==='flexStacker/retrieve'
@@ -140,7 +143,21 @@ export function makeRecording(source: unknown, filename?: string) {
     if (issue) break
   }
   if (cues[0].issue) throw Error(cues[0].issue)
-  return { title, layout, motion, modules, cues, duration: time, count: commands.length }
+  // The assembly may contain a GLB for an opening object. Its file ID and
+  // sampled parent replace that static mesh registration in all tree queries.
+  const hardware=new Devices(),aliases=new Map<string,string>()
+  const meshIds=new Set(Array.from(layout.wares.values(),w=>w.instance))
+  hardware.reconcile(Object.fromEntries(Object.entries(layout.assembly).filter(([,obj])=>obj&&!meshIds.has(obj.id))))
+  for(const [id,slot] of [...layout.modules,...layout.pipettes]){
+    const part=layout.moduleParts.get(id)
+    const obj=(part==='magnetic' && hardware.blockAt(slot))||hardware.at(slot)
+    if(obj)aliases.set(obj.id,id)
+  }
+  function instances(ms:number){
+    const frame=motion.sample(ms)
+    return hardware.snapshot(frame.pose,aliases,frame.objects)
+  }
+  return { title, layout, motion, modules, instances, cues, duration: time, count: commands.length }
 }
 
 export type Recording = ReturnType<typeof makeRecording>

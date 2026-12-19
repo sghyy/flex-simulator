@@ -7,14 +7,14 @@ const titles:Record<TransferStage['phase'],[string,string]>={
   descend:['下降','Descend'],grasp:['夹持','Grasp'],lift:['抬起','Lift'],carry:['搬运','Carry'],
   lower:['下放','Lower'],seat:['对位','Seat'],release:['松开','Release'],withdraw:['收回','Withdraw'],rest:['待机','Rest'],
 }
-export function transferPhases(stages:readonly TransferStage[]) {
+export function transferPhases(stages:readonly TransferStage[],releaseAt?:number) {
   const events:MotionEvent[]=[], segments:Segment[]=[]
   let last:TransferStage['hold']='source'
   for(const {phase,hold,startMs:start,endMs:end} of stages){
     segments.push({...caption(phase,...titles[phase]),start,end})
     if(hold!==last){
       const name=hold==='carried'?caption('attach','转挂夹爪','Held by gripper'):caption('release','放置到位','Placed')
-      events.push({...name,at:start})
+      events.push({...name,at:hold==='carried'?start:releaseAt??start})
       last=hold
     }
   }

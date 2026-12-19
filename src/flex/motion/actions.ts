@@ -57,15 +57,15 @@ export function createActions(layout: ReplayLayout) {
     tips:{},ejector:{left:0,right:0},missing:new Map(),
   }
   const keys:Part[]=[]
-  let frame=first, time=0
+  let frame=first, origin=0, elapsed=0
   let current: {side:Tool; ware?:string; well?:string} | undefined
 
   let parts:MotionClip<ScenePose>[]=[]
   function push(action: MotionClip<ScenePose>){
     parts.push(action)
-    keys.push({start:time,action})
+    keys.push({start:origin+elapsed,action})
     frame=action.endState
-    time+=action.duration
+    elapsed+=action.duration
   }
   function append(duration:number, sample:(base:ScenePose,ms:number)=>Partial<ScenePose>,
     name:Caption=caption('state','状态','State'),event?:Caption,phases?:ReturnType<typeof transferPhases>) {
@@ -218,7 +218,7 @@ export function createActions(layout: ReplayLayout) {
         const next=v.hold==='carried'||(chute && ms<release)?carried:to
         return {pose:v.pose,jawWidthMm:v.jawWidthMm,
           objects:v.hold==='source'?base.objects:placed(base.objects,ware.id,next)}
-      },undefined,undefined,transferPhases(plan.stages))
+      },undefined,undefined,transferPhases(plan.stages,chute?release:undefined))
       current={side:'extension'}
     } else {
       const result=placed(frame.objects,ware.id,to)
@@ -322,11 +322,12 @@ export function createActions(layout: ReplayLayout) {
     set({missing:updateVacancies(frame.missing,id,wells.map(rackIndex),empty)})
   }
   function checkpoint(){
-    const previous=frame,count=keys.length,tool=current,oldTime=time,oldNozzles={...nozzles}
-    return ()=>{ keys.length=count; frame=previous; time=oldTime; current=tool; Object.assign(nozzles,oldNozzles) }
+    const previous=frame,count=keys.length,tool=current,oldOrigin=origin,oldElapsed=elapsed,oldParts=parts,oldNozzles={...nozzles}
+    return ()=>{ keys.length=count; frame=previous; origin=oldOrigin; elapsed=oldElapsed; parts=oldParts; current=tool; Object.assign(nozzles,oldNozzles) }
   }
   function begin(start:number,index:number){
-    time=start
+    origin=start
+    elapsed=0
     parts=[]
     introduce(index)
   }

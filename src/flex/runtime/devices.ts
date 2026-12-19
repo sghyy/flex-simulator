@@ -234,32 +234,46 @@ export class Devices {
     return this.all.filter((d) => d.definition?.kind === 'module')
   }
   /** The same parent/pose query interface as a sampled recording. */
-  snapshot() {
+  snapshot(pose=this.pose, aliases:ReadonlyMap<string,string>=new Map(), objects?:ReadonlyMap<string,Placement>) {
     const mounts=hw.mounts as Record<string,number[]>
     const points=new Map<string,Point>()
     const nodes=new Map<string,Placement>()
-    const pose=this.pose
+    const idOf=(obj:Device)=>aliases.get(obj.id)??obj.id
+    // The roof GLB is authored in the body frame (machine.ts adds an identity group).
+    points.set('roof',[0,0,0])
+    const gantry=plus(mounts.gantry,[0,pose.y,0])
+    const carriage=plus(plus(gantry,mounts.carriage),[pose.x,0,0])
     for(const [key,origin] of Object.entries(mounts)){
       let point=plus([0,0,0],origin)
+      if(key==='gantry')point=gantry
+      if(key==='carriage')point=carriage
       if(key==='left'||key==='right'||key==='extension'){
-        point=plus(plus(plus(mounts.gantry,mounts.carriage),origin),[pose.x,pose.y,pose[key]])
+        point=plus(plus(carriage,origin),[0,0,pose[key]])
       }
       points.set(key,point)
     }
     const add=(obj:Device):Point=>{
-      const known=nodes.get(obj.id)
+      const id=idOf(obj)
+      const known=nodes.get(id)
       if(known)return known.position
       const parent=obj.assemblyParent,slot=obj.mount
       const origin=typeof parent==='string'?points.get(slot):add(parent)
       if(!origin)throw Error('Missing Flex anchor '+slot)
       const local=this.blockAt(slot)===obj?[0,0,0]:localMm(this.assembly,slot)
       const position=plus(origin,local)
-      nodes.set(obj.id,{slot,parentId:typeof parent==='string'?undefined:parent.id,position,offDeck:false})
+      nodes.set(id,{slot,parentId:typeof parent==='string'?undefined:idOf(parent),position,offDeck:false})
       for(const [name,offset] of Object.entries(obj.anchors))if(offset.length===3)
-        points.set(obj.id+'/'+name,plus(position,offset))
+        points.set(id+'/'+name,plus(position,offset))
       return position
     }
     this.all.forEach(add)
+    // Recorded objects are copied only for explicit queries, never per animation frame.
+    if(objects) for (const [id,p] of objects) {
+      const parent=p.slot&&parentOf(p.slot)
+      const carrier=parent&&this.at(parent)
+      const parentId=p.parentId??(carrier?idOf(carrier):undefined)
+      nodes.set(id,{...p,parentId,position:[...p.position]})
+    }
     return new InstanceTree(nodes,points)
   }
   get deck() {

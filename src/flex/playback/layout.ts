@@ -45,6 +45,7 @@ export type ReplayLayout = {
   wares: Map<string, ReplayWare>
   initial: Map<string, Placement>
   arrivals: Map<number, Arrival[]>
+  issues: Map<number, string>
   offsets: Map<string, PointMm>
   moduleParts: Map<string, string>
   top: number
@@ -178,7 +179,7 @@ export function placementFor(layout:ReplayLayout, ware:ReplayWare, location:any,
 export function buildLayout(commands:readonly AnalysisCommand[],analysis:Data):ReplayLayout {
   const draft:Record<string, Instance>={}
   const layout:ReplayLayout={assembly:draft,modules:new Map(),pipettes:new Map(),moduleParts:new Map(),
-    wares:new Map(),initial:new Map(),arrivals:new Map(),offsets:new Map(),top:0,approximated:[]}
+    wares:new Map(),initial:new Map(),arrivals:new Map(),issues:new Map(),offsets:new Map(),top:0,approximated:[]}
   for (const r of sequence(analysis.labwareOffsets)) if (r.vector) layout.offsets.set(r.id,xyz(r.vector))
   const put=(slot:string,part:string)=>{
     const prior=draft[slot]?.part
@@ -294,8 +295,16 @@ export function buildLayout(commands:readonly AnalysisCommand[],analysis:Data):R
     }
   }
   for (const o of objects) {
-    if (!o.definition) throw new Error('Missing embedded labware definition '+o.name)
-    const ware=shapeOf(o.id,o.name,o.definition)
+    // Cataloguing a later arrival must not invalidate the playable prefix.
+    let ware: ReplayWare
+    try {
+      if (!o.definition) throw new Error('Missing embedded labware definition '+o.name)
+      ware=shapeOf(o.id,o.name,o.definition)
+    } catch (error) {
+      if (o.arrival===undefined) throw error
+      layout.issues.set(o.arrival,error instanceof Error ? error.message : String(error))
+      continue
+    }
     if (!ware.part && !ware.anchorOnly && !layout.approximated.includes(ware.name)) layout.approximated.push(ware.name)
     if (o.arrival!==undefined) {
       // Resolve the actual parent when this command is reached. It may have
@@ -319,7 +328,10 @@ export function buildLayout(commands:readonly AnalysisCommand[],analysis:Data):R
       draft[slot]=Object.freeze({id:instance,part})
     }
   }
-  for (const id of hidden) layout.wares.get(id)!.offDeck=true
+  for (const id of hidden) {
+    const ware=layout.wares.get(id)
+    if (ware) ware.offDeck=true
+  }
   layout.assembly=Object.freeze(draft)
   return layout
 }
