@@ -27,6 +27,8 @@
 
 ## Opentrons 数据和接口索引
 
+离线回放的液体状态计算改编自 Opentrons v10.1.0，© 2015–2025 Opentrons Labworks, Inc.，按 [Apache-2.0](public/licenses/opentrons-data/LICENSE) 使用，见[原始声明](public/licenses/opentrons-data/NOTICE)。[液体拆分与合并](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/step-generation/src/utils/misc.ts#L249-L354)改用独立 TypeScript 数值表与显式缺量字段，按[流体段序](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/state/fluid_stack.py)区分各通道的液体和空气，按[孔位覆盖规则](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/state/_well_math.py)关联展示对象。模拟器额外标明推算来源并按时间采样。
+
 `data/` 中的硬件、坐标、装配定义及分析记录格式依据来自 [Opentrons v10.1.0](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5)。保留[上游许可证](public/licenses/opentrons-data/LICENSE)与[上游声明](public/licenses/opentrons-data/NOTICE)。来源文件及摘要见[版本锁](data/upstream.lock.json)。模拟器提取、筛选并转换了相关字段，加入本地型号、引用关系、模型配准和验证状态。相关记录仅反映模拟器支持范围。上游许可证不替代其他来源的模型、标识和字体各自的授权。
 
 ## 场景与烘焙资源

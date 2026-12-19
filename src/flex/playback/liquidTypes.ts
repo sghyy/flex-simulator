@@ -24,6 +24,7 @@ export type LiquidChange = {
   differences:readonly Difference[]
 }
 export type LiquidTrack = {
+  definitions?:ReadonlyMap<string,{id:string;name:string;description:string;color:string}>
   sample(index:number,progress:number):LiquidFrame
   change(index:number):LiquidChange|undefined
 }

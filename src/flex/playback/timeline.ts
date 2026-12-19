@@ -8,6 +8,8 @@ import { createModuleTrack } from './modules.ts'
 import { t } from '../../i18n.ts'
 import { routeOf } from './catalogue.ts'
 import { fluidTime } from './fluidTime.ts'
+import { createLiquidTrack } from './liquidTrack.ts'
+import { liquidSampler } from './liquidSampling.ts'
 
 const record = (x: unknown): x is Record<string, any> =>
   !!x && typeof x === 'object' && !Array.isArray(x)
@@ -81,8 +83,20 @@ function prefixLayout(commands:AnalysisCommand[], data:Record<string,any>) {
  * writes absolute visual keys once; neither sampling nor seeking submits a device command.
  */
 export function makeRecording(source: unknown, filename?: string) {
-  const { data, commands, title } = readRecording(source, filename)
+  const recording = readRecording(source, filename)
+  const {data,commands}=recording
   const layout = prefixLayout(commands, data)
+  const stop=commands.findIndex(c=>!!blockingReason(c)||layout.issues.has(c.index))
+  const limit=stop<0?commands.length:stop
+  const movie=compile(recording,layout,limit)
+  const last=movie.cues.at(-1)!
+  // A late motion or module error can shorten a valid-looking prefix. Never
+  // infer early volumes using a withdrawal that the viewer cannot reach.
+  return last.issue && last.command.index<limit ? compile(recording,layout,last.command.index) : movie
+}
+
+function compile({data,commands,title}:ReturnType<typeof readRecording>,layout:ReturnType<typeof buildLayout>,limit:number) {
+  const liquids=createLiquidTrack(commands.slice(0,limit),layout,data.liquids)
   const motion = createMotionTrack(layout)
   const modules = createModuleTrack(layout)
   const cues: Cue[] = []
@@ -186,7 +200,8 @@ export function makeRecording(source: unknown, filename?: string) {
     const frame=motion.sample(ms)
     return hardware.snapshot(frame.pose,aliases,frame.objects)
   }
-  return { title, layout, motion, modules, instances, cues, duration: time, count: commands.length }
+  return { title, layout, motion, modules, instances, cues, liquids, liquidAt:liquidSampler(cues,liquids),
+    duration: time, count: commands.length }
 }
 
 export type Recording = ReturnType<typeof makeRecording>
