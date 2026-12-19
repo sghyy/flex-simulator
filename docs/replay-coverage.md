@@ -13,12 +13,12 @@
 | 三维动作 | 30 |
 | 仅事件，无轨迹 | 7 |
 | 记录标记 | 13 |
-| 实例状态 | 4 |
+| 实例状态 | 5 |
 | 时间或暂停 | 5 |
 | 未支持 | 5 |
 | 灯光 | 3 |
 | 硬件或部件登记 | 5 |
-| 元数据 | 2 |
+| 元数据 | 1 |
 | 非 Flex 模块 | 2 |
 
 | 命令 | 结果模型 | 回放表现 |
@@ -71,7 +71,7 @@
 | [loadLabware](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L435) | LoadLabware | 硬件或部件登记 |
 | [loadLid](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L443) | LoadLid | 硬件或部件登记 |
 | [loadLidStack](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L442) | LoadLidStack | 硬件或部件登记 |
-| [loadLiquid](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L437) | LoadLiquid | 元数据 |
+| [loadLiquid](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L437) | LoadLiquid | 实例状态 |
 | [loadLiquidClass](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L438) | LoadLiquidClass | 元数据 |
 | [loadModule](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L439) | LoadModule | 硬件或部件登记 |
 | [loadPipette](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L441) | LoadPipette | 硬件或部件登记 |

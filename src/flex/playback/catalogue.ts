@@ -3,8 +3,8 @@
  * A missing entry must never be treated as a successful no-op. */
 const routes = {
   setup: ['loadPipette','loadModule','loadLabware','loadLid','loadLidStack'],
-  metadata: ['loadLiquid','loadLiquidClass'],
-  scene: ['configureNozzleLayout','setTipState','reloadLabware','unsafe/flexStacker/manualRetrieve'],
+  metadata: ['loadLiquidClass'],
+  scene: ['loadLiquid','configureNozzleLayout','setTipState','reloadLabware','unsafe/flexStacker/manualRetrieve'],
   motion: [
     'home','retractAxis','moveRelative','moveToWell','moveToCoordinates','moveToAddressableArea',
     'moveToAddressableAreaForDropTip','aspirate','dispense','blowout','robot/moveTo','robot/moveAxesTo',

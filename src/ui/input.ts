@@ -943,7 +943,7 @@ export function listen(
       if (e.ctrlKey || e.altKey || e.metaKey || player.loading || scrub) return
       if (e.target instanceof HTMLButtonElement && (e.key === ' ' || e.key === 'Enter')) return
       if (e.key === 'Escape' && player.report) player.showReport(false)
-      else if (e.key === 'Escape' && player.current?.browser.open) player.browse()
+      else if (e.key === 'Escape' && (player.current?.browser.open || player.current?.browser.optionsOpen)) player.browse()
       else if (e.key.toLowerCase()==='i') {if(!e.repeat) player.showReport(!player.report)}
       else if (e.key === 'Escape') void player.close()
       else if (e.key === '/') player.find()

@@ -31,7 +31,8 @@ export function resolveLocation(c:AnalysisCommand, ware:ReplayWare|undefined, pl
     const fraction=after?1:progress
     const v=liquids?.sample(c.index,fraction).wells.get(ware.id)?.get(name)
     if(!v)return
-    const delta=typeof loc.volumeOffset==='number'?loc.volumeOffset:0
+    const n=liquids?.change(c.index)?.wells.filter(well=>name===well).length??1
+    const delta=typeof loc.volumeOffset==='number'?loc.volumeOffset*n:0
     const scale=liquidHeight(ware,name,v.volume+delta)
     if(!scale)return
     height=scale.height

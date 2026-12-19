@@ -36,8 +36,16 @@ const presenceDefaults = {
   ambientSounds: true,
 }
 export type PresenceOption = keyof typeof presenceDefaults
+const replayDefaults = {
+  replayDiagnostics: true,
+  replaySceneHints: true,
+  replayMarkers: true,
+  liquidInspection: false,
+}
+export type ReplayOption = keyof typeof replayDefaults
 export const defaultSoundVolume = 70
 export type General = typeof cameraDefaults &
+  typeof replayDefaults &
   typeof presenceDefaults & {
     soundVolume: number
     language: 'auto' | Locale
@@ -53,6 +61,7 @@ type Settings = { general: General; graphics: GraphicsSettings }
 const initial: General = {
   ...cameraDefaults,
   ...presenceDefaults,
+  ...replayDefaults,
   soundVolume: defaultSoundVolume,
   language: 'auto',
   deviceLanguage: 'follow',
@@ -86,6 +95,9 @@ function validate(g: General & { installationView?: string }): General {
     (Object.keys(presenceDefaults) as PresenceOption[]).some(
       (key) => key in g && typeof g[key] !== 'boolean',
     ) ||
+    (Object.keys(replayDefaults) as ReplayOption[]).some(
+      (key) => key in g && typeof g[key] !== 'boolean',
+    ) ||
     ('soundVolume' in g &&
       (!Number.isInteger(g.soundVolume) || g.soundVolume < 0 || g.soundVolume > 100)) ||
     ('eyeHeight' in g && (!Number.isInteger(g.eyeHeight) || g.eyeHeight < 140 || g.eyeHeight > 185)) ||
@@ -114,6 +126,10 @@ function validate(g: General & { installationView?: string }): General {
     bendAssist: g.bendAssist ?? initial.bendAssist,
     actionSounds: g.actionSounds ?? initial.actionSounds,
     ambientSounds: g.ambientSounds ?? initial.ambientSounds,
+    replayDiagnostics: g.replayDiagnostics ?? initial.replayDiagnostics,
+    replaySceneHints: g.replaySceneHints ?? initial.replaySceneHints,
+    replayMarkers: g.replayMarkers ?? initial.replayMarkers,
+    liquidInspection: g.liquidInspection ?? initial.liquidInspection,
     soundVolume: g.soundVolume ?? initial.soundVolume,
     language: g.language,
     deviceLanguage: g.deviceLanguage,

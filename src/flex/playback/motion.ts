@@ -43,8 +43,12 @@ export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
   function tracking(c:AnalysisCommand,stroke:NonNullable<ReturnType<typeof fluidTime>>){
     const p=c.params as Parameters<typeof actions.trackStroke>[0]
     const from=resolve(c,c.params.trackFromLocation)
-    const to=resolve(c,c.params.trackToLocation)
+    let to=resolve(c,c.params.trackToLocation)
     const recorded=recordedPoint(c.result.position)
+    // Preserve a distinct recorded end when the surface is only an estimate.
+    // A repeat of the initial point contains no evidence of tracking.
+    if(recorded&&from&&(!to||to.estimated)&&recorded.some((v,i)=>Math.abs(v-from.point[i])>1e-5))
+      to={point:recorded,estimated:false}
     // The virtual mover can return its previous position. Prefer the two
     // explicit references over a stale single endpoint. Do not turn an
     // unknown meniscus into an offset relative to the probe animation floor.

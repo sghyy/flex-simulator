@@ -24,6 +24,14 @@ export type Marker = {
 }
 const precedence = {normal:0, pause:1, difference:2, error:3}
 
+function categoryFor(d:Difference) {
+  if (/^(tip|return)-/.test(d.code)) return 'tips'
+  if (d.code.startsWith('carry.')) return 'gripper'
+  if (/^(liquid|probe|air|stroke|tracking|height)[.-]/.test(d.code)) return 'liquid'
+  return 'other'
+}
+export type Category = ReturnType<typeof categoryFor> | 'all'
+
 const names: Record<string,string> = {
   home:'归位', comment:'说明', loadPipette:'登记移液器', loadModule:'登记模块', loadLabware:'定位耗材',
   loadLid:'定位盖体', moveLabware:'转移耗材', moveToWell:'移至孔位', moveToCoordinates:'移至坐标',
@@ -35,7 +43,11 @@ const names: Record<string,string> = {
   'absorbanceReader/openLid':'读板仪开盖','absorbanceReader/closeLid':'读板仪关盖',
   retractAxis:'收回挂载', waitForDuration:'等待', waitForResume:'等待继续', pause:'暂停',
   setRailLights:'轨道灯', setStatusBar:'状态灯', pickUpTip:'取枪头',dropTip:'退枪头',
-  dropTipInPlace:'原位退枪头',aspirate:'吸液',dispense:'分液',createTimer:'计时开始',waitForTasks:'等待任务',
+  dropTipInPlace:'原位退枪头',aspirate:'吸液',dispense:'排液',createTimer:'计时开始',waitForTasks:'等待任务',
+  touchTip:'碰壁', liquidProbe:'液面探测', tryLiquidProbe:'尝试探测液面', loadLiquid:'登记液体',
+  aspirateInPlace:'原位吸液', dispenseInPlace:'原位排液', airGapInPlace:'吸入空气',
+  aspirateWhileTracking:'动态吸液', dispenseWhileTracking:'动态排液', prepareToAspirate:'准备吸液',
+  blowout:'吹出', blowOutInPlace:'原位吹出', 'unsafe/blowOutInPlace':'原位吹出',
   'flexStacker/retrieve':'送出载具','flexStacker/store':'收回载具',reloadLabware:'重新定位耗材',
 }
 
@@ -108,7 +120,7 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
       events.push(entry)
     }
     if (phases && row.priority==='normal') row.priority='difference'
-    if (cue.issue || (!cue.events?.length && (cue.pause || row.kind==='comment' || row.kind==='waitForDuration'))) {
+    if (cue.issue || (!cue.events?.some(e=>e.kind!=='diagnostic') && (cue.pause || row.kind==='comment' || row.kind==='waitForDuration'))) {
       events.push({...row,lane:'events',end:row.at})
     }
   })
@@ -132,7 +144,7 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
     const {id,key,params:p,result:r}=cue.command
     let text=row.kind+' '+row.label
     for(const s of [id,key,p.moduleId,p.labwareId,p.pipetteId,p.wellName,p.loadName,
-      p.location?.slotName,p.newLocation?.slotName,r.moduleId,r.pipetteId,r.labwareId,cue.issue]){
+      p.location?.slotName,p.newLocation?.slotName,p.liquidId,r.moduleId,r.pipetteId,r.labwareId,cue.issue]){
       if(typeof s==='string')text+=' '+s
     }
     return text.toLowerCase()
@@ -140,7 +152,7 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
   function details(action:Entry): Marker {
     return {fraction:action.at/Math.max(1,duration),priority:'difference',action,
       entries:(action.differences??[]).map(detail=>({
-        lane:'differences',source:action.source,at:action.at,end:action.at,priority:'difference',
+        lane:'differences',source:action.source,at:action.at,end:detail.untilMs??action.at,priority:'difference',
         kind:detail.code,label:detail.detail,en:detail.detailEn,detail,
       }))}
   }
@@ -148,8 +160,20 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
   // Repeated scrubs compare only numbers, avoiding random reads of the
   // larger entry objects on every binary-search probe.
   const segmentTimes=segments.map(starts)
-  function find(lane:Lane, query:string, group?:Marker): readonly Entry[] {
-    const rows = group?.entries ?? lanes[lane]
+  // Hide only scene annotations. Keep the underlying boundary, pause and
+  // stop events, and never mutate the report or its cached navigation rows.
+  function withoutHints() {
+    const clean=(row:Entry):Entry=>row.priority==='difference' || row.differences ?
+      {...row,differences:undefined,priority:cues[row.source].issue?'error':cues[row.source].pause?'pause':'normal'} : row
+    const visible=events.filter(e=>e.kind!=='diagnostic').map(clean)
+    const flags:number[]=[]
+    visible.forEach((e,i)=>{if(e.priority!=='normal')flags.push(i)})
+    return {commands:commands.map(clean),segments,events:visible,differences:[] as Entry[],flags}
+  }
+  let clean:ReturnType<typeof withoutHints>|undefined
+  const view=(markers:boolean)=>markers?lanes:(clean??=withoutHints())
+  function find(lane:Lane, query:string, group?:Marker, markers=true): readonly Entry[] {
+    const rows = group?.entries ?? view(markers)[lane]
     const q = query.trim().toLowerCase()
     if (!q) {
       // Closing the browser or clearing a search releases the text cache.
@@ -158,6 +182,12 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
       return rows
     }
     const filter=/^(mode|type|timing):(.+)$/.exec(q)
+    const tag=/^(code|severity):(.+)$/.exec(q)
+    if(tag){
+      previous=undefined
+      const match=(d:Difference)=>(tag[1]==='code'?d.code:d.severity??'warning').toLowerCase()===tag[2].trim()
+      return rows.filter(row=>row.differences?.some(match) || (row.detail && match(row.detail)))
+    }
     if(filter){
       previous=undefined
       const value=filter[2].trim()
@@ -173,10 +203,10 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
       const step = Number(q.replace('#',''))-1
       if (step<0 || step>=commands.length) return []
       if (group || !ordered[lane]) return rows.filter(r=>r.source===step)
-      if (lane==='commands') return [commands[step]]
+      if (lane==='commands') return [rows[step]]
       return rows.slice(lastAt(rows,step-1,bySource)+1,lastAt(rows,step,bySource)+1)
     }
-    const match=(d:Difference)=>[d.subject,d.code,d.detail,d.detailEn,d.evidence].join(' ').toLowerCase().includes(q)
+    const match=(d:Difference)=>[d.subject,d.code,d.detail,d.detailEn,d.evidence,d.severity??'warning',d.mouth,d.well].join(' ').toLowerCase().includes(q)
     // Repeated segments often share one caption across thousands of steps.
     // Keep just the last match per kind, scoped to this query.
     const labels=new Map<string,{label:string;en:string;matches:boolean}>()
@@ -205,10 +235,14 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
   // file. Density affects the overview only; every original entry is reachable.
   let lastWidth = -1
   let overview:{ticks:number[];markers:Marker[]} = {ticks:[],markers:[]}
-  function project(width:number) {
+  let lastMarkers=true
+  function project(width:number, showMarkers=true) {
     const size = Math.max(1,Math.floor(width))
-    if (size === lastWidth) return overview
+    if (size === lastWidth && lastMarkers===showMarkers) return overview
     lastWidth = size
+    lastMarkers=showMarkers
+    const points=view(showMarkers).events
+    const flagged=showMarkers?flags:clean!.flags
     const ticks:number[] = []
     const markers:Marker[] = []
     const scale = size / Math.max(1,duration)
@@ -220,15 +254,15 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
       tick=nextPixel(commands,tick+1,scale,pixel,4)
     }
     let start=0, flag=0
-    while(start<events.length) {
-      const fraction=events[start].at*scale/size
-      const end=nextPixel(events,start+1,scale,fraction*size,36)
-      let priority=events[start].priority
-      while(flag<flags.length && flags[flag]<end) {
-        const level=events[flags[flag++]].priority
+    while(start<points.length) {
+      const fraction=points[start].at*scale/size
+      const end=nextPixel(points,start+1,scale,fraction*size,36)
+      let priority=points[start].priority
+      while(flag<flagged.length && flagged[flag]<end) {
+        const level=points[flagged[flag++]].priority
         if(precedence[level]>precedence[priority])priority=level
       }
-      markers.push({fraction,priority,entries:events.slice(start,end)})
+      markers.push({fraction,priority,entries:points.slice(start,end)})
       start=end
     }
     return overview={ticks,markers}
@@ -256,6 +290,11 @@ export function timelineBrowser(recording:Parameters<typeof navigationIndex>[0])
   let group: Marker | undefined
   let rows: readonly Entry[] = index.commands
   let open = false
+  let optionsOpen = false
+  let markers=true
+  let category:Category='all'
+  const categories = new Set<Category>(['all'])
+  for(const row of index.differences) for(const d of row.differences??[]) categories.add(categoryFor(d))
   let first = 0
   let capacity = 1
   let center: number | undefined
@@ -264,11 +303,14 @@ export function timelineBrowser(recording:Parameters<typeof navigationIndex>[0])
   }
   function filter(value:string) {
     query=value
-    rows=index.find(lane,query,group)
+    rows=index.find(lane,query,group,markers)
+    if(category!=='all') rows=rows.filter(row=>row.differences?.some(d=>categoryFor(d)===category))
     first=0
     center=undefined
   }
   function show(tab:Lane, at:number, marker?:Marker) {
+    category='all'
+    optionsOpen=false
     open=true
     lane=tab
     group=marker
@@ -289,7 +331,27 @@ export function timelineBrowser(recording:Parameters<typeof navigationIndex>[0])
   }
   return {
     index,show,scroll,filter,visible,
-    close(){open=false;group=undefined;filter('')},
+    close(){open=false;optionsOpen=false;category='all';group=undefined;filter('')},
+    showOptions(){optionsOpen=true},
+    get optionsOpen(){return optionsOpen},
+    setMarkers(value:boolean){
+      if(value===markers)return
+      markers=value
+      if(!value){
+        category='all'
+        group=undefined
+        if(lane==='differences')lane='events'
+      }
+      filter(query)
+    },
+    get markers(){return markers},
+    get category(){return category},
+    cycleCategory(){
+      const values=[...categories]
+      category=values[(values.indexOf(category)+1)%values.length]
+      filter(query)
+    },
+    get multipleCategories(){return categories.size>2},
     get open(){return open},
     get query(){return query},
     get lane(){return lane},

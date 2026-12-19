@@ -9,6 +9,7 @@ export function replayReport(movie:Recording, index:ReturnType<typeof navigation
   const timing={estimated:0,recorded:0,state:0,endpoint:0}
   const counts=new Map<string,number>()
   let pauses=0, markers=0, playable=0
+  const liquids={definitions:movie.liquids?.definitions?.size??0,strokes:0,strokeMs:0,estimatedDurations:0}
   const last=movie.cues.at(-1)
   const stop=last?.issue ? {
     step:last.command.index+1, id:last.command.id, type:last.command.commandType,
@@ -20,6 +21,11 @@ export function replayReport(movie:Recording, index:ReturnType<typeof navigation
     counts.set(key,(counts.get(key)??0)+1)
     timing[cue.timing??'state']++
     if(cue.pause)pauses++
+    if(cue.stroke){
+      liquids.strokes++
+      liquids.strokeMs+=cue.stroke.end-cue.stroke.start
+      if(cue.stroke.estimated)liquids.estimatedDurations++
+    }
     if(routeOf(key)==='marker')markers++
     playable++
   }
@@ -35,7 +41,7 @@ export function replayReport(movie:Recording, index:ReturnType<typeof navigation
   return {
     format:'flex-replay-report/1',robotSoftware:baseline.robotSoftwareVersion,sourceCommit:baseline.sourceCommit,
     title:movie.title, durationMs:movie.duration,steps:movie.count,playable,
-    unvisited:movie.count-playable-Number(!!stop),stop,pauses,markers,timing,
+    unvisited:movie.count-playable-Number(!!stop),stop,pauses,markers,timing,liquids,
     types:[...counts].map(([type,count])=>({type,mode:routeOf(type),count})),
     segments:index.segments.length,events:index.events.length,differences,
     differenceItems:differences.reduce((n,d)=>n+d.details.length,0),geometry,

@@ -12,6 +12,7 @@ import {
 import { makeGraphicsPanel } from './graphicsPanel'
 import type { Menu } from './hud'
 import { drawWorkbenchMap } from './workbenchMap'
+import { replayOptions } from './replaySettings'
 
 type Paint = {
   ctx: CanvasRenderingContext2D
@@ -269,6 +270,29 @@ export function makeSettingsPanel(
       [t('甲板', 'Deck'), g.camera === 2, () => p.setGeneral({ camera: 2 })],
       [t('触摸屏', 'Screen'), g.camera === 3, () => p.setGeneral({ camera: 3 })],
     ])
+  }
+  function replay(ui: Controls, y: number) {
+    const { left, right, w, chip, fg, muted, accent, fill, line, disabled } = ui
+    text(t('回放提示', 'Replay hints'), left, y + 128, 13, accent, 700, 'left')
+    text(t('观察液体', 'Inspect liquids'), left, y + 375, 13, accent, 700, 'left')
+    box(left, y + 347, w, 1, 0, line)
+    replayOptions(p.getSettings().general).forEach(({ key, label, hint, enabled, value }, i) => {
+      const top = y + [171, 235, 299, 418][i]
+      const inset = i === 1 || i === 2 ? 12 : 0
+      text(label, left + inset, top - 11, 14, enabled ? fg : disabled, 630, 'left', w - 134 - inset)
+      text(hint, left + inset, top + 11, 12, enabled ? muted : disabled, 500, 'left', w - 134 - inset)
+      box(right - 122, top - 21, 122, 42, 11, fill)
+      for (const state of [true, false]) {
+        const name = state ? t('开启', 'On') : t('关闭', 'Off')
+        chip(label + ' ' + name, name, right - (state ? 119 : 61), top - 18, 58, 36, value === state,
+          () => p.setGeneral({ [key]: state }), enabled)
+      }
+    })
+    box(left, y + 471, w, 56, 12, fill)
+    text(t('回放中可随时打开「观察」调整设置。', 'Use View during replay to change these options.'),
+      left + 13, y + 489, 12, fg, 600, 'left', w - 26)
+    text(t('隐藏提示后，回放报告仍保留完整记录。', 'The report retains all hidden findings.'),
+      left + 13, y + 510, 12, muted, 500, 'left', w - 26)
   }
   function presence(ui: Controls, y: number, reduced: boolean, group: 'presence' | 'actions') {
     const { left, right, w, chip, fg, muted, accent, fill, line } = ui
@@ -691,11 +715,12 @@ export function makeSettingsPanel(
         camera: t('相机', 'Camera'),
         graphics: t('图形', 'Graphics'),
         workbench: t('工作台', 'Workbench'),
+        replay: t('回放', 'Replay'),
         about: t('关于', 'About'),
       }
-      const pages = ['general', 'camera', 'graphics', 'workbench', 'about'] as const
+      const pages = ['general', 'camera', 'graphics', 'workbench', 'replay', 'about'] as const
       // Give the longer Workbench label breathing room in English.
-      const tabs = [65, 65, 72, 88, 60]
+      const tabs = [57, 55, 63, 76, 53, 46]
       box(left, y + 56, w, 40, 12, fill)
       let bx = left + 3
       pages.forEach((key, i) => {
@@ -714,6 +739,7 @@ export function makeSettingsPanel(
       else if (menu.settingsPage === 'camera') cameras(ui, y, menu)
       else if (menu.settingsPage === 'graphics') drawGraphics(ui, y + 56, redraw)
       else if (menu.settingsPage === 'workbench') drawWorkbenchMap(ui, y, menu, openBench)
+      else if (menu.settingsPage === 'replay') replay(ui, y)
       else about(ui, y)
       const yy = y + height - 174
       if (menu.settingsPage !== 'graphics') box(left, yy + 90, w, 1, 0, line)

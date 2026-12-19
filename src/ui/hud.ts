@@ -47,7 +47,7 @@ type Button = { x: number; y: number; w: number; h: number; title: string; act: 
 export type Menu = {
   playback?: FilePlayback
   installation?: InstallOverlay | InstrumentOverlay
-  settingsPage: 'general' | 'compare' | 'workbench' | 'camera' | 'graphics' | 'about' | null
+  settingsPage: 'general' | 'compare' | 'workbench' | 'camera' | 'graphics' | 'replay' | 'about' | null
   captured: boolean
   cursor?: { x: number; y: number }
   wizard: boolean
@@ -720,7 +720,7 @@ export function makeHud(
     toolbarBottom = 0
     scrub = undefined
     if (s.playback?.active) {
-      scrub = playbackOverlay(s.playback, s, actions, width, height, { box, surfaceBox, text, add })
+      scrub = playbackOverlay(s.playback, s, actions, width, height, { box, surfaceBox, text, add }, prefs)
       publish()
       return
     }

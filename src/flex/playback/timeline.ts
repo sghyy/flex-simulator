@@ -10,6 +10,7 @@ import { routeOf } from './catalogue.ts'
 import { fluidTime } from './fluidTime.ts'
 import { createLiquidTrack } from './liquidTrack.ts'
 import { liquidSampler } from './liquidSampling.ts'
+import { annotateLiquids } from './diagnostics.ts'
 
 const record = (x: unknown): x is Record<string, any> =>
   !!x && typeof x === 'object' && !Array.isArray(x)
@@ -186,6 +187,7 @@ function compile({data,commands,title}:ReturnType<typeof readRecording>,layout:R
     if (issue) break
   }
   if (cues[0].issue) throw Error(cues[0].issue)
+  annotateLiquids(cues,liquids,layout,motion)
   // The assembly may contain a GLB for an opening object. Its file ID and
   // sampled parent replace that static mesh registration in all tree queries.
   const hardware=new Devices(),aliases=new Map<string,string>()

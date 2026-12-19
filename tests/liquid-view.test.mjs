@@ -87,7 +87,7 @@ test('one local well batch follows the plate, shell inspection is isolated and a
 })
 
 test('tip liquid uses the nozzle mount, respects air order and hides only diagnostic graphics',()=>{
-  const {root,tool,rack,shared,layout,frame,base,view}=fixture()
+  const {root,tool,rack,plate,shared,layout,frame,base,view}=fixture()
   const [a,b]=toolGeometry(layout,'left').mouths
   const matches=[{...a,index:0,appearance:'normal',entity:{id:'a'}},{...b,index:1,appearance:'ghost'}]
   const group={rack:'rack',matches,fall:3}
@@ -97,7 +97,10 @@ test('tip liquid uses the nozzle mount, respects air order and hides only diagno
   base.liquid={...empty,tips,active,differences:[{code:'liquid-above',mouth:'A1'}]}
   view.apply(1,true,true)
   assert.ok(tool.getObjectByName('replay-tip-ghost'))
-  assert.ok(tool.getObjectByName('replay-liquid-warning'))
+  const badge=plate.getObjectByName('replay-liquid-warning')
+  assert.ok(badge && badge.material.depthTest)
+  near(badge.position.y,.022)
+  assert.equal(badge.material.map.image.width,128)
   assert.notEqual(tool.getObjectByName('replay-tip-normal').material,shared)
   const fluid=tool.getObjectByName('replay-tip-liquid')
   const flagged=fluid.geometry.drawRange.count

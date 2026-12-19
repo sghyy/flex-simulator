@@ -60,14 +60,15 @@ function inspection() {
 // One depth-tested warning glyph per action, even on a 96-channel array.
 // Keeping this separate from the liquid tint preserves user-defined reds.
 function warningIcon(){
-  const width=64
+  const width=128
   const pixels=new Uint8Array(width*width*4)
   for(let i=0;i<width*width;i++){
-    const x=i%width-31.5, y=Math.floor(i/width)-31.5
+    const x=(i%width+.5)*64/width-32, y=(Math.floor(i/width)+.5)*64/width-32
     const r=Math.hypot(x,y)
     const mark=(y>=-5 && y<18 && Math.abs(x)<3.8)||Math.hypot(x,y+14)<4.3
     const light=(mark || r>25)?255:18
-    pixels.set([light,light,light,r<=30?255:0],4*i)
+    const opacity=Math.min(1,Math.max(0,(30-r)*width/64+.5))
+    pixels.set([light,light,light,255*opacity],4*i)
   }
   const map=new DataTexture(pixels,width,width)
   map.magFilter=LinearFilter
@@ -233,7 +234,13 @@ export function createLiquidView(machine:PlaybackMachine,layout:ReplayLayout) {
       for(const {name,mouth,entity} of attached.matches){
         const color=alerts.get(name)
         if(!color || !entity)continue
-        badge.point(parent,mouth[0]+5,mouth[1]-4,mouth[2]+bore.rings[0][2]+13,color)
+        const well=sample.differences.find(d=>d.mouth===name && d.well)?.well ??
+          active?.wells[active.mouths.indexOf(name)]
+        const hole=well && selected && selected.profile?.openings.get(well)
+        // The highlighted rings stay on the exact nozzle. The shared glyph
+        // belongs above the rim so normal depth testing won't cut it in half.
+        if(vessel && hole)badge.point(vessel,hole.x+5,hole.y-4,hole.rim+7,color)
+        else badge.point(parent,mouth[0]+5,mouth[1]-4,mouth[2]+bore.rings[0][2]+13,color)
         marked=true
         break
       }

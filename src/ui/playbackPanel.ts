@@ -1,6 +1,8 @@
 import { locale, t } from '../i18n.ts'
 import type { FilePlayback } from '../flex/playback/player.ts'
-import type { Lane, Marker } from '../flex/timeline/navigation.ts'
+import type { Category, Entry, Lane, Marker } from '../flex/timeline/navigation.ts'
+import type { Preferences } from '../settings.ts'
+import { replayOptions } from './replaySettings.ts'
 import type { Menu, Command } from './hud.ts'
 
 type Tools = {
@@ -18,6 +20,21 @@ const time = (ms:number, fine:boolean) => {
 }
 const precise = (ms:number) => time(ms,false)+'.'+String(Math.floor(ms%1000)).padStart(3,'0')
 const tint = (priority:Marker['priority']) => priority==='error'?'#ff9487':priority==='difference'?amber:priority==='pause'?'#ffce80':aqua
+const blue='#a5d9ff', red='#ff9487'
+// A dense marker can contain thousands of details. Resolve its strongest
+// annotation once, and release the result when the projection changes.
+const markerColors=new WeakMap<readonly Entry[],string>()
+function annotationTint(rows:readonly Entry[]) {
+  const cached=markerColors.get(rows)
+  if(cached)return cached
+  let color=blue
+  for(const row of rows) for(const d of row.differences??[]){
+    if(d.severity==='error')color=red
+    else if(d.severity!=='info' && color!==red)color=amber
+  }
+  markerColors.set(rows,color)
+  return color
+}
 
 // Canvas fillText squeezes long names to the requested width. Clip the
 // display label instead and keep the original in the accessible button.
@@ -53,7 +70,7 @@ function navigator(player:FilePlayback, w:number, bottom:number, p:Tools):Region
     text(caption,left+wide/2,top+16.5,caption.length===1?17:12,flag?amber:selected?aqua:white,600,'center',wide-7)
   }
   const tabs:[Lane,string][]=[['commands',t('命令','Commands')],['segments',t('动作片段','Segments')],['events',t('关键事件','Events')]]
-  const flags=browser.index.differences.length
+  const flags=browser.markers?browser.index.differences.length:0
   if (flags) tabs.push(['differences',t('差异','Differences')])
   const totalLabel=total?(top+1)+'–'+(top+rows.length)+' / '+total:'0'
   if (!compact) {
@@ -77,7 +94,17 @@ function navigator(player:FilePlayback, w:number, bottom:number, p:Tools):Region
   })
   const fy=ty+38
   const clear=browser.query || browser.group
-  const searchWidth=width-21-(clear?37:0)
+  const categoryFilter=browser.lane==='differences' && !parent && browser.multipleCategories
+  const searchWidth=width-21-(clear?37:0)-(categoryFilter?94:0)
+  if(categoryFilter){
+    const categories:Record<Category,string>={
+      all:t('全部类型','All types'), tips:t('枪头','Tips'), gripper:t('夹爪','Gripper'),
+      liquid:t('液体','Liquids'), other:t('其他','Other'),
+    }
+    const name=categories[browser.category]
+    action(t('切换差异类型','Cycle category')+' · '+name,name+' ↻',x+15+searchWidth,fy,89,
+      ()=>{browser.cycleCategory();player.scroll(0)},browser.category!=='all')
+  }
   const hot=add(t('搜索回放','Search replay'),x+10,fy,searchWidth,32,player.find)
   box(x+10,fy,searchWidth,32,8,'#0a1524',player.searching?aqua:hot?'#69869a':'#32485c')
   const placeholder=parent?t('搜索差异详情','Search details'):
@@ -101,8 +128,10 @@ function navigator(player:FilePlayback, w:number, bottom:number, p:Tools):Region
     const step='#'+(row.source+1)
     const detail=row.detail
     const evidence=detail?.evidence==='inferred'?t('推定','Inferred'):t('记录','Recorded')
-    const full=detail?[evidence,detail.subject,title,detail.code].join(' · '):title
-    const button=t('跳至 ','Jump to ')+step+' · '+full+' · '+precise(row.at)+' · '+(top+i+1)
+    const severity=detail?.severity==='info'?t('说明','Info'):detail?.severity==='error'?t('异常','Error'):t('注意','Warning')
+    const full=detail?[evidence,detail.subject,title,detail.code,severity].join(' · '):title
+    const stamp=precise(row.at)+(detail && row.end>row.at?' – '+precise(row.end):'')
+    const button=t('跳至 ','Jump to ')+step+' · '+full+' · '+stamp+' · '+(top+i+1)
     const offset=row.differences?.length?52:0
     const hot=add(button,x+8,at,width-18-offset,rowHeight,()=>player.jump(row.at,narrow||compact))
     if (selected||hot) box(x+8,at,width-18-offset,rowHeight-1,8,selected?'#1d484d':'#243d53')
@@ -112,8 +141,9 @@ function navigator(player:FilePlayback, w:number, bottom:number, p:Tools):Region
       // when an analysis uses UUIDs. Search and the native button use the full ID.
       const id=detail.subject
       const subject=id.length>24 ? id.slice(0,6)+'…'+id.slice(-15) : id
-      const summary=step+' · '+evidence+' · '+subject
-      text(summary,x+16,mid-17,12,amber,650,'left',width-116)
+      const summary=step+' · '+severity+' · '+evidence+' · '+subject
+      const hue=detail.severity==='info'?blue:detail.severity==='error'?red:amber
+      text(summary,x+16,mid-17,12,hue,650,'left',width-116)
       text(precise(row.at),x+width-21,mid-17,11,dim,500,'right',78)
       const line=cut(title,width-37,12)
       const more=title!==line
@@ -169,7 +199,9 @@ function reportPanel(player: FilePlayback,w:number,bottom:number,short:boolean,p
     x+10,actionsY,bw,()=>player.reportRows('timing:endpoint'),white)
   button(t('查看仅事件记录','Show markers'),count('仅事件','Markers',report.markers),
     x+16+bw,actionsY,bw,()=>player.reportRows('mode:marker'),white)
-  if(report.differences.length)button(t('查看全部差异','All replay differences'),count('差异','Diffs',report.differences.length),
+  if(report.differences.length && player.current!.browser.markers===false)
+    text(count('差异','Diffs',report.differences.length),x+22+2.5*bw,actionsY+16,12,dim,500,'center',bw-6)
+  else if(report.differences.length)button(t('查看全部差异','All replay differences'),count('差异','Diffs',report.differences.length),
     x+22+2*bw,actionsY,bw,()=>player.browse('differences'),amber)
   else text(t('无差异标记','No flags'),x+22+2.5*bw,actionsY+16,12,dim,500,'center',bw-6)
   if(!compact) {
@@ -203,7 +235,31 @@ export function playbackEntry(player: FilePlayback, width: number, dark: boolean
   p.text(compact?'JSON':t('▷  导入回放','▷  Open replay'), x+w/2,38,compact?11:13,dark?aqua:'#105a60',650)
 }
 
-export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:number,h:number, p:Tools):SeekRegion|undefined {
+function quickOptions(p:Tools, prefs:Preferences, w:number, bottom:number) {
+  const g=prefs.getSettings().general
+  const compact=bottom<290
+  const width=Math.min(w-28,compact?376:298)
+  const x=14,y=63, cols=compact?2:1
+  const step=compact?41:46, bw=(width-14)/cols
+  const base=step*4/cols+8
+  const legend=bottom>=y+base+24
+  p.surfaceBox(x,y,width,base+(legend?24:0),14,true)
+  if(legend)p.text(t('半透明液体表示推算量，≈ 表示时长估算', 'Faint fill = inferred volume · ≈ estimated time'),
+    x+width/2,y+base+8,11.5,dim,500,'center',width-24)
+  replayOptions(g).forEach(({key,label,enabled,value},i)=>{
+    const left=x+7+i%cols*bw, top=y+6+Math.floor(i/cols)*step
+    const toggle=value?t('关闭','Disable'):t('开启','Enable')
+    const hot=enabled && p.add(label+' · '+toggle,left,top,bw,step-4,()=>prefs.setGeneral({[key]:!value}))
+    p.box(left+2,top,bw-4,step-4,10,hot?'#375067':'#203346')
+    const center=top+step/2-2
+    p.text(label,left+12,center,compact?12:13,enabled?white:'#879ba8',600,'left',bw-68)
+    const track=left+bw-48
+    p.box(track,center-10,36,20,10,enabled?(value?aqua:'#576e81'):'#394c5b')
+    p.box(track+(value?19:3),center-7,14,14,7,enabled?(value?'#113538':white):'#8295a1')
+  })
+}
+
+export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:number,h:number, p:Tools, prefs?:Preferences):SeekRegion|undefined {
   const {box,text,surfaceBox,add}=p
   const small=w<620
   const btn = (title:string, caption:string, x:number, y:number, dw:number, act:()=>void, active=false) => {
@@ -219,6 +275,9 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     return
   }
   const {clock,movie,browser}=active
+  const controls=prefs?.graphics.platform.panel
+  const general=prefs?.getSettings().general
+  if(general)browser.setMarkers(general.replayDiagnostics && general.replayMarkers)
   const { command,issue,pause }=clock.cue
   const warning=player.error||issue
   const english=locale()==='en-US'
@@ -232,11 +291,19 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const shortReport=!!player.report && h<450
   const fullList=shortReport || (browser.open&&h<(warning?430:380))
   if (!fullList) {
-    const titleW=Math.min(w-132,Math.max(178,Math.min(380,movie.title.length*10+118+badgeWidth)),s.environment==='show'?w-(small?210:342):w)
+    const tx=controls?141:83
+    const titleW=Math.min(w-132,Math.max(tx+95,Math.min(438,movie.title.length*10+tx+35+badgeWidth)),s.environment==='show'?w-(small?210:342):w)
     surfaceBox(14,14,titleW,42,14,true)
     btn(t('回放报告','Replay report'),t('报告','Report'),17,17,56,()=>player.showReport(!player.report),!!player.report)
-    const tx=83
-    const showBadge=badge && titleW>badgeWidth+118
+    if(controls)btn(t('回放与观察','Replay options'),t('观察','View'),77,17,54,()=>{
+      const wasOpen=browser.optionsOpen
+      player.browse()
+      if(!wasOpen) {
+        browser.showOptions()
+        player.refreshDisplay()
+      }
+    },browser.optionsOpen)
+    const showBadge=badge && titleW>badgeWidth+tx+35
     const titleWidth=titleW-tx+1-(showBadge?badgeWidth:0)
     if(titleWidth>18)text(cut(movie.title,titleWidth,13),tx,35,13,white,600,'left',titleWidth)
     if (showBadge) {
@@ -254,7 +321,7 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     surfaceBox(w-109,14,95,42,14,true)
     btn(t('退出回放','Exit replay'),t('退出回放','Exit replay'),w-106,17,89,()=>void player.close())
   }
-  const overview=browser.index.project(railWidth-34)
+  const overview=browser.index.project(railWidth-34,browser.markers)
   const offset=overview.markers.length?32:0
   const top=y-offset
   surfaceBox(x,top,railWidth,102+offset,17,true)
@@ -287,9 +354,10 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
       ()=>multi?player.browse('events',group):flagged?
         player.browse('differences',browser.index.details(first)):player.jump(first.at))
     if(hot)hover=group
-    const color=tint(group.priority)
+    const color=flagged?annotationTint(group.entries):tint(group.priority)
     const selected=hot || browser.group===group || browser.group?.action===first
-    const caption=multi?(n>999?'999+':String(n)):group.priority==='pause'?'Ⅱ':group.priority==='error'||flagged?'!':''
+    const caption=multi?(n>999?'999+':String(n)):group.priority==='pause'?'Ⅱ':flagged&&color===blue?'i':
+      group.priority==='error'||flagged?'!':''
     const mw=caption?Math.max(20,caption.length*5+9):10
     box(px-.65,sy-23,1.3,16,1,color+'ad')
     box(px-mw/2,sy-(caption?38:33),mw,caption?20:10,6,selected?color:caption?'#213c4f':color,caption?color+'95':undefined)
@@ -311,11 +379,20 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
       timing==='state'?t('状态变化','State only'):t('视觉时长','Visual timing'))
   const actionWidth=small?62:86
   const infoWidth=railWidth-3*bw-actionWidth-120
-  text(cut(info,infoWidth,12),x+3*bw+38,at+18,12,dim,500,'left',infoWidth)
+  const stroke=clock.cue.stroke
+  const infoX=x+3*bw+38
+  if(stroke && clock.time>=stroke.start && clock.time<=stroke.end && stroke.end>stroke.start) {
+    const fraction=(clock.time-stroke.start)/(stroke.end-stroke.start)
+    const percent=(stroke.estimated?'≈':'')+Math.floor(fraction*100)+'%'
+    const caption=infoWidth<120?percent:percent+'  ·  '+cut(info,infoWidth-62,12)
+    text(caption,infoX,at+12,12,aqua,600,'left',infoWidth)
+    box(infoX,at+25,infoWidth,3,1.5,'#42596b')
+    if(fraction>0)box(infoX,at+25,infoWidth*fraction,3,1.5,aqua)
+  } else text(cut(info,infoWidth,12),infoX,at+18,12,dim,500,'left',infoWidth)
   btn(t('回放索引','Timeline'),t('索引','Timeline'),x+railWidth-78-actionWidth,at,actionWidth,
     ()=>player.browse(browser.open?undefined:'commands'),browser.open)
   btn(t('切换倍速','Playback speed'),clock.speed+'×',x+railWidth-72,at,62,player.speed)
-  const showWarning=warning&&!fullList&&!player.report
+  const showWarning=warning&&!fullList&&!player.report&&!browser.optionsOpen
   if(showWarning){
     surfaceBox(x,top-47,railWidth,38,12,true)
     text(warning,x+railWidth/2,top-28,13,'#ffcb9b',600,'center',railWidth-24)
@@ -323,7 +400,8 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const list=browser.open ? navigator(player,w,top-(showWarning?54:10),p) : undefined
   const mark=browser.open?undefined:hover?.entries[0]
   if(player.report)reportPanel(player,w,top,shortReport,p)
-  const tooltip=player.report?undefined:(player.tooltip??mark?.at)
+  if(browser.optionsOpen && prefs)quickOptions(p,prefs,w,top)
+  const tooltip=player.report||browser.optionsOpen?undefined:(player.tooltip??mark?.at)
   if (tooltip!==undefined && !warning) {
     const ms=tooltip, i=mark?.source??clock.indexAt(ms)
     const here=browser.index.commands[i], phase=browser.index.active(ms)

@@ -56,6 +56,16 @@ test('dispense follows explicit well offsets while holding total visual time fix
   near(c.end-c.stroke.start,5000)
 })
 
+test('a distinct recorded endpoint takes precedence over a missing surface, a stale start does not',()=>{
+  const settings={...tracked,trackFromLocation:{origin:'bottom',offset:{z:2}}}
+  const shape={...def,innerLabwareGeometry:{}}
+  const [x,y,z]=clip([],shape).layout.initial.get('x').position
+  const run=dz=>clip([row('aspirateWhileTracking',settings,{position:{x:x+60,y:y+40,z:z+4+dz}})],shape)
+  const movie=run(3),cue=movie.cues.at(-1)
+  near(movie.motion.sample(cue.end).pose.left-movie.motion.sample(cue.stroke.start).pose.left,3)
+  assert.ok(codes(run(0).cues.at(-1)).includes('tracking-unresolved'))
+})
+
 test('the probe returns to its reference and only numeric readings supply the measured low point',()=>{
   for(const [z,low,tag] of [[3,3,undefined],[null,1,'probe-not-detected'],['SimulatedProbeResult',1,'probe-illustration']]){
     const movie=clip([row('tryLiquidProbe',at,{position:{x:60,y:40,z:120},z_position:z})])

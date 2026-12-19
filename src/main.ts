@@ -315,7 +315,8 @@ async function start() {
     if (ready) machine.screen.refreshProtocol()
     view.orbit(g.orbitDampingMs, g.orbitRotation, g.orbitZoom)
     view.roaming(g.eyeHeight, g.headBob, g.lookSpeed, g.walkSpeed)
-    if (ready) update()
+    if (ready && menu.playback?.current) menu.playback.refreshDisplay()
+    else if (ready) update()
   }
   const preferences = createPreferences(
     profile,
@@ -466,6 +467,7 @@ async function start() {
   let playbackOwner: ReturnType<typeof device.scene.acquire> | undefined
   menu.playback = filePlayback({
     menu, machine, bench, canvas,
+    general: () => preferences.getSettings().general,
     available: () => ready && !device.scene.blocked &&
       !machine.manual.busy && !work?.busy && !work?.carrying && !work?.inspecting,
     prepare() {
