@@ -13,6 +13,9 @@ export class PlaybackClock {
   private position = 0
   private rate = 1
   private running = false
+  private backwards = false
+  private section?: Readonly<{start:number;end:number}>
+  private wrapping=false
   private readonly starts: number[]
   private pauses: number[]
   private stop = 0
@@ -29,6 +32,9 @@ export class PlaybackClock {
   get speed() { return this.rate }
   get index() { return this.cursor }
   get cue() { return this.cues[this.cursor] }
+  get reversed(){return this.backwards}
+  get loop(){return this.section}
+  get atLimit(){return !this.section && (this.backwards?this.time<=0:this.ended)}
   get playing() { return this.running }
   get ended() { return this.position >= this.duration }
   /** Hover and touch previews use exactly the same boundary rule as seek. */
@@ -43,8 +49,10 @@ export class PlaybackClock {
     if (!Number.isFinite(ms)) return
     this.place(ms)
     this.anchor = undefined
+    this.wrapping=false
+    if(this.section && (this.time<this.section.start || this.time>this.section.end))this.section=undefined
     this.stop = this.pauses[lastAt(this.pauses, this.position, at => at)+1] ?? this.duration
-    if (this.ended) this.running = false
+    if (this.atLimit) this.running = false
   }
   step(direction: -1 | 1) {
     this.pause()
@@ -56,21 +64,55 @@ export class PlaybackClock {
     this.rate = speed
     this.anchor = undefined
   }
-  play() {
-    if (this.ended) this.seek(0)
-    this.running = true
+  // Direction is independent from speed. Reverse samples earlier recorded
+  // states. It must not replay forward pauses, cues or device commands.
+  setReverse(value:boolean) {
+    this.backwards=value
     this.seek(this.time)
+  }
+  setLoop(start?:number,end?:number){
+    if(start===undefined&&end===undefined){
+      this.section=undefined
+      this.seek(this.time)
+      return true
+    }
+    if(start===undefined||end===undefined||!Number.isFinite(start)||!Number.isFinite(end)
+      ||start<0||end>this.duration||end<=start)return false
+    this.section=Object.freeze({start,end})
+    this.seek(this.time<start||this.time>end?(this.backwards?end:start):this.time)
+    return true
+  }
+  play() {
+    const {start,end}=this.section??{start:0,end:this.duration}
+    this.seek(this.backwards?(this.time<=start?end:this.time):(this.time>=end?start:this.time))
+    this.running=this.duration>0
   }
   pause() { this.running = false }
   tick(now: number) {
-    if (!this.running) return
+    if (!this.running||!Number.isFinite(now)) return
+    if(this.section && this.wrapping){
+      this.seek(this.backwards?this.section.end:this.section.start)
+    }
     if (this.anchor === undefined) {
       this.anchor = now
       this.anchorTime = this.position
     }
-    const stop = this.previewEnd != null && this.previewEnd >= this.position
-      ? Math.min(this.stop, this.previewEnd) : this.stop
-    this.place(Math.min(stop, this.anchorTime + Math.max(0, now - this.anchor) * this.rate))
-    if (this.time >= stop) this.running = false
+    const elapsed=Math.max(0,now-this.anchor)*this.rate
+    if(this.backwards){
+      const start=this.section?.start??0
+      this.place(Math.max(start,this.anchorTime-elapsed))
+      if(this.time<=start){
+        if(this.section)this.wrapping=true
+        else this.pause()
+      }
+      return
+    }
+    const stop=Math.min(this.stop,this.previewEnd!=null&&this.previewEnd>=this.position?this.previewEnd:Infinity)
+    const end=this.section?.end??this.duration
+    this.place(Math.min(stop,end,this.anchorTime+elapsed))
+    // Show the boundary frame once before wrapping. A required confirmation
+    // at B takes precedence over automatic repetition.
+    if(this.time>=stop && (this.time<this.duration || !this.section))this.pause()
+    else if(this.section && this.time>=end)this.wrapping=true
   }
 }
