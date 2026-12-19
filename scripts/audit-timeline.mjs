@@ -88,11 +88,17 @@ const encode = obj => JSON.stringify(obj, (_,value) => {
 // The cache is local to ONE pass so a later change cannot inherit its digest.
 function sampler(movie) {
   const inventoryDigest=new WeakMap()
+  const plateDigest=new WeakMap()
   return ms => {
     const {inventory,...frame}=movie.motion.sample(ms)
     if (inventory && !inventoryDigest.has(inventory))
       inventoryDigest.set(inventory,hash(encode(inventory)))
-    return hash(encode([frame, inventoryDigest.get(inventory), movie.modules.sample(ms)]))
+    const {wells,tips,differences}=movie.liquidAt(ms)
+    const plates=Array.from(wells,([id,plate])=>{
+      if(!plateDigest.has(plate))plateDigest.set(plate,hash(encode(plate)))
+      return [id,plateDigest.get(plate)]
+    })
+    return hash(encode([frame, inventoryDigest.get(inventory), movie.modules.sample(ms),plates,tips,differences]))
   }
 }
 function shuffled(times) {
@@ -125,10 +131,18 @@ const displays = {
 // nor estimates of real operations. Deliberately do not import player timing.
 const metadataMs = new Map([
   ['comment',650],['createCSV',170],['csvWriteRow',170],
-  ['loadLiquid',90],['loadLiquidClass',90],
+  ['loadLiquidClass',90],
 ])
-const statusLabels = new Set(['configureForVolume','prepareToAspirate','airGapInPlace',
-  'aspirateInPlace','dispenseInPlace','blowOutInPlace','captureImage'])
+const statusLabels = new Set(['configureForVolume','prepareToAspirate','captureImage'])
+const strokes = new Map([
+  ['aspirate','aspirate'],['dispense','dispense'],['aspirateInPlace','aspirate'],
+  ['dispenseInPlace','dispense'],['airGapInPlace','air'],['blowout','blowout'],
+  ['blowOutInPlace','blowout'],['unsafe/blowOutInPlace','blowout'],
+  ['aspirateWhileTracking','aspirate'],['dispenseWhileTracking','dispense'],
+])
+const warnings = new Set(['liquid-shortage','liquid-above','air-submerged'])
+const notes = new Set(['probe-illustration','probe-not-detected','liquid-estimate','tracking-estimated',
+  'tracking-unresolved','height-estimated','height-unknown'])
 const markerMs = new Map([
   ['temperatureModule/waitForTemperature',1500],['heaterShaker/waitForTemperature',1500],
   ['thermocycler/waitForBlockTemperature',1500],['thermocycler/waitForLidTemperature',1500],
@@ -198,6 +212,7 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
     carries:[],parentEdges:0,children:0,lights:0,moduleStates:0,pauses:0,frames:0,rewinds:0,
     inventoryEdges:0,identities:0,ghosts:0,extras:0,conflicts:0,retired:0,returned:0,
     endpoints:0,references:{},maxPositionErrorMm:0,differenceEvents:[],unknownGrip:[],
+    liquidInfo:[],liquidWarnings:[],strokes:0,estimatedStrokes:0,
     evidence:{existing:{},metadata:{},timing:{},display:{},unresolved:{}},unresolved:[]}
   let step=0
   function check(ok,field,expected,actual) {
@@ -255,13 +270,38 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
     stats.played++
     around(start)
     times.add((start+end)/2)
+    const diagnosticGroups=new Map()
     for(const e of events){
       check(e.at>=start && e.at<=end,'事件范围',[start,end],e.at)
       around(e.at)
       for(const d of e.differences??[]) {
         count(stats.differences,d.code)
-        stats.differenceEvents.push({step,at:e.at,phase:e.kind,code:d.code,evidence:d.evidence,subject:d.subject})
+        stats.differenceEvents.push({step,at:e.at,phase:e.kind,code:d.code,evidence:d.evidence,subject:d.subject,
+          severity:d.severity,well:d.well,mouth:d.mouth,untilMs:d.untilMs})
+        if(e.kind==='diagnostic'){
+          const info=notes.has(d.code)
+          check(info || warnings.has(d.code),'未登记的回放提示','已知提示代码',d.code)
+          same(d.severity,info?'info':'warning','液体提示等级')
+          same(d.evidence,'inferred','提示依据')
+          if(!diagnosticGroups.has(d.code))diagnosticGroups.set(d.code,new Set())
+          const group=diagnosticGroups.get(d.code)
+          const id=encode([d.subject,d.well,d.mouth,e.at])
+          same(group.has(id),false,'同一时刻提示重复')
+          group.add(id)
+          if(!info) {
+            check(cue.stroke && e.at>=cue.stroke.start && e.at<=cue.stroke.end,'警告在动作区间内',cue.stroke,e.at)
+            check(d.well&&d.mouth,'警告对象','孔与通道',[d.well,d.mouth])
+            if(d.untilMs!==undefined) {
+              check(d.untilMs>e.at && d.untilMs<=cue.stroke.end,'警告截止区间',[e.at,cue.stroke.end],d.untilMs)
+              around(d.untilMs)
+            }
+          }
+        }
       }
+    }
+    for(const code of [...diagnosticGroups.keys()].sort()){
+      const items=notes.has(code)?stats.liquidInfo:stats.liquidWarnings
+      items.push([step,code,diagnosticGroups.get(code).size])
     }
     for(const part of segments){
       check(part.start>=start && part.end<=end && part.start<=part.end,'分段范围',[start,end],[part.start,part.end])
@@ -301,6 +341,26 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
       same(encode(a.pose),encode(b.pose),'状态条目不能移动场景')
       same(a.jawWidthMm,b.jawWidthMm,'状态条目不能移动夹爪')
     }
+    // Verify the displayed interval from the immutable input. An approach
+    // can precede the stroke but never counts toward its own progress.
+    if(strokes.has(type)){
+      const v=Number.isFinite(r.volume)&&r.volume>=0?r.volume:p.volume
+      const rawMs=Number.isFinite(v)&&v>0&&Number.isFinite(p.flowRate)&&p.flowRate>0?1000*v/p.flowRate:NaN
+      const approximate=!Number.isSafeInteger(Math.round(rawMs))
+      const ms=approximate?170:rawMs
+      const stroke=cue.stroke
+      same(cue.timing,'estimated','动作显示类别')
+      same(stroke?.estimated,approximate,'估时标记')
+      same(stroke.end,end,'动作结束时间')
+      check(stroke.start>=start && Math.abs(stroke.start-(end-ms))<=absTolerance,'动作显示起点',end-ms,stroke.start)
+      const parts=segments.filter(s=>[strokes.get(type),'trackingDelay','tracking'].includes(s.kind))
+      same(parts[0]?.start,stroke.start,'动作分段开始')
+      for(let j=1;j<parts.length;j++)same(parts[j].start,parts[j-1].end,'动作分段连续')
+      same(parts.at(-1)?.end,end,'动作分段结束')
+      around(stroke.start)
+      stats.strokes++
+      if(approximate)stats.estimatedStrokes++
+    }else same(cue.stroke,undefined,'无额外吸排进度')
     if(type==='configureNozzleLayout'){
       configurations.set(p.pipetteId,p.configurationParams)
       interval('state',40)
@@ -314,6 +374,19 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
         same(encode(actual),encode(expected),'后续显示启用的锚点')
         evidence='display'
       }else reason='在可观察的挂载之前已被替换或记录结束'
+    }else if(type==='loadLiquid'){
+      interval('state',90)
+      same(encode(cue.command.params),encode(p),'元数据保留')
+      same(encode(cue.command.result),encode(r),'元数据结果保留')
+      unchanged()
+      const plate=movie.liquids.sample(i,1).wells.get(p.labwareId)
+      for(const [well,amount] of Object.entries(p.volumeByWell??{})){
+        const mix=plate?.get(well)
+        same(mix?.estimated,false,'已登记液量来源')
+        if(p.liquidId==='EMPTY')same(mix.volume,0,'空孔显示')
+        else same(mix.components[p.liquidId],amount,'登记显示量')
+      }
+      evidence='display'
     }else if(metadataMs.has(type)){
       interval('state',metadataMs.get(type))
       same(encode(cue.command.params),encode(p),'元数据保留')
@@ -331,6 +404,10 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
       }
       unchanged()
       evidence='metadata'
+    }else if(strokes.has(type)&&type.endsWith('InPlace')){
+      same(cue.stroke.start,start,'原位动作无接近时间')
+      unchanged()
+      evidence='timing'
     }else if(statusLabels.has(type)){
       interval('state',170)
       unchanged()
@@ -617,14 +694,20 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
     const actual=stats.unresolved.map(item=>item.step)
     same(encode(actual),encode(spec.expectedUnresolved),'缺少独立证据的步骤')
   }
-  if(spec.expectedDifferences) {
-    const actual=stats.differenceEvents.map(d=>[d.step,d.code])
-    const expected=spec.expectedDifferences
+  function verifyList(actual,expected,label){
     for(let i=0;i<Math.max(actual.length,expected.length);i++){
       step=actual[i]?.[0]??expected[i][0]
-      same(encode(actual[i]),encode(expected[i]),'差异事件与步骤')
+      same(encode(actual[i]),encode(expected[i]),label)
     }
   }
+  if(spec.expectedDifferences){
+    const actual=stats.differenceEvents.filter(d=>d.phase!=='diagnostic').map(d=>[d.step,d.code])
+    verifyList(actual,spec.expectedDifferences,'差异事件与步骤')
+  }
+  if(spec.expectedLiquidInfo||spec.expectedDifferences)
+    verifyList(stats.liquidInfo,spec.expectedLiquidInfo??[],'液体信息、步骤和数量')
+  if(spec.expectedLiquidWarnings||spec.expectedDifferences)
+    verifyList(stats.liquidWarnings,spec.expectedLiquidWarnings??[],'液体警告、步骤和数量')
   for(const expected of spec.objects??[]){
     step=expected.step
     const instances=movie.instances(cues[step-1].start)

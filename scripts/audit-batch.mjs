@@ -124,6 +124,16 @@ export function audit(manifest) {
 }
 
 export function summary(report) {
+  const measured=report.cases.filter(c=>c.kind!=='synthetic')
+  const sumField=key=>sum(measured.map(c=>c[key]??0))
+  function differenceRows(item){
+    const groups=new Map()
+    for(const d of item.differenceEvents){
+      const line='- '+item.name+' 第 '+d.step+' 步，'+d.phase+' · '+d.code+' · '+d.evidence+' · '+d.at.toFixed(3)+' ms'
+      groups.set(line,(groups.get(line)??0)+1)
+    }
+    return [...groups].map(([label,n])=>label+(n===1?'。':'，共 '+n+' 条明细。'))
+  }
   const names={baseline:'冻结基线',negative:'预期停止',historical:'旧空载样本',snapshot:'上游脱敏快照',
     additional:'新增独立输入','additional-stop':'新增预期停止',synthetic:'合成界面数据'}
   const rows=[
@@ -176,12 +186,14 @@ export function summary(report) {
     '',
     '## 时间与差异分类',
     '',
+    '原始文件的可播放前缀中，已核对 '+sumField('strokes')+' 段吸排、空气或吹出时间。其中 '+sumField('estimatedStrokes')+' 段缺少有效时长依据，使用估时。液体警告按通道计数，以下按同一步骤、时刻和类型合并。说明性标记不代表操作失败。',
+    '',
     ...Object.entries({...report.timing,...report.differences}).map(([key,n])=>'- '+key+' 共 '+n+' 次。'),
     '',
     '## 差异定位与缺少依据的步骤',
     '',
     ...report.cases.flatMap(c=>[
-      ...c.differenceEvents.map(d=>'- '+c.name+' 第 '+d.step+' 步，'+d.phase+' · '+d.code+' · '+d.evidence+' · '+d.at.toFixed(3)+' ms。'),
+      ...differenceRows(c),
       ...c.unknownGrip.map(d=>'- '+c.name+' 第 '+d.step+' 步，缺少明确的几何或高度依据，未判定接触。'),
       ...c.unresolved.map(d=>'- '+c.name+' 第 '+d.step+' 步，'+d.type+'，'+d.reason+'。'),
     ]),
