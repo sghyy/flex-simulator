@@ -28,13 +28,26 @@
 
 手动安装继续由机载页面、装配和安装会话决定。安装分镜、人物和相机可以随体验打磨，不能作为记录分析器或改变回放的提交时机。应用只展示已有分析结果，不运行用户脚本，也没有设备控制服务。
 
-## 协议库与两种观察体验
+## 协议库与机载呈现
 
-[本地库](../src/flex/playback/library.ts)保留原始文件和用于列表的轻量摘要，按需建立一份回放。[详情](../src/flex/playback/libraryEntry.ts)只暴露是否包含运行参数。[配置核对](../src/flex/playback/requirements.ts)读取开场装配和后续到场位置，区分当前配置与临时预览。静态装配仍由用户持有，临时实例退出时释放。
+[本地库](../src/flex/playback/library.ts)保留原件和轻量列表摘要。打开详情时按文件身份读取展示数据，旧条目从原件恢复。列表不保存参数值。详情用参数定义、默认值和范围，准备页只读显示本次分析采用的值。[配置核对](../src/flex/playback/requirements.ts)在机载启动前核对当前配置。设置中的临时配置只在当前会话生效，协议库的单次选择不改全局偏好。
 
-[机载屏](../src/flex/display/onboardReplay.ts)通过 [OnboardPlayback](../src/flex/display/onboardPort.ts) 查询同一个播放器，机载的当前命令、状态和时间都来自同一次采样。界面只保管选中行、分页和弹窗。机载步骤进度与外层按时长显示的百分比可以不同。运行参数的原文只存在于导入的原始记录中，不进入展示摘要。
+[机载屏](../src/flex/display/onboardReplay.ts)通过 [OnboardPlayback](../src/flex/display/onboardPort.ts) 读取同一回放会话。详情页读初始甲板。移交提示读本步开始时的甲板和目标。三维画面读当前设备时刻。三个视图共用实例身份。机载进度以步骤为单位，外层按设备时长显示百分比。
 
-[播放控制台](../src/ui/replayControls.ts)改变时间方向、可视区间和循环点。[观察机位](../src/world/replayDirector.ts)接收只读帧，以场景时间平滑跟随，借用前保存自由视角。暂停、反向定位和循环都不回退操作者。退出时取消订阅对象的跟踪并恢复借用的机位。[空间信息](../src/world/replayLabel.ts)在场景后、界面前绘制，不受景深影响。
+| 回放事件 | 机载显示 | 时间处理 |
+| --- | --- | --- |
+| 点击暂停 | 运行页切换状态 | 停在当前设备时刻 |
+| 脚本暂停、需确认的移交、需要人工确认的堆栈事件 | 显示对应的确认弹窗 | 到达边界才停下。人工等待的现实时间独立计量 |
+| 定时等待 | 显示原记录的时长和消息 | 保持设备时长，外层允许跳至本次等待结束 |
+| 无需确认的移交和库存记录 | 正常显示步骤 | 自动推进 |
+
+设计依据为 Opentrons 10.1.0 的[只读参数页](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/app/src/organisms/ODD/ProtocolSetup/ProtocolSetupParameters/ViewOnlyParameters.tsx)和[机载干预界面](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5/app/src/organisms/InterventionModal)。本应用显示已保存的记录，只提供离线体验。
+
+## 环境、观察方式和时间
+
+展厅与实验室决定空间。观察方式由当前输入归属确定。展厅允许轨道观察，实验室允许第一人称和机载触控。外层预览默认进入自动导演，机载启动保留第一人称。进入播放器前保存观察姿态、清除输入，退出观察时恢复姿态。只有结束会话才恢复原装配。
+
+[播放控制台](../src/ui/replayControls.ts)拥有调速、定位、倒放和循环权限。[观察机位](../src/world/replayDirector.ts)接收只读帧，采用场景时间平滑跟随。[空间信息](../src/world/replayLabel.ts)在场景后、界面前绘制。切回环境时停止跟踪和标注，保留设备时刻、倍速和播放状态，恢复正向时间并清除循环。操作者的位置独立于设备时间。
 
 ## 语义和动作如何分工
 
