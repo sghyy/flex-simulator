@@ -1,6 +1,7 @@
 import { t } from '../../i18n.ts'
-import { base, deck, hardware, labwareSlot, reservedBy, tools, type Assembly, type Instance } from '../runtime/assembly.ts'
-import { hardwareRequirements, planHardware } from '../runtime/runSetup.ts'
+import { base, deck, hardware, labwareSlot, reservedBy, slots, tools, type Assembly, type Instance } from '../runtime/assembly.ts'
+import { hardwareRequirements } from '../runtime/runSetup.ts'
+import { completeFixture, providesFixture, splitFixture } from '../runtime/sharedFixtures.ts'
 import { recordedSpace } from './space.ts'
 import type { Recording } from './timeline.ts'
 
@@ -12,7 +13,7 @@ export type Requirements=Readonly<{
   /** Plain deck surfaces needed at any time, including later arrivals and destinations. */
   deckSlots:readonly string[]
 }>
-type Problem=Readonly<{slot:string;expected?:string;actual?:string;kind:'missing'|'conflict'}>
+type Problem=Readonly<{slot:string;expected?:string;actual?:string;actualSlot?:string;kind:'missing'|'conflict'}>
 export type Preparation=Readonly<{ready:boolean;problems:readonly Problem[]}>
 
 function displayName(value:unknown) {
@@ -45,43 +46,78 @@ export function requirements(movie:Recording):Requirements{
     labware.push(Object.freeze({id,name,slot:arrival.offDeck?undefined:slot,
       initial:!!initial,offDeck:arrival.offDeck}))
   }
-  for(const cue of movie.cues){
-    if(cue.issue || cue.command.commandType!=='moveLabware')continue
-    note(movie.motion.sample(cue.end).objects.get(cue.command.params.labwareId))
+  for(const {issue,command,end} of movie.cues){
+    if(issue)continue
+    const {commandType,params}=command
+    if(commandType==='moveLabware')note(movie.motion.sample(end).objects.get(params.labwareId))
+    // Some recorded addresses are visited without leaving an object there.
+    // Non-slot addresses such as fixtures are already covered by the layout.
+    if((commandType==='moveToAddressableArea'||commandType==='moveToAddressableAreaForDropTip')&&
+       deck.includes(params.addressableAreaName))deckSlots.add(params.addressableAreaName)
   }
   return Object.freeze({hardware:Object.freeze(hardware),labware:Object.freeze(labware),
     deckSlots:Object.freeze([...deckSlots])})
 }
 
-/** Compares only requirements evidenced by the recording. A user USB choice
- * or an unused device on a free seat must not invalidate a visual replay. */
+// Stored entries describe physical carriers. Expand them on read so saved
+// recordings and new imports use the same public addresses on both screens.
+function logicalHardware(needs:Pick<Requirements,'hardware'>):HardwareRow[]{
+  return needs.hardware.flatMap(({slot,part})=>{
+    const {inner,outer}=splitFixture(slot,part)
+    return [
+      ...(inner?[{slot,part:inner}]:[]),
+      ...(outer?[{slot:slot[0]+'4',part:outer}]:[]),
+    ]
+  })
+}
+
+export function hardwareRows(needs:Pick<Requirements,'hardware'>,check:Preparation){
+  const rows:{slot:string;part?:string;problem?:Problem}[]=logicalHardware(needs)
+  for(const problem of check.problems){
+    const row=rows.find(row=>row.slot===problem.slot)
+    if(row)row.problem=problem
+    else rows.push({slot:problem.slot,part:problem.expected,problem})
+  }
+  return rows
+}
+
+// A requirement can be blocked by the neighbour's second seat, or it can
+// itself need an occupied second seat. Report both against the requested
+// position. Neither case creates a separate requirement for an empty slot.
+function occupant(state:Assembly,requested:Assembly,slot:string,expected?:string):HardwareRow|undefined{
+  const root=slot.endsWith('4')?slot[0]+'3':slot
+  const owner=reservedBy(state,root)
+  if(owner)return {slot:owner,part:state[owner]!.part}
+  const current=state[root]?.part
+  if(current&&hardware.includes(current)){
+    const {inner,outer}=splitFixture(root,current)
+    const part=slot===root?inner:outer
+    if(part)return {slot,part}
+    // The opposite half is only a blocker if the parts cannot share a plate.
+    if(expected&&completeFixture(root,current,expected)===expected)
+      return {slot:inner?root:root[0]+'4',part:current}
+  }else if(current&&expected)return {slot:root,part:current}
+  if(expected){
+    const other=slots.find(s=>state[s]&&reservedBy(requested,s)===root)
+    if(other)return {slot:other,part:state[other]!.part}
+  }
+}
+
+/** Match only the tools and usable areas required by the recording. The
+ * separate exact-layout comparison plans edits, USB rewiring and removals.
+ * Those edits are not independent preparation problems. */
 export function checkPreparation(needs:Requirements,state:Assembly):Preparation{
-  const positions=Object.fromEntries(needs.hardware.map(({slot,part})=>[slot,part]))
+  const requested=Object.fromEntries(needs.hardware.map(({slot,part})=>[slot,{id:slot,part}]))
+  const positions=new Map<string,string|undefined>(logicalHardware(needs).map(({slot,part})=>[slot,part]))
+  for(const slot of needs.deckSlots)if(!positions.has(slot))positions.set(slot,undefined)
   const problems:Problem[]=[]
-  const add=(p:Problem)=>{
-    if(!problems.some(previous=>previous.slot===p.slot))
-      problems.push(Object.freeze({...p,expected:p.expected??positions[p.slot]}))
-  }
-  try{
-    const plan=planHardware(state,{positions,scope:'dependencies'})
-    for(const c of plan.changes){
-      const blocked=reservedBy(state,c.slot)
-      const actual=blocked?state[blocked]?.part:c.actual
-      add({slot:c.slot,expected:c.required,actual,kind:c.kind==='missing'&&!actual?'missing':'conflict'})
-    }
-  }catch{
-    // Declarations in the playable prefix may not form a valid static build.
-    // Never report a failed comparison as a match.
-    for(const {slot,part} of needs.hardware){
-      const actual=state[reservedBy(state,slot)??slot]?.part
-      if(part!==actual)add({slot,expected:part,actual,kind:actual?'conflict':'missing'})
-    }
-    if(!problems.length)add({slot:'Flex',kind:'conflict'})
-  }
-  for(const slot of needs.deckSlots){
-    const seat=reservedBy(state,slot)??labwareSlot(state,slot)
-    const actual=state[seat]?.part
-    if(actual&&hardware.includes(actual))add({slot,actual,kind:'conflict'})
+  for(const [slot,expected] of positions){
+    const installed=occupant(state,requested,slot,expected)
+    const actual=installed?.part
+    if(!installed&&!expected)continue
+    if(installed?.slot===slot&&expected&&providesFixture(slot,installed.part,expected))continue
+    problems.push(Object.freeze({slot,expected,actual,kind:actual?'conflict':'missing',
+      ...(installed&&installed.slot!==slot?{actualSlot:installed.slot}:{})}))
   }
   return Object.freeze({ready:!problems.length,problems:Object.freeze(problems)})
 }
@@ -93,10 +129,7 @@ export function verifiedProjection(movie:Recording,needs:Requirements,state:Asse
   const checked=checkPreparation(needs,state)
   if(!checked.ready)throw Error(t('配置不匹配','Configuration mismatch')+' · '+checked.problems.map(p=>p.slot).join(', '))
   const draft:Record<string,Instance>={}
-  const touched=new Set([...needs.deckSlots,...needs.hardware.map(item=>item.slot)])
-  for(const {slot,part} of needs.hardware){
-    if(part.startsWith('stacker'))touched.add(slot[0]+'4')
-  }
+  const touched=new Set([...needs.deckSlots,...logicalHardware(needs).map(item=>item.slot)])
   const recorded=movie.layout.assembly
   for(const [slot,item] of Object.entries(state)){
     if(!item)continue

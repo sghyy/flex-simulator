@@ -31,6 +31,24 @@ export function combineFixture(slot: string, inner: string, outer: string) {
   return pair.combined
 }
 
+/** A single physical carrier may address one or both displayed positions. */
+export function splitFixture(slot: string, part: string): { inner?: string; outer?: string } {
+  const pair = pairs.find((p) => p.slot === slot && p.combined === part)
+  if (pair) return { inner: pair.inner, outer: pair.outer }
+  return pairs.some((p) => p.slot === slot && p.outer === part) ? { outer: part } : { inner: part }
+}
+
+/** Playback checks the areas required by a recording, not an exact hardware
+ * replacement. For example, the uncovered chute offers both covered areas. */
+export function providesFixture(slot: string, current: string, required: string) {
+  if (current === required) return true
+  if (!fixtures[current] || !fixtures[required]) return false
+  if (required.startsWith('vacuum') && required !== 'vacuum') return false
+  const available = plates[fixtures[current].id]?.areasBySlot[slot]
+  const wanted = plates[fixtures[required].id]?.areasBySlot[slot]
+  return !!available && !!wanted?.length && wanted.every((area) => available.includes(area))
+}
+
 // Require only the declared half. A separately chosen cover or collar is
 // significant even when two variants share some addressable areas.
 export function completeFixture(slot: string, current: string, required: string) {

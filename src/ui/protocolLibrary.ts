@@ -1,6 +1,8 @@
 import { locale, t } from '../i18n.ts'
 import type { ProtocolEntry, Preparation } from '../flex/playback/library.ts'
 import type { FilePlayback } from '../flex/playback/player.ts'
+import { hardwareRows } from '../flex/playback/requirements.ts'
+import { heads } from '../flex/runtime/assembly.ts'
 import type { PlaybackTools as Tools } from './hudTypes.ts'
 import { partName, slotTitle } from './sceneText.ts'
 
@@ -29,11 +31,15 @@ type Info = { label: string; value: string; color?: string }
 
 function information(entry: ProtocolEntry, check: Preparation): Info[] {
   const rows: Info[] = []
+  const devices = hardwareRows(entry, check)
+  const location = (slot: string, part?: string) => part && heads.includes(part)
+    ? t('左右安装位', 'Both mounts') : slotTitle(slot)
   if (entry.stop) rows.push({ label: t('回放限制', 'Playback limit'), value: entry.stop.issue, color: amber })
   for (const p of check.problems) {
     const need = p.expected ? partName(p.expected) : t('空闲板位', 'Free slot')
     const actual = p.actual ? partName(p.actual) : t('空置', 'Empty')
-    rows.push({ label: slotTitle(p.slot), value: actual + '  →  ' + need, color: amber })
+    const from = p.actualSlot ? slotTitle(p.actualSlot) + ' · ' : ''
+    rows.push({ label: location(p.slot, p.expected), value: from + actual + '  →  ' + need, color: amber })
   }
   const add = (label: string, value?: string, color?: string) => {
     if (value) rows.push({ label, value, color })
@@ -44,8 +50,8 @@ function information(entry: ProtocolEntry, check: Preparation): Info[] {
   if (entry.createdAt) add(t('创建日期', 'Created'), date(Date.parse(entry.createdAt)))
   if (entry.lastUsed) add(t('最近使用', 'Last used'), date(entry.lastUsed))
   if (entry.hasParameters) add(t('参数', 'Parameters'), t('未定义', 'Undefined'))
-  for (const device of entry.hardware) {
-    if (!check.problems.some(p => p.slot === device.slot)) add(slotTitle(device.slot), partName(device.part), aqua)
+  for (const {slot, part, problem} of devices) {
+    if (part && !problem) add(location(slot, part), partName(part), aqua)
   }
   for (const ware of entry.labware) {
     const phase = ware.initial ? t('初始', 'Initial') : t('中途', 'Later')
