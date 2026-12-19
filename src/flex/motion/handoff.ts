@@ -1,9 +1,9 @@
 import type { Placement, Branches } from '../runtime/instances.ts'
 import { caption, type MotionClip } from '../timeline/clip.ts'
-import type { ScenePose } from './actions.ts'
+import type { ScenePose, Handoff } from './types.ts'
 import { timing } from './timing.ts'
 
-export type Handoff = {id:string;from:Placement;to:Placement;opacity:number;lift:number}
+export type { Handoff } from './types.ts'
 
 const ease=(x:number)=>x*x*(3-2*x)
 function label(p:Placement,en:boolean){

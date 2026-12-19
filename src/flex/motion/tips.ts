@@ -3,7 +3,8 @@ import fit from '../../../data/visual/tip-fit.json' with { type: 'json' }
 import hw from '../data/hardware.ts'
 import { minus, plus, type Point } from './gripper.ts'
 import { t } from '../../i18n.ts'
-import type { ReplayLayout, ReplayWare } from '../playback/layout.ts'
+import type { Assembly } from '../runtime/assembly.ts'
+import type { WareGeometry } from '../geometry/ware.ts'
 import { rackIndex, rackWell, storeRack, type Inventory, type TipEntity, type Vacancies } from './tipInventory.ts'
 import type { Difference } from '../timeline/clip.ts'
 export { rackIndex, type Vacancies } from './tipInventory.ts'
@@ -15,7 +16,7 @@ export type Nozzles = Record<PositionReference,Point> & { mouths: Mouth[]; overl
 
 // 10.1.0 state/labware.py and state/motion.py: the recorded point already
 // includes the requested offset. Only the mesh anchor changes here.
-export function wellReference(definition: ReplayWare['definition']): PositionReference {
+export function wellReference(definition: WareGeometry['definition']): PositionReference {
   const {parameters, wells, ordering}=definition
   if(!Array.isArray(parameters?.quirks) || !parameters.quirks.includes('centerMultichannelOnWells'))return 'primary'
   const count=Object.keys(wells??{}).length
@@ -41,7 +42,14 @@ export type TipGroup = {
 
 const { gantry, carriage } = hw.mounts
 export const stageOrigin = plus(gantry, carriage)
-export function toolGeometry(layout: ReplayLayout, side: Side, options?: Record<string, any>): Nozzles {
+export type NozzleLayout = Readonly<{
+  style?: string
+  primaryNozzle?: string
+  end?: string
+  backLeftNozzle?: string
+  frontRightNozzle?: string
+}>
+export function toolGeometry(layout: {assembly:Assembly}, side: Side, options?: NozzleLayout): Nozzles {
   const model = layout.assembly[side]?.part
   const def = geometry.parts[model as keyof typeof geometry.parts]
   const origin = plus(stageOrigin, hw.mounts[side])
@@ -66,7 +74,7 @@ export function toolGeometry(layout: ReplayLayout, side: Side, options?: Record<
         return !!end && sites.length===8 && v[1]>=Math.min(end[1],primary[1]) && v[1]<=Math.max(end[1],primary[1])
       }
       case 'QUADRANT': {
-        const a = marks[options?.backLeftNozzle], b = marks[options?.frontRightNozzle]
+        const a = marks[options?.backLeftNozzle??''], b = marks[options?.frontRightNozzle??'']
         return !!a && !!b && v[0] >= a[0] && v[0] <= b[0] && v[1] <= a[1] && v[1] >= b[1]
       }
       default: throw Error(t('未知的喷嘴布局','Unknown nozzle layout'))
@@ -97,7 +105,7 @@ export function toolGeometry(layout: ReplayLayout, side: Side, options?: Record<
 }
 
 // Only match anchors of the recorded rack. Never look for another target.
-function projection(rack:ReplayWare,side:Side,nozzle:Nozzles,well:string) {
+function projection(rack:WareGeometry,side:Side,nozzle:Nozzles,well:string) {
   const key=rack.part as keyof typeof fit.tips
   if(!Object.hasOwn(fit.tips,key))throw Error(t('没有匹配的吸头模型','Missing tip mesh'))
   const seat=hw.seatsMm[rackIndex(well)]
@@ -114,7 +122,7 @@ function difference(code:string,rack:string,name:string,index:number,detail:stri
   return {code,subject:rack+' · '+(index<0?'—':rackWell(index))+' / '+name,detail,detailEn,evidence:'inferred'}
 }
 
-export function displayTips(rack:ReplayWare,side:Side,nozzle:Nozzles,well:string,frame?:Inventory) {
+export function displayTips(rack:WareGeometry,side:Side,nozzle:Nozzles,well:string,frame?:Inventory) {
   const {seat,indexOf,length}=projection(rack,side,nozzle,well)
   const slots=frame?.inventory.get(rack.id)?.slice()
   if(frame && !slots)throw Error(t('缺少枪头盒库存','Missing rack inventory'))
@@ -142,7 +150,7 @@ export function displayTips(rack:ReplayWare,side:Side,nozzle:Nozzles,well:string
 
 /** Returns project the actual carried identities onto the new target. A
  * different layout or a red preview cannot produce a new physical entity. */
-export function returnTips(frame:Inventory,rack:ReplayWare,side:Side,nozzle:Nozzles,well:string,held:TipGroup) {
+export function returnTips(frame:Inventory,rack:WareGeometry,side:Side,nozzle:Nozzles,well:string,held:TipGroup) {
   const {seat,indexOf}=projection(rack,side,nozzle,well)
   const slots=frame.inventory.get(rack.id)?.slice()
   if(!slots)throw Error(t('缺少枪头盒库存','Missing rack inventory'))

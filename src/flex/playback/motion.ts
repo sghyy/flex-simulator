@@ -1,6 +1,7 @@
-import { createActions } from '../motion/actions.ts'
+import { createActions, type Transfer, type WellTarget } from '../motion/actions.ts'
+import { t } from '../../i18n.ts'
 import { checkReferences, checkDestination } from './continuity.ts'
-import type { ReplayLayout } from './layout.ts'
+import { decodeMount, type ReplayLayout } from './layout.ts'
 import { shuttleCarrier } from './modules.ts'
 import type { AnalysisCommand } from './types.ts'
 import { fluidTime } from './fluidTime.ts'
@@ -12,6 +13,32 @@ import { caption } from '../timeline/clip.ts'
 const wells = new Set(['moveToWell','aspirate','dispense','blowout'])
 const positions = new Set([...wells,'robot/moveTo','moveToCoordinates','moveToAddressableArea',
   'moveToAddressableAreaForDropTip','moveRelative'])
+
+// Keep all field selection in the adapter. Motion receives physical mounts,
+// mm vectors and typed targets, never a source params/result object.
+function target(p:AnalysisCommand['params']) {
+  return {pipetteId:p.pipetteId,labwareId:p.labwareId,wellName:p.wellName,
+    speed:p.speed,forceDirect:p.forceDirect,minimumZHeight:p.minimumZHeight}
+}
+
+function pointMm(value:unknown){
+  const point=recordedPoint(value)
+  if(!point)throw Error(t('缺少三维终点','Missing XYZ endpoint'))
+  return point
+}
+
+function transferTarget(layout:ReplayLayout,c:AnalysisCommand):Transfer {
+  const {params:p,result}=c
+  let via:Transfer['via']
+  if(p.strategy==='usingGripper')via='gripper'
+  else if(p.strategy==='manualMoveWithPause'||p.strategy==='manualMoveWithoutPause')via='manual'
+  else throw Error(t('缺少或未知转移策略','Missing or unknown transfer strategy')+' · '+p.labwareId+' · strategy')
+  return {
+    id:p.labwareId,via,mount:decodeMount(layout,p.newLocation),offsetId:result.offsetId,
+    pickUpMm:p.pickUpOffset==null?undefined:pointMm(p.pickUpOffset),
+    dropMm:p.dropOffset==null?undefined:pointMm(p.dropOffset),
+  }
+}
 
 /** The file adapter knows command names, never curve shapes, mesh transforms or timing. */
 export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
@@ -27,7 +54,7 @@ export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
     return resolveLocation(c,layout.wares.get(id),actions.positionOf(id),location,liquids,progress)
   }
   function probe(c:AnalysisCommand){
-    const p=c.params as Parameters<typeof actions.probe>[0]
+    const p:WellTarget=target(c.params)
     const center=recordedPoint(c.result.position)??resolve(c,c.params.wellLocation)?.point
     if(!center)throw Error('Missing probe position')
     const base=actions.positionOf(p.labwareId),well=layout.wares.get(p.labwareId)?.definition.wells?.[p.wellName]
@@ -42,7 +69,7 @@ export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
     actions.probe(p,center,low,!measured)
   }
   function tracking(c:AnalysisCommand,stroke:NonNullable<ReturnType<typeof fluidTime>>){
-    const p=c.params as Parameters<typeof actions.trackStroke>[0]
+    const p:WellTarget=target(c.params)
     const from=resolve(c,c.params.trackFromLocation)
     let to=resolve(c,c.params.trackToLocation)
     const recorded=recordedPoint(c.result.position)
@@ -59,33 +86,36 @@ export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
     }else{
       annotate(c,'tracking-unresolved','跟踪信息不足，仅显示已知位置','Tracking incomplete · known position only')
       const point=from?.point??recorded??to?.point
-      if(point)translate(p,sideOf(p),{x:point[0],y:point[1],z:point[2]},false,'well')
+      if(point)translate(p,sideOf(p),point,undefined,'well')
       actions.hold(stroke.duration,stroke.caption)
     }
   }
   function compile(c:AnalysisCommand) {
     const {commandType:type,params:p,result:r}=c
     if(type==='liquidProbe'||type==='tryLiquidProbe')probe(c)
-    else if(type==='touchTip')actions.touch(p as Parameters<typeof actions.touch>[0],r.position)
+    else if(type==='touchTip')actions.touch({...target(p),radius:p.radius,mmFromEdge:p.mmFromEdge},pointMm(r.position))
     else if (positions.has(type)) {
       // 10.1.0 state/motion.py: area destinations refer to a centre. The
       // recorded endpoint already includes any alternating placement offset.
       const anchor=type==='moveToAddressableAreaForDropTip'
         ? (p.ignoreTipConfiguration===undefined || p.ignoreTipConfiguration ? 'instrumentCenter':'layoutCenter')
         : type==='moveToAddressableArea'?'instrumentCenter':wells.has(type)?'well':'primary'
-      let point=r.position
-      if(wells.has(type)&&!recordedPoint(point)){
+      let point=recordedPoint(r.position)
+      if(wells.has(type)&&!point){
         const source=resolve(c,p.wellLocation)
         if(source){
-          const [x,y,z]=source.point
-          point={x,y,z}
+          point=source.point
           if(source.estimated)annotate(c,'height-estimated','液面高度为推算','Estimated liquid height')
         }else if(p.wellLocation?.origin==='meniscus'){
           annotate(c,'height-unknown','缺少液面高度，保留原位','Unknown surface · holding position')
           return true
         }
       }
-      translate(p,type==='robot/moveTo'?p.mount:sideOf(p as {pipetteId:string}),point,type==='moveRelative',anchor)
+      const dest=r.position??p.destination??p.coordinates
+      const relative=type==='moveRelative'?{axis:p.axis,distance:p.distance}:undefined
+      const tool=target(p)
+      translate(tool,type==='robot/moveTo'?p.mount:sideOf(tool),
+        point??(dest==null?undefined:pointMm(dest)),relative,anchor)
     }
     else if(type==='home'){
       // Conditional home does not record a branch outcome. For a continuous
@@ -97,7 +127,7 @@ export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
     else if(type==='robot/moveAxesTo'||type==='robot/moveAxesRelative')byAxis(p.axis_map,p.critical_point,type==='robot/moveAxesRelative',p.speed>0?p.speed:undefined)
     else if(type==='robot/openGripperJaw'||type==='robot/closeGripperJaw')
       jaw(type==='robot/openGripperJaw'?open:closed)
-    else if(type==='moveLabware')transfer(p as Parameters<typeof transfer>[0],r.offsetId)
+    else if(type==='moveLabware')transfer(transferTarget(layout,c))
     else if(type==='unsafe/flexStacker/manualRetrieve'){
       // A manual handoff is a visibility/parent change for the recorded group.
       // Do not run the automated shuttle clip or manufacture a carrier.
@@ -109,9 +139,11 @@ export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
     else if(type==='thermocycler/openLid'||type==='thermocycler/closeLid')park('home')
     else if(type==='absorbanceReader/openLid'||type==='absorbanceReader/closeLid')reader(p.moduleId,type.endsWith('/openLid'))
     else if(type==='configureNozzleLayout'){
-      configure(sideOf({pipetteId:p.pipetteId}),p.configurationParams)
-    } else if(type==='pickUpTip')pickup(p as Parameters<typeof pickup>[0])
-    else if(type==='dropTip'||type==='dropTipInPlace'||type==='unsafe/dropTipInPlace')drop(p as Parameters<typeof drop>[0],type!=='dropTip',r.position)
+      const {style,primaryNozzle,end,backLeftNozzle,frontRightNozzle}=p.configurationParams??{}
+      configure(sideOf({pipetteId:p.pipetteId}),{style,primaryNozzle,end,backLeftNozzle,frontRightNozzle})
+    } else if(type==='pickUpTip')pickup(target(p))
+    else if(type==='dropTip'||type==='dropTipInPlace'||type==='unsafe/dropTipInPlace')
+      drop(target(p),type!=='dropTip',recordedPoint(r.position))
     else if(type==='setTipState'){
       vacancies(p.labwareId,p.wellNames,p.tipWellState,c.index??ordinal-1)
     } else if(type==='reloadLabware'){
@@ -131,7 +163,11 @@ export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
   function decode(c:AnalysisCommand,start:number) {
     const undo=checkpoint()
     try {
-      actions.begin(start,c.index??ordinal)
+      actions.begin(start)
+      const incoming=layout.arrivals.get(c.index??ordinal)
+      if(incoming)actions.introduce(incoming.map(({id,location,offsetId,stored})=>({
+        id,mount:decodeMount(layout,location),offsetId,stored,
+      })))
       checkReferences(c,layout,actions.objects())
       ordinal++
       const stroke=fluidTime(c)

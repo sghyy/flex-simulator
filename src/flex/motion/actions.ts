@@ -5,43 +5,23 @@ import { timing } from './timing.ts'
 import { touchPath } from './touch.ts'
 import { caption, clip, sampleAt, sequence, type MotionClip, type Caption } from '../timeline/clip.ts'
 import { transferPhases, axisLabel } from './segments.ts'
-import { carryDifferences, type CarryPreview } from './carryDifference.ts'
-import { manualHandoff, type Handoff } from './handoff.ts'
-import { InstanceTree } from '../runtime/instances.ts'
+import { carryDifferences } from './carryDifference.ts'
+import { manualHandoff } from './handoff.ts'
+import { InstanceTree, type Placement as Place } from '../runtime/instances.ts'
 import model from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import { t } from '../../i18n.ts'
-import { addressOrigin, placementFor, type Placement, type ReplayLayout } from '../playback/layout.ts'
-import { displayTips, returnTips, stageOrigin, toolGeometry, wellReference, type PositionReference, type Side, type TipGroup } from './tips.ts'
-import { addRacks, setRackState, type Inventory, type RackState } from './tipInventory.ts'
-export type Target = { speed?:number; pipetteId?:string; labwareId?:string; wellName?:string; forceDirect?:boolean; minimumZHeight?:number }
-type RecordedLocation = { x:number; y:number; z:number }
-type Pick = Target & {labwareId:string;wellName:string;pipetteId:string}
-
+import { resolvePlacement } from '../runtime/placement.ts'
+import type { ScenePose, MotionLayout, Arrival, Target, Transfer, RelativeOffset, WellTarget as Pick } from './types.ts'
+import { displayTips, returnTips, stageOrigin, toolGeometry, wellReference, type PositionReference, type Side, type NozzleLayout } from './tips.ts'
+import { addRacks, setRackState, type RackState } from './tipInventory.ts'
+export type { ScenePose, MotionLayout, Arrival, Target, Transfer, RelativeOffset, WellTarget } from './types.ts'
 
 const [closed, open] = model.parts.grip.joints.jaws.rangeMm
 const axes = { x: 'x', y: 'y', leftZ: 'left', rightZ: 'right', extensionZ: 'extension' } as const
 const visibleAxis = (x: string): x is RigAxis => Object.hasOwn(axes,x)
-type Place = Placement & { held?: boolean }
-export type ScenePose = Inventory & {
-  handoff?:Handoff
-  carryPreview?: CarryPreview
-  pose: RigPose
-  jawWidthMm: number
-  objects: ReadonlyMap<string,Place>
-  readers: ReadonlyMap<string,Point>
-  tips: Partial<Record<Side,TipGroup>>
-  /** The recorded tool reference is independent of the scene inventory. */
-  tipReference: Partial<Record<Side,number>>
-  ejector: Record<Side,number>
-}
 type Part = {start: number; origin:number; offset:number; action:MotionClip<ScenePose>}
 type Tool = Side | 'extension'
 
-export function xyz(o: any): Point {
-  if (![o?.x,o?.y,o?.z].every(Number.isFinite)) throw Error(t('缺少三维终点','Missing XYZ endpoint'))
-  return [o.x,o.y,o.z]
-}
-const offset = (o: any): Point => o == null ? [0,0,0] : xyz(o)
 const speedOf = (c: Target) => typeof c.speed === 'number' && c.speed > 0 ? c.speed : undefined
 const mix = (a:number,b:number,f:number) => a + (b-a)*f
 
@@ -53,7 +33,7 @@ const zero: Point = [0,0,0]
 
 /** Compile only scene transforms, never device commands. Segments are absolute
  * samples, and the immutable object maps survive reverse/out-of-order seeks. */
-export function createActions(layout: ReplayLayout) {
+export function createActions(layout: MotionLayout) {
   const linked = !!layout.assembly.left?.part.startsWith('head')
   const nozzles = {left:toolGeometry(layout,'left'),right:toolGeometry(layout,'right')}
   const wellAnchors = new Map<string,PositionReference>()
@@ -150,13 +130,12 @@ export function createActions(layout: ReplayLayout) {
       return {jawWidthMm:mix(base.jawWidthMm,width,u*u*(3-2*u))}
     },caption('jaw','夹爪开合','Jaws'))
   }
-  function introduce(index:number) {
-    const incoming=layout.arrivals.get(index)
-    if (!incoming) return
+  function introduce(incoming:readonly Arrival[]) {
+    if (!incoming.length) return
     const objects=new Map(frame.objects)
-    for (const {id,location,offsetId,stored} of incoming) {
+    for (const {id,mount,offsetId,stored} of incoming) {
       const ware=layout.wares.get(id)!
-      const place=placementFor(layout,ware,location,objects,offsetId)
+      const place=resolvePlacement(layout,ware,mount,objects,offsetId)
       objects.set(id,stored ? {...place, offDeck:true} : place)
     }
     set({objects,...addRacks(frame,rackIds(incoming.map(item=>item.id)))},caption('arrival','物件出场','Object appears'))
@@ -219,34 +198,33 @@ export function createActions(layout: ReplayLayout) {
     current={side,id:c.pipetteId,ware:labwareId,well:wellName,anchor,point}
   }
 
-  function translate(p:Target & {axis?:string;distance?:number;coordinates?:RecordedLocation;destination?:RecordedLocation},
-    side:Tool,position:unknown,relative:boolean,referenceKind:PositionReference|'well'='primary') {
+  function translate(p:Target,side:Tool,end:Point|undefined,relative?:RelativeOffset,
+    referenceKind:PositionReference|'well'='primary') {
     if(side!=='left'&&side!=='right'&&side!=='extension')throw Error(t('未知挂载位','Unknown mount'))
-    const dest=position??p.destination??p.coordinates
-    if(!dest&&relative){
-      const key=p.axis==='z'?side:p.axis
+    if(!end){
+      if(!relative)throw Error(t('缺少三维终点','Missing XYZ endpoint'))
+      const key=relative.axis==='z'?side:relative.axis
       if(!key||![side,'x','y'].includes(key))throw Error(t('未知轴','Unknown axis'))
       select(side)
-      move({[key]:frame.pose[key as keyof RigPose]+Number(p.distance)},speedOf(p))
+      move({[key]:frame.pose[key as keyof RigPose]+Number(relative.distance)},speedOf(p))
       current={side}
       return
     }
-    const end=xyz(dest)
     let anchor=referenceKind==='well'?wellAnchor(p.labwareId):referenceKind
     // The virtual mover adds the delta to its last recorded point. Retain
     // that basis only when the same tool and all three coordinates corroborate it.
-    const {axis,distance}=p
+    const {axis,distance}=relative??{}
     if(relative && current?.side===side && current.id===p.pipetteId && current.point && current.anchor &&
        typeof distance==='number' && (axis==='x'||axis==='y'||axis==='z')){
       const component=axis==='x'?0:axis==='y'?1:2
       if(current.point.every((value,i)=>Math.abs(end[i]-value-(component===i?distance:0))<=1e-6))
         anchor=current.anchor
     }
-    target(p,side,end,relative,undefined,anchor)
+    target(p,side,end,!!relative,undefined,anchor)
   }
 
-  function touch(p:Pick & {radius?:number;mmFromEdge?:number},position:unknown) {
-    const side=sideOf(p),center=xyz(position),anchor=wellAnchor(p.labwareId)
+  function touch(p:Pick & {radius?:number;mmFromEdge?:number},center:Point) {
+    const side=sideOf(p),anchor=wellAnchor(p.labwareId)
     target({...p,speed:undefined},side,center,false,undefined,anchor)
     const placement=frame.objects.get(p.labwareId)
     const path=touchPath(center,wareOf(p.labwareId).definition,p.wellName,side,
@@ -276,19 +254,19 @@ export function createActions(layout: ReplayLayout) {
     current=undefined
   }
 
-  function transfer(p:{labwareId:string;newLocation:any;strategy?:string;pickUpOffset?:RecordedLocation;dropOffset?:RecordedLocation},offsetId?:string) {
-    const ware=wareOf(p.labwareId)
+  function transfer(p:Transfer) {
+    const ware=wareOf(p.id)
     const old=frame.objects.get(ware.id)!
-    const chute=p.newLocation==='wasteChuteLocation' || p.newLocation?.addressableAreaName==='gripperWasteChute'
-    const to=chute?{position:addressOrigin('gripperWasteChute'),offDeck:true}:placementFor(layout,ware,p.newLocation,frame.objects,offsetId)
-    if(p.strategy==='usingGripper') {
+    const chute=p.mount.kind==='chute'
+    const to=resolvePlacement(layout,ware,p.mount,frame.objects,p.offsetId)
+    if(p.via==='gripper') {
       if(old.offDeck||(to.offDeck&&!chute))throw Error(t('缺少夹取位置','Missing gripper location'))
       if(!layout.assembly.extension)throw Error(t('缺少夹爪模型','Missing gripper mesh'))
       park('retract')
-      const pickup=plus(ware.grip,offset(p.pickUpOffset))
+      const pickup=plus(ware.grip,p.pickUpMm??zero)
       const plan=planGripperTransfer({
         start:frame.pose, source:old.position,destination:chute?minus(to.position,ware.grip):to.position,
-        pickup, drop:plus(ware.grip,offset(p.dropOffset)), holdThroughSeat:!chute,
+        pickup, drop:plus(ware.grip,p.dropMm??zero), holdThroughSeat:!chute,
         widthMm:ware.width,initialJawWidthMm:frame.jawWidthMm,hasHead:linked,
       })
       const release=plan.stages.find(s=>s.phase==='release')?.endMs??plan.duration
@@ -302,11 +280,11 @@ export function createActions(layout: ReplayLayout) {
           objects:v.hold==='source'?base.objects:placed(base.objects,ware.id,next)}
       },undefined,undefined,phases)
       current={side:'extension'}
-    } else if(p.strategy==='manualMoveWithPause'||p.strategy==='manualMoveWithoutPause'){
+    } else if(p.via==='manual'){
       push(manualHandoff(frame,placed(frame.objects,ware.id,to),ware.id))
       current=undefined
     } else {
-      throw Error(t('缺少或未知转移策略','Missing or unknown transfer strategy')+' · '+ware.id+' · strategy')
+      throw Error(t('未知转移方式','Unknown transfer mode')+' · '+ware.id)
     }
   }
 
@@ -315,7 +293,7 @@ export function createActions(layout: ReplayLayout) {
   // Its GLB clip adds the shuttle displacement after this projection.
   function manualRetrieve(id:string,moduleId:string){
     const item=wareOf(id)
-    const stock=placed(frame.objects,id,placementFor(layout,item,{moduleId}))
+    const stock=placed(frame.objects,id,resolvePlacement(layout,item,{kind:'module',id:moduleId}))
     // This command reveals a stored branch at the module inventory boundary.
     append(timing.manual,(_,ms)=>ms<timing.manual?{}:{objects:stock},
       caption('retrieve','人工取出','Manual retrieval'),caption('release','放置到位','Placed'))
@@ -324,7 +302,7 @@ export function createActions(layout: ReplayLayout) {
   function shuttle(id:string,moduleId:string,store:boolean,manual:boolean) {
     const ware=wareOf(id)
     if(!layout.modules.has(moduleId))throw Error(t('未找到堆栈模块','Missing stacker module'))
-    const atShuttle=placementFor(layout,ware,{moduleId})
+    const atShuttle=resolvePlacement(layout,ware,{kind:'module',id:moduleId})
     const destination={...atShuttle,offDeck:store}
     const atBoundary=placed(frame.objects,id,destination)
     const duration=manual&&store?timing.manual:timing.shuttle
@@ -370,7 +348,7 @@ export function createActions(layout: ReplayLayout) {
     current=undefined
   }
 
-  function drop(p:Target & {pipetteId:string},inPlace:boolean,point?:RecordedLocation) {
+  function drop(p:Target & {pipetteId:string},inPlace:boolean,point?:Point) {
     const side=sideOf(p)
     const n=nozzles[side],group=frame.tips[side]
     const rack=p.labwareId&&wareOf(p.labwareId)
@@ -392,7 +370,10 @@ export function createActions(layout: ReplayLayout) {
         return {pose,ejector:{...base.ejector,[side]:Math.max(0,n.rise+base.pose[side]-pose[side])}}
       },caption('release','退出','Withdraw'))
     } else {
-      if(!inPlace)target(p,side,xyz(point),false,undefined,wellAnchor(p.labwareId))
+      if(!inPlace){
+        if(!point)throw Error(t('缺少三维终点','Missing XYZ endpoint'))
+        target(p,side,point,false,undefined,wellAnchor(p.labwareId))
+      }
       const depth=group.length+n.overlap
       const duration=Math.sqrt(2*depth/9810)*1000
       append(duration,(base,ms)=>{
@@ -406,7 +387,7 @@ export function createActions(layout: ReplayLayout) {
     current={side}
   }
 
-  function configure(side:Side,configuration:Record<string,unknown>) {
+  function configure(side:Side,configuration:NozzleLayout) {
     nozzles[side]=toolGeometry(layout,side,configuration)
     current=undefined
   }
@@ -418,11 +399,10 @@ export function createActions(layout: ReplayLayout) {
     const previous=frame,count=keys.length,tool=current,oldOrigin=origin,oldElapsed=elapsed,oldParts=parts,oldNozzles={...nozzles}
     return ()=>{ keys.length=count; frame=previous; origin=oldOrigin; elapsed=oldElapsed; parts=oldParts; current=tool; Object.assign(nozzles,oldNozzles) }
   }
-  function begin(start:number,index:number){
+  function begin(start:number){
     origin=start
     elapsed=0
     parts=[]
-    introduce(index)
   }
   function finish(){
     return parts.length?sequence(...parts):undefined
@@ -438,7 +418,7 @@ export function createActions(layout: ReplayLayout) {
     const key=keys[lo-1]
     return sampleAt(key.action,ms,key.origin,key.offset)
   }
-  return {sample,begin,finish,checkpoint,hold,touch,probe,trackStroke,positionOf,annotate,manualRetrieve,objects:()=>frame.objects,
+  return {sample,begin,introduce,finish,checkpoint,hold,touch,probe,trackStroke,positionOf,annotate,manualRetrieve,objects:()=>frame.objects,
     translate,byAxis,transfer,pickup,drop,reader,shuttle,park,
     jaw,sideOf,configure,vacancies,refreshPlacement,open,closed}
 }

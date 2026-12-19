@@ -1,5 +1,5 @@
 import bounds from '../../../data/visual/carry.json' with { type: 'json' }
-import type { ReplayWare } from '../playback/layout.ts'
+import type { WareGeometry } from '../geometry/ware.ts'
 import type { Difference, MotionEvent } from '../timeline/clip.ts'
 import { jawCenterMm, minus, type Point, type TransferFrame, type TransferStage } from './gripper.ts'
 
@@ -11,7 +11,7 @@ const epsilon = 1e-9
 // the local Y=0 plane. Ignore the arm, screws and the item's rendered shell.
 const paddles = [bounds.front.find(box => box[4] === 0), bounds.rear.find(box => box[1] === 0)]
 
-export function gripContact(ware: ReplayWare, pickup: Point) {
+export function gripContact(ware: WareGeometry, pickup: Point) {
   if (!ware.profile || !ware.gripHeightSource || ware.gripHeightSource === 'estimated' ||
       paddles.some(pad => !pad)) return 'unknown'
   const {min, max, width} = ware
@@ -41,7 +41,7 @@ export type CarryPreview = {
 }
 
 export function carryDifferences(
-  ware: ReplayWare, source: Point, destination: Point | undefined, pickup: Point,
+  ware: WareGeometry, source: Point, destination: Point | undefined, pickup: Point,
   plan: {stages: readonly TransferStage[]; at(ms: number): TransferFrame},
   events: MotionEvent[],
 ) {

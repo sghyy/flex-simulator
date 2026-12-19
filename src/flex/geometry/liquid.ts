@@ -1,4 +1,4 @@
-import type { ReplayWare } from '../playback/layout.ts'
+import type { WareGeometry } from './ware.ts'
 
 type Data = Record<string, any>
 type VolumePoint = {height:number;volume:number}
@@ -84,8 +84,8 @@ function tableCurve(table:VolumePoint[],depth:number):Scale|undefined {
   }
 }
 
-const curves=new WeakMap<ReplayWare,Map<string,Scale|undefined>>()
-function scaleFor(ware:ReplayWare,well:string):Scale|undefined {
+const curves=new WeakMap<WareGeometry,Map<string,Scale|undefined>>()
+function scaleFor(ware:WareGeometry,well:string):Scale|undefined {
   const {wells,innerLabwareGeometry}=ware.definition
   if(!wells || !Object.hasOwn(wells,well))return
   const w=wells[well],depth=w?.depth
@@ -106,7 +106,7 @@ function scaleFor(ware:ReplayWare,well:string):Scale|undefined {
 
 /** Display height above this well's floor in mm. Never change the source
  * ledger. Clipped or linearly estimated heights are not contact evidence. */
-export function liquidHeight(ware:ReplayWare,well:string,volume:number):{height:number;estimated:boolean}|undefined {
+export function liquidHeight(ware:WareGeometry,well:string,volume:number):{height:number;estimated:boolean}|undefined {
   if(!Number.isFinite(volume))return
   let cache=curves.get(ware)
   if(!cache)curves.set(ware,cache=new Map())
