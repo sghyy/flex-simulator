@@ -26,19 +26,19 @@ function prefs(
   return createPreferences(profile, caps, view, apply, general, language, () => store)
 }
 const key = 'flex-simulator.settings.v1.developer'
-test('protocol strategy is independent of device language and defaults to simulation for old files', () => {
+test('protocol strategy is independent of device language and defaults to verification for old files', () => {
   const store = storage()
   const p = prefs(store)
-  assert.equal(p.getEffectiveSettings().general.runStrategy, 'simulate')
-  p.setGeneral({ runStrategy: 'verify', deviceLanguage: 'en-US' })
-  p.save()
-  assert.equal(prefs(store).getEffectiveSettings().general.runStrategy, 'verify')
-  assert.throws(() => p.setGeneral({ runStrategy: 'automatic' }))
   assert.equal(p.getEffectiveSettings().general.runStrategy, 'verify')
+  p.setGeneral({ runStrategy: 'simulate', deviceLanguage: 'en-US' })
+  p.save()
+  assert.equal(prefs(store).getEffectiveSettings().general.runStrategy, 'simulate')
+  assert.throws(() => p.setGeneral({ runStrategy: 'automatic' }))
+  assert.equal(p.getEffectiveSettings().general.runStrategy, 'simulate')
   const legacy = JSON.parse(p.exportJSON())
   delete legacy.settings.general.runStrategy
   p.importJSON(JSON.stringify(legacy))
-  assert.equal(p.getEffectiveSettings().general.runStrategy, 'simulate')
+  assert.equal(p.getEffectiveSettings().general.runStrategy, 'verify')
   assert.equal(p.getEffectiveSettings().general.deviceLanguage, 'en-US')
 })
 test('walking preferences round trip, bounded height and legacy camera migration', () => {

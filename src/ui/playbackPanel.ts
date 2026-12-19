@@ -276,6 +276,8 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     return
   }
   if(player.controlsVisible===false){
+    if(s.environment==='show' && !active.clock.playing && active.clock.cue?.pause && active.clock.time===active.clock.cue.start)
+      text(t('等待确认 · 打开播放器继续','Waiting · Open player to continue'),w-116,32,13,amber,600,'right',w-130)
     if(!s.captured)btn(t('显示播放控制','Show controls'),t('播放器','Player'),w-105,14,90,()=>player.showControls(true))
     return
   }
@@ -287,11 +289,19 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const {issue,pause,handoff,startMs,conditional,timing,stroke}=query.getCurrentAction()
   const warning=player.error||issue
   const english=locale()==='en-US'
+  function waitingButton(top:number){
+    if(!clock.canSkipWait || warning || browser.open || player.report || browser.optionsOpen)return
+    const step=clock.index
+    const label=t('跳过本次等待','Skip this wait')
+    surfaceBox(w/2-69,top-50,138,42,14,true)
+    btn(label,label,w/2-66,top-47,132,()=>player.skipWait(step))
+  }
   const ext=query.approximated
   const badge=ext?t('简模 × ','Approx. × ')+ext:''
   const badgeWidth=badge?(english?82:68):0
   if(player.compact && !browser.open && !player.report && !browser.optionsOpen){
     const len=Math.min(w-24,462),cx=(w-len)/2,cy=h-69
+    waitingButton(cy)
     surfaceBox(cx,cy,len,54,16,true)
     btn(clock.playing?t('暂停回放','Pause replay'):t('播放','Play'),clock.playing?'Ⅱ':clock.reversed?'◀':'▶',cx+8,cy+9,46,player.toggle,true)
     const span=len-200
@@ -310,10 +320,11 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const shortReport=!!player.report && h<450
   const fullList=shortReport || (browser.open&&h<(warning?430:380))
   if (!fullList) {
+    const tiny=w<380
     const size=w<416?40:65
     const at=controls?135:77
     const tx=at+size+8
-    const titleW=Math.min(w-132,Math.max(tx+95,Math.min(438,query.title.length*10+tx+35+badgeWidth)),s.environment==='show'?w-(small?210:342):w)
+    const titleW=Math.min(w-132,Math.max(tx+95,Math.min(438,query.title.length*10+tx+35+badgeWidth)),w-(tiny?142:206))
     surfaceBox(14,14,titleW,42,14,true)
     btn(t('回放报告','Replay report'),t('报告','Report'),17,17,56,()=>player.showReport(!player.report),!!player.report)
     if(controls)btn(t('回放与观察','Replay options'),t('观察','View'),77,17,54,()=>{
@@ -332,22 +343,16 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
       box(titleW+5-badgeWidth,23,badgeWidth,24,8,'#294359')
       text(badge,titleW+5-badgeWidth/2,35,11,dim,600,'center',badgeWidth-10)
     }
-    if(s.environment==='show'&&small) {
-      surfaceBox(w-188,14,70,42,14,true)
-      btn(t('切换机位','Cycle view'),t('机位 ↻','View ↻'),w-185,17,64,()=>actions.camera((s.index+1)%3))
-    } else if(s.environment==='show') {
-      const labels=[t('整机','Robot'),t('前窗','Door'),t('甲板','Deck')]
-      surfaceBox(w-310,14,191,42,14,true)
-      labels.forEach((name,i)=>btn(name,name,w-307+i*62,17,60,()=>actions.camera(i),!s.director?.active&&s.index===i))
-    }
-    if(s.environment==='lab')btn(t('隐藏播放控制','Hide controls'),t('收起','Hide'),w-187,17,72,()=>player.showControls(false))
-    surfaceBox(w-109,14,95,42,14,true)
-    btn(t('退出回放','Exit replay'),t('退出回放','Exit replay'),w-106,17,89,()=>void player.close())
+    const exitW=tiny?54:89, hideW=tiny?48:72
+    surfaceBox(w-exitW-hideW-26,14,exitW+hideW+12,42,14,true)
+    btn(t('隐藏播放控制','Hide controls'),t('收起','Hide'),w-exitW-hideW-23,17,hideW,()=>player.showControls(false))
+    btn(t('退出回放','Exit replay'),tiny?t('退出','Exit'):t('退出回放','Exit replay'),w-exitW-17,17,exitW,()=>void player.close())
   }
   const {from,to}=player.windowMs?.()??{from:0,to:clock.duration}
   const overview=browser.index.project(railWidth-34,browser.markers,from,to)
   const offset=overview.markers.length?32:0
   const top=y-offset
+  waitingButton(top)
   surfaceBox(x,top,railWidth,102+offset,17,true)
   const end=clock.atLimit??clock.ended
   const waiting=pause&&!clock.reversed&&!clock.playing&&!end&&clock.time===startMs

@@ -467,6 +467,9 @@ async function start() {
     },
     () => preferences.getEffectiveSettings().general.manualActions,
   )
+  // The development-only observer exercises the same camera API in isolation.
+  const demoCamera=import.meta.env.DEV && new URLSearchParams(location.search).get('replayDemo')==='1'
+  let clearObservationInputs=()=>{}
   let recapture=false
   let playbackOwner: ReturnType<typeof device.scene.acquire> | undefined
   menu.playback = filePlayback({
@@ -477,17 +480,22 @@ async function start() {
       !machine.manual.busy && !work?.busy && !work?.carrying && !work?.inspecting,
     prepare() {
       playbackOwner=device.scene.acquire('playback')
-      recapture=false
+      clearObservationInputs()
       machine.highlight(undefined)
     },
+    observe(show) {
+      clearObservationInputs()
+      if(show&&!demoCamera)menu.director?.enter()
+      else menu.director?.leave()
+    },
     controls(show) {
+      clearObservationInputs()
       if(menu.environment!=='lab')return
       if(show){
-        recapture=mouse.owns()
+        recapture ||= mouse.owns()
         view.halt()
         mouse.release()
       }else{
-        menu.director?.interrupt()
         if(recapture&&!mouse.owns())mouse.capture()
         recapture=false
       }
@@ -591,7 +599,7 @@ async function start() {
   performance.mark('flex:submitted')
   window.addEventListener('resize', resize)
   document.addEventListener('visibilitychange', invalidate)
-  listen(
+  clearObservationInputs=listen(
     canvas,
     camera,
     machine,
@@ -663,7 +671,7 @@ async function start() {
     motionInspector((window as any).flexDebug)
   })
   if(import.meta.env.DEV){
-    if(new URLSearchParams(location.search).get('replayDemo')==='1'){
+    if(demoCamera){
       const {replayDemo}=await import('./dev/replayDemo.ts')
       const port=menu.playback.presentation
       Object.assign((window as any).flexDebug,{replayDemo:replayDemo(port,scene,view,()=>menu.environment==='show',invalidate)})

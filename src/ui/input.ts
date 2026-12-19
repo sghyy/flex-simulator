@@ -402,7 +402,7 @@ export function commands(
       update()
     },
     camera(i) {
-      s.director?.interrupt()
+      if (s.playback?.controlsVisible) return
       if (s.switching || s.installation || s.wizard || handwork()?.busy) return
       if (s.playback?.active && i >= benchCamera) return
       if (i === 3 && s.environment === 'lab' && handwork()?.allowGlass() === false) return
@@ -707,14 +707,11 @@ export function listen(
         return
       }
       if (e.button !== 0) {
-        if (hud.hit(e.clientX, e.clientY)) block(e)
+        if (s.playback?.controlsVisible || hud.hit(e.clientX, e.clientY)) block(e)
         return
       }
       const button = hud.hit(e.clientX, e.clientY)?.title
-      if (s.director?.active && button === undefined) {
-        s.director.interrupt()
-        return block(e)
-      }
+      if (s.playback?.controlsVisible && button === undefined) return block(e)
       if ((s.playback?.catalog||s.playback?.toolsOpen) && button === undefined)return block(e)
       if (s.playback?.active && button === undefined && !glassActive()) return
       const port = button === undefined && !view.transitioning ? portAt(e) : undefined
@@ -915,7 +912,7 @@ export function listen(
           const amount=e.deltaMode===0?e.deltaY/height:e.deltaY
           s.playback.scroll(Math.round(amount)||Math.sign(e.deltaY))
         }
-        if (s.environment === 'lab' || hud.hit(e.clientX,e.clientY)) block(e)
+        block(e)
         return
       }
       if (mouse.owns()) {
@@ -960,19 +957,15 @@ export function listen(
         mouse.release()
         return
       }
-      if(lab && (key==='v'||/^[wasd]$/.test(key)))s.director?.interrupt()
       if(key==='h'||(e.key==='Tab' && (mouse.owns()||e.target===canvas))){
         if(!e.repeat)player.showControls(!player.controlsVisible)
-      }else if(lab && key==='v'){
-        if(!e.repeat){
-          if(player.controlsVisible)player.showControls(false)
-          mouse.captureIfFree()
-        }
-      }else if(lab && e.key==='4'){
-        if(!e.repeat){
-          if(player.controlsVisible)player.showControls(false)
-          actions.camera(3)
-        }
+      }else if(!player.controlsVisible){
+        if(lab && key==='v'){if(!e.repeat)mouse.captureIfFree()}
+        else if(lab && e.key==='4'){if(!e.repeat)actions.camera(3)}
+        else if(lab && view.walk(walkKey(e),true)){
+          if(s.cursor && /^[wasd]$/.test(key))resume()
+        }else if(!lab && /^[1-3]$/.test(key))actions.camera(Number(key)-1)
+        else return
       }else if (e.key === 'Escape' && player.toolsOpen) player.showTools(false)
       else if (key==='r'){if(!e.repeat)player.reverse()}
       else if (e.key === 'Escape' && player.report) player.showReport(false)
@@ -990,10 +983,6 @@ export function listen(
       else if (e.key === 'ArrowRight') player.step(1)
       else if (e.key === 'Home') player.seek(0)
       else if (e.key === 'End') player.seek(1)
-      else if (lab&&!player.controlsVisible&&view.walk(walkKey(e),true)) {
-        if(s.cursor && /^[wasd]$/.test(key))resume()
-      }
-      else if (s.environment === 'show' && /^[1-3]$/.test(e.key)) actions.camera(Number(e.key)-1)
       else return
       e.preventDefault()
       return
@@ -1128,4 +1117,13 @@ export function listen(
       else if (s.environment === 'show') actions.camera(0)
     }
   })
+  return () => {
+    const id=scrub?.id??press?.id
+    cancelPress()
+    scrub=undefined
+    if(id!==undefined && canvas.hasPointerCapture(id))canvas.releasePointerCapture(id)
+    hud.walking.reset()
+    hud.setHover('')
+    view.halt()
+  }
 }

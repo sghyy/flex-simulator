@@ -70,7 +70,7 @@ const initial: General = {
   eyeHeight: 157,
   headBob: true,
   mouseLook: 'capture',
-  runStrategy: 'simulate',
+  runStrategy: 'verify',
 }
 export const scenes = {
   showcase: { environment: 'show', camera: 0 },
