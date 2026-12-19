@@ -4,6 +4,7 @@ import { Devices, type Device } from './devices.ts'
 import { home, type Move, type RigPose } from '../motion/gantry.ts'
 import { axisMotion, controlClip, jointMotion, jointValue, lighting, readerMotion, type ControlClip, type ControlFrame } from '../motion/controls.ts'
 import { sequence } from '../timeline/clip.ts'
+import { spatialSnapshot } from './space.ts'
 
 /** Owns the user's layout. A temporary film never commits into this object. */
 export class SceneController {
@@ -23,6 +24,10 @@ export class SceneController {
     this.devices.reconcile(assembly)
     this.devices.setPoseSource(()=>this.pose)
   }
+  space(){
+    const parts=new Map(this.devices.all.map(d=>[d.id,d.part]))
+    return spatialSnapshot(this.devices.snapshot(),id=>({part:parts.get(id)}))
+  }
   inspection(){
     const host=this
     const devices={
@@ -33,7 +38,7 @@ export class SceneController {
       get modules(){return host.devices.modules},
       get deck(){return host.devices.deck},
     }
-    return Object.freeze({devices:Object.freeze(devices),
+    return Object.freeze({devices:Object.freeze(devices),space:()=>host.space(),
       get busy(){return host.busy},get blocked(){return host.blocked},
       get revision(){return host.revision},get assembly(){return host.assembly},
       get pose(){return host.pose},get motion(){return host.motion},

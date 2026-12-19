@@ -1,4 +1,4 @@
-import type { Cue } from './timeline.ts'
+import type { Cue } from './cue.ts'
 import { lastAt } from '../timeline/navigation.ts'
 
 /** Absolute time in ms. Scrubbing never replays historical side effects. */

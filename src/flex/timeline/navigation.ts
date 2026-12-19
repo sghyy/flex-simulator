@@ -1,4 +1,4 @@
-import type { Cue } from '../playback/timeline.ts'
+import type { Cue } from '../playback/cue.ts'
 import { routeOf } from '../playback/catalogue.ts'
 import type { Difference } from './clip.ts'
 

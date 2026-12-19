@@ -1,5 +1,5 @@
 import { lastAt } from '../timeline/navigation.ts'
-import type { Cue } from './timeline.ts'
+import type { Cue } from './cue.ts'
 import type { LiquidSample, LiquidTrack } from './liquidTypes.ts'
 
 /** The same command index and exact boundaries as the main playback clock.
