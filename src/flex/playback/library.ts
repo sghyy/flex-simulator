@@ -2,6 +2,7 @@ import { t } from '../../i18n.ts'
 import type { Assembly } from '../runtime/assembly.ts'
 import { openLibraryStore } from './libraryStore.ts'
 import { parseReplayJSON } from './replayFile.ts'
+import { protocolDetails, type ProtocolDetails } from './protocolDetails.ts'
 import { checkPreparation, requirements, verifiedProjection, type Preparation } from './requirements.ts'
 import { describe, type ProtocolEntry } from './libraryEntry.ts'
 import { showcase } from './showcase.ts'
@@ -30,6 +31,10 @@ export function createLibrary(changed: () => void = () => {}) {
   const demo = describe(makeRecording(showcase.source), showcase.source, showcase.filename, showcase.id, 0)
   const rows = new Map<string, ProtocolEntry>([[demo.id, demo]])
   const memory = new Map<string, string>()
+  // Keep the list and the existing IndexedDB schema small. Read detailed
+  // values from the original file only when opening its onboard page.
+  const details = new Map<string, ProtocolDetails>()
+  const pending = new Map<string, Promise<void>>()
   let store: Awaited<ReturnType<typeof openLibraryStore>> | undefined
   let persistent = false
   const ready = (async () => {
@@ -53,8 +58,35 @@ export function createLibrary(changed: () => void = () => {}) {
     return entry
   }
 
+  async function source(entry: ProtocolEntry) {
+    if (entry.builtin) return structuredClone(showcase.source)
+    const text = memory.get(entry.id) ?? await store?.source(entry.id)
+    if (!text) throw missing()
+    return parseReplayJSON(text)
+  }
+
+  async function readDetails(id: string) {
+    await ready
+    const entry = requireEntry(id)
+    const input = await source(entry)
+    if (!rows.has(id)) return
+    const movie = makeRecording(input, entry.filename)
+    details.set(id, protocolDetails(movie, input))
+    if (details.size > 6) details.delete(details.keys().next().value!)
+    changed()
+  }
+
   return {
     ready, get,
+    detail(id: string) { return details.get(id) },
+    ensureDetails(id: string): Promise<void> {
+      if (details.has(id)) return Promise.resolve()
+      const existing = pending.get(id)
+      if (existing) return existing
+      const task = readDetails(id).finally(() => pending.delete(id))
+      pending.set(id, task)
+      return task
+    },
     get persistent() { return persistent },
     get entries(): readonly ProtocolEntry[] {
       return Object.freeze([...rows.values()].sort((a, b) =>
@@ -83,9 +115,7 @@ export function createLibrary(changed: () => void = () => {}) {
     async recording(id: string, state?: Assembly): Promise<Recording> {
       await ready
       const entry = requireEntry(id)
-      const text = entry.builtin ? undefined : memory.get(id) ?? await store?.source(id)
-      if (!entry.builtin && !text) throw missing()
-      const movie = makeRecording(entry.builtin ? structuredClone(showcase.source) : parseReplayJSON(text!), entry.filename)
+      const movie = makeRecording(await source(entry), entry.filename)
       return state ? verifiedProjection(movie, requirements(movie), state) : movie
     },
     async markUsed(id: string) {
@@ -111,6 +141,7 @@ export function createLibrary(changed: () => void = () => {}) {
         }
       }
       memory.delete(id)
+      details.delete(id)
       rows.delete(id)
       changed()
       return true
