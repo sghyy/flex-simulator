@@ -21,6 +21,8 @@
     "audit:coordinates": "node --experimental-strip-types --test tests/playback-coordinates.test.mjs tests/playback-motion.test.mjs",
     "audit:modules": "node --experimental-strip-types --test tests/playback-modules.test.mjs tests/playback-stacker.test.mjs tests/shaker-motion.test.mjs tests/reader-motion.test.mjs tests/cycler-motion.test.mjs tests/fixture-motion.test.mjs",
     "audit:timeline": "node --experimental-strip-types --test tests/timeline-navigation.test.mjs tests/timeline-differences.test.mjs tests/playback.test.mjs tests/playback-lifecycle.test.mjs",
+    "audit:batch": "node --experimental-strip-types scripts/audit-batch.mjs",
+    "audit:all": "npm test && npm run upstream:validate && npm run audit:batch --",
     "test:playback": "node --experimental-strip-types --test tests/playback*.test.mjs && node tests/playback-browser.mjs",
     "test:timeline": "node tests/timeline-browser.mjs",
     "test:inspector": "node tests/inspector-browser.mjs",

@@ -13,6 +13,26 @@ const write = (tipWellState,wellNames=['A1']) => ({
 const query = {commandType:'getNextTip',params:{labwareIds:['rack'],startingTipWell:'C2'},result:{}}
 const pause = {commandType:'waitForResume',params:{},result:{}}
 
+test('only an explicit write creates a vacancy, with or without a starting position',()=>{
+  for(const lookup of [false,true]) for(const vacancy of [false,true]){
+    const commands=[load('rack','B1'),...(lookup?[query]:[]),...(vacancy?[write('empty')]:[]),pause]
+    const movie=makeRecording({commands})
+    const at=t=>movie.motion.sample(t).inventory.get('rack')
+    assert.equal(movie.cues.at(-1).issue,undefined)
+    assert.equal(at(0).filter(Boolean).length,96)
+    const final=at(movie.duration)
+    assert.equal(final.filter(Boolean).length,vacancy?95:96)
+    assert.equal(final[0]===null,vacancy)
+    if(vacancy) {
+      const edge=movie.cues.at(-2).start
+      assert.equal(at(edge-0.001)[0].state,'clean')
+      assert.equal(at(edge)[0],null)
+      assert.equal(at(edge+0.001)[0],null)
+    }
+    assert.equal(at(0)[0].state,'clean')
+  }
+})
+
 test('a rack starts full at arrival, lookup and waits never imply vacancies',()=>{
   const movie=makeRecording({commands:[load('rack','B1'),query,pause,load('second','C1'),pause]})
   assert.equal(movie.cues.at(-1).issue,undefined)

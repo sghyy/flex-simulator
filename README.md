@@ -203,6 +203,10 @@ npm run dev
 
 `npm test` 运行装配、机构、设置、画质和操作逻辑测试。浏览器回归使用本机安装的 Chrome。
 
+`npm run audit:all` 运行单元测试、上游定义校验和内置回放样本检查。上游校验需要 Python。也可以独立运行 `audit:tips`、`audit:carry`、`audit:coordinates`、`audit:modules` 和 `audit:timeline`。
+
+`npm run audit:batch -- --manifest samples.json --out report` 可另加本地分析文件，生成中文报告和 JSON。清单的 `cases` 数组每项填写 `name`、`kind`、`source`、`file`、`sha256` 和原始条目数 `steps`。文件路径相对清单解析。可选 `expectedDifferences` 按事件顺序列出 `[步骤号, 差异代码]` 对，空数组表示预期无差异。省略清单只检查内置合成样本。
+
 | 验证范围 | npm 脚本，使用 `npm run` 执行 |
 | --- | --- |
 | 整机、画质和资源预热 | `test:browser`、`test:graphics`、`test:prewarm` |

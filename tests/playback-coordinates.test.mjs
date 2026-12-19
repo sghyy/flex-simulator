@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {makeRecording} from '../src/flex/playback/timeline.ts'
+import {inspectTimeline} from '../scripts/audit-timeline.mjs'
 import anchors from '../data/kinematics/anchors.json' with {type:'json'}
 
 // Expected centres use opposite, independently chosen fixture corners.
@@ -21,7 +22,8 @@ function check(config,commandType,flag,a,b) {
     {commandType,params,result:{position:point}},
     {commandType:'moveToCoordinates',params:{pipetteId:'fixture'},result:{position:point}}
   ]
-  const movie=makeRecording({pipettes:[{id:'fixture',mount:'left',pipetteName:'p200_96'}],commands})
+  const data={pipettes:[{id:'fixture',mount:'left',pipetteName:'p200_96'}],commands}
+  const movie=makeRecording(data)
   assert.equal(movie.cues.at(-1).issue,undefined)
   const sites=anchors.parts.head200.anchors
   const {gantry,carriage,left}=anchors.mounts
@@ -34,6 +36,13 @@ function check(config,commandType,flag,a,b) {
   verify(movie.duration,config.primaryNozzle,config.primaryNozzle)
   verify(movie.cues[1].end,a,b)
   verify(movie.cues[2].start,a,b)
+  assert.equal(inspectTimeline(data,{},movie).endpoints,2)
+  const sample=movie.motion.sample
+  movie.motion.sample=ms=>{
+    const frame=sample(ms)
+    return ms===movie.cues[1].end?{...frame,pose:{...frame.pose,x:frame.pose.x+0.01}}:frame
+  }
+  assert.throws(()=>inspectTimeline(data,{},movie),/#2 · 场景参考点与记录终点/)
 }
 for(const config of [row,half,one]){
   test('area result is a whole-array reference, already includes offsets · '+config.style,()=>{
