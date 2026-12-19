@@ -245,3 +245,19 @@ test('stacker payload, nested cover and gripper share one absolute timeline with
   }
   view.dispose()
 })
+
+test('jumping to an exact ownership marker uses the new parent even late in a long recording',()=>{
+  const commands=[plate(),step('waitForDuration',{seconds:1024.501}),
+    ...Array.from({length:20},(_,i)=>transfer(i%2?'D1':'D2'))]
+  const recording=makeRecording({commands})
+  const events=recording.cues.flatMap(c=>c.events).filter(e=>e.kind==='attach'||e.kind==='release')
+  assert.equal(events.length,40)
+  for (const {at,kind} of events.reverse()) {
+    const expected=kind==='attach'
+    const held=ms=>recording.instances(ms).getParent('item')==='extension'
+    assert.equal(held(at+0.001),expected)
+    assert.equal(held(at),expected)
+    assert.equal(held(at-0.001),!expected)
+    assert.equal(held(at),expected)
+  }
+})

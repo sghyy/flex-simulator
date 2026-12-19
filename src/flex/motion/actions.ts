@@ -2,7 +2,7 @@ import { home, leg, type RigPose, type RigAxis } from './gantry.ts'
 import { plus, minus, planGripperTransfer, jawCenterMm, type Point } from './gripper.ts'
 import { axisMotion, readerMotion } from './controls.ts'
 import { timing } from './timing.ts'
-import { caption, clip, sequence, type MotionClip, type Caption } from '../timeline/clip.ts'
+import { caption, clip, sampleAt, sequence, type MotionClip, type Caption } from '../timeline/clip.ts'
 import { transferPhases, axisLabel } from './segments.ts'
 import { InstanceTree } from '../runtime/instances.ts'
 import model from '../../../data/kinematics/anchors.json' with { type: 'json' }
@@ -27,7 +27,7 @@ export type ScenePose = {
   ejector: Record<Side,number>
   missing: Vacancies
 }
-type Part = {start: number; action:MotionClip<ScenePose>}
+type Part = {start: number; origin:number; offset:number; action:MotionClip<ScenePose>}
 type Tool = Side | 'extension'
 
 export function xyz(o: any): Point {
@@ -63,7 +63,7 @@ export function createActions(layout: ReplayLayout) {
   let parts:MotionClip<ScenePose>[]=[]
   function push(action: MotionClip<ScenePose>){
     parts.push(action)
-    keys.push({start:origin+elapsed,action})
+    keys.push({start:origin+elapsed,origin,offset:elapsed,action})
     frame=action.endState
     elapsed+=action.duration
   }
@@ -343,7 +343,7 @@ export function createActions(layout: ReplayLayout) {
     }
     if(!lo)return first
     const key=keys[lo-1]
-    return key.action.sample(ms-key.start)
+    return sampleAt(key.action,ms,key.origin,key.offset)
   }
   return {sample,begin,finish,checkpoint,translate,byAxis,transfer,pickup,drop,reader,shuttle,park,
     jaw,sideOf,configure,vacancies,refreshPlacement,open,closed}

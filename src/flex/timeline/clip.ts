@@ -16,6 +16,16 @@ export function clip<T>(duration:number, read:(ms:number)=>T, name:Caption, even
   return {duration, endState, events, segments:[{...name,start:0,end:duration}],
     sample: ms=>ms>=duration ? endState : read(Math.max(0,ms))}
 }
+// Marker timestamps are exported as origin + (offset + local). Reverse
+// subtraction loses low bits in a long recording and can leave the old parent
+// on screen at the exact ownership boundary. Match the forward sum instead
+// of advancing the clock by an epsilon (which could swallow an earlier frame).
+export function sampleAt<T>(action:MotionClip<T>, ms:number, origin:number, offset=0):T {
+  if(ms>=origin+(offset+action.duration))return action.endState
+  for(const event of action.events)if(ms===origin+(offset+event.at))return action.sample(event.at)
+  for(const segment of action.segments)if(ms===origin+(offset+segment.start))return action.sample(segment.start)
+  return action.sample(ms-(origin+offset))
+}
 export function sequence<T>(...clips: MotionClip<T>[]): MotionClip<T> {
   if (!clips.length) throw Error('Missing motion')
   const events:MotionEvent[]=[],segments:Segment[]=[]
@@ -30,7 +40,7 @@ export function sequence<T>(...clips: MotionClip<T>[]): MotionClip<T> {
   return {duration,events,segments,endState:clips.at(-1)!.endState,sample(ms) {
     let lo=0,hi=clips.length
     while(lo+1<hi){const mid=(lo+hi)>>>1;if(starts[mid]<=ms)lo=mid;else hi=mid}
-    return clips[lo].sample(ms-starts[lo])
+    return sampleAt(clips[lo],ms,0,starts[lo])
   }}
 }
 export function together<A,B,T>(a:MotionClip<A>,b:MotionClip<B>,mix:(a:A,b:B)=>T): MotionClip<T> {
