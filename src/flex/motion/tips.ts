@@ -10,8 +10,22 @@ export { rackIndex, type Vacancies } from './tipInventory.ts'
 
 export type Side = 'left' | 'right'
 type Mouth = { name:string; mouth:Point; active:boolean }
-export type PositionReference = 'primary' | 'instrumentCenter' | 'layoutCenter'
+export type PositionReference = 'primary' | 'instrumentCenter' | 'layoutCenter' | 'xCenter' | 'yCenter'
 export type Nozzles = Record<PositionReference,Point> & { mouths: Mouth[]; overlap: number; rise: number }
+
+// 10.1.0 state/labware.py and state/motion.py: the recorded point already
+// includes the requested offset. Only the mesh anchor changes here.
+export function wellReference(definition: ReplayWare['definition']): PositionReference {
+  const {parameters, wells, ordering}=definition
+  if(!Array.isArray(parameters?.quirks) || !parameters.quirks.includes('centerMultichannelOnWells'))return 'primary'
+  const count=Object.keys(wells??{}).length
+  if(count===1 || count>=96)return 'layoutCenter'
+  if(count>1 && Array.isArray(ordering) && ordering.length){
+    if(ordering.every(column=>Array.isArray(column) && column.length===1))return 'yCenter'
+    if(ordering.length===1)return 'xCenter'
+  }
+  return 'primary'
+}
 type Match = Mouth & {
   /** -1 means no seat in this rack. Virtual shells are never inventory. */
   index: number
@@ -32,7 +46,8 @@ export function toolGeometry(layout: ReplayLayout, side: Side, options?: Record<
   const def = geometry.parts[model as keyof typeof geometry.parts]
   const origin = plus(stageOrigin, hw.mounts[side])
   if (!def || def.kind !== 'pipette') return {
-    primary:origin,instrumentCenter:origin,layoutCenter:origin,mouths:[],overlap:0,rise:0,
+    primary:origin,instrumentCenter:origin,layoutCenter:origin,xCenter:origin,yCenter:origin,
+    mouths:[],overlap:0,rise:0,
   }
   const marks = def.anchors as Record<string, number[]>
   const primary = marks[options?.primaryNozzle ?? 'A1']
@@ -58,21 +73,24 @@ export function toolGeometry(layout: ReplayLayout, side: Side, options?: Record<
     }
   }
   if (!enabled(primary)) throw Error(t('无对应喷嘴','Missing nozzle geometry'))
-  // Area endpoints are recorded for the XY centre of a rectangle, never
-  // the centroid of the subset of shells visible in the current frame.
-  const center=(points:number[][]):Point=>{
-    const mid=(i:number)=>{
-      const values=points.map(v=>v[i])
-      return (Math.min(...values)+Math.max(...values))/2
-    }
-    return plus(origin,[mid(0),mid(1),primary[2]])
+  // nozzle_manager.py: the active rectangle is independent of visible tips.
+  // Single-axis centres start at its back-left corner, not the primary nozzle.
+  const bounds=(points:number[][])=>{
+    const xs=points.map(v=>v[0]), ys=points.map(v=>v[1])
+    const left=Math.min(...xs), back=Math.max(...ys)
+    const x=(left+Math.max(...xs))/2, y=(back+Math.min(...ys))/2
+    return {left,back,x,y}
   }
   const all=sites.map(([,v])=>v)
+  const full=bounds(all), active=bounds(all.filter(enabled))
+  const anchor=(x:number,y:number)=>plus(origin,[x,y,primary[2]])
   const { visualTipOverlapMm: overlap, ejectorRestHeightMm } = fit.pipettes[def.id as keyof typeof fit.pipettes]
   return {
     primary: plus(origin, primary),
-    instrumentCenter:center(all),
-    layoutCenter:center(all.filter(enabled)),
+    instrumentCenter:anchor(full.x,full.y),
+    layoutCenter:anchor(active.x,active.y),
+    xCenter:anchor(active.x,active.back),
+    yCenter:anchor(active.left,active.y),
     mouths: sites.map(([name,v]) => ({name,mouth:plus(v,[0,0,overlap]),active:enabled(v)})),
     overlap, rise: Math.max(0, overlap - ejectorRestHeightMm),
   }

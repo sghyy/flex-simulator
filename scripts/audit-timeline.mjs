@@ -10,9 +10,43 @@ import fit from '../data/visual/tip-fit.json' with { type: 'json' }
 // The player takes extrema of a filtered set. This check uses only the
 // labels at opposite corners, the source record and the registration data.
 const addressed = new Set(['moveToAddressableArea','moveToAddressableAreaForDropTip'])
-const located = new Set([...addressed,'moveToWell','moveToCoordinates','moveRelative',
+const wells = new Set(['moveToWell',
   'aspirate','dispense','touchTip','liquidProbe','tryLiquidProbe','blowout',
   'aspirateWhileTracking','dispenseWhileTracking'])
+const located = new Set([...addressed,...wells,'moveToCoordinates','moveRelative'])
+const resets = new Set(['configureNozzleLayout','retractAxis','pickUpTip','dropTip',
+  'dropTipInPlace','unsafe/dropTipInPlace','moveLabware','robot/moveTo','robot/moveAxesTo',
+  'robot/moveAxesRelative','thermocycler/openLid','thermocycler/closeLid',
+  'absorbanceReader/openLid','absorbanceReader/closeLid','unsafe/flexStacker/manualRetrieve'])
+
+// 10.1.0 state/labware.py and state/motion.py. Freeze the reference from
+// the original declaration, independent of the player's resolved objects.
+function wellMode(definition) {
+  const {parameters,ordering}=definition
+  if(!Array.isArray(parameters?.quirks) || !parameters.quirks.includes('centerMultichannelOnWells'))return 'primary'
+  const n=Object.keys(definition.wells??{}).length
+  if(n===1 || n>=96)return 'xy'
+  if(n>1 && Array.isArray(ordering) && ordering.length){
+    if(ordering.every(column=>Array.isArray(column) && column.length===1))return 'y'
+    if(ordering.length===1)return 'x'
+  }
+  return 'primary'
+}
+
+function referenceMode(type,p,modes,previous,position) {
+  // The saved virtual result is the last recorded point plus the delta.
+  // Only carry a non-primary reference across a corroborated displacement.
+  if(type==='moveRelative' && previous && previous.id===p.pipetteId && Number.isFinite(p.distance)){
+    const axes=['x','y','z']
+    if(axes.includes(p.axis) && axes.every(k=>
+      Math.abs(position[k]-previous.position[k]-(k===p.axis?p.distance:0))<absTolerance))
+      return previous.mode
+  }
+  if(wells.has(type))return modes.get(p.labwareId)??'primary'
+  if(!addressed.has(type))return 'primary'
+  return type==='moveToAddressableAreaForDropTip' && p.ignoreTipConfiguration===false?'layout':'whole'
+}
+
 function corners(config,sites,mode) {
   const first=config?.primaryNozzle??'A1'
   const last=sites.H12?'H12':sites.H1?'H1':'A1'
@@ -22,11 +56,20 @@ function corners(config,sites,mode) {
     case 'ALL': return ['A1',last]
     case 'SINGLE': return [first,first]
     case 'QUADRANT': return [config.backLeftNozzle,config.frontRightNozzle]
-    case 'PARTIAL_COLUMN': return [first,config.end??'H1']
+    case 'PARTIAL_COLUMN': return [first,config.end??'H1'].sort()
     case 'ROW': return [first[0]+'1',first[0]+last.slice(1)]
     case 'COLUMN': return ['A'+first.slice(1),last[0]+first.slice(1)]
     default: throw Error('未登记的参考面')
   }
+}
+
+// nozzle_manager.py: single-axis centres use the back edge or left edge
+// of the active rectangle even if the primary label is at the other end.
+function referencePair(config,sites,mode) {
+  const [a,b]=corners(config,sites,mode)
+  if(mode==='x')return [a,a[0]+b.slice(1)]
+  if(mode==='y')return [a,b[0]+a.slice(1)]
+  return [a,b]
 }
 
 const delta = 0.001 // milliseconds around an instantaneous boundary
@@ -154,7 +197,7 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
   const stats={steps:commands.length,played:0,checks:0,commands:{},verified:{},timing:{},differences:{},
     carries:[],parentEdges:0,children:0,lights:0,moduleStates:0,pauses:0,frames:0,rewinds:0,
     inventoryEdges:0,identities:0,ghosts:0,extras:0,conflicts:0,retired:0,returned:0,
-    endpoints:0,maxPositionErrorMm:0,differenceEvents:[],unknownGrip:[],
+    endpoints:0,references:{},maxPositionErrorMm:0,differenceEvents:[],unknownGrip:[],
     evidence:{existing:{},metadata:{},timing:{},display:{},unresolved:{}},unresolved:[]}
   let step=0
   function check(ok,field,expected,actual) {
@@ -181,8 +224,9 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
   const clock=new PlaybackClock(movie)
   const readers=new Map(),timers=new Map()
   const configurations=new Map(),lengths=new Map()
+  const wellModes=new Map(),stackerModes=new Map()
   const layouts=visibleLayouts(cues)
-  let end=0
+  let end=0,previousPosition
 
   for(const [i,cue] of cues.entries()){
     step=i+1
@@ -236,6 +280,17 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
     }
     const current=modules.sample(end-delta)
     const pose=current.modules.get(id)
+    if(resets.has(type) || (type==='home' && !p.skipIfMountPositionOk) || r.pipetteRetracted ||
+       (located.has(type) && !r.position))previousPosition=undefined
+    if(type==='loadLabware' && r.definition)wellModes.set(r.labwareId??p.labwareId,wellMode(r.definition))
+    // Some objects are first declared as a stored group rather than by ID.
+    if(type==='flexStacker/setStoredLabware')stackerModes.set(id,wellMode(r.primaryLabwareDefinition??{}))
+    if(stackerModes.has(id)){
+      for(const group of r.storedLabware??r.addedLabware??[r]){
+        const key=group.primaryLabwareId??group.labwareId
+        if(key && !wellModes.has(key))wellModes.set(key,stackerModes.get(id))
+      }
+    }
     let evidence='existing',reason
     const interval=(kind,ms)=>{
       same(cue.timing,kind,'显示时长类别')
@@ -344,15 +399,16 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
     }else if(located.has(type) && r.position){
       const side=movie.layout.pipettes.get(p.pipetteId)
       const sites=anchors.parts[movie.layout.assembly[side].part].anchors
-      const mode=!addressed.has(type)?'primary':
-        type==='moveToAddressableAreaForDropTip' && p.ignoreTipConfiguration===false?'layout':'whole'
-      const [a,b]=corners(configurations.get(p.pipetteId),sites,mode)
+      const mode=referenceMode(type,p,wellModes,previousPosition,r.position)
+      previousPosition={id:p.pipetteId,position:r.position,mode}
+      const [a,b]=referencePair(configurations.get(p.pipetteId),sites,mode)
       const {gantry,carriage}=anchors.mounts
       const {pose}=motion.sample(end)
       const actual=[pose.x,pose.y,pose[side]].map((v,k)=>
         v+gantry[k]+carriage[k]+anchors.mounts[side][k]+(sites[a][k]+sites[b][k])/2)
       actual[2]-=lengths.get(side)??0
-      point(actual,[r.position.x,r.position.y,r.position.z],'场景参考点与记录终点')
+      point(actual,[r.position.x,r.position.y,r.position.z],'场景参考点与记录终点 '+mode+' '+a+'–'+b)
+      count(stats.references,mode)
       stats.endpoints++
     }else if(type==='pickUpTip'||['dropTip','dropTipInPlace','unsafe/dropTipInPlace'].includes(type)){
       const entering=type==='pickUpTip'

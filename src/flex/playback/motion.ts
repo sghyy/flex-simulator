@@ -3,9 +3,12 @@ import type { ReplayLayout } from './layout.ts'
 import { shuttleCarrier } from './modules.ts'
 import type { AnalysisCommand } from './types.ts'
 
-const positions = new Set(['robot/moveTo','moveToCoordinates','moveToWell','moveToAddressableArea',
-  'moveToAddressableAreaForDropTip','moveRelative','aspirate','dispense','blowout','touchTip',
+// A manual move may resolve to a well or to absolute coordinates. In-place
+// annotations carry no new endpoint and must never trigger a second alignment.
+const wells = new Set(['moveToWell','aspirate','dispense','blowout','touchTip',
   'aspirateWhileTracking','dispenseWhileTracking','liquidProbe','tryLiquidProbe'])
+const positions = new Set([...wells,'robot/moveTo','moveToCoordinates','moveToAddressableArea',
+  'moveToAddressableAreaForDropTip','moveRelative'])
 
 /** The file adapter knows command names, never curve shapes, mesh transforms or timing. */
 export function createMotionTrack(layout:ReplayLayout) {
@@ -20,7 +23,7 @@ export function createMotionTrack(layout:ReplayLayout) {
       // recorded endpoint already includes any alternating placement offset.
       const anchor=type==='moveToAddressableAreaForDropTip'
         ? (p.ignoreTipConfiguration===undefined || p.ignoreTipConfiguration ? 'instrumentCenter':'layoutCenter')
-        : type==='moveToAddressableArea'?'instrumentCenter':'primary'
+        : type==='moveToAddressableArea'?'instrumentCenter':wells.has(type)?'well':'primary'
       translate(p,type==='robot/moveTo'?p.mount:sideOf(p as {pipetteId:string}),r.position,type==='moveRelative',anchor)
     }
     else if(type==='home'){

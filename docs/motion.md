@@ -1,6 +1,6 @@
 # 三维动作与时间轴
 
-Flex Simulator 0.14.0 读取一份已经完成的 Flex 分析 JSON，在浏览器里重建三维画面。手动配置可独立使用。应用没有脚本执行入口、网络设备驱动或上传服务。硬件和文件格式以机器人软件 10.1.0 为参考。
+Flex Simulator 0.14.1 读取一份已经完成的 Flex 分析 JSON，在浏览器里重建三维画面。手动配置可独立使用。应用没有脚本执行入口、网络设备驱动或上传服务。硬件和文件格式以机器人软件 10.1.0 为参考。
 
 ## 查找画面
 
@@ -42,6 +42,14 @@ Flex Simulator 0.14.0 读取一份已经完成的 Flex 分析 JSON，在浏览�
 | 放置偏差超过 2 mm | 预览目标位置，松开后吸附到记录的终点。距离按目标局部坐标计算，2 mm 仅是显示阈值 |
 
 回放差异不会改写文件或重新选择后续目标。虚影不会占据挂载位置，搬运子件随原实体保留。已知差异可以继续观看，缺少必要数据或遇到无法解释的命令会停止。按文件给出的区域参考点还原工具位置，显示中的枪头数不参与计算。
+
+### 为什么目标坐标相同，工具在画面中的位置不同？
+
+记录里的 [`result.position`](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/movement_common.py#L145-L162) 表示工具参考点的坐标。回放根据每条记录的类型和当前布局决定将模型的哪个位置对到该点。
+
+- 孔位记录读取文件内的耗材定义。通常按主喷嘴显示。声明 `centerMultichannelOnWells` 时，按[孔数与排列](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/state/labware.py#L688-L732)选择激活阵列的中心、后边中点、左边中点或主喷嘴。手动 XY 偏移已包含在记录终点内，回放不会再次叠加。
+- `moveToCoordinates` 采用绝对坐标的参考点。`aspirateInPlace` 和 `dispenseInPlace` 沿用前一步的姿态。连续相对位移只有在同一工具的前后坐标与记录增量一致时才沿用前一参考点。
+- 区域定位单独区分整机喷嘴阵列和激活阵列的中心。枪头盒的取头和归还继续使用对应架位。
 
 ## 在 TypeScript 中检查回放
 

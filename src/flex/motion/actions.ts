@@ -9,9 +9,9 @@ import { InstanceTree } from '../runtime/instances.ts'
 import model from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import { t } from '../../i18n.ts'
 import { addressOrigin, placementFor, type Placement, type ReplayLayout } from '../playback/layout.ts'
-import { displayTips, returnTips, stageOrigin, toolGeometry, type PositionReference, type Side, type TipGroup } from './tips.ts'
+import { displayTips, returnTips, stageOrigin, toolGeometry, wellReference, type PositionReference, type Side, type TipGroup } from './tips.ts'
 import { addRacks, setRackState, type Inventory, type RackState } from './tipInventory.ts'
-export type Target = { speed?:number; labwareId?:string; wellName?:string; forceDirect?:boolean; minimumZHeight?:number }
+export type Target = { speed?:number; pipetteId?:string; labwareId?:string; wellName?:string; forceDirect?:boolean; minimumZHeight?:number }
 type RecordedLocation = { x:number; y:number; z:number }
 type Pick = Target & {labwareId:string;wellName:string;pipetteId:string}
 
@@ -53,6 +53,17 @@ const zero: Point = [0,0,0]
 export function createActions(layout: ReplayLayout) {
   const linked = !!layout.assembly.left?.part.startsWith('head')
   const nozzles = {left:toolGeometry(layout,'left'),right:toolGeometry(layout,'right')}
+  const wellAnchors = new Map<string,PositionReference>()
+  function wellAnchor(id?:string):PositionReference {
+    if(!id)return 'primary'
+    const known=wellAnchors.get(id)
+    if(known)return known
+    const definition=layout.wares.get(id)?.definition
+    if(!definition)return 'primary'
+    const anchor=wellReference(definition)
+    wellAnchors.set(id,anchor)
+    return anchor
+  }
   const readers = new Map<string,Point>()
   for (const [id,slot] of layout.modules) if(layout.assembly[slot]?.part==='reader')
     readers.set(id, plus(model.parts.reader.anchors.labwareSeat,zero))
@@ -65,7 +76,7 @@ export function createActions(layout: ReplayLayout) {
   }
   const keys:Part[]=[]
   let frame=first, origin=0, elapsed=0
-  let current: {side:Tool; ware?:string; well?:string} | undefined
+  let current: {side:Tool; id?:string; ware?:string; well?:string; anchor?:PositionReference; point?:Point} | undefined
 
   let parts:MotionClip<ScenePose>[]=[]
   function push(action: MotionClip<ScenePose>){
@@ -170,11 +181,11 @@ export function createActions(layout: ReplayLayout) {
       move({x,y},speed)
       move({[side]:z},speed,preview)
     }
-    current={side,ware:labwareId,well:wellName}
+    current={side,id:c.pipetteId,ware:labwareId,well:wellName,anchor,point}
   }
 
   function translate(p:Target & {axis?:string;distance?:number;coordinates?:RecordedLocation;destination?:RecordedLocation},
-    side:Tool,position:unknown,relative:boolean,anchor?:PositionReference) {
+    side:Tool,position:unknown,relative:boolean,referenceKind:PositionReference|'well'='primary') {
     if(side!=='left'&&side!=='right'&&side!=='extension')throw Error(t('未知挂载位','Unknown mount'))
     const dest=position??p.destination??p.coordinates
     if(!dest&&relative){
@@ -186,6 +197,16 @@ export function createActions(layout: ReplayLayout) {
       return
     }
     const end=xyz(dest)
+    let anchor=referenceKind==='well'?wellAnchor(p.labwareId):referenceKind
+    // The virtual mover adds the delta to its last recorded point. Retain
+    // that basis only when the same tool and all three coordinates corroborate it.
+    const {axis,distance}=p
+    if(relative && current?.side===side && current.id===p.pipetteId && current.point && current.anchor &&
+       typeof distance==='number' && (axis==='x'||axis==='y'||axis==='z')){
+      const component=axis==='x'?0:axis==='y'?1:2
+      if(current.point.every((value,i)=>Math.abs(end[i]-value-(component===i?distance:0))<=1e-6))
+        anchor=current.anchor
+    }
     target(p,side,end,relative,undefined,anchor)
   }
 
@@ -314,7 +335,7 @@ export function createActions(layout: ReplayLayout) {
         return {pose,ejector:{...base.ejector,[side]:Math.max(0,n.rise+base.pose[side]-pose[side])}}
       },caption('release','退出','Withdraw'))
     } else {
-      if(!inPlace)target(p,side,xyz(point))
+      if(!inPlace)target(p,side,xyz(point),false,undefined,wellAnchor(p.labwareId))
       const depth=group.length+n.overlap
       const duration=Math.sqrt(2*depth/9810)*1000
       append(duration,(base,ms)=>{
