@@ -7,6 +7,7 @@ import { projectJoint } from '../visual/jointProjection.ts'
 import type { PlaybackMachine } from './viewTypes.ts'
 import type { ReplayLayout } from './layout.ts'
 import { carryProjection } from './carryPreview.ts'
+import { handoffProjection } from './handoffView.ts'
 import type { createMotionTrack } from './motion.ts'
 import type { Side, TipGroup, Vacancies } from '../motion/tips.ts'
 import type { LiquidSample } from './liquidTypes.ts'
@@ -130,9 +131,11 @@ export function createMotionView(machine:PlaybackMachine,layout:ReplayLayout,tra
     nodes.set(id,{node,parent:node.parent as Group,position:node.position.clone(),visible:node.visible})
   }
   const preview=carryProjection(root,nodes)
+  const handoff=handoffProjection(root,layout)
   const liquid=liquidAt && createLiquidView(machine,layout)
 
   function apply(ms:number,diagnostics=true,inspect=false) {
+    handoff.clear()
     const frame=track.sample(ms)
     rig.apply(frame.pose)
     if(gripper)projectJoint(gripper,'jaws',frame.jawWidthMm)
@@ -175,8 +178,10 @@ export function createMotionView(machine:PlaybackMachine,layout:ReplayLayout,tra
     const mounted=tips.apply(frame,diagnostics)
     if(liquid && liquidAt)liquid.apply(liquidAt(ms),frame,mounted,diagnostics,inspect)
     preview(diagnostics ? frame.carryPreview : undefined)
+    if(frame.handoff)handoff.apply(frame.handoff,nodes.get(frame.handoff.id)!.node)
   }
   function dispose() {
+    handoff.dispose()
     preview()
     liquid?.dispose()
     tips.apply()

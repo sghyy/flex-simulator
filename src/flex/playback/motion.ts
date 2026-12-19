@@ -102,7 +102,7 @@ export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
       // Do not run the automated shuttle clip or manufacture a carrier.
       if(!r.labwareId || !layout.wares.has(r.labwareId) || layout.moduleParts.get(p.moduleId)!=='stacker')
         throw Error('Missing stacker handoff identity')
-      transfer({labwareId:shuttleCarrier(c),newLocation:{moduleId:p.moduleId},strategy:'manual'})
+      actions.manualRetrieve(shuttleCarrier(c),p.moduleId)
     }
     else if(type==='flexStacker/retrieve'||type==='flexStacker/store')shuttle(shuttleCarrier(c),p.moduleId,type==='flexStacker/store',p.strategy==='manual')
     else if(type==='thermocycler/openLid'||type==='thermocycler/closeLid')park('home')

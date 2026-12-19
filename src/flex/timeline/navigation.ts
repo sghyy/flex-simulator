@@ -83,9 +83,10 @@ function indexCue(cue:Cue, source:number): Entry {
   const name = Object.hasOwn(names,type) ? names[type] : type
   const message = cue.command.params.message
   const detail = typeof message === 'string' && message ? ' · '+message : ''
+  const manual=cue.events?.find(e=>e.kind==='manual')
   return {
     lane:'commands', source, at:cue.start, end:cue.end, kind:type,
-    label:name+detail, en:type+detail, priority:cue.issue?'error':cue.pause?'pause':'normal',
+    label:manual?.label??name+detail, en:manual?.en??type+detail, priority:cue.issue?'error':cue.pause?'pause':'normal',
   }
 }
 

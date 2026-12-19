@@ -307,7 +307,7 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
       check(part.start>=start && part.end<=end && part.start<=part.end,'分段范围',[start,end],[part.start,part.end])
       times.add((part.start+part.end)/2)
     }
-    const manual=type==='pause'||type==='waitForResume'
+    const manual=type==='pause'||type==='waitForResume'||(type==='moveLabware'&&p.strategy==='manualMoveWithPause')
     same(cue.pause,manual,'等待属性')
     if(manual && start>0){
       clock.seek(start-delta)

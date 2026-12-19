@@ -326,10 +326,11 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const top=y-offset
   surfaceBox(x,top,railWidth,102+offset,17,true)
   const end=clock.ended
-  const waiting=pause&&!clock.playing&&!end
+  const handoff=clock.cue.events?.find(e=>e.kind==='manual')
+  const waiting=pause&&!clock.playing&&!end&&clock.time===clock.cue.start
   const status=warning?t('已停止','Stopped'):end?t('已结束','End'):waiting?t('等待继续','Waiting'):clock.playing?t('播放中','Playing'):t('已暂停','Paused')
   const row=browser.index.commands[clock.index]
-  const label=english?row.en:row.label
+  const label=english?(handoff??row).en:(handoff??row).label
   const count=(clock.index+1)+' / '+movie.count
   const tWidth=small?91:124
   text(status,x+15,top+21,12,warning?'#ffb986':aqua,650,'left',57)
@@ -367,7 +368,7 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const at=y+58, bw=small?40:46
   const position=x+10
   btn(t('上一步','Previous step'),'|◀' ,position,at,bw,()=>player.step(-1))
-  const playTitle=clock.playing?t('暂停回放','Pause replay'):end?t('重新播放','Replay'):t('播放','Play')
+  const playTitle=clock.playing?t('暂停回放','Pause replay'):end?t('重新播放','Replay'):waiting&&handoff?t('继续人工移交','Continue handoff'):t('播放','Play')
   btn(playTitle,clock.playing?'Ⅱ':end?'↻':'▶',position+bw+5,at,bw+6,player.toggle,true)
   btn(t('下一步','Next step'),'▶|',position+2*bw+16,at,bw,()=>player.step(1))
   const part=browser.index.active(clock.time)
@@ -393,6 +394,12 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     ()=>player.browse(browser.open?undefined:'commands'),browser.open)
   btn(t('切换倍速','Playback speed'),clock.speed+'×',x+railWidth-72,at,62,player.speed)
   const showWarning=warning&&!fullList&&!player.report&&!browser.optionsOpen
+  if(handoff && !warning && !browser.open && !player.report && !browser.optionsOpen){
+    const path=(english?handoff.en:handoff.label).split(' · ').pop()
+    const hint=waiting?t('人工移交  '+path+'   ·   点 ▶ 继续','Manual  '+path+'   ·   Press ▶ to continue'):label
+    surfaceBox(x,top-47,railWidth,38,12,true)
+    text(hint,x+railWidth/2,top-28,13,aqua,650,'center',railWidth-24)
+  }
   if(showWarning){
     surfaceBox(x,top-47,railWidth,38,12,true)
     text(warning,x+railWidth/2,top-28,13,'#ffcb9b',600,'center',railWidth-24)

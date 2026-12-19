@@ -6,6 +6,7 @@ import { touchPath } from './touch.ts'
 import { caption, clip, sampleAt, sequence, type MotionClip, type Caption } from '../timeline/clip.ts'
 import { transferPhases, axisLabel } from './segments.ts'
 import { carryDifferences, type CarryPreview } from './carryDifference.ts'
+import { manualHandoff, type Handoff } from './handoff.ts'
 import { InstanceTree } from '../runtime/instances.ts'
 import model from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import { t } from '../../i18n.ts'
@@ -22,6 +23,7 @@ const axes = { x: 'x', y: 'y', leftZ: 'left', rightZ: 'right', extensionZ: 'exte
 const visibleAxis = (x: string): x is RigAxis => Object.hasOwn(axes,x)
 type Place = Placement & { held?: boolean }
 export type ScenePose = Inventory & {
+  handoff?:Handoff
   carryPreview?: CarryPreview
   pose: RigPose
   jawWidthMm: number
@@ -300,16 +302,25 @@ export function createActions(layout: ReplayLayout) {
           objects:v.hold==='source'?base.objects:placed(base.objects,ware.id,next)}
       },undefined,undefined,phases)
       current={side:'extension'}
-    } else {
-      const result=placed(frame.objects,ware.id,to)
-      append(timing.manual,(_,ms)=>ms<timing.manual?{}:{objects:result},caption('manual','手动放置','Manual placement'),caption('release','放置到位','Placed'))
+    } else if(p.strategy==='manualMoveWithPause'||p.strategy==='manualMoveWithoutPause'){
+      push(manualHandoff(frame,placed(frame.objects,ware.id,to),ware.id))
       current=undefined
+    } else {
+      throw Error(t('缺少或未知转移策略','Missing or unknown transfer strategy')+' · '+ware.id+' · strategy')
     }
   }
 
   // Shuttle and payload share one interval, accounted for by the module track.
   // While visible, the carrier is seated in the module's local coordinates.
   // Its GLB clip adds the shuttle displacement after this projection.
+  function manualRetrieve(id:string,moduleId:string){
+    const item=wareOf(id)
+    const stock=placed(frame.objects,id,placementFor(layout,item,{moduleId}))
+    // This command reveals a stored branch at the module inventory boundary.
+    append(timing.manual,(_,ms)=>ms<timing.manual?{}:{objects:stock},
+      caption('retrieve','人工取出','Manual retrieval'),caption('release','放置到位','Placed'))
+    current=undefined
+  }
   function shuttle(id:string,moduleId:string,store:boolean,manual:boolean) {
     const ware=wareOf(id)
     if(!layout.modules.has(moduleId))throw Error(t('未找到堆栈模块','Missing stacker module'))
@@ -427,7 +438,7 @@ export function createActions(layout: ReplayLayout) {
     const key=keys[lo-1]
     return sampleAt(key.action,ms,key.origin,key.offset)
   }
-  return {sample,begin,finish,checkpoint,hold,touch,probe,trackStroke,positionOf,annotate,
+  return {sample,begin,finish,checkpoint,hold,touch,probe,trackStroke,positionOf,annotate,manualRetrieve,
     translate,byAxis,transfer,pickup,drop,reader,shuttle,park,
     jaw,sideOf,configure,vacancies,refreshPlacement,open,closed}
 }

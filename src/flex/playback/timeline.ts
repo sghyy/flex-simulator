@@ -112,7 +112,8 @@ function compile({data,commands,title}:ReturnType<typeof readRecording>,layout:R
     let origin:Cue['timing']='state'
     let stroke:Cue['stroke']
     const undoMotion=motion.checkpoint(),undoModule=modules.checkpoint(command)
-    const pause = type === 'waitForResume' || type === 'pause'
+    const pause = type === 'waitForResume' || type === 'pause' ||
+      (type==='moveLabware' && params.strategy==='manualMoveWithPause')
     try {
       const reason=blockingReason(command)
       if(reason)throw Error(reason)
@@ -170,7 +171,7 @@ function compile({data,commands,title}:ReturnType<typeof readRecording>,layout:R
         const title=caption('record','仅事件，无轨迹 · '+type,'Event only, no path · '+type)
         events.push({...title,at:start})
         segments.push({...title,start,end})
-      }else if(wait||pause||type==='comment'){
+      }else if(wait||(pause&&type!=='moveLabware')||type==='comment'){
         const title=pause?caption('pause','等待继续','Resume required'):wait?caption('wait','等待','Wait'):caption('comment',String(params.message||'说明'),String(params.message||'Comment'))
         events.push({...title,at:start})
         segments.push({...title,start,end})
@@ -183,7 +184,7 @@ function compile({data,commands,title}:ReturnType<typeof readRecording>,layout:R
       const detail = e instanceof Error ? e.message : String(e)
       issue = '#' + (command.index + 1) + ' · ' + (type || '?') + ' · ' + detail
     }
-    cues.push({ command, start, end: time, pause, issue, segments, events, timing:origin, stroke:issue?undefined:stroke })
+    cues.push({ command, start, end: time, pause:pause&&!issue, issue, segments, events, timing:origin, stroke:issue?undefined:stroke })
     if (issue) break
   }
   if (cues[0].issue) throw Error(cues[0].issue)

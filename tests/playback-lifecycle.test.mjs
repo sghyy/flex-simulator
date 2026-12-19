@@ -51,6 +51,9 @@ test('scan later hardware up front, but reveal a replacement at its load and nev
   }
   const clock=new PlaybackClock(m)
   clock.play();clock.tick(0);clock.tick(1e6)
+  assert.equal(clock.index,3)
+  assert.deepEqual(visible(m.motion.sample(clock.time).objects),['first'])
+  clock.play();clock.tick(1e6);clock.tick(2e6)
   assert.equal(clock.index,4)
   assert.deepEqual(visible(m.motion.sample(clock.time).objects),[])
   clock.step(1)
