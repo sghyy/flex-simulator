@@ -1,13 +1,13 @@
 import hardware from '../data/hardware.ts'
-import spatial from '../data/spatial.json' with { type: 'json' }
+import { shapeProfile, type ShapeProfile, type PointMm } from '../geometry/shape.ts'
+import { matchingPart } from '../geometry/catalogue.ts'
 import anchors from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import deckData from '../../../data/assembly/fixtures.json' with { type: 'json' }
 import bounds from '../../../data/visual/carry.json' with { type: 'json' }
-import { create, fixtures, labwareSlot, localMm, options, parentOf, primary,
+import { create, fixtures, labwareSlot, options, parentOf, primary,
   type Assembly, type Instance } from '../runtime/assembly.ts'
 import { completeFixture } from '../runtime/sharedFixtures.ts'
 import { carryShape } from '../motion/obstacles.ts'
-import type { PointMm } from '../runtime/spatial.ts'
 import type { AnalysisCommand } from './types.ts'
 export { createLayoutView } from './layoutView.ts'
 
@@ -29,6 +29,7 @@ export type ReplayWare = Placement & {
   anchorOnly?: boolean
   name: string
   definition: Data
+  profile?: ShapeProfile
   min: PointMm
   max: PointMm
   width: number
@@ -61,7 +62,6 @@ for (const [part, def] of Object.entries(anchors.parts)) {
   // A model shared by spacer/collar variants resolves to the base module.
   if (def.kind === 'module' && !moduleNames.has(def.model)) moduleNames.set(def.model,part)
 }
-const byName = new Map(Object.entries(spatial.definitions).map(([part,d])=>[d.model,part]))
 const mounts: Record<string,number[]> = hardware.mounts
 const surfaces: Record<string,{positionMm:number[]}> = deckData.areas
 const cutouts: Record<string,string> = {}
@@ -92,23 +92,15 @@ function shapeOf(id:string,name:string,d:Data):ReplayWare {
     id,name,definition:d,anchorOnly:true,min:none,max:none,width:0,height:0,top:0,
     grip:none,instance:create('lid-stack').id,position:none,offDeck:false,
   }
-  const dim=d.dimensions
-  const edges=d.extents?.total
-  const min:PointMm = edges ? [edges.backLeftBottom.x,edges.frontRightTop.y,edges.backLeftBottom.z] : none
-  const max:PointMm = edges ? [edges.frontRightTop.x,edges.backLeftBottom.y,edges.frontRightTop.z] :
-    [dim?.xDimension,dim?.yDimension,dim?.zDimension]
+  const profile=shapeProfile(d,name)
+  const {min,max}=profile
   const size=max.map((n,i)=>n-min[i])
-  if (size.some(n=>!Number.isFinite(n) || n<=0)) throw new Error('Missing dimensions for '+name)
-  // Reuse registered meshes only with compatible geometry. A custom definition
-  // can have the same load name as a standard asset but a different footprint.
-  const key=(!d.namespace || d.namespace==='opentrons') ? byName.get(name) : undefined
-  const local=key && spatial.definitions[key as keyof typeof spatial.definitions]
-  const part=local && !edges && local.size.every((n,i)=>Math.abs(n-size[i])<0.01) ? key : undefined
+  const part=matchingPart(name,d,profile)
   const contact=part ? carryShape(part)?.contact : null
   const z=d.gripHeightFromLabwareOrigin ?? d.gripHeightFromLabwareBottom ?? contact?.[3] ?? (min[2]+max[2])/2
   const grip:PointMm = contact ? [contact[0],(contact[1]+contact[2])/2,z] :
     [(min[0]+max[0])/2,(min[1]+max[1])/2,z]
-  return {id,name,part,definition:d,min,max,width:contact ? contact[2]-contact[1] : size[1],
+  return {id,name,part,definition:d,profile,min,max,width:contact ? contact[2]-contact[1] : size[1],
     height:max[2],top:max[2],grip,instance:create(part??'custom').id,position:none,offDeck:false}
 }
 
@@ -134,7 +126,7 @@ export function placementFor(layout:ReplayLayout, ware:ReplayWare, location:any,
   const offset=layout.offsets.get(offsetId??'') ?? none
   const corner=d.cornerOffsetFromSlot ? xyz(d.cornerOffsetFromSlot) : ware.min.map(v=>v ? -v : 0)
   let slot:string|undefined, parentId:string|undefined, origin:PointMm, local:PointMm
-  let useRegistration=false, inheritedHidden=false
+  let inheritedHidden=false
   if (parent) {
     parentId=parent.id
     const live=positions?.get(parent.id)
@@ -149,8 +141,16 @@ export function placementFor(layout:ReplayLayout, ware:ReplayWare, location:any,
     // In a v2 stack only the top item uses its own cornerOffsetFromSlot.
     // The parent's recorded origin already includes its corner displacement.
     const [px,py,pz]=xyz(parent.definition.cornerOffsetFromSlot)
-    local=add([(overlap?.x ?? 0)-px,(overlap?.y ?? 0)-py,parent.height-(overlap?.z ?? 0)-pz],corner)
-    useRegistration=!overlap && !!placement.slot && assembly[placement.slot]?.id===parent.instance
+    const support=parent.definition.features?.slotFootprintAsParent
+    const footprint=d.features?.slotFootprintAsChild
+    if (support && footprint && !overlap) {
+      local=[support.backLeft.x-footprint.backLeft.x,support.frontRight.y-footprint.frontRight.y,support.z-footprint.z]
+    } else {
+      const lidBase=parent.definition.features?.opentronsFlexTipRackLidAsParent
+      const lid=d.features?.opentronsFlexTipRackLidAsChild
+      if (lidBase && lid && !overlap) local=[0,0,lidBase.matingZ-lid.matingZ]
+      else local=add([(overlap?.x ?? 0)-px,(overlap?.y ?? 0)-py,parent.height-(overlap?.z ?? 0)-pz],corner)
+    }
   } else if (moduleSlot && modulePart) {
     parentId=moduleId
     slot=modulePart==='stacker' ? moduleSlot[0]+'4' : moduleSlot+'+'
@@ -158,7 +158,6 @@ export function placementFor(layout:ReplayLayout, ware:ReplayWare, location:any,
     const overlap=d.stackingOffsetWithModule?.[anchors.parts[modulePart as keyof typeof anchors.parts].model]
     const surface=fixtures[modulePart].areas[0]
     local=add(add(surface,corner),[overlap?.x ?? 0,overlap?.y ?? 0,-(overlap?.z ?? 0)])
-    useRegistration=!overlap
   } else if (validSlot(area)) {
     slot=labwareSlot(assembly,area)
     const shared=parentOf(slot)
@@ -167,17 +166,12 @@ export function placementFor(layout:ReplayLayout, ware:ReplayWare, location:any,
     const foot=d.features?.slotFootprintAsChild
     const shift=foot ? [-foot.backLeft.x,-foot.frontRight.y,-foot.z] : corner
     local=add(placement,shift)
-    useRegistration=!foot && !d.cornerOffsetFromSlot
   } else if (area && Object.hasOwn(surfaces,area)) {
     const destination=addressOrigin(area)
     if (/WasteChute|^movableTrash/.test(area)) return {position:destination,offDeck:true}
     return {position:add(destination,offset),offDeck:false,offsetId}
   } else if (area==='offDeck' || area==='systemLocation' || location?.offDeck) return offDeck
   else throw new Error('Unknown recorded parent for '+ware.name)
-  if (useRegistration && slot && ware.part && options(slot,assembly).includes(ware.part)) {
-    const pose=localMm({...assembly,[slot]:{id:ware.instance,part:ware.part}},slot)
-    local=[pose[0],pose[1],pose[2]]
-  }
   return {position:add(add(origin,local),offset),offDeck:inheritedHidden,parentId,slot,offsetId}
 }
 
