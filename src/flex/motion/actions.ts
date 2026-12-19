@@ -2,6 +2,7 @@ import { home, leg, type RigPose, type RigAxis } from './gantry.ts'
 import { plus, minus, planGripperTransfer, jawCenterMm, type Point } from './gripper.ts'
 import { axisMotion, readerMotion } from './controls.ts'
 import { timing } from './timing.ts'
+import { touchPath } from './touch.ts'
 import { caption, clip, sampleAt, sequence, type MotionClip, type Caption } from '../timeline/clip.ts'
 import { transferPhases, axisLabel } from './segments.ts'
 import { carryDifferences, type CarryPreview } from './carryDifference.ts'
@@ -93,14 +94,14 @@ export function createActions(layout: ReplayLayout) {
   }
   function set(change:Partial<ScenePose>,event?:Caption) {append(0,()=>change,event,event)}
   function hold(duration:number,name:Caption) {append(duration,()=>({}),name)}
-  function move(pose:Partial<RigPose>, speed?:number, preview?:ScenePose['tips']) {
+  function move(pose:Partial<RigPose>, speed?:number, preview?:ScenePose['tips'],label?:Caption) {
     const target={...frame.pose,...pose}
     if(linked)target.right=target.left
     if(!Object.values(target).every(Number.isFinite))throw Error(t('缺少移动位置','Missing movement coordinates'))
     const path=leg(frame.pose,target,linked,speed)
     if(path)append(path.duration,(base,ms)=>({
       pose:path.at(ms),tips:preview && path.duration-ms<=180 ? preview : base.tips,
-    }),axisLabel(frame.pose,target))
+    }),label??axisLabel(frame.pose,target))
   }
   function park(name:'home'|'retract'|'front'|'front96', selection?:string[]) {
     const selected=selection?.filter(visibleAxis)
@@ -209,6 +210,19 @@ export function createActions(layout: ReplayLayout) {
         anchor=current.anchor
     }
     target(p,side,end,relative,undefined,anchor)
+  }
+
+  function touch(p:Pick & {radius?:number;mmFromEdge?:number},position:unknown) {
+    const side=sideOf(p),center=xyz(position),anchor=wellAnchor(p.labwareId)
+    target({...p,speed:undefined},side,center,false,undefined,anchor)
+    const placement=frame.objects.get(p.labwareId)
+    const path=touchPath(center,wareOf(p.labwareId).definition,p.wellName,side,
+      placement?.slot,layout.modules.values(),p.radius,p.mmFromEdge)
+    const marker=reference(side,anchor)
+    for(const point of path) {
+      const [x,y]=minus(point,marker)
+      move({x,y},speedOf(p),undefined,caption('touch','沿孔壁轻触','Touch tip'))
+    }
   }
 
   function byAxis(map:Record<string,number>,cp:Record<string,number>|undefined,relative:boolean,speed?:number) {
@@ -382,6 +396,6 @@ export function createActions(layout: ReplayLayout) {
     const key=keys[lo-1]
     return sampleAt(key.action,ms,key.origin,key.offset)
   }
-  return {sample,begin,finish,checkpoint,hold,translate,byAxis,transfer,pickup,drop,reader,shuttle,park,
+  return {sample,begin,finish,checkpoint,hold,touch,translate,byAxis,transfer,pickup,drop,reader,shuttle,park,
     jaw,sideOf,configure,vacancies,refreshPlacement,open,closed}
 }

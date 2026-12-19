@@ -10,8 +10,8 @@
 |---|---:|
 | 模块动作 | 11 |
 | 模块状态或提示 | 26 |
-| 三维动作 | 25 |
-| 终点示意 | 5 |
+| 三维动作 | 26 |
+| 终点示意 | 4 |
 | 仅事件，无轨迹 | 7 |
 | 记录标记 | 13 |
 | 实例状态 | 4 |
@@ -114,7 +114,7 @@
 | [thermocycler/startRunExtendedProfile](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L494) | thermocycler.StartRunExtendedProfile | 模块状态或提示 |
 | [thermocycler/waitForBlockTemperature](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L486) | thermocycler.WaitForBlockTemperature | 模块状态或提示 |
 | [thermocycler/waitForLidTemperature](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L488) | thermocycler.WaitForLidTemperature | 模块状态或提示 |
-| [touchTip](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L458) | TouchTip | 终点示意 |
+| [touchTip](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L458) | TouchTip | 三维动作 |
 | [tryLiquidProbe](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L465) | TryLiquidProbe | 终点示意 |
 | [unsafe/blowOutInPlace](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L515) | unsafe.UnsafeBlowOutInPlace | 三维动作 |
 | [unsafe/dropTipInPlace](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L516) | unsafe.UnsafeDropTipInPlace | 三维动作 |

@@ -5,7 +5,7 @@ import type { AnalysisCommand } from './types.ts'
 import { fluidTime } from './fluidTime.ts'
 
 // In-place strokes occupy time but must never trigger a second alignment.
-const wells = new Set(['moveToWell','aspirate','dispense','blowout','touchTip',
+const wells = new Set(['moveToWell','aspirate','dispense','blowout',
   'aspirateWhileTracking','dispenseWhileTracking','liquidProbe','tryLiquidProbe'])
 const positions = new Set([...wells,'robot/moveTo','moveToCoordinates','moveToAddressableArea',
   'moveToAddressableAreaForDropTip','moveRelative'])
@@ -18,7 +18,8 @@ export function createMotionTrack(layout:ReplayLayout) {
   let ordinal=0
   function compile(c:AnalysisCommand) {
     const {commandType:type,params:p,result:r}=c
-    if (positions.has(type)) {
+    if(type==='touchTip')actions.touch(p as Parameters<typeof actions.touch>[0],r.position)
+    else if (positions.has(type)) {
       // 10.1.0 state/motion.py: area destinations refer to a centre. The
       // recorded endpoint already includes any alternating placement offset.
       const anchor=type==='moveToAddressableAreaForDropTip'

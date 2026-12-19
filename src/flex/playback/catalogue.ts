@@ -10,9 +10,9 @@ const routes = {
     'moveToAddressableAreaForDropTip','aspirate','dispense','blowout','robot/moveTo','robot/moveAxesTo',
     'robot/moveAxesRelative','robot/openGripperJaw','robot/closeGripperJaw','pickUpTip','dropTip',
     'dropTipInPlace','unsafe/dropTipInPlace','moveLabware','aspirateInPlace','dispenseInPlace',
-    'blowOutInPlace','airGapInPlace','unsafe/blowOutInPlace',
+    'blowOutInPlace','airGapInPlace','unsafe/blowOutInPlace','touchTip',
   ],
-  endpoint: ['touchTip','liquidProbe','tryLiquidProbe','aspirateWhileTracking','dispenseWhileTracking'],
+  endpoint: ['liquidProbe','tryLiquidProbe','aspirateWhileTracking','dispenseWhileTracking'],
   module: [
     'thermocycler/openLid','thermocycler/closeLid','absorbanceReader/openLid','absorbanceReader/closeLid',
     'heaterShaker/openLabwareLatch','heaterShaker/closeLabwareLatch','heaterShaker/setShakeSpeed',
