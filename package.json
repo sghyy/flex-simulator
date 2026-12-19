@@ -1,6 +1,6 @@
 {
   "name": "flex-simulator",
-  "version": "0.15.1",
+  "version": "0.16.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -16,7 +16,11 @@
     "build:review": "tsc --noEmit && vite build --mode review",
     "build:offline": "npm run build:review && node scripts/bundle-offline.mjs",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs tests/definitions/*.test.mjs",
+    "test": "npm run audit:architecture && node --experimental-strip-types --test tests/*.test.mjs tests/definitions/*.test.mjs",
+    "audit:architecture": "node scripts/audit-architecture.mjs",
+    "audit:equivalence": "node --experimental-strip-types scripts/audit-equivalence.mjs",
+    "audit:release": "node scripts/audit-release.mjs",
+    "test:presentation": "node tests/replay-presentation-browser.mjs",
     "audit:tips": "node --experimental-strip-types --test tests/playback-inventory.test.mjs tests/playback-tips-audit.test.mjs tests/tip-geometry.test.mjs tests/tip-clearance.test.mjs",
     "audit:carry": "node --experimental-strip-types --test tests/playback-carry-audit.test.mjs tests/carry-motion.test.mjs tests/playback-layout.test.mjs",
     "audit:coordinates": "node --experimental-strip-types --test tests/playback-coordinates.test.mjs tests/playback-motion.test.mjs tests/audit-reference.test.mjs",
