@@ -9,7 +9,7 @@ import { InstanceTree } from '../runtime/instances.ts'
 import model from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import { t } from '../../i18n.ts'
 import { addressOrigin, placementFor, type Placement, type ReplayLayout } from '../playback/layout.ts'
-import { displayTips, returnTips, stageOrigin, toolGeometry, type Side, type TipGroup } from './tips.ts'
+import { displayTips, returnTips, stageOrigin, toolGeometry, type PositionReference, type Side, type TipGroup } from './tips.ts'
 import { addRacks, setRackState, type Inventory, type RackState } from './tipInventory.ts'
 export type Target = { speed?:number; labwareId?:string; wellName?:string; forceDirect?:boolean; minimumZHeight?:number }
 type RecordedLocation = { x:number; y:number; z:number }
@@ -148,14 +148,14 @@ export function createActions(layout: ReplayLayout) {
   function select(side:Tool) {
     if(current && current.side!==side) move({[current.side]:0})
   }
-  function reference(side:Tool):Point {
+  function reference(side:Tool,origin:PositionReference='primary'):Point {
     if (side==='extension') return jawCenterMm(home)
-    return minus(nozzles[side].primary,[0,0,frame.tipReference[side]??0])
+    return minus(nozzles[side][origin],[0,0,frame.tipReference[side]??0])
   }
-  function target(c:Target,side:Tool,point:Point,direct=false,preview?:ScenePose['tips']) {
+  function target(c:Target,side:Tool,point:Point,direct=false,preview?:ScenePose['tips'],anchor?:PositionReference) {
     select(side)
     const {labwareId,wellName,forceDirect,minimumZHeight}=c
-    const marker=reference(side)
+    const marker=reference(side,anchor)
     const [x,y,z]=minus(point,marker)
     const same=!!labwareId && !!wellName && current?.side===side && current.ware===labwareId
     const speed=speedOf(c)
@@ -173,7 +173,8 @@ export function createActions(layout: ReplayLayout) {
     current={side,ware:labwareId,well:wellName}
   }
 
-  function translate(p:Target & {axis?:string;distance?:number;coordinates?:RecordedLocation;destination?:RecordedLocation},side:Tool,position:unknown,relative:boolean) {
+  function translate(p:Target & {axis?:string;distance?:number;coordinates?:RecordedLocation;destination?:RecordedLocation},
+    side:Tool,position:unknown,relative:boolean,anchor?:PositionReference) {
     if(side!=='left'&&side!=='right'&&side!=='extension')throw Error(t('未知挂载位','Unknown mount'))
     const dest=position??p.destination??p.coordinates
     if(!dest&&relative){
@@ -185,7 +186,7 @@ export function createActions(layout: ReplayLayout) {
       return
     }
     const end=xyz(dest)
-    target(p,side,end,relative)
+    target(p,side,end,relative,undefined,anchor)
   }
 
   function byAxis(map:Record<string,number>,cp:Record<string,number>|undefined,relative:boolean,speed?:number) {

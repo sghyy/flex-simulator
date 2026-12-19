@@ -15,7 +15,14 @@ export function createMotionTrack(layout:ReplayLayout) {
   let ordinal=0
   function compile(c:AnalysisCommand) {
     const {commandType:type,params:p,result:r}=c
-    if (positions.has(type))translate(p,type==='robot/moveTo'?p.mount:sideOf(p as {pipetteId:string}),r.position,type==='moveRelative')
+    if (positions.has(type)) {
+      // 10.1.0 state/motion.py: area destinations refer to a centre. The
+      // recorded endpoint already includes any alternating placement offset.
+      const anchor=type==='moveToAddressableAreaForDropTip'
+        ? (p.ignoreTipConfiguration===undefined || p.ignoreTipConfiguration ? 'instrumentCenter':'layoutCenter')
+        : type==='moveToAddressableArea'?'instrumentCenter':'primary'
+      translate(p,type==='robot/moveTo'?p.mount:sideOf(p as {pipetteId:string}),r.position,type==='moveRelative',anchor)
+    }
     else if(type==='home'){
       // Conditional home does not record a branch outcome. For a continuous
       // display with known axis positions, keep the existing pose.

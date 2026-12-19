@@ -10,7 +10,8 @@ export { rackIndex, type Vacancies } from './tipInventory.ts'
 
 export type Side = 'left' | 'right'
 type Mouth = { name:string; mouth:Point; active:boolean }
-export type Nozzles = { primary: Point; mouths: Mouth[]; overlap: number; rise: number }
+export type PositionReference = 'primary' | 'instrumentCenter' | 'layoutCenter'
+export type Nozzles = Record<PositionReference,Point> & { mouths: Mouth[]; overlap: number; rise: number }
 type Match = Mouth & {
   /** -1 means no seat in this rack. Virtual shells are never inventory. */
   index: number
@@ -30,7 +31,9 @@ export function toolGeometry(layout: ReplayLayout, side: Side, options?: Record<
   const model = layout.assembly[side]?.part
   const def = geometry.parts[model as keyof typeof geometry.parts]
   const origin = plus(stageOrigin, hw.mounts[side])
-  if (!def || def.kind !== 'pipette') return { primary: origin, mouths: [], overlap: 0, rise: 0 }
+  if (!def || def.kind !== 'pipette') return {
+    primary:origin,instrumentCenter:origin,layoutCenter:origin,mouths:[],overlap:0,rise:0,
+  }
   const marks = def.anchors as Record<string, number[]>
   const primary = marks[options?.primaryNozzle ?? 'A1']
   const sites=Object.entries(marks).filter(([name])=>/^[A-H]\d+$/.test(name))
@@ -55,9 +58,21 @@ export function toolGeometry(layout: ReplayLayout, side: Side, options?: Record<
     }
   }
   if (!enabled(primary)) throw Error(t('无对应喷嘴','Missing nozzle geometry'))
+  // Area endpoints are recorded for the XY centre of a rectangle, never
+  // the centroid of the subset of shells visible in the current frame.
+  const center=(points:number[][]):Point=>{
+    const mid=(i:number)=>{
+      const values=points.map(v=>v[i])
+      return (Math.min(...values)+Math.max(...values))/2
+    }
+    return plus(origin,[mid(0),mid(1),primary[2]])
+  }
+  const all=sites.map(([,v])=>v)
   const { visualTipOverlapMm: overlap, ejectorRestHeightMm } = fit.pipettes[def.id as keyof typeof fit.pipettes]
   return {
     primary: plus(origin, primary),
+    instrumentCenter:center(all),
+    layoutCenter:center(all.filter(enabled)),
     mouths: sites.map(([name,v]) => ({name,mouth:plus(v,[0,0,overlap]),active:enabled(v)})),
     overlap, rise: Math.max(0, overlap - ejectorRestHeightMm),
   }
