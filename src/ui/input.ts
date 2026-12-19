@@ -402,6 +402,7 @@ export function commands(
       update()
     },
     camera(i) {
+      s.director?.interrupt()
       if (s.switching || s.installation || s.wizard || handwork()?.busy) return
       if (s.playback?.active && i >= benchCamera) return
       if (i === 3 && s.environment === 'lab' && handwork()?.allowGlass() === false) return
@@ -537,7 +538,7 @@ export function listen(
   const glassActive = () =>
     s.environment === 'lab' &&
     !s.tray &&
-    !s.playback?.loading && !s.playback?.controlsVisible &&
+    !s.director?.active && !s.playback?.loading && !s.playback?.controlsVisible &&
     s.settingsPage !== 'compare' &&
     !s.switching &&
     !view.transitioning &&
@@ -710,6 +711,11 @@ export function listen(
         return
       }
       const button = hud.hit(e.clientX, e.clientY)?.title
+      if (s.director?.active && button === undefined) {
+        s.director.interrupt()
+        return block(e)
+      }
+      if ((s.playback?.catalog||s.playback?.toolsOpen) && button === undefined)return block(e)
       if (s.playback?.active && button === undefined && !glassActive()) return
       const port = button === undefined && !view.transitioning ? portAt(e) : undefined
       const hit = button === undefined && !port && glassActive() && !work.inspecting && !objectAt(e)
@@ -902,6 +908,7 @@ export function listen(
   canvas.addEventListener(
     'wheel',
     (e) => {
+      if(s.playback?.catalog||s.playback?.toolsOpen)return block(e)
       if (s.playback?.active && s.playback.controlsVisible) {
         const height=hud.timelineRowAt(e.clientX,e.clientY)
         if (height && e.deltaY) {
@@ -941,6 +948,10 @@ export function listen(
   window.addEventListener('keydown', (e) => {
     if (s.switching) return
     const player = s.playback
+    if(player?.catalog){
+      if(e.key==='Escape')player.showLibrary(false)
+      return
+    }
     if (player?.active) {
       if (e.ctrlKey || e.altKey || e.metaKey || player.loading || scrub) return
       if (e.target instanceof HTMLButtonElement && (e.key === ' ' || e.key === 'Enter')) return
@@ -949,6 +960,7 @@ export function listen(
         mouse.release()
         return
       }
+      if(lab && (key==='v'||/^[wasd]$/.test(key)))s.director?.interrupt()
       if(key==='h'||(e.key==='Tab' && (mouse.owns()||e.target===canvas))){
         if(!e.repeat)player.showControls(!player.controlsVisible)
       }else if(lab && key==='v'){
@@ -961,7 +973,9 @@ export function listen(
           if(player.controlsVisible)player.showControls(false)
           actions.camera(3)
         }
-      }else if (e.key === 'Escape' && player.report) player.showReport(false)
+      }else if (e.key === 'Escape' && player.toolsOpen) player.showTools(false)
+      else if (key==='r'){if(!e.repeat)player.reverse()}
+      else if (e.key === 'Escape' && player.report) player.showReport(false)
       else if (e.key === 'Escape' && (player.current?.browser.open || player.current?.browser.optionsOpen)) player.browse()
       else if (e.key.toLowerCase()==='i') {if(!e.repeat) player.showReport(!player.report)}
       else if (e.key === 'Escape' && lab) player.showControls(!player.controlsVisible)

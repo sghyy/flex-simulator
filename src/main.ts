@@ -1,3 +1,5 @@
+import { replayDirector } from './world/replayDirector.ts'
+import { partName } from './ui/sceneText.ts'
 import { renderDeckPreview } from './flex/visual/deckPreview'
 import { createDevice } from './app/device'
 import { createBench } from './world/bench'
@@ -128,8 +130,9 @@ async function start() {
     }
     graphics.setInstalling(!!menu.installation)
     if (view.animate(t, installation.suspendWalk)) invalidate()
+    menu.director?.tick(t)
     if (!menu.playback?.active) work?.tick(t, installation.transfer)
-    hands.tick(t, menu.environment === 'lab' && !menu.switching && menu.index < benchCamera,
+    hands.tick(t, !menu.director?.active && menu.environment === 'lab' && !menu.switching && menu.index < benchCamera,
       installation.suspendWalk)
     if (!menu.playback?.active) work?.renderDriver()
     renderer.info.reset()
@@ -142,6 +145,7 @@ async function start() {
       camera.updateProjectionMatrix()
     }
     pass.render(scene, camera, dirty, focus)
+    menu.director?.render(renderer)
     dirty = false
     if (moved && !menu.busy && !menu.switching) {
       const gap = t - lastMotion
@@ -271,10 +275,10 @@ async function start() {
   function update() {
     graphics.setLaboratory(menu.environment === 'lab')
     menu.wizard = !!machine.screen.instrumentStep
-    view.lock(menu.wizard || !!menu.installation)
+    view.lock(menu.wizard || !!menu.installation || !!menu.director?.active)
     work?.modeChanged()
     mouse.sync()
-    view.aimEnabled(!menu.playback?.controlsVisible && !work?.busy && !menu.cursor && !menu.settingsPage && !menu.tray && !menu.switching)
+    view.aimEnabled(!menu.director?.active && !menu.playback?.controlsVisible && !work?.busy && !menu.cursor && !menu.settingsPage && !menu.tray && !menu.switching)
     if (menu.settingsPage || menu.tray || menu.installation || menu.switching) view.halt()
     if (studio.setPlan(menu.zones, locale())) invalidate()
     if (studio.setFocus(menu.tray?.spot ?? null)) invalidate()
@@ -483,6 +487,7 @@ async function start() {
         view.halt()
         mouse.release()
       }else{
+        menu.director?.interrupt()
         if(recapture&&!mouse.owns())mouse.capture()
         recapture=false
       }
@@ -505,6 +510,14 @@ async function start() {
     chute: on => studio.setChute(on),
   })
   machine.screen.bindPlayback(menu.playback.onboard)
+  menu.director = replayDirector({
+    port: menu.playback.presentation, camera, view, canvas, invalidate, changed: update,
+    name: partName, toWorld: point => machine.root.localToWorld(point),
+    diagnostics() {
+      const g = preferences.getSettings().general
+      return g.replayDiagnostics && g.replaySceneHints
+    },
+  })
   view.controls.addEventListener('start', () => {
     if (menu.environment === 'lab' && !menu.installation && menu.index >= 0 && menu.index < benchCamera) {
       menu.index = -1
@@ -618,6 +631,7 @@ async function start() {
         device: runtime.scene.inspection(),
         invalidate,
         playback: menu.playback,
+        director: menu.director,
         work,
         hands,
         pad: hud.walking.pad,

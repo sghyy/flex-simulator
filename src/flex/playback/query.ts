@@ -90,6 +90,7 @@ export function replayQuery(movie:Recording,now:()=>number,index=navigationIndex
   }
   return Object.freeze({title:movie.title,durationMs:duration,totalSteps:movie.count,recordedSteps:cues.length,
     approximated:movie.layout.approximated.length,
+    getHardwareId:movie.hardwareId,
     getHardwarePart:(slot:string)=>hardware.get(slot),
     getAction:(step:number)=>Number.isInteger(step)&&step>=1&&step<=cues.length?actionAt(step-1):undefined,
     getCurrentAction,getCurrentPhase,getCurrentState,getUpcomingEvents,eventsBetween,getDiagnostics,

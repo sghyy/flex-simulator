@@ -10,6 +10,7 @@ import type { InstrumentOverlay } from './instrumentOverlay'
 
 export type Menu = {
   playback?: FilePlayback
+  director?: import('../world/replayDirector.ts').ReplayDirector
   installation?: InstallOverlay | InstrumentOverlay
   settingsPage: 'general' | 'compare' | 'workbench' | 'camera' | 'graphics' | 'replay' | 'about' | null
   captured: boolean
@@ -113,3 +114,10 @@ export type SettingsControls = SettingsPaint &
     chip: Chip
     run: (action: () => unknown) => void
   }
+
+export type PlaybackTools = {
+  box(x:number,y:number,w:number,h:number,r:number,fill:string,stroke?:string):void
+  surfaceBox(x:number,y:number,w:number,h:number,r:number,dark?:boolean):void
+  text(value:string,x:number,y:number,size?:number,color?:string,weight?:number,align?:CanvasTextAlign,width?:number):void
+  add(label:string,x:number,y:number,w:number,h:number,action:()=>void):boolean
+}
