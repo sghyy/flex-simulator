@@ -69,11 +69,7 @@ export function fileControls(canvas:HTMLCanvasElement,handlers:{
   }
 }
 
-export async function readJSON(file: File) {
-  const text=await file.text()
-  try { return JSON.parse(text.replace(/^\uFEFF/, '')) as unknown }
-  catch { throw Error(t('无法读取 JSON 文件','Could not read JSON')) }
-}
+export { readJSON } from './replayFile.ts'
 
 export function saveReport(report:ReplayReport,error:string){
     const content=JSON.stringify({...report,projectionError:error||undefined},null,2)

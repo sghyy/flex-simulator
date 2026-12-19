@@ -7,9 +7,13 @@ import { buildLayout } from './layout.ts'
 const record = (x: unknown): x is Record<string, any> =>
   !!x && typeof x === 'object' && !Array.isArray(x)
 
-export function readRecording(source: unknown, filename = '') {
+export function recordingData(source: unknown) {
   const raw = record(source) ? source : {}
-  const data = [raw, raw.data, raw.analysis].find(d => record(d) && Array.isArray(d.commands))
+  return [raw, raw.data, raw.analysis].find(d => record(d) && Array.isArray(d.commands))
+}
+
+export function readRecording(source: unknown, filename = '') {
+  const data = recordingData(source)
   if (!data || !data.commands.length) {
     throw Error(t('请选择包含完整 commands 的官方分析 JSON', 'Select a full analysis JSON with commands'))
   }
