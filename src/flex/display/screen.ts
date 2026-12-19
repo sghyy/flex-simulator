@@ -11,6 +11,8 @@ import type { DeckControls } from './deck'
 import { instrumentLabel, messages, type DisplayLanguage, type Message } from './messages'
 import { modulePage, type ModuleControls } from './moduleControls'
 import { painter } from './protocolPaint'
+import { createOnboardReplay } from './onboardReplay.ts'
+import type { OnboardPlayback } from './onboardPort.ts'
 
 const W = 1024
 const H = 600
@@ -68,6 +70,7 @@ export function createScreen(onChange: () => void) {
   // A temporary readout. The underlying device page and navigation stay intact.
   type ReplayCard = { title: string; step: string; action: string; percent: number; stopped: boolean }
   let replay: ReplayCard | undefined
+  let onboard: ReturnType<typeof createOnboardReplay> | undefined
   let showroom = false
   let view: View = NAME
   let overlay: Overlay | null = null
@@ -146,6 +149,7 @@ export function createScreen(onChange: () => void) {
   }
 
   function show(target: View) {
+    onboard?.reset()
     instrumentMenu = false
     if (target !== 'Settings' || view !== 'Settings') settings.close()
     tipRemoval.close()
@@ -208,7 +212,14 @@ export function createScreen(onChange: () => void) {
     label(caption, 512, 460, 28, MUTED, 400, 'center')
   }
 
-  function dashboard() { emptyPage(false) }
+  function catalog(recent: boolean) {
+    if (onboard) {
+      hits.push(...onboard.paintCatalog(language === 'zh-CN', recent, () => navigation(), () => emptyPage(!recent)))
+    } else {
+      navigation()
+      emptyPage(!recent)
+    }
+  }
 
   function hasCombinedMount() {
     return /96[- ]channel/i.test(instruments.Left ?? '')
@@ -340,7 +351,7 @@ export function createScreen(onChange: () => void) {
     window.clearTimeout(sleepTimer)
     if (showroom || power || !preferences.data.sleep) return
     sleepTimer=window.setTimeout(()=>{
-      if (wizard?.current || installing || device?.busy() || command) return resetSleep()
+      if (wizard?.current || installing || device?.busy() || command || onboard?.active) return resetSleep()
       power='sleep'
       refresh()
     },preferences.data.sleep*60_000)
@@ -496,13 +507,11 @@ export function createScreen(onChange: () => void) {
       hits.push(...tipRemoval.paint(ctx,language==='zh-CN',controls?.assembly()))
     } else if (isMount(view)) {
       instrumentDetail(view)
-    } else if (view === 'Protocols') {
-      navigation()
-      emptyPage(true)
+    } else if (view === 'Protocols' || view === NAME) {
+      catalog(view === NAME)
     } else {
       navigation()
       if (view === 'Instruments') mounts()
-      else if (view === NAME) dashboard()
     }
     if (overlay) popup(overlay)
   }
@@ -518,7 +527,14 @@ export function createScreen(onChange: () => void) {
       } else if (power==='restarting') p.label('Opentrons',512,300,60,WHITE,700,820,'center')
       return
     }
-    if (replay) {
+    const runHits = !showroom ? onboard?.paintRun(language === 'zh-CN') : undefined
+    if (runHits) {
+      hits.length = 0
+      hits.push(...runHits)
+      if (preferences.data.display < 6) box(0,0,W,H,'rgba(0,0,0,' + (6-preferences.data.display)*0.105 + ')',0)
+      return
+    }
+    if (replay && (showroom || !onboard)) {
       hits.length = 0
       const zh = language === 'zh-CN'
       const accent = replay.stopped ? '#ffcc95' : '#a6f9d5'
@@ -551,14 +567,15 @@ export function createScreen(onChange: () => void) {
   }
 
   function refreshProtocol() {
-    if (!showroom && (view === 'Protocols' || view === NAME || (view === 'Settings' && settings.filesOpen))) refresh()
+    if (!showroom && (onboard || view === 'Protocols' || view === NAME || (view === 'Settings' && settings.filesOpen))) refresh()
   }
 
   // A gesture can span several refreshes, especially while a hand reaches
   // toward the screen. Ignore timer ticks but invalidate changed destinations.
   function pressKey() {
     const page = [showroom, view, overlay, language, wizard?.step, instrumentMenu, moduleIndex,
-      view==='Settings'?settings.key():null,tipRemoval.current, power,command,feedback]
+      view==='Settings'?settings.key():null,tipRemoval.current, power,command,feedback,
+      onboard && (onboard.active || view === 'Protocols' || view === NAME) ? onboard.key() : null]
     return JSON.stringify(page)
   }
   function hitAt(x: number, y: number) {
@@ -570,8 +587,13 @@ export function createScreen(onChange: () => void) {
   return {
     canvas,
     showReplay(card?: ReplayCard) {
-      if (replay?.percent === card?.percent && replay?.step === card?.step && replay?.stopped === card?.stopped) return
+      if (replay?.percent === card?.percent && replay?.step === card?.step && replay?.stopped === card?.stopped &&
+        replay?.action === card?.action && replay?.title === card?.title) return
       replay = card
+      if (showroom || !onboard) refresh()
+    },
+    bindPlayback(port: OnboardPlayback) {
+      onboard = createOnboardReplay(ctx, port, refresh, target => show(target === 'home' ? NAME : 'Protocols'))
       refresh()
     },
     bindDisplay(controls:DisplayControls) {
@@ -667,7 +689,7 @@ export function createScreen(onChange: () => void) {
         return
       }
       if (hit) {
-        if (view === 'Deck') {
+        if (view === 'Deck' && !onboard?.active) {
           const time = performance.now()
           // A repeated tap on a low slot or list item can land directly on
           // a newly opened confirmation. It must not submit the change.
@@ -684,10 +706,17 @@ export function createScreen(onChange: () => void) {
         refresh()
       }
     },
-    swipe(_dx: number) {},
+    swipe(dx: number) {
+      if (!showroom && !power) onboard?.swipe(dx)
+    },
     scroll(deltaY: number) {
-      if (showroom || power || feedback || overlay || !Number.isFinite(deltaY)) return
+      if (showroom || power || !Number.isFinite(deltaY)) return
       resetSleep()
+      if (onboard?.active || (onboard && (view === 'Protocols' || view === NAME) && !feedback && !overlay)) {
+        if (onboard.scroll(deltaY)) refresh()
+        return
+      }
+      if (feedback || overlay) return
       if (view === 'Deck') {
         if (editor.scroll(deltaY)) refresh()
         return

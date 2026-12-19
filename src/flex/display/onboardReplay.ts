@@ -1,0 +1,220 @@
+import { catalogue, details, setup, type DetailTab, type Strategy } from './onboardCatalog.ts'
+import type { OnboardPlayback } from './onboardPort.ts'
+import { result, running, type RunResult } from './onboardRun.ts'
+import { painter, BLUE, WHITE } from './protocolPaint.ts'
+
+type Dialog = 'stop' | 'error' | 'unavailable'
+type Page = 'list' | 'detail' | 'setup'
+
+/** Local navigation only. The player owns time, equipment, commands and action availability. */
+export function createOnboardReplay(
+  ctx: CanvasRenderingContext2D,
+  port: OnboardPlayback,
+  refresh: () => void,
+  navigate: (target: 'home' | 'protocols') => void,
+) {
+  let page: Page = 'list'
+  let id: string | undefined
+  let tab: DetailTab = 'summary'
+  let sort = 1
+  let strategy: Strategy = 'verify'
+  let offset = 0, limit = 0
+  let slide = 0
+  let dialog: Dialog | undefined
+  let pending: 'start' | 'cancel' | 'exit' | undefined
+  let canceled: RunResult | undefined
+  let lastId: string | undefined
+  let lastStatus: RunResult['status'] | undefined
+  let summary = false
+  let returning = false
+  let rowIds: string[] = []
+
+  function moveTo(next: Page) {
+    page = next
+    dialog = undefined
+    offset = limit = 0
+  }
+
+  function reset() {
+    id = undefined
+    strategy = 'verify'
+    returning = false
+    moveTo('list')
+  }
+
+  function select(next: string) {
+    navigate('protocols')
+    id = next
+    tab = 'summary'
+    moveTo('detail')
+  }
+
+  function selectSlide(n: number) {
+    slide = Math.max(0, Math.min(2, n))
+    offset = limit = 0
+  }
+
+  async function submit(op: NonNullable<typeof pending>, task: () => Promise<boolean>, done?: () => void) {
+    if (pending) return
+    pending = op
+    dialog = undefined
+    try {
+      if (await task()) done?.()
+      else dialog = 'unavailable'
+    } catch {
+      dialog = 'unavailable'
+    } finally {
+      pending = undefined
+      refresh()
+    }
+  }
+
+  function leave(v: RunResult, again: boolean) {
+    const done = () => {
+      canceled = undefined
+      if (again) {
+        select(v.id)
+        moveTo('setup')
+      } else navigate('home')
+    }
+    if (canceled) done()
+    else void submit('exit', () => port.exit(), done)
+  }
+
+  function draw(zh: boolean) {
+    const p = painter(ctx, zh, offset)
+    const { t } = p
+    function finish(v?: RunResult) {
+      const close = () => { dialog = undefined; offset = 0 }
+      if (pending) {
+        p.hits.length = 0
+        p.box(0, 0, 1024, 600, WHITE, 0)
+        p.label(pending === 'start' ? t('Preparing run…', '正在准备运行…') : t('Ending run…', '正在结束运行…'),
+          512, 300, 32, BLUE, 600, 944, 'center')
+      } else if (dialog === 'stop' && v) {
+        p.dialog(t('Cancel run?', '取消运行？'),
+          t('The run will stop and your original configuration will be restored.', '将结束当前运行并恢复原配置。'),
+          close, () => {
+            const { id, title, elapsedMs, step, total } = v
+            void submit('cancel', () => port.cancel(), () => {
+              canceled = { id, title, elapsedMs, step, total, status: 'canceled' }
+            })
+          }, t('Cancel run', '取消运行'), true)
+      } else if (dialog === 'error' && v) {
+        p.dialog(t('Error details', '错误详情'), v.issue?.slice(0, 2000) || t('Run failed', '运行失败'), close)
+      } else if (dialog === 'unavailable') {
+        p.dialog(t('Action unavailable', '操作不可用'),
+          t('Check the current protocol and hardware, then try again.', '请检查当前协议和硬件配置后重试。'), close)
+      }
+      limit = p.limit
+      offset = Math.min(offset, limit)
+      return p.hits
+    }
+    return { p, finish }
+  }
+
+  function paintRun(zh: boolean) {
+    const live = port.run()
+    if (live) canceled = undefined
+    const v = live ?? canceled
+    if (lastId !== v?.id || lastStatus !== v?.status) {
+      // An external seek can leave a result page or enter one without a device tap.
+      if (lastId !== v?.id || !v || v.status === 'completed' || v.status === 'failed' || v.status === 'canceled') {
+        selectSlide(0)
+      }
+      summary = false
+      if (dialog !== 'unavailable') dialog = undefined
+      lastId = v?.id
+      lastStatus = v?.status
+    }
+    if (!v && !pending) return
+    const { p, finish } = draw(zh)
+    p.box(0, 0, 1024, 600, WHITE, 0)
+    if (!v || pending) return finish(v)
+    if (!live || v.status === 'completed' || v.status === 'failed') {
+      result(p, v, {
+        done: () => { summary = true },
+        dashboard: () => leave(v, false),
+        again: () => leave(v, true),
+        error: () => { dialog = 'error' },
+      }, summary)
+    } else {
+      running(p, live, {
+        slide: selectSlide,
+        toggle: () => port.toggle(),
+        stop: () => {
+          // An active run pauses before opening the confirmation. Dismissal leaves it paused.
+          if (live.status === 'running') port.toggle()
+          lastStatus = port.run()?.status
+          offset = 0
+          dialog = 'stop'
+        },
+      }, slide)
+    }
+    return finish(v)
+  }
+
+  function paintCatalog(zh: boolean, recent: boolean, navigation: () => void, empty: () => void) {
+    const selected = !recent && id ? port.detail(id) : undefined
+    if (!selected && page !== 'list') reset()
+    const { p, finish } = draw(zh)
+    if (!selected || page === 'list') {
+      navigation()
+      const entries = port.list()
+      const visible = recent ? entries.filter(row => row.lastUsed) : entries
+      rowIds = visible.map(row => row.id)
+      if (visible.length) catalogue(p, visible, sort, n => { sort = n; offset = 0 }, select, recent)
+      else empty()
+    } else {
+      const { entry, check } = selected
+      const nav = {
+        back: () => {
+          if (page === 'setup') {
+            returning = false
+            tab = 'summary'
+            moveTo('detail')
+          } else if (returning) moveTo('setup')
+          else reset()
+        },
+        setup: () => moveTo('setup'),
+        tab: (next: DetailTab) => {
+          if (page === 'setup') returning = true
+          tab = next
+          moveTo('detail')
+        },
+        choose: (next: Strategy) => { strategy = next },
+        start: () => {
+          const current = port.detail(entry.id)
+          if (!current || (strategy === 'verify' && !current.check.ready)) return
+          void submit('start', () => port.start(entry.id, strategy))
+        },
+      }
+      if (page === 'setup') setup(p, entry, check, nav, strategy)
+      else details(p, entry, check, nav, tab)
+    }
+    return finish()
+  }
+
+  return {
+    reset,
+    paintCatalog,
+    paintRun,
+    get active() { return !!(pending || lastStatus) },
+    key() {
+      // Tick/step changes do not invalidate a finger already moving toward a fixed control.
+      if (pending || lastStatus) return [lastId, lastStatus, slide, summary, dialog, pending]
+      return [id, page, tab, sort, strategy, dialog, id ? undefined : rowIds]
+    },
+    scroll(delta: number) {
+      const previous = offset
+      offset = Math.max(0, Math.min(limit, offset + delta))
+      return previous !== offset
+    },
+    swipe(dx: number) {
+      if (pending || dialog || !Number.isFinite(dx) || !dx ||
+        (lastStatus !== 'running' && lastStatus !== 'paused' && lastStatus !== 'waiting')) return
+      selectSlide(slide + (dx < 0 ? 1 : -1))
+      refresh()
+    },
+  }
+}

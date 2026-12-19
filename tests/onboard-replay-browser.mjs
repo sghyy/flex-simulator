@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { chromium } from 'playwright-core'
+import { createServer } from 'vite'
+
+const out = process.env.FLEX_ONBOARD_CAPTURE
+if (out) mkdirSync(out, { recursive: true })
+const server = await createServer({ server: { host: '127.0.0.1', port: 5428, open: false, watch: null, hmr: false } })
+await server.listen()
+let browser
+try {
+  browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL ?? 'chrome' })
+  for (const zh of [false, true]) {
+    const page = await browser.newPage({ viewport: { width: 1024, height: 600 } })
+    const errors = []
+    page.on('pageerror', e => errors.push(e.message))
+    await page.route('**/onboard-test', route =>
+      route.fulfill({ contentType: 'text/html', body: '<body style="margin:0"></body>' }))
+    await page.goto(server.resolvedUrls.local[0] + 'onboard-test')
+    const read = (fn, arg) => page.evaluate(fn, arg)
+    await read(async zh => {
+      const { createScreen } = await import('/src/flex/display/screen.ts')
+      const { loadDisplayFonts } = await import('/src/flex/display/displayFonts.ts')
+      await loadDisplayFonts()
+      const lcd = createScreen(() => {})
+      document.body.appendChild(lcd.canvas)
+      lcd.setLanguage(zh ? 'zh-CN' : 'en-US')
+      const ctx = lcd.canvas.getContext('2d')
+      const labels = []
+      const original = ctx.fillText.bind(ctx)
+      ctx.fillText = (s, ...args) => { labels.push(s); original(s, ...args) }
+      const first = {
+        id: 'a', title: 'Alpha', filename: 'alpha.json', builtin: true,
+        steps: 10000, durationMs: 70000, hasParameters: false, hardware: [], labware: [],
+      }
+      const second = {
+        ...first, id: 'b', title: 'Bravo', filename: 'bravo.json', builtin: false,
+        importedAt: 100000, author: 'Test', hasParameters: true, runTimeParameters: [{ value: 'sensitive' }],
+        hardware: [{ slot: 'left', part: 'single50' }, { slot: 'A3', part: 'staging' }],
+        labware: [{ slot: 'A1', initial: true, name: 'First item' }, { slot: 'D2', initial: false, name: 'Later item' }],
+        liquids: [{ name: 'Example color', color: '#4020ff' }],
+      }
+      const state = { entries: [second, first], starts: [], exits: 0, cancels: 0, reads: 0 }
+      const port = {
+        list: () => state.entries,
+        detail: id => {
+          const entry = state.entries.find(e => e.id === id)
+          if (!entry) return
+          const problems = id === 'b' ? [{ slot: 'left', expected: 'single50', kind: 'missing' }] : []
+          return { entry, check: { ready: !problems.length, problems } }
+        },
+        start: async (id, strategy) => {
+          state.starts.push({ id, strategy })
+          if (state.reject) return false
+          const { entry } = port.detail(id)
+          entry.lastUsed = 200000
+          state.run = {
+            id, title: entry.title, status: 'running', step: 1, total: 10000, percent: 0, elapsedMs: 200,
+            actionAt: n => { state.reads++; return { en: 'Action ' + n, label: '动作 ' + n } },
+          }
+          return true
+        },
+        run: () => state.run,
+        toggle: () => {
+          state.run.status = state.run.status === 'running' ? 'paused' : 'running'
+          lcd.refreshProtocol()
+        },
+        cancel: async () => { state.cancels++; state.run = undefined; lcd.refreshProtocol(); return true },
+        exit: async () => { state.exits++; state.run = undefined; lcd.refreshProtocol(); return true },
+      }
+      lcd.bindPlayback(port)
+      window.panel = { lcd, state, labels }
+    }, zh)
+    const t = (en, cn) => zh ? cn : en
+    const tap = (x, y) => read(([a, b]) => panel.lcd.tap(a, b), [x, y])
+    const key = () => read(() => panel.lcd.pressKey)
+    const words = () => read(() => {
+      panel.labels.length = 0
+      panel.lcd.refreshProtocol()
+      return panel.labels
+    })
+    const shown = async s => {
+      const text = await words()
+      assert.ok(text.includes(s), s + ' missing from ' + JSON.stringify(text))
+    }
+    const snap = async name => {
+      if (!out) return
+      const data = await read(() => panel.lcd.canvas.toDataURL())
+      writeFileSync(resolve(out, (zh ? 'zh-' : 'en-') + name + '.png'), Buffer.from(data.split(',')[1], 'base64'))
+    }
+    await tap(360, 56)
+    await shown('Alpha')
+    await snap('list')
+    await tap(360, 250)
+    await shown('Alpha')
+    assert.ok(!(await words()).includes(t('Parameters', '参数')))
+    await tap(52, 82)
+    await tap(360, 335)
+    await shown('Bravo')
+    await shown(t('Parameters', '参数'))
+    await tap(275, 197)
+    await shown(t('Undefined parameters', '未定义参数'))
+    assert.ok(!(await words()).join(' ').includes('sensitive'))
+    await snap('parameters')
+    await tap(445, 197)
+    await shown(t('Empty', '空置'))
+    await snap('hardware')
+    await tap(584, 197)
+    await shown('Later item')
+    await tap(750, 197)
+    await shown('Example color')
+    await tap(875, 197)
+    await shown('First item')
+    assert.ok(!(await words()).includes('Later item'))
+    await snap('deck')
+    await tap(895, 82)
+    await tap(934, 82)
+    assert.equal(await read(() => panel.state.starts.length), 0)
+    await snap('mismatch')
+    await tap(560, 198)
+    await tap(270, 335)
+    await shown(t('Required hardware', '所需硬件'))
+    await tap(52, 82)
+    await shown(t('Protocol setup', '运行准备'))
+    await tap(934, 82)
+    assert.deepEqual(await read(() => panel.state.starts), [{ id: 'b', strategy: 'simulate' }])
+    await shown(t('Action 1', '动作 1'))
+    await snap('running')
+    const running = await key()
+    await read(() => { panel.state.run.step = 91; panel.lcd.refreshProtocol() })
+    assert.equal(await key(), running)
+    await tap(624, 276)
+    await shown(t('Paused', '已暂停'))
+    await read(k => panel.lcd.tap(624, 276, false, k), running)
+    await shown(t('Paused', '已暂停'))
+    await read(() => { panel.state.reads = 0; panel.lcd.swipe(-112) })
+    await shown(t('Action 92', '动作 92'))
+    assert.ok(await read(() => panel.state.reads < 15))
+    await snap('sequence')
+    await read(() => panel.lcd.scroll(800))
+    await shown(t('Action 101', '动作 101'))
+    await tap(560, 536)
+    await shown(t('No images', '暂无图像'))
+    await tap(464, 536)
+    await read(() => {
+      panel.lcd.showReplay({ title: 'Bravo', percent: 5, action: 'Action 91', step: '91', stopped: false })
+      panel.lcd.setShowroom(true)
+      panel.lcd.tap(624, 276)
+      panel.lcd.tap(400, 276)
+      panel.lcd.setShowroom(false)
+    })
+    await shown(t('Paused', '已暂停'))
+    await read(() => { panel.state.run.status = 'waiting'; panel.lcd.refreshProtocol() })
+    await shown(t('Waiting for user', '等待用户操作'))
+    await tap(624, 276)
+    await shown(t('Running', '运行中'))
+    await tap(400, 276)
+    await shown(t('Cancel run?', '取消运行？'))
+    await snap('cancel')
+    await tap(340, 482)
+    await shown(t('Paused', '已暂停'))
+    await tap(400, 276)
+    await tap(680, 482)
+    await shown(t('Run canceled', '运行已取消'))
+    await tap(420, 300)
+    await snap('canceled')
+    await tap(660, 450)
+    await shown(t('Protocol setup', '运行准备'))
+    await tap(560, 198)
+    await tap(934, 82)
+    await read(() => { panel.state.run.status = 'completed'; panel.lcd.refreshProtocol() })
+    await shown(t('Run completed', '运行完成'))
+    await tap(420, 300)
+    await shown(t('Run again', '再次运行'))
+    await read(() => { panel.state.run.status = 'paused'; panel.lcd.refreshProtocol() })
+    await shown(t('Paused', '已暂停'))
+    await read(() => Object.assign(panel.state.run, { status: 'failed', issue: 'Example reason' }))
+    await shown(t('Run failed', '运行失败'))
+    await tap(420, 300)
+    await shown('Example reason')
+    await snap('failed')
+    await tap(808, 450)
+    await shown(t('Error details', '错误详情'))
+    await tap(514, 482)
+    await tap(240, 450)
+    await shown(t('Recent protocols', '最近使用的协议'))
+    assert.deepEqual(await read(() => [panel.state.cancels, panel.state.exits]), [1, 1])
+    await tap(360, 56)
+    await tap(360, 250)
+    await tap(895, 82)
+    await read(() => { panel.state.reject = true })
+    await tap(934, 82)
+    await shown(t('Action unavailable', '操作不可用'))
+    assert.deepEqual(await read(() => panel.state.starts.at(-1)), { id: 'a', strategy: 'verify' })
+    assert.deepEqual(errors, [])
+    await page.close()
+  }
+  console.log('PASS bilingual onboard playback, parameter privacy, hardware preparation, controls and outcomes')
+} finally {
+  await browser?.close()
+  await server.close()
+}
