@@ -12,6 +12,7 @@ type Host = StageHost & {
   canvas:HTMLCanvasElement
   available(): boolean
   prepare(): void
+  controls(show:boolean):void
   resume(): void
   refresh(): void
   redraw(): void
@@ -30,6 +31,7 @@ type Preview = {
 export function filePlayback(host: Host) {
   const { menu, machine, canvas } = host
   let preview: Preview | undefined
+  let controlsVisible=false
   let reporting=false
   let loading = false
   let error = ''
@@ -54,7 +56,21 @@ export function filePlayback(host: Host) {
     blur(){if(preview&&!loading)host.repaint()}
   })
 
+  function showControls(show:boolean){
+    if(!preview||loading||show===controlsVisible)return
+    controlsVisible=show
+    if(!show){
+      reporting=false
+      inputs.blur()
+      preview.browser.close()
+      tooltip=undefined
+    }
+    host.controls(show)
+    host.refresh()
+  }
+
   function release() {
+    controlsVisible=false
     reporting=false
     inputs.blur()
     tooltip = undefined
@@ -80,6 +96,7 @@ export function filePlayback(host: Host) {
     try {
       await restore()
     } catch {
+      controlsVisible=true
       error = t('装配恢复失败，请重试退出', 'Restore failed. Close again to retry.')
     } finally {
       loading = false
@@ -96,6 +113,7 @@ export function filePlayback(host: Host) {
       return
     }
     loading = true
+    controlsVisible=menu.environment==='show'
     menu.busy = true
     menu.message = ''
     oldZones = menu.zones
@@ -189,6 +207,7 @@ export function filePlayback(host: Host) {
     inputs.blur()
     tooltip=undefined
     if (lane) {
+      showControls(true)
       browser.show(lane,clock.time,group)
       inputs.query=browser.query
     } else browser.close()
@@ -197,6 +216,7 @@ export function filePlayback(host: Host) {
   function showReport(value:boolean) {
     if(!preview || loading)return
     if(value){
+      showControls(true)
       inputs.blur()
       tooltip=undefined
       preview.browser.close()
@@ -267,6 +287,8 @@ export function filePlayback(host: Host) {
     host.repaint()
   }
   return {
+    get controlsVisible(){return controlsVisible},
+    showControls,
     get active() { return !!preview || loading || stage.occupied },
     get loading() { return loading },
     get error() { return error },

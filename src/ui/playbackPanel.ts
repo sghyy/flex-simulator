@@ -274,6 +274,10 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     if(!player.loading)btn(t('退出回放','Exit replay'),t('退出','Exit'),w/2-38,h/2+44,76,()=>void player.close())
     return
   }
+  if(player.controlsVisible===false){
+    if(!s.captured)btn(t('显示播放控制','Show controls'),t('播放器','Player'),w-105,14,90,()=>player.showControls(true))
+    return
+  }
   const {clock,query,browser}=active
   const controls=prefs?.graphics.platform.panel
   const general=prefs?.getSettings().general
@@ -318,6 +322,7 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
       surfaceBox(w-310,14,191,42,14,true)
       labels.forEach((name,i)=>btn(name,name,w-307+i*62,17,60,()=>actions.camera(i),s.index===i))
     }
+    if(s.environment==='lab')btn(t('隐藏播放控制','Hide controls'),t('收起','Hide'),w-187,17,72,()=>player.showControls(false))
     surfaceBox(w-109,14,95,42,14,true)
     btn(t('退出回放','Exit replay'),t('退出回放','Exit replay'),w-106,17,89,()=>void player.close())
   }

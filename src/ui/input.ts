@@ -500,7 +500,7 @@ export function listen(
   let scrub: {id:number; fraction:(x:number)=>number; resume:boolean} | undefined
   function endScrub() {
     s.playback?.hint()
-    if (scrub?.resume && !document.hidden && s.playback?.current && !s.playback.current.clock.ended) s.playback.toggle()
+    if (scrub?.resume && !document.hidden && s.playback?.current && !s.playback.current.clock.atLimit) s.playback.toggle()
     scrub = undefined
   }
   const spot = (e: MouseEvent) =>
@@ -537,6 +537,7 @@ export function listen(
   const glassActive = () =>
     s.environment === 'lab' &&
     !s.tray &&
+    !s.playback?.loading && !s.playback?.controlsVisible &&
     s.settingsPage !== 'compare' &&
     !s.switching &&
     !view.transitioning &&
@@ -709,7 +710,7 @@ export function listen(
         return
       }
       const button = hud.hit(e.clientX, e.clientY)?.title
-      if (s.playback?.active && button === undefined) return
+      if (s.playback?.active && button === undefined && !glassActive()) return
       const port = button === undefined && !view.transitioning ? portAt(e) : undefined
       const hit = button === undefined && !port && glassActive() && !work.inspecting && !objectAt(e)
         ? pick(e) : undefined
@@ -901,7 +902,7 @@ export function listen(
   canvas.addEventListener(
     'wheel',
     (e) => {
-      if (s.playback?.active) {
+      if (s.playback?.active && s.playback.controlsVisible) {
         const height=hud.timelineRowAt(e.clientX,e.clientY)
         if (height && e.deltaY) {
           const amount=e.deltaMode===0?e.deltaY/height:e.deltaY
@@ -943,9 +944,27 @@ export function listen(
     if (player?.active) {
       if (e.ctrlKey || e.altKey || e.metaKey || player.loading || scrub) return
       if (e.target instanceof HTMLButtonElement && (e.key === ' ' || e.key === 'Enter')) return
-      if (e.key === 'Escape' && player.report) player.showReport(false)
+      const lab=s.environment==='lab', key=e.key.toLowerCase()
+      if(e.key==='Escape' && (mouse.owns()||mouse.justReleased())){
+        mouse.release()
+        return
+      }
+      if(key==='h'||(e.key==='Tab' && (mouse.owns()||e.target===canvas))){
+        if(!e.repeat)player.showControls(!player.controlsVisible)
+      }else if(lab && key==='v'){
+        if(!e.repeat){
+          if(player.controlsVisible)player.showControls(false)
+          mouse.captureIfFree()
+        }
+      }else if(lab && e.key==='4'){
+        if(!e.repeat){
+          if(player.controlsVisible)player.showControls(false)
+          actions.camera(3)
+        }
+      }else if (e.key === 'Escape' && player.report) player.showReport(false)
       else if (e.key === 'Escape' && (player.current?.browser.open || player.current?.browser.optionsOpen)) player.browse()
       else if (e.key.toLowerCase()==='i') {if(!e.repeat) player.showReport(!player.report)}
+      else if (e.key === 'Escape' && lab) player.showControls(!player.controlsVisible)
       else if (e.key === 'Escape') void player.close()
       else if (e.key === '/') player.find()
       else if ((e.key==='PageUp'||e.key==='PageDown') && player.current?.browser.open)
@@ -957,7 +976,9 @@ export function listen(
       else if (e.key === 'ArrowRight') player.step(1)
       else if (e.key === 'Home') player.seek(0)
       else if (e.key === 'End') player.seek(1)
-      else if (s.environment === 'lab' && view.walk(walkKey(e),true)) { /* free look */ }
+      else if (lab&&!player.controlsVisible&&view.walk(walkKey(e),true)) {
+        if(s.cursor && /^[wasd]$/.test(key))resume()
+      }
       else if (s.environment === 'show' && /^[1-3]$/.test(e.key)) actions.camera(Number(e.key)-1)
       else return
       e.preventDefault()

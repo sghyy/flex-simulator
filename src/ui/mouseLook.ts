@@ -54,7 +54,7 @@ export function mouseLook(
   let releasedAt = -Infinity
   const owns = () => document.pointerLockElement === canvas
   const allowed = () =>
-    menu.environment === 'lab' && !menu.switching && !menu.tray && menu.index < benchCamera
+    menu.environment === 'lab' && !menu.playback?.controlsVisible && !menu.switching && !menu.tray && menu.index < benchCamera
   let reading = false
   function focus(active: boolean) {
     reading = active && owns()
@@ -111,6 +111,7 @@ export function mouseLook(
   })
   return {
     capture,
+    captureIfFree(){if(!requested)capture()},
     focus,
     sync,
     release,

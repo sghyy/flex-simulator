@@ -274,7 +274,7 @@ async function start() {
     view.lock(menu.wizard || !!menu.installation)
     work?.modeChanged()
     mouse.sync()
-    view.aimEnabled(!work?.busy && !menu.cursor && !menu.settingsPage && !menu.tray && !menu.switching)
+    view.aimEnabled(!menu.playback?.controlsVisible && !work?.busy && !menu.cursor && !menu.settingsPage && !menu.tray && !menu.switching)
     if (menu.settingsPage || menu.tray || menu.installation || menu.switching) view.halt()
     if (studio.setPlan(menu.zones, locale())) invalidate()
     if (studio.setFocus(menu.tray?.spot ?? null)) invalidate()
@@ -463,25 +463,33 @@ async function start() {
     },
     () => preferences.getEffectiveSettings().general.manualActions,
   )
-  let restoreView: ReturnType<typeof view.bookmark> | undefined
+  let recapture=false
   let playbackOwner: ReturnType<typeof device.scene.acquire> | undefined
   menu.playback = filePlayback({
     menu, machine, bench, canvas,
     general: () => preferences.getSettings().general,
     available: () => ready && !device.scene.blocked && !menu.installation &&
-      !menu.selected && !menu.tray && !menu.settingsPage && !menu.captured && !menu.wizard && !menu.switching &&
+      !menu.selected && !menu.tray && !menu.settingsPage && !menu.wizard && !menu.switching &&
       !machine.manual.busy && !work?.busy && !work?.carrying && !work?.inspecting,
     prepare() {
       playbackOwner=device.scene.acquire('playback')
-      restoreView=view.bookmark()
-      view.halt()
-      mouse.release()
+      recapture=false
       machine.highlight(undefined)
+    },
+    controls(show) {
+      if(menu.environment!=='lab')return
+      if(show){
+        recapture=mouse.owns()
+        view.halt()
+        mouse.release()
+      }else{
+        if(recapture&&!mouse.owns())mouse.capture()
+        recapture=false
+      }
     },
     refresh: update,
     resume() {
-      if(restoreView)menu.index=restoreView()
-      restoreView=undefined
+      recapture=false
       if(playbackOwner)device.scene.release(playbackOwner)
       playbackOwner=undefined
       runtime.refresh()
