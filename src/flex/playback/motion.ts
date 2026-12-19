@@ -35,7 +35,7 @@ export function createMotionTrack(layout:ReplayLayout) {
     } else if(type==='pickUpTip')pickup(p as Parameters<typeof pickup>[0])
     else if(type==='dropTip'||type==='dropTipInPlace'||type==='unsafe/dropTipInPlace')drop(p as Parameters<typeof drop>[0],type!=='dropTip',r.position)
     else if(type==='setTipState'){
-      vacancies(p.labwareId,p.wellNames,p.tipWellState==='empty')
+      vacancies(p.labwareId,p.wellNames,p.tipWellState,c.index??ordinal-1)
     } else if(type==='reloadLabware'){
       refreshPlacement(p.labwareId,r.offsetId)
     } else if (r.pipetteRetracted && [

@@ -1,5 +1,13 @@
 /** Times inside a clip are local milliseconds. Sampling never mutates a scene. */
-export type Caption = Readonly<{kind: string; label: string; en: string}>
+/** Offline scene evidence only. A difference never changes the recording outcome. */
+export type Difference = Readonly<{
+  code: string
+  subject: string
+  detail: string
+  detailEn: string
+  evidence: 'recorded' | 'inferred'
+}>
+export type Caption = Readonly<{kind: string; label: string; en: string; differences?:readonly Difference[]}>
 export type MotionEvent = Caption & {at: number}
 export type Segment = Caption & {start: number; end: number}
 export type MotionClip<T> = Readonly<{

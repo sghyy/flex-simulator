@@ -8,7 +8,8 @@ import { InstanceTree } from '../runtime/instances.ts'
 import model from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import { t } from '../../i18n.ts'
 import { addressOrigin, placementFor, type Placement, type ReplayLayout } from '../playback/layout.ts'
-import { displayTips, rackIndex, stageOrigin, toolGeometry, updateVacancies, type Side, type TipGroup, type Vacancies } from './tips.ts'
+import { displayTips, stageOrigin, toolGeometry, type Side, type TipGroup } from './tips.ts'
+import { addRacks, rackWell, setRackState, type Inventory, type RackState } from './tipInventory.ts'
 export type Target = { speed?:number; labwareId?:string; wellName?:string; forceDirect?:boolean; minimumZHeight?:number }
 type RecordedLocation = { x:number; y:number; z:number }
 type Pick = Target & {labwareId:string;wellName:string;pipetteId:string}
@@ -18,14 +19,13 @@ const [closed, open] = model.parts.grip.joints.jaws.rangeMm
 const axes = { x: 'x', y: 'y', leftZ: 'left', rightZ: 'right', extensionZ: 'extension' } as const
 const visibleAxis = (x: string): x is RigAxis => Object.hasOwn(axes,x)
 type Place = Placement & { held?: boolean }
-export type ScenePose = {
+export type ScenePose = Inventory & {
   pose: RigPose
   jawWidthMm: number
   objects: ReadonlyMap<string,Place>
   readers: ReadonlyMap<string,Point>
   tips: Partial<Record<Side,TipGroup>>
   ejector: Record<Side,number>
-  missing: Vacancies
 }
 type Part = {start: number; origin:number; offset:number; action:MotionClip<ScenePose>}
 type Tool = Side | 'extension'
@@ -52,9 +52,12 @@ export function createActions(layout: ReplayLayout) {
   const readers = new Map<string,Point>()
   for (const [id,slot] of layout.modules) if(layout.assembly[slot]?.part==='reader')
     readers.set(id, plus(model.parts.reader.anchors.labwareSeat,zero))
+  const rackIds = (ids:Iterable<string>) =>
+    [...ids].filter(id => layout.wares.get(id)?.definition.parameters?.isTiprack)
   const first:ScenePose = {
     pose:home, jawWidthMm:closed, objects:new Map(layout.initial), readers,
-    tips:{},ejector:{left:0,right:0},missing:new Map(),
+    tips:{},ejector:{left:0,right:0},
+    ...addRacks({inventory:new Map(),missing:new Map()},rackIds(layout.initial.keys())),
   }
   const keys:Part[]=[]
   let frame=first, origin=0, elapsed=0
@@ -104,7 +107,7 @@ export function createActions(layout: ReplayLayout) {
       const place=placementFor(layout,ware,location,objects,offsetId)
       objects.set(id,stored ? {...place, offDeck:true} : place)
     }
-    set({objects},caption('arrival','物件出场','Object appears'))
+    set({objects,...addRacks(frame,rackIds(incoming.map(item=>item.id)))},caption('arrival','物件出场','Object appears'))
   }
 
   function refreshPlacement(id:string, offsetId?:string) {
@@ -273,7 +276,7 @@ export function createActions(layout: ReplayLayout) {
       return {pose,ejector:{...base.ejector,[side]:Math.max(0,n.rise+fitted[side]-pose[side])}}
     },caption('fit','压入','Seat'))
     append(timing.seatHold,()=>({}),caption('hold','短暂停留','Hold'))
-    set({tips:{...frame.tips,[side]:group},missing:updateVacancies(frame.missing,rack.id,group.matches.map(m=>m.index),true)},caption('attach','枪头转挂','Tips attached'))
+    set({tips:{...frame.tips,[side]:group},...setRackState(frame,rack.id,group.matches.map(m=>rackWell(m.index)),'empty',origin)},caption('attach','枪头转挂','Tips attached'))
     move({[side]:0})
     current=undefined
   }
@@ -289,7 +292,7 @@ export function createActions(layout: ReplayLayout) {
       target(p,side,minus(center,[0,0,group.length+n.overlap]))
       const tipless={...frame.tips}
       delete tipless[side]
-      set({tips:tipless,missing:updateVacancies(frame.missing,rack.id,returned.matches.map(m=>m.index),false)},caption('release','枪头归位','Tips returned'))
+      set({tips:tipless,...setRackState(frame,rack.id,returned.matches.map(m=>rackWell(m.index)),'used',origin)},caption('release','枪头归位','Tips returned'))
       const path=leg(frame.pose,{...frame.pose,[side]:frame.pose[side]+n.overlap,
         ...(linked?{right:frame.pose[side]+n.overlap}:{})},linked)!
       append(path.duration,(base,ms)=>{
@@ -317,9 +320,9 @@ export function createActions(layout: ReplayLayout) {
     nozzles[side]=toolGeometry(layout,side,configuration)
     current=undefined
   }
-  function vacancies(id:string,wells:string[],empty:boolean) {
+  function vacancies(id:string,wells:string[],state:RackState,step:number) {
     wareOf(id)
-    set({missing:updateVacancies(frame.missing,id,wells.map(rackIndex),empty)})
+    set(setRackState(frame,id,wells,state,step),caption('inventory','枪头库存更新','Tip inventory updated'))
   }
   function checkpoint(){
     const previous=frame,count=keys.length,tool=current,oldOrigin=origin,oldElapsed=elapsed,oldParts=parts,oldNozzles={...nozzles}

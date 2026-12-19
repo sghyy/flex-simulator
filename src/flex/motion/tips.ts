@@ -4,6 +4,8 @@ import hw from '../data/hardware.ts'
 import { minus, plus, type Point } from './gripper.ts'
 import { t } from '../../i18n.ts'
 import type { ReplayLayout, ReplayWare } from '../playback/layout.ts'
+import { rackIndex, type Vacancies } from './tipInventory.ts'
+export { rackIndex, type Vacancies } from './tipInventory.ts'
 
 export type Side = 'left' | 'right'
 export type Nozzles = { primary: Point; selected: Point[]; overlap: number; rise: number }
@@ -13,7 +15,6 @@ export type TipGroup = {
   length: number
   fall: number
 }
-export type Vacancies = ReadonlyMap<string, ReadonlySet<number>>
 
 const { gantry, carriage } = hw.mounts
 export const stageOrigin = plus(gantry, carriage)
@@ -49,10 +50,6 @@ export function toolGeometry(layout: ReplayLayout, side: Side, options?: Record<
 
 // The mounted GLB and the original instanced rack use the same mouth pivot.
 // Never derive the rack seat from its bounding box or from a model in mid-animation.
-export function rackIndex(well: string): number {
-  if (!/^[A-H]([1-9]|1[012])$/.test(well)) throw Error(t('未知的吸头位','Unknown tip position'))
-  return (Number(well.slice(1)) - 1) * 8 + well.charCodeAt(0) - 65
-}
 export function displayTips(rack: ReplayWare, side: Side, nozzle: Nozzles, well: string) {
   const key = rack.part as keyof typeof fit.tips
   if (!Object.hasOwn(fit.tips, key)) throw Error(t('没有匹配的吸头模型','Missing tip mesh'))
