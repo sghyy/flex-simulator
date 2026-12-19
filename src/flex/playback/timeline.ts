@@ -108,7 +108,10 @@ export function makeRecording(source: unknown, filename?: string) {
       if (!Number.isFinite(duration) || !Number.isSafeInteger(Math.round(start + duration))) {
         throw Error(t('时长不可用','Invalid duration'))
       }
-      const end=start+Math.max(timing.minimum,duration)
+      // Keep the same addition order as the module track so that its
+      // end pose and the next cue meet at the exact same millisecond.
+      const end=Math.max(start+timing.minimum,
+        !parallel && module!==undefined ? moduleStart+module : start+duration)
       if(action) {
         for(const s of action.segments)if(s.end>s.start)segments.push({...s,start:start+s.start,end:start+s.end})
         for(const e of action.events)events.push({...e,at:start+e.at})

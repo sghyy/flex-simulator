@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { InstanceTree } from '../src/flex/runtime/instances.ts'
 import { Devices } from '../src/flex/runtime/devices.ts'
 import { change, presets } from '../src/flex/runtime/assembly.ts'
+import { pose, orbitAt } from '../src/flex/motion/modules.ts'
 import { home, leg } from '../src/flex/motion/gantry.ts'
 import { doorMotion, jointMotion, lighting } from '../src/flex/motion/controls.ts'
 import { sequence, together } from '../src/flex/timeline/clip.ts'
@@ -101,4 +102,15 @@ test('missing later geometry stops only at its own cue, failed actions cannot le
   assert.equal(next.duration,next.cues[0].end)
   assert.equal(next.motion.sample(next.duration+1e4).pose.x,-55)
   assert.deepEqual(next.cues[1].events,[])
+})
+
+test('fractional module origins settle completely at the published end marker',()=>{
+  const shuttle={at:54.13819286256644,duration:4042,instance:'carrier',reverse:false}
+  const key={at:shuttle.at,shuttle}
+  assert.equal(pose(key,shuttle.at+4042-0.001).carrier,'carrier')
+  assert.equal(pose(key,shuttle.at+4042).carrier,undefined)
+  const joint={at:2046.3933181473044,motion:jointMotion(false,0,1)}
+  assert.equal(pose({at:joint.at,joint},joint.at+joint.motion.duration).opening,1)
+  const orbit={at:162.87015945330296,turns:1,rpm:300,stop:350}
+  assert.equal(orbitAt(orbit,orbit.at+orbit.stop).rpm,0)
 })
