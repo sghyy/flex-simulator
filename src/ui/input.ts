@@ -63,10 +63,11 @@ export function commands(
     update()
   }
   let ticket = 0
+  let restoring = false
   const { scene: device } = runtime
   function cancel() {
     // A menu dismissal is never a request to stop a run or resume a paused one.
-    if (s.playback?.active) return
+    if (s.playback?.active || restoring) return
     if (device.busy) device.cancel()
     if (s.busy) {
       ticket++
@@ -142,11 +143,30 @@ export function commands(
           s.state !== previous.state || s.stock !== previous.stock) return
       const projectModel = next !== previous.state ? await machine.prepareAssembly(next) : undefined
       if (projectModel === false || id !== ticket || s.state !== previous.state || s.stock !== previous.stock) return
-      edit.commit()
+      edit.check()
+      // The lease stays held across projection and rollback. Publish state
+      // and advance history only once both visual commits have succeeded.
+      let benchChanged = false
+      try {
+        projectModel?.()
+        benchChanged = true
+        prepared.commit()
+        prepared = undefined
+        edit.commit()
+      } catch (error) {
+        restoring = true
+        try {
+          if (projectModel && !(await machine.apply(previous.state))) throw new Error('Stale projection')
+          if (benchChanged) (await bench.prepare(previous, s.environment)).commit()
+          runtime.refresh()
+        } catch {
+          throw new Error(t('画面恢复失败，请重新加载', 'Unable to restore the scene. Reload to continue.'))
+        } finally {
+          restoring = false
+        }
+        throw error
+      }
       s.state = device.assembly
-      projectModel?.()
-      prepared.commit()
-      prepared = undefined
       s.stock = result.stock
       if (command === 'undo') {
         history.pop()

@@ -204,25 +204,48 @@ try {
   await capture('09-custom-ready')
   await tap(580, 554)
   assert.deepEqual(await state(), manual)
-  // Failure during loading must leave the old machine and the undo stack intact.
-  await read(() => {
-    window.savedPrepare = flexDebug.machine.prepareAssembly
-    flexDebug.machine.prepareAssembly = async () => false
+  // Fail both before and after the model swap. Neither failure may change
+  // the committed device identity, assembly history, or persisted snapshot.
+  const identity = () => read(() => {
+    const { device, menu } = flexDebug
+    return [device.revision, device.session, menu.canUndo, menu.canRedo, localStorage.getItem('flex-simulator.10.1.0.layout')]
   })
-  try {
-    await tap(850, 554)
-    await tap(676, 390)
-    assert.equal((await comparison()).ready, false)
-    assert.deepEqual(await state(), manual)
-  } finally {
-    await read(() => {
-      flexDebug.machine.prepareAssembly = window.savedPrepare
-      delete window.savedPrepare
-    })
+  const beforeFailure = await identity()
+  for (const failure of ['load', 'projection']) {
+    await read(failure => {
+      window.savedPrepare = flexDebug.machine.prepareAssembly
+      window.failedLoads = 0
+      flexDebug.machine.prepareAssembly = async layout => {
+        if (failure === 'load') {
+          window.failedLoads++
+          return false
+        }
+        const project = await window.savedPrepare(layout)
+        return () => {
+          project()
+          window.failedLoads++
+          throw Error('test: interrupted projection')
+        }
+      }
+    }, failure)
+    try {
+      await tap(850, 554)
+      await tap(676, 390)
+      assert.equal(await read(() => window.failedLoads), 1, failure)
+      assert.equal((await comparison()).ready, false)
+      assert.deepEqual(await state(), manual)
+      assert.deepEqual(await identity(), beforeFailure)
+    } finally {
+      await read(() => {
+        flexDebug.machine.prepareAssembly = window.savedPrepare
+        delete window.savedPrepare
+        delete window.failedLoads
+      })
+    }
   }
   assert.deepEqual(errors, [])
   console.log(
-    'PASS: external comparison and physical screen taps, verify, preview, replace, undo, consumable consent, saved and custom targets, manual recheck, loader rollback and mesh identity',
+    'PASS: external comparison and physical screen taps, verify, preview, replace, undo, consumable consent, saved and custom targets, manual recheck, loader and projection rollback, mesh identity',
   )
 } finally {
   await browser?.close()

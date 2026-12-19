@@ -137,6 +137,10 @@ test('refresh during manual or maintenance ownership never takes over the operat
   assert.equal(x.position.x, 0.13)
   assert.equal(machine.manual.openness, 0.4)
   app.operator.end()
+  assert.equal(machine.manual.openness, 0)
+  assert.equal(app.scene.blocked, false)
+  assert.equal(app.scene.session, undefined)
+  assert.notEqual(x.position.x, 0.13)
   let accept
   app.operator.door(true, finish => { accept = finish })
   machine.manual.previewDoor(0.7)
@@ -145,4 +149,38 @@ test('refresh during manual or maintenance ownership never takes over the operat
   accept()
   runtime.refresh()
   assert.equal(machine.manual.openness, 1)
+})
+
+test('a guided install projects the new latch at release and cancellation resets the first movement', async t => {
+  const app = createDevice({})
+  const { runtime, machine } = scene(t, app)
+  const loader = new GLTFLoader().register(() => ({ name: 'NO_IMAGES', loadTexture: () => Promise.resolve(null) }))
+  const asset = await readFile(new URL('../public/models/local/mod-shaker.glb', import.meta.url))
+  const gltf = await loader.parseAsync(new Uint8Array(asset).buffer, '')
+  gltf.scene.animations = gltf.animations
+  const group = buildModule('shaker', 'C1', new Map([['mod-shaker', gltf.scene]]))
+  group.name = 'shaker'
+  const pose = () => {
+    const matrices = []
+    group.updateMatrixWorld(true)
+    group.traverse(node => matrices.push(...node.matrix.elements))
+    return matrices
+  }
+  app.operator.begin()
+  const edit = app.operator.prepare({ C1: { id: 'new', part: 'shaker' } }, true)
+  machine.root.add(group)
+  machine.installed.set('new', group)
+  edit.commit()
+  edit.close()
+  runtime.refresh()
+  app.operator.end()
+  const rest = pose()
+  const action = app.toggle('new')
+  app.scene.tick(470)
+  assert.notDeepEqual(pose(), rest)
+  app.scene.cancel()
+  await assert.rejects(action, { name: 'Cancelled' })
+  assert.deepEqual(pose(), rest)
+  assert.equal(app.scene.devices.at('C1').state.labware_latch_status, 'unknown')
+  assert.equal(app.scene.blocked, false)
 })

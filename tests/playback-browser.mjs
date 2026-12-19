@@ -36,8 +36,16 @@ try{
   const ref=n=>records.cases.find(x=>x.name===n).analysis
   const state=()=>page.evaluate(()=>({
     original:flexDebug.device.assembly===flexDebug.state,revision:flexDebug.device.revision,
+    busy:flexDebug.menu.busy, blocked:flexDebug.device.blocked, session:flexDebug.device.session,
+    undo:flexDebug.menu.canUndo, redo:flexDebug.menu.canRedo, lights:flexDebug.device.railLights,
+    pose:flexDebug.device.motion, window:flexDebug.machine.manual.openness,
+    modules:flexDebug.device.devices.modules.map(m=>[m.id,m.state]),
     ids:[...flexDebug.machine.installed.keys()].sort(),stored:localStorage.getItem('flex-simulator.10.1.0.layout')
   }))
+  const camera=()=>page.evaluate(()=>{
+    const {camera,view}=flexDebug
+    return [view.index,...camera.position.toArray(),...view.controls.target.toArray(),camera.zoom].map(v=>Math.round(v*1e6))
+  })
   const open=async analysis=>{
     const pending=page.waitForEvent('filechooser')
     await btn('导入分析 JSON')
@@ -101,7 +109,9 @@ try{
   }
   console.log('Loaded',base.ids.length)
   await shot('entry')
+  const initialCamera=await camera()
   await open(ref('lid'))
+  assert.equal(await page.evaluate(()=>flexDebug.device.session?.kind),'playback')
   await btn('甲板')
   await page.waitForFunction(()=>!flexDebug.view.transitioning)
   await seek(0)
@@ -133,6 +143,7 @@ try{
   assert.ok(drag.time/drag.duration>.70 && drag.time/drag.duration<.76,'scrub '+drag.time/drag.duration)
   await close()
   assert.deepEqual(await state(),base)
+  assert.deepEqual(await camera(),initialCamera)
   checks.push('3D lid, reverse seek, keyboard, speed, pointer drag, restore')
   console.log(checks.at(-1))
   for(const name of ['pair','wares','covered','display','stacker','timer','pause','csv']){
@@ -295,6 +306,48 @@ try{
   checks.push('phone portrait and landscape, emulated touchscreen seeks')
   await page.setViewportSize({width:1280,height:800})
   await stable()
+  // Force a failure *after* the film already installed its replacement
+  // meshes. Fail the first restore too and exercise the actual retry UI.
+  const history=async action=>{
+    const revision=await page.evaluate(action=>{
+      const {device,actions}=flexDebug
+      const prior=device.revision
+      if(action==='edit')actions.preset(Object.keys(device.assembly).length?'empty':'full')
+      else actions.history(action)
+      return prior
+    },action)
+    await page.waitForFunction(old=>flexDebug.device.revision>old&&!flexDebug.device.blocked,revision)
+  }
+  await history('edit')
+  const changed=await state()
+  await history('undo')
+  const saved=await state()
+  assert.deepEqual(saved.ids,base.ids)
+  assert.ok(saved.redo)
+  const failed=await page.evaluate(async analysis=>{
+    const {machine,playback,device}=flexDebug
+    const prepare=machine.prepareAssembly
+    let calls=0
+    try{
+      machine.prepareAssembly=async layout=>{
+        if(++calls===2)return false
+        const apply=await prepare(layout)
+        return ()=>{apply();throw Error('test: interrupted projection')}
+      }
+      await playback.open(new File([JSON.stringify(analysis)],'broken.json'))
+      return {calls,error:playback.error,owner:device.session?.kind}
+    }finally{machine.prepareAssembly=prepare}
+  },ref('lid'))
+  assert.equal(failed.calls,2)
+  assert.equal(failed.owner,'playback')
+  assert.match(failed.error,/装配恢复失败|Restore failed/)
+  await close()
+  assert.deepEqual(await state(),saved)
+  await history('redo')
+  assert.deepEqual((await state()).ids,changed.ids)
+  await history('undo')
+  assert.deepEqual((await state()).ids,base.ids)
+  checks.push('projection interruption, failed recovery, retry, release and undo/redo')
   await btn('实验室')
   await page.waitForFunction(()=>flexDebug.menu.environment==='lab'&&!flexDebug.menu.switching)
   const labBase=await state()

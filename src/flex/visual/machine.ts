@@ -526,8 +526,20 @@ export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Gro
     const projected = new Map<string, T.Group>()
     const keep = new Set<T.Group>()
     const pieces: Record<string, string> = {}
+    const ids = new Set<string>()
+    const placements = new Map<string, { holder: T.Group; position: T.Vector3 }>()
     for (const slot of order) {
       const item = next[slot]!
+      // Resolve every mount before modifying the installed tree. A missing
+      // anchor or invalid child placement must leave all old meshes attached.
+      const parent = parentOf(slot)
+      const holder = parent ? projected.get(parent) : anchors.get(slot)
+      if (!holder || ids.has(item.id)) throw new Error('Invalid Flex placement at ' + slot)
+      ids.add(item.id)
+      const position = mm(localMm(next, slot))
+      if (![position.x, position.y, position.z].every(Number.isFinite))
+        throw new Error('Invalid Flex position at ' + slot)
+      placements.set(slot, { holder, position })
       const old = installed.get(item.id)
       const g =
         old && old.name === item.part && (!isModule(item.part) || old.userData.slot === slot)
@@ -571,12 +583,11 @@ export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Gro
         const item = next[slot]!
         g.name = item.part
         g.userData.instance = item.id
-        g.position.copy(mm(localMm(next, slot)))
+        const { holder, position } = placements.get(slot)!
+        g.position.copy(position)
         g.traverse((o) => {
           o.userData.slot = slot
         })
-        const parent = parentOf(slot)
-        const holder = parent ? projected.get(parent)! : anchors.get(slot)!
         holder.add(g)
         installed.set(item.id, g)
       }

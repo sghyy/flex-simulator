@@ -38,7 +38,9 @@ export function connectRuntime(
       const group=machine.installed.get(item.id)
       if(!group)continue
       if(item.part==='cycler'||item.part==='reader')projectJoint(group,'lid',jointValue(item))
-      if(item.part==='shaker'&&item.state.labware_latch_status!=='unknown')projectJoint(group,'latch',jointValue(item))
+      // A newly installed latch has no reported state. Use the same visual
+      // rest position as the first motion, including on a partial cancellation.
+      if(item.part==='shaker')projectJoint(group,'latch',jointValue(item))
       if(item.part==='grip')projectJoint(group,'jaws',jointValue(item))
     }
     machine.screen.refreshModules()
@@ -57,7 +59,10 @@ export function connectRuntime(
     },
     refresh(){
       menu.busy=scene.busy
-      if(!scene.busy)refresh()
+      if(!scene.busy){
+        last=undefined
+        refresh()
+      }
       machine.screen.refreshModules()
       machine.screen.refreshRunSetup()
       shadow()

@@ -54,7 +54,12 @@ export class SceneController {
     if(this.busy || this.editing)throw new SceneError('DeviceBusy')
     return this.access.acquire(kind)
   }
-  release(owner:Owner){this.access.release(owner)}
+  release(owner:Owner){
+    this.access.release(owner)
+    // A wizard owns the visible rig until all temporary hand and door poses are
+    // gone. Its layout commit cannot project the final joints while it is live.
+    if(owner.kind==='maintenance')this.view?.refresh()
+  }
   attach(view:NonNullable<SceneController['view']>){this.view=view}
   prepare(command:Change) {
     const next=change(this.assembly,command)

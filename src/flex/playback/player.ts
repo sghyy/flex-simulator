@@ -120,7 +120,7 @@ export function filePlayback(host: Host) {
     try {
       const apply = await machine.prepareAssembly(state)
       if (!apply) throw Error(t('画面已切换，请重试','Scene changed. Try again.'))
-      apply()
+      // Install the recovery path before any live nodes can be detached.
       rollback = async () => {
         const previous = await bench.prepare(menu, menu.environment)
         try {
@@ -134,6 +134,7 @@ export function filePlayback(host: Host) {
           throw e
         }
       }
+      apply()
       const layoutView = await createLayoutView(machine, layout)
       const clean = [() => layoutView.dispose()]
       try {
