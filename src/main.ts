@@ -504,6 +504,7 @@ async function start() {
     lights: on => studio.setRailLights(on),
     chute: on => studio.setChute(on),
   })
+  machine.screen.bindPlayback(menu.playback.onboard)
   view.controls.addEventListener('start', () => {
     if (menu.environment === 'lab' && !menu.installation && menu.index >= 0 && menu.index < benchCamera) {
       menu.index = -1

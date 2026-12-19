@@ -1,8 +1,10 @@
 import { replayPresentation,type FrameReason } from './observers.ts'
 import { replayQuery, type ReplayQuery } from './query.ts'
 import { t } from '../../i18n.ts'
-import { makeRecording, type Recording } from './timeline.ts'
-import { fileControls, readJSON, saveReport } from './fileControls.ts'
+import { createLibrary, type ProtocolEntry } from './library.ts'
+import type { OnboardPlayback, OnboardRun } from '../display/onboardPort.ts'
+import { type Recording } from './timeline.ts'
+import { fileControls, saveReport } from './fileControls.ts'
 import { replayStage, type StageHost, type Projection } from './stage.ts'
 import { PlaybackClock } from './clock.ts'
 import { replayReport, type ReplayReport } from './report.ts'
@@ -20,7 +22,10 @@ type Host = StageHost & {
   repaint(): void
 }
 
+type Catalog = {tab:'all'|'recent'|'builtin'|'mine';page:number;id?:string;remove?:boolean;busy?:boolean;message?:string}
+type Strategy = 'verify'|'simulate'
 type Preview = {
+  id:string
   report?: ReplayReport
   movie: Recording
   query:ReplayQuery
@@ -33,6 +38,9 @@ export function filePlayback(host: Host) {
   let preview: Preview | undefined
   let controlsVisible=false
   let reporting=false
+  let toolsOpen=false,compact=false
+  let pointA:number|undefined
+  let magnification=1,startMs=0
   let loading = false
   let error = ''
   let repaintAt = -Infinity
@@ -40,6 +48,12 @@ export function filePlayback(host: Host) {
   let tooltip:number|undefined
   const stage=replayStage(host,release)
   const presentation=replayPresentation(()=>preview,host.redraw)
+  let catalog:Catalog|undefined
+  let lastStatus='',screenAt=0
+  const library=createLibrary(()=>{
+    if(!preview && !loading)machine.screen.refreshProtocol()
+    if(catalog)host.repaint()
+  })
   const inputs=fileControls(canvas,{
     open,notify:message=>host.notify(message),
     hidden(){if(preview?.clock.playing)toggle()},
@@ -56,10 +70,18 @@ export function filePlayback(host: Host) {
     blur(){if(preview&&!loading)host.repaint()}
   })
 
+  function showLibrary(show:boolean) {
+    if(show===!!catalog || catalog?.busy || (show&&!canOpen()))return
+    catalog=show?{tab:'all',page:0}:undefined
+    host.controls(show)
+    host.refresh()
+  }
+
   function showControls(show:boolean){
     if(!preview||loading||show===controlsVisible)return
     controlsVisible=show
     if(!show){
+      toolsOpen=false
       reporting=false
       inputs.blur()
       preview.browser.close()
@@ -70,14 +92,20 @@ export function filePlayback(host: Host) {
   }
 
   function release() {
+    toolsOpen=compact=false
+    pointA=undefined
+    magnification=1
+    startMs=0
     controlsVisible=false
     reporting=false
     inputs.blur()
     tooltip = undefined
     presentation.publish('exit')
     preview?.dispose()
-    machine.screen.showReplay()
     preview = undefined
+    lastStatus=''
+    machine.screen.showReplay()
+    machine.screen.refreshProtocol()
   }
 
   async function restore() {
@@ -90,14 +118,16 @@ export function filePlayback(host: Host) {
   }
 
   async function close() {
-    if (loading || (!preview&&!stage.occupied)) return
+    if (loading || (!preview&&!stage.occupied)) return false
     loading = true
     preview?.clock.pause()
     try {
       await restore()
+      return true
     } catch {
       controlsVisible=true
       error = t('装配恢复失败，请重试退出', 'Restore failed. Close again to retry.')
+      return false
     } finally {
       loading = false
       host.refresh()
@@ -107,11 +137,40 @@ export function filePlayback(host: Host) {
   const canOpen=()=>!loading&&!preview&&!stage.occupied&&!menu.busy&&host.available()
   const explain = (e: unknown) => e instanceof Error ? e.message : t('回放失败','Playback failed')
 
-  async function open(file: File) {
-    if (!canOpen()) {
-      host.notify(t('请先结束当前操作','Finish the current action first'))
+  async function open(file:File) {
+    const pane=catalog
+    if (!pane) {
+      await startSession(()=>library.importFile(file),false)
       return
     }
+    if(pane.busy||!canOpen())return
+    pane.busy=true
+    pane.message=undefined
+    host.repaint()
+    try {
+      const {entry}=await library.importFile(file)
+      Object.assign(pane,{id:entry.id,remove:false,page:0,tab:'all'})
+    } catch(e) {
+      pane.message=explain(e)
+    } finally {
+      pane.busy=false
+      host.repaint()
+    }
+  }
+  function previewEntry(id:string,strategy:Strategy,autoplay=false) {
+    return startSession(async()=>{
+      const movie=await library.recording(id,strategy==='verify'?menu.state:undefined)
+      return {entry:library.get(id)!,movie}
+    },autoplay)
+  }
+
+  async function startSession(load:()=>Promise<{movie:Recording;entry:ProtocolEntry}>,autoplay:boolean) {
+    if (!canOpen()) {
+      host.notify(t('请先结束当前操作','Finish the current action first'))
+      return false
+    }
+    if(catalog?.busy)return false
+    if(catalog)showLibrary(false)
     loading = true
     controlsVisible=menu.environment==='show'
     menu.busy = true
@@ -121,14 +180,17 @@ export function filePlayback(host: Host) {
     host.prepare()
     host.refresh()
     try {
-      const movie=makeRecording(await readJSON(file),file.name)
+      const {entry,movie}=await load()
       const clock=new PlaybackClock(movie),browser=timelineBrowser(movie)
       const projection=await stage.mount(movie)
-      preview={movie,clock,browser,...projection,query:replayQuery(movie,()=>clock.time,browser.index)}
+      preview={id:entry.id,movie,clock,browser,...projection,query:replayQuery(movie,()=>clock.time,browser.index)}
+      if(autoplay && !clock.cue.issue && !clock.cue.pause)clock.play()
       readout(preview)
       host.redraw()
       inputs.ready(movie.title)
       presentation.publish('mount')
+      void library.markUsed(entry.id)
+      return true
     } catch (e) {
       try {
         await restore()
@@ -136,13 +198,44 @@ export function filePlayback(host: Host) {
       } catch {
         error = t('装配恢复失败，请重试退出', 'Restore failed. Close again to retry.')
       }
+      return false
     } finally {
       loading = false
       host.refresh()
     }
   }
 
-  function readout({query, clock}: Preview) {
+  function run():OnboardRun|undefined {
+    if(!preview)return
+    const {id,query,clock}=preview, action=query.getCurrentAction()
+    const issue=error || action.issue
+    const status=issue?'failed':clock.playing?'running':
+      clock.ended&&!clock.reversed?'completed':
+      action.pause&&clock.time===action.startMs&&!clock.reversed?'waiting':'paused'
+    return {id,title:query.title,status,step:action.step,total:query.totalSteps,issue,
+      elapsedMs:clock.time,percent:Math.floor(clock.time/query.durationMs*100),actionAt:query.getAction}
+  }
+
+  const onboard:OnboardPlayback={
+    list:()=>library.entries,
+    detail(id) {
+      const entry=library.get(id)
+      return entry ? {entry,check:library.check(id,menu.state)} : undefined
+    },
+    start:(id,strategy)=>previewEntry(id,strategy,true),
+    run,toggle,cancel:close,exit:close,importFile:()=>inputs.pick(),
+  }
+
+  function readout({query, clock}: Preview,force=true) {
+    if(menu.environment==='lab'){
+      const now=performance.now(),status=run()!.status
+      if(force || lastStatus!==status || now>=screenAt){
+        machine.screen.refreshProtocol()
+        lastStatus=status
+        screenAt=now+250
+      }
+      return
+    }
     const action=query.getCurrentAction()
     machine.screen.showReplay({
       title: query.title,
@@ -162,7 +255,7 @@ export function filePlayback(host: Host) {
       clock.pause()
       error = '#' + (clock.index + 1) + ' · ' + explain(e)
     }
-    readout(preview)
+    readout(preview,reason!=='tick')
     presentation.publish(error?'error':reason,fromMs)
     host.redraw()
   }
@@ -173,7 +266,8 @@ export function filePlayback(host: Host) {
     const i = clock.index
     const fromMs=clock.time
     clock.tick(now)
-    paint('tick',fromMs)
+    const wrap = clock.reversed ? clock.time>fromMs : clock.time<fromMs
+    paint(wrap?'seek':'tick',fromMs)
     if (!clock.playing || i !== clock.index || now >= repaintAt) {
       host.repaint()
       repaintAt = now + 65
@@ -182,7 +276,7 @@ export function filePlayback(host: Host) {
   function toggle() {
     const clock = preview?.clock
     if (!clock || loading || error) return
-    if (clock.playing) {clock.pause();presentation.publish('pause')}
+    if (clock.playing) {clock.pause();readout(preview!);presentation.publish('pause')}
     else { clock.play(); paint('play') }
     host.repaint()
   }
@@ -203,6 +297,7 @@ export function filePlayback(host: Host) {
   function browse(lane?: Lane, group?: Marker) {
     if (!preview || loading) return
     reporting=false
+    toolsOpen=false
     const {browser,clock}=preview
     inputs.blur()
     tooltip=undefined
@@ -216,6 +311,7 @@ export function filePlayback(host: Host) {
   function showReport(value:boolean) {
     if(!preview || loading)return
     if(value){
+      toolsOpen=false
       showControls(true)
       inputs.blur()
       tooltip=undefined
@@ -279,6 +375,49 @@ export function filePlayback(host: Host) {
     tooltip=next
     host.repaint()
   }
+  function showTools(value:boolean){
+    if(!preview||loading)return
+    if(value)browse()
+    toolsOpen=value
+    host.repaint()
+  }
+  function reverse() {
+    if (!preview || loading || error)return
+    const {clock}=preview
+    clock.setReverse(!clock.reversed)
+    readout(preview)
+    presentation.publish('rate')
+    host.repaint()
+  }
+  function mark(which:'A'|'B'|'clear'){
+    if(!preview||loading||error)return
+    const {clock}=preview
+    if(which==='B'){
+      if(pointA===undefined||!clock.setLoop(pointA,clock.time))return
+      pointA=undefined
+    }else{
+      clock.setLoop()
+      pointA=which==='A'?clock.time:undefined
+    }
+    host.repaint()
+  }
+  function windowMs(){
+    const clock=preview!.clock
+    const span=clock.duration/magnification
+    if(clock.time<startMs || clock.time>startMs+span){
+      startMs=Math.max(0,Math.min(clock.time-span/2,clock.duration-span))
+    }
+    return {from:startMs,to:Math.min(clock.duration,startMs+span)}
+  }
+  function zoom(direction:-1|1) {
+    if(!preview||loading)return
+    const {clock}=preview
+    magnification=Math.min(32,Math.max(1,magnification*2**direction))
+    const span=clock.duration/magnification
+    startMs=Math.max(0,Math.min(clock.time-span/2,clock.duration-span))
+    tooltip=undefined
+    host.repaint()
+  }
   function speed() {
     if (!preview || loading) return
     const rates = [0.25,0.5,1,2,4,8]
@@ -287,7 +426,15 @@ export function filePlayback(host: Host) {
     host.repaint()
   }
   return {
-    get controlsVisible(){return controlsVisible},
+    library, onboard, showLibrary, previewEntry, repaint:host.repaint,
+    mark, reverse, zoom, windowMs, showTools,
+    get magnification(){return magnification},
+    get pointA(){return pointA??preview?.clock.loop?.start},
+    get toolsOpen(){return toolsOpen},
+    get compact(){return compact},
+    collapse(){compact=!compact;toolsOpen=false;host.repaint()},
+    get catalog(){return catalog},
+    get controlsVisible(){return controlsVisible || !!catalog},
     showControls,
     get active() { return !!preview || loading || stage.occupied },
     get loading() { return loading },
