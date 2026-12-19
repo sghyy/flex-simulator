@@ -1,5 +1,5 @@
 import {lastAt,navigationIndex,type Entry} from '../timeline/navigation.ts'
-import {describeCommand} from './semantics.ts'
+import {commandMessage,describeCommand,recordedDelay} from './semantics.ts'
 import {routeOf} from './catalogue.ts'
 import type {Recording} from './timeline.ts'
 import type {Side} from '../motion/tips.ts'
@@ -32,7 +32,7 @@ export function replayQuery(movie:Recording,now:()=>number,index=navigationIndex
       step:i+1,id:c.id,kind:row.kind,route:routeOf(row.kind),label:row.label,en:row.en,
       subject:ids[0] as string|undefined,actor:operator,objects:Object.freeze(ids),well,via,
       startMs:cue.start,endMs:cue.end,issue:cue.issue,pause:cue.pause,conditional,timing:cue.timing,
-      stroke:cue.stroke&&Object.freeze({...cue.stroke}),
+      message:commandMessage(c),delay:recordedDelay(c),stroke:cue.stroke&&Object.freeze({...cue.stroke}),
       handoff:manual&&Object.freeze({label:manual.label,en:manual.en}),
     })
   }
@@ -90,6 +90,7 @@ export function replayQuery(movie:Recording,now:()=>number,index=navigationIndex
   }
   return Object.freeze({title:movie.title,durationMs:duration,totalSteps:movie.count,recordedSteps:cues.length,
     approximated:movie.layout.approximated.length,
+    moduleIds:Object.freeze([...movie.layout.modules?.keys()??[]]),
     getHardwareId:movie.hardwareId,
     getHardwarePart:(slot:string)=>hardware.get(slot),
     getAction:(step:number)=>Number.isInteger(step)&&step>=1&&step<=cues.length?actionAt(step-1):undefined,

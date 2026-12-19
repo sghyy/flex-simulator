@@ -54,6 +54,17 @@ export class PlaybackClock {
     this.stop = this.pauses[lastAt(this.pauses, this.position, at => at)+1] ?? this.duration
     if (this.atLimit) this.running = false
   }
+  get canSkipWait(){
+    return !this.reversed && this.cue?.command?.commandType==='waitForDuration' &&
+      !this.cue.issue && this.time<this.cue.end
+  }
+  skipWait(){
+    if(!this.canSkipWait)return false
+    this.previewEnd=undefined
+    this.seek(this.cue.end)
+    if(this.cue.pause || this.cue.issue || this.ended)this.pause()
+    return true
+  }
   step(direction: -1 | 1) {
     this.pause()
     const at = this.index + direction

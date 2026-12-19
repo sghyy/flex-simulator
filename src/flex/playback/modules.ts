@@ -1,4 +1,5 @@
 import { t } from '../../i18n.ts'
+import { interventionKind } from './semantics.ts'
 import type { ReplayLayout } from './layout.ts'
 import type { AnalysisCommand } from './types.ts'
 
@@ -128,8 +129,13 @@ export function createModuleTrack(layout: ReplayLayout, initialRails = true) {
           p.start ? '识别模块' : '停止识别', p.start ? 'Identify module' : 'Stop identification')
       case 'flexStacker/setStoredLabware':
       case 'flexStacker/fill':
-      case 'flexStacker/empty':
-        return show(timing.inventory, { count: result.count ?? p.count }, '堆栈库存 · 仅状态', 'Stacker inventory · status only')
+      case 'flexStacker/empty': {
+        // Keep the pre-intervention count visible at the exact confirmation boundary.
+        const count = result.count ?? (type === 'flexStacker/empty' ? 0 : p.count)
+        const duration = show(timing.inventory, { count }, '堆栈库存 · 仅状态', 'Stacker inventory · status only')
+        if (interventionKind(c)) seq[seq.length - 1].at = at + duration
+        return duration
+      }
       case 'unsafe/flexStacker/manualRetrieve': {
         // The placement interval is owned by the scene track. This key
         // coincides with the handoff at its end and adds no second wait.

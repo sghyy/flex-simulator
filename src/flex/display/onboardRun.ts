@@ -1,4 +1,5 @@
 import type { OnboardRun } from './onboardPort.ts'
+import { intervention, pauseIcon } from './onboardIntervention.ts'
 import {
   type Painter, AMBER, BLUE, GREY, INK, LIGHT_RED, MUTED, PALE, PANEL,
   RED, SUCCESS, WHITE, YELLOW, two,
@@ -23,7 +24,14 @@ export function running(p: Painter, v: OnboardRun, a: RunNav, page: number) {
     : waiting ? t('Waiting for user', '等待用户操作') : t('Paused', '已暂停')
   const action = (step: number) => {
     const row = v.actionAt(step)
-    return row ? t(row.en, row.label).slice(0, 300) : '—'
+    const delay = step === v.step ? v.delay ?? row?.delay : row?.delay
+    const pause = row?.kind === 'waitForResume' || row?.kind === 'pause'
+    // The recording defines the duration. There is no local countdown, skip or acknowledgement.
+    const text = delay
+      ? t('Pausing for ' + delay.seconds + ' seconds. ', '暂停' + delay.seconds + 's。') + (delay.message ?? '')
+      : pause ? row.message?.trim() || t('Pausing protocol', '暂停协议')
+      : row ? t(row.en, row.label) : '—'
+    return { text: text.trim().slice(0, 300), pause: !!delay || pause }
   }
   const compact = page !== 0
   box(0, 0, 1024, 12, PANEL, 0)
@@ -37,11 +45,12 @@ export function running(p: Painter, v: OnboardRun, a: RunNav, page: number) {
   p.circle(compact ? 818 : 400, compact ? 82 : 276, compact ? 100 : 200, 'stop', a.stop)
   p.circle(compact ? 934 : 624, compact ? 82 : 276, compact ? 100 : 200, active ? 'pause' : 'play', a.toggle)
   if (!compact) {
-    const text = waiting ? action(v.step) + t(' · Tap play to continue', ' · 点按继续') : action(v.step)
-    const h = p.lines(text, 892, 22, 400, 3).length * 28 + 24
+    const hint = waiting && !v.intervention
+    const text = action(v.step).text + (hint ? t(' · Tap play to continue', ' · 点按继续') : '')
+    const h = p.lines(text, 896, 22).length * 28 + 24
     const w = Math.min(944, p.width(text, 22, 400) + 48)
-    box(512 - w / 2, 458 - h / 2, w, h, waiting ? YELLOW : PALE, 8)
-    multi(text, 512, 458, w - 48, 22, waiting ? AMBER : INK, 400, 3, 'center')
+    box(512 - w / 2, 458 - h / 2, w, h, hint ? YELLOW : PALE, 8)
+    multi(text, 512, 458, w - 48, 22, hint ? AMBER : INK, 400, 2, 'center')
   } else if (page === 1) {
     // Only ask for the visible window, including in recordings with thousands of commands.
     const pitch = 80
@@ -51,8 +60,12 @@ export function running(p: Painter, v: OnboardRun, a: RunNav, page: number) {
         const y = start + i * pitch
         if (y >= 500) break
         label(String(v.step + i), 98, y + 36, 21, MUTED, 400, 76, 'right')
-        box(112, y, 872, 72, i === 0 ? (waiting ? YELLOW : PALE) : PANEL, 8)
-        multi(action(v.step + i), 136, y + 36, 824, 22, INK, 400)
+        const row = action(v.step + i)
+        const bg = i === 0 ? PALE : '#edeef0'
+        box(112, y, 872, 72, bg, 8)
+        const inset = row.pause ? 48 : 0
+        if (row.pause) pauseIcon(p, 152, y + 36, INK, bg)
+        multi(row.text, 136 + inset, y + 36, 824 - inset, 22, INK, 400)
       }
     })
   } else {
@@ -64,6 +77,9 @@ export function running(p: Painter, v: OnboardRun, a: RunNav, page: number) {
     const d = i === page ? 16 : 8
     box(x - d / 2, 536 - d / 2, d, d, i === page ? GREY : '#a2aab3', 8)
     add(x - 24, 512, 48, 56, () => a.slide(i))
+  }
+  if (waiting && v.intervention) {
+    intervention(p, v.intervention, clock(v.intervention.waitedMs), a.toggle, a.stop)
   }
 }
 
@@ -102,7 +118,7 @@ export function result(p: Painter, v: RunResult, a: SummaryNav, summary: boolean
   label(status, 84, 50, 28, INK, 700)
   label(title, 40, 101, 28, MUTED, 600, 944)
   const fields = [
-    t('Elapsed  ', '回放用时  ') + clock(v.elapsedMs),
+    t('Duration  ', '用时  ') + clock(v.elapsedMs),
     t('Step  ', '步骤  ') + v.step + ' / ' + v.total,
   ]
   let x = 40

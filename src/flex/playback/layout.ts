@@ -1,4 +1,4 @@
-import { transferStrategy } from './semantics.ts'
+import { interventionKind, transferStrategy } from './semantics.ts'
 import type { PointMm } from '../geometry/shape.ts'
 import { describeWare, type WareGeometry } from '../geometry/ware.ts'
 import { resolvePlacement, type Mount } from '../runtime/placement.ts'
@@ -166,7 +166,7 @@ export function buildLayout(commands:readonly AnalysisCommand[],analysis:Data):R
     if (c.error || (c.status && c.status!=='succeeded')) break
     const {commandType:type,params:p,result:r}=c
     index=c.index ?? ordinal
-    if (!setup.has(type) && !(type==='home' && !objects.length)) opening=false
+    if (interventionKind(c) || (!setup.has(type) && !(type==='home' && !objects.length))) opening=false
     if (type==='loadPipette') tool(r.pipetteId??p.pipetteId,p.pipetteName,p.mount)
     if (type==='loadModule') module(r.moduleId??p.moduleId,r.model??p.model,p.location)
     if (type==='loadLabware' || type==='loadLid') remember(r.labwareId??p.labwareId,p,r)

@@ -12,6 +12,22 @@ export function transferStrategy(value: unknown) {
 const name=(v: unknown)=>typeof v==='string' && v ? v : undefined
 export const commandMessage=(c:AnalysisCommand)=>name(c.params.message)
 
+export function recordedDelay(c: AnalysisCommand) {
+  if (c.commandType !== 'waitForDuration' || !Number.isFinite(c.params.seconds) || c.params.seconds < 0) return
+  return Object.freeze({seconds: c.params.seconds as number, message: commandMessage(c)})
+}
+
+/** Only an explicit request for human participation creates a clock stop. */
+export function interventionKind(c: AnalysisCommand) {
+  switch (c.commandType) {
+    case 'pause':
+    case 'waitForResume': return 'pause'
+    case 'moveLabware': return transferStrategy(c.params.strategy)?.pause ? 'move' : undefined
+    case 'flexStacker/fill': return c.params.strategy === 'manualWithPause' ? 'fill' : undefined
+    case 'flexStacker/empty': return c.params.strategy === 'manualWithPause' ? 'empty' : undefined
+  }
+}
+
 export function commandTerms({command:{id,key,params:p,result:r},issue}:Cue):unknown[]{
   return [id,key,p.moduleId,p.labwareId,p.pipetteId,p.wellName,p.loadName,
     p.location?.slotName,p.newLocation?.slotName,p.liquidId,r.moduleId,r.pipetteId,r.labwareId,issue]

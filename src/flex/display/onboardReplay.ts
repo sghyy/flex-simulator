@@ -1,10 +1,16 @@
-import { catalogue, details, setup, type DetailTab, type Strategy } from './onboardCatalog.ts'
-import type { OnboardPlayback } from './onboardPort.ts'
+import { catalogue, details, setup, type DetailTab } from './onboardCatalog.ts'
+import type { OnboardPlayback, OnboardRun } from './onboardPort.ts'
 import { result, running, type RunResult } from './onboardRun.ts'
 import { painter, BLUE, WHITE } from './protocolPaint.ts'
 
 type Dialog = 'stop' | 'error' | 'unavailable'
 type Page = 'list' | 'detail' | 'setup'
+
+// A new request can replace a previous one without the run status ever changing.
+function requestKey(run?: OnboardRun) {
+  const req = run?.intervention
+  return req && run?.status === 'waiting' ? req.step + '/' + req.kind : undefined
+}
 
 /** Local navigation only. The player owns time, equipment, commands and action availability. */
 export function createOnboardReplay(
@@ -17,7 +23,8 @@ export function createOnboardReplay(
   let id: string | undefined
   let tab: DetailTab = 'summary'
   let sort = 1
-  let strategy: Strategy = 'verify'
+  let selection = 0
+  let hasDetails = false
   let offset = 0, limit = 0
   let slide = 0
   let dialog: Dialog | undefined
@@ -25,6 +32,7 @@ export function createOnboardReplay(
   let canceled: RunResult | undefined
   let lastId: string | undefined
   let lastStatus: RunResult['status'] | undefined
+  let lastRequest: string | undefined
   let summary = false
   let returning = false
   let rowIds: string[] = []
@@ -37,7 +45,8 @@ export function createOnboardReplay(
 
   function reset() {
     id = undefined
-    strategy = 'verify'
+    selection++
+    hasDetails = false
     returning = false
     moveTo('list')
   }
@@ -45,13 +54,30 @@ export function createOnboardReplay(
   function select(next: string) {
     navigate('protocols')
     id = next
+    const version = ++selection
     tab = 'summary'
     moveTo('detail')
+    void port.ensureDetails?.(next).then(
+      () => { if (selection === version) refresh() },
+      () => {
+        if (selection !== version || pending || canceled || port.run()) return
+        dialog = 'unavailable'
+        refresh()
+      },
+    )
   }
 
   function selectSlide(n: number) {
     slide = Math.max(0, Math.min(2, n))
     offset = limit = 0
+  }
+
+  // A pointer may arrive after a seek or a switch in the outer player but
+  // before the LCD is painted. Never apply an old operation to that new state.
+  function stillDisplayed() {
+    const now = port.run()
+    if (!now) return !!canceled && canceled.id === lastId && lastStatus === 'canceled'
+    return now.id === lastId && now.status === lastStatus && requestKey(now) === lastRequest
   }
 
   async function submit(op: NonNullable<typeof pending>, task: () => Promise<boolean>, done?: () => void) {
@@ -70,6 +96,7 @@ export function createOnboardReplay(
   }
 
   function leave(v: RunResult, again: boolean) {
+    if (!stillDisplayed()) return
     const done = () => {
       canceled = undefined
       if (again) {
@@ -95,6 +122,7 @@ export function createOnboardReplay(
         p.dialog(t('Cancel run?', '取消运行？'),
           t('The run will stop and your original configuration will be restored.', '将结束当前运行并恢复原配置。'),
           close, () => {
+            if (!stillDisplayed()) return
             const { id, title, elapsedMs, step, total } = v
             void submit('cancel', () => port.cancel(), () => {
               canceled = { id, title, elapsedMs, step, total, status: 'canceled' }
@@ -117,7 +145,8 @@ export function createOnboardReplay(
     const live = port.run()
     if (live) canceled = undefined
     const v = live ?? canceled
-    if (lastId !== v?.id || lastStatus !== v?.status) {
+    const request = requestKey(live)
+    if (lastId !== v?.id || lastStatus !== v?.status || request !== lastRequest) {
       // An external seek can leave a result page or enter one without a device tap.
       if (lastId !== v?.id || !v || v.status === 'completed' || v.status === 'failed' || v.status === 'canceled') {
         selectSlide(0)
@@ -126,6 +155,8 @@ export function createOnboardReplay(
       if (dialog !== 'unavailable') dialog = undefined
       lastId = v?.id
       lastStatus = v?.status
+      if (lastRequest !== request) offset = limit = 0
+      lastRequest = request
     }
     if (!v && !pending) return
     const { p, finish } = draw(zh)
@@ -141,8 +172,9 @@ export function createOnboardReplay(
     } else {
       running(p, live, {
         slide: selectSlide,
-        toggle: () => port.toggle(),
+        toggle: () => { if (stillDisplayed()) port.toggle() },
         stop: () => {
+          if (!stillDisplayed()) return
           // An active run pauses before opening the confirmation. Dismissal leaves it paused.
           if (live.status === 'running') port.toggle()
           lastStatus = port.run()?.status
@@ -166,7 +198,9 @@ export function createOnboardReplay(
       if (visible.length) catalogue(p, visible, sort, n => { sort = n; offset = 0 }, select, recent)
       else empty()
     } else {
-      const { entry, check } = selected
+      const { entry, check, details: info } = selected
+      hasDetails = !!info
+      const strategy = selected.strategy ?? port.strategy?.() ?? 'verify'
       const nav = {
         back: () => {
           if (page === 'setup') {
@@ -182,15 +216,15 @@ export function createOnboardReplay(
           tab = next
           moveTo('detail')
         },
-        choose: (next: Strategy) => { strategy = next },
         start: () => {
           const current = port.detail(entry.id)
+          if (strategy !== (current?.strategy ?? port.strategy?.() ?? 'verify')) return
           if (!current || (strategy === 'verify' && !current.check.ready)) return
-          void submit('start', () => port.start(entry.id, strategy))
+          void submit('start', () => port.start(entry.id))
         },
       }
-      if (page === 'setup') setup(p, entry, check, nav, strategy)
-      else details(p, entry, check, nav, tab)
+      if (page === 'setup') setup(p, entry, check, nav, strategy, info)
+      else details(p, entry, check, nav, tab, info, strategy)
     }
     return finish()
   }
@@ -202,8 +236,8 @@ export function createOnboardReplay(
     get active() { return !!(pending || lastStatus) },
     key() {
       // Tick/step changes do not invalidate a finger already moving toward a fixed control.
-      if (pending || lastStatus) return [lastId, lastStatus, slide, summary, dialog, pending]
-      return [id, page, tab, sort, strategy, dialog, id ? undefined : rowIds]
+      if (pending || lastStatus) return [lastId, lastStatus, lastRequest, slide, summary, dialog, pending]
+      return [id, page, tab, sort, id && port.strategy?.(), hasDetails, dialog, id ? undefined : rowIds]
     },
     scroll(delta: number) {
       const previous = offset
@@ -211,7 +245,7 @@ export function createOnboardReplay(
       return previous !== offset
     },
     swipe(dx: number) {
-      if (pending || dialog || !Number.isFinite(dx) || !dx ||
+      if (pending || dialog || lastRequest || !Number.isFinite(dx) || !dx ||
         (lastStatus !== 'running' && lastStatus !== 'paused' && lastStatus !== 'waiting')) return
       selectSlide(slide + (dx < 0 ? 1 : -1))
       refresh()

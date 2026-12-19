@@ -1,4 +1,4 @@
-import { transferStrategy } from './semantics.ts'
+import { interventionKind } from './semantics.ts'
 import { recordedSpace } from './space.ts'
 import { timing } from '../motion/timing.ts'
 import { caption, type Segment, type MotionEvent } from '../timeline/clip.ts'
@@ -63,8 +63,7 @@ function compile({data,commands,title}:ReturnType<typeof readRecording>,layout:R
     let origin:Cue['timing']='state'
     let stroke:Cue['stroke']
     const undoMotion=motion.checkpoint(),undoModule=modules.checkpoint(command)
-    const pause = type === 'waitForResume' || type === 'pause' ||
-      (type==='moveLabware' && transferStrategy(params.strategy)?.pause===true)
+    const pause = interventionKind(command) !== undefined
     try {
       const mode=routeOf(type)
       const move = motion.decode(command, start)
