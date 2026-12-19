@@ -66,11 +66,11 @@ export function lastAt<T>(items:readonly T[], ms:number, key:(value:T)=>number) 
 
 // Use the same pixel arithmetic as the rail, including fractional widths
 // and dense groups sharing one timestamp. Skip directly to the next gap.
-function nextPixel(rows:readonly Entry[], lo:number, scale:number, pixel:number, gap:number) {
+function nextPixel(rows:readonly Entry[], lo:number, scale:number, pixel:number, gap:number, origin=0) {
   let hi=rows.length
   while (lo<hi) {
     const mid=(lo+hi)>>>1
-    if(rows[mid].at*scale-pixel<gap)lo=mid+1
+    if((rows[mid].at-origin)*scale-pixel<gap)lo=mid+1
     else hi=mid
   }
   return lo
@@ -235,28 +235,34 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
   // file. Density affects the overview only; every original entry is reachable.
   let lastWidth = -1
   let overview:{ticks:number[];markers:Marker[]} = {ticks:[],markers:[]}
-  let lastMarkers=true
-  function project(width:number, showMarkers=true) {
+  let lastMarkers=true,lastFrom=0,lastTo=duration
+  // Project only the requested interval. Locate its first event and flag by
+  // binary search, so zoom never has to scan the prefix of a long recording.
+  function project(width:number, showMarkers=true, from=0, to=duration) {
     const size = Math.max(1,Math.floor(width))
-    if (size === lastWidth && lastMarkers===showMarkers) return overview
+    if (size === lastWidth && lastMarkers===showMarkers && from===lastFrom && to===lastTo) return overview
+    lastFrom=from
+    lastTo=to
     lastWidth = size
     lastMarkers=showMarkers
     const points=view(showMarkers).events
     const flagged=showMarkers?flags:clean!.flags
     const ticks:number[] = []
     const markers:Marker[] = []
-    const scale = size / Math.max(1,duration)
-    let tick=nextPixel(commands,0,scale,0,4)
+    const scale = size / Math.max(.001,to-from)
+    let tick=nextPixel(commands,0,scale,0,4,from)
     while(tick<commands.length) {
-      const pixel=commands[tick].at*scale
+      const pixel=(commands[tick].at-from)*scale
       if(pixel>=size)break
       ticks.push(pixel)
-      tick=nextPixel(commands,tick+1,scale,pixel,4)
+      tick=nextPixel(commands,tick+1,scale,pixel,4,from)
     }
-    let start=0, flag=0
-    while(start<points.length) {
-      const fraction=points[start].at*scale/size
-      const end=nextPixel(points,start+1,scale,fraction*size,36)
+    let start=nextPixel(points,0,scale,0,0,from)
+    let flag=lastAt(flagged,start-1,value=>value)+1
+    const limit=lastAt(points,to,starts)+1
+    while(start<limit) {
+      const fraction=(points[start].at-from)*scale/size
+      const end=Math.min(limit,nextPixel(points,start+1,scale,fraction*size,36,from))
       let priority=points[start].priority
       while(flag<flagged.length && flagged[flag]<end) {
         const level=points[flagged[flag++]].priority

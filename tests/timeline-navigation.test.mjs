@@ -125,6 +125,17 @@ test('incremental search recalculates after edits, numbered queries and group or
   assert.equal(browser.rows.length,11)
 })
 
+test('zoomed rails include both boundaries, exclude the prefix and preserve absolute timestamps',()=>{
+  const movie=example(5000),nav=navigationIndex(movie)
+  const from=nav.events[337].at,to=nav.events[402].at
+  const overview=nav.project(346,true,from,to)
+  assert.equal(overview.markers[0].fraction,0)
+  assert.deepEqual(overview.markers.flatMap(m=>m.entries),nav.events.filter(e=>e.at>=from && e.at<=to))
+  assert.ok(overview.ticks.every(x=>x>=4 && x<346))
+  assert.notEqual(nav.project(346,true),overview)
+  assert.deepEqual(nav.project(346,true,from,to),overview)
+})
+
 test('dense marker and tick projection matches a linear scan at pixel and timestamp boundaries',()=>{
   const movie=example(2700)
   const problem={code:'missing',subject:'test',detail:'无',detailEn:'None',evidence:'inferred'}
