@@ -1,3 +1,4 @@
+import { transferStrategy } from './semantics.ts'
 import type { PointMm } from '../geometry/shape.ts'
 import { describeWare, type WareGeometry } from '../geometry/ware.ts'
 import { resolvePlacement, type Mount } from '../runtime/placement.ts'
@@ -187,7 +188,7 @@ export function buildLayout(commands:readonly AnalysisCommand[],analysis:Data):R
     }
     if (type==='flexStacker/retrieve' || type==='flexStacker/store' ||
         type==='unsafe/flexStacker/manualRetrieve') rememberCarrier(p.moduleId,r)
-    if (p.strategy==='usingGripper' || p.mount==='extension' || p.axes?.includes?.('extensionJaw') ||
+    if (transferStrategy(p.strategy)?.via==='gripper' || p.mount==='extension' || p.axes?.includes?.('extensionJaw') ||
       /GripperJaw|^absorbanceReader\/(?:openLid|closeLid)/.test(type)) put('extension','grip')
     note(p.addressableAreaName)
     note(address(p.newLocation))

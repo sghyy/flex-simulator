@@ -1,5 +1,5 @@
 import { Devices } from '../runtime/devices.ts'
-import { spatialSnapshot } from '../runtime/space.ts'
+import { spaceIndex, spatialSnapshot } from '../runtime/space.ts'
 import type { ReplayLayout } from './layout.ts'
 import type { ScenePose } from '../motion/actions.ts'
 
@@ -17,6 +17,10 @@ export function recordedSpace(layout:ReplayLayout, motion:{sample:(ms:number)=>S
     if(obj)aliases.set(obj.id,id)
   }
   const parts=new Map(hardware.all.map(d=>[aliases.get(d.id)??d.id,d.part]))
+  const index=spaceIndex([...parts.keys(),...layout.wares.keys()],id=>{
+    const geometry=layout.wares.get(id)
+    return {part:geometry?.part??parts.get(id),geometry}
+  })
   const hardwareId=(mount:string)=>{
     const item=hardware.at(mount)
     return item && (aliases.get(item.id)??item.id)
@@ -26,10 +30,7 @@ export function recordedSpace(layout:ReplayLayout, motion:{sample:(ms:number)=>S
     return hardware.snapshot(frame.pose,aliases,frame.objects)
   }
   function spaceAt(ms:number){
-    return spatialSnapshot(instances(ms),id=>{
-      const geometry=layout.wares.get(id)
-      return {part:geometry?.part??parts.get(id),geometry}
-    })
+    return spatialSnapshot(instances(ms),index)
   }
   return {instances,spaceAt,hardwareId}
 }

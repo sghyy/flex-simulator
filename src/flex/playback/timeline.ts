@@ -1,3 +1,4 @@
+import { transferStrategy } from './semantics.ts'
 import { recordedSpace } from './space.ts'
 import { timing } from '../motion/timing.ts'
 import { caption, type Segment, type MotionEvent } from '../timeline/clip.ts'
@@ -63,7 +64,7 @@ function compile({data,commands,title}:ReturnType<typeof readRecording>,layout:R
     let stroke:Cue['stroke']
     const undoMotion=motion.checkpoint(),undoModule=modules.checkpoint(command)
     const pause = type === 'waitForResume' || type === 'pause' ||
-      (type==='moveLabware' && params.strategy==='manualMoveWithPause')
+      (type==='moveLabware' && transferStrategy(params.strategy)?.pause===true)
     try {
       const mode=routeOf(type)
       const move = motion.decode(command, start)

@@ -1,3 +1,4 @@
+import { replayQuery, type ReplayQuery } from './query.ts'
 import { t } from '../../i18n.ts'
 import { makeRecording, type Recording } from './timeline.ts'
 import { fileControls, readJSON, saveReport } from './fileControls.ts'
@@ -20,6 +21,7 @@ type Host = StageHost & {
 type Preview = {
   report?: ReplayReport
   movie: Recording
+  query:ReplayQuery
   clock: PlaybackClock
   browser: ReturnType<typeof timelineBrowser>
   apply(ms: number): void
@@ -103,7 +105,7 @@ export function filePlayback(host: Host) {
       const movie=makeRecording(await readJSON(file),file.name)
       const clock=new PlaybackClock(movie),browser=timelineBrowser(movie)
       const projection=await stage.mount(movie)
-      preview={movie,clock,browser,...projection}
+      preview={movie,clock,browser,...projection,query:replayQuery(movie,()=>clock.time,browser.index)}
       readout(preview)
       host.redraw()
       inputs.ready(movie.title)
@@ -120,13 +122,14 @@ export function filePlayback(host: Host) {
     }
   }
 
-  function readout({movie, clock}: Preview) {
+  function readout({query, clock}: Preview) {
+    const action=query.getCurrentAction()
     machine.screen.showReplay({
-      title: movie.title,
-      step: (clock.index + 1) + ' / ' + movie.count,
-      action: clock.cue.command.commandType,
-      percent: Math.floor(clock.time / movie.duration * 100),
-      stopped: !!(clock.cue.issue || error),
+      title: query.title,
+      step: action.step + ' / ' + query.totalSteps,
+      action: action.kind,
+      percent: Math.floor(clock.time / query.durationMs * 100),
+      stopped: !!(action.issue || error),
     })
   }
 
@@ -262,6 +265,7 @@ export function filePlayback(host: Host) {
     get active() { return !!preview || loading || stage.occupied },
     get loading() { return loading },
     get error() { return error },
+    get query(){return preview?.query},
     get current() { return preview },
     get report() {return reporting?preview?.report:undefined},
     refreshDisplay(){if(preview && !loading){paint();host.repaint()}},

@@ -1,6 +1,6 @@
 import { Vector3, type Object3D } from 'three'
 import type { FilePlayback } from '../flex/playback/player.ts'
-import type { Cue } from '../flex/playback/timeline.ts'
+import { inspectorSubjects as subjects } from '../flex/playback/semantics.ts'
 import type { PlaybackMachine } from '../flex/playback/viewTypes.ts'
 import type { Entry } from '../flex/timeline/navigation.ts'
 import { inspectionHelpers } from './inspectionHelpers.ts'
@@ -22,14 +22,6 @@ function sample() {
     { commandType:'thermocycler/closeLid', params:{moduleId} },
   ].map((c,i)=>({id:'visual-'+i,status:'succeeded',...c}))
   return new File([JSON.stringify({commands,metadata:{protocolName:'开发预览 · 盖体与轨道灯'}})],'visual.json')
-}
-
-function subjects({ command: { commandType:type, params:p, result:r } }: Cue) {
-  const ids = [p.labwareId,r.labwareId,p.moduleId,r.moduleId,p.pipetteId,r.pipetteId,
-    p.location?.moduleId,p.newLocation?.moduleId].filter((id):id is string=>typeof id==='string')
-  if (p.strategy==='usingGripper' || type.includes('GripperJaw')) ids.push('夹爪')
-  if (!ids.length) ids.push(/^set(RailLights|StatusBar)/.test(type) ? '灯光' : '主机')
-  return ids
 }
 
 const template = `

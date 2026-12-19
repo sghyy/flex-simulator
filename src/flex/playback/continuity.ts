@@ -1,3 +1,4 @@
+import { transferStrategy } from './semantics.ts'
 import { t } from '../../i18n.ts'
 import { labels } from '../runtime/assembly.ts'
 import type { Branches, Placement } from '../runtime/instances.ts'
@@ -28,7 +29,7 @@ export function structuralIssue(c: AnalysisCommand, raw:unknown, declared:Set<st
   }
   if(type==='moveLabware'){
     if(!isId(p.labwareId))return t('缺少转移对象','Missing transfer identity')
-    if(!['usingGripper','manualMoveWithPause','manualMoveWithoutPause'].includes(p.strategy))
+    if(!transferStrategy(p.strategy))
       return t('转移方式缺失或未知','Missing or unknown transfer strategy')
     const loc=p.newLocation
     if(!isId(loc)&&(!isObject(loc)||['moduleId','labwareId','slotName','addressableAreaName']

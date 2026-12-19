@@ -31,6 +31,32 @@ test('static inspection returns immutable snapshots in robot coordinates for eac
     assert.throws(()=>world.ids().push('intruder'))
   }
 })
+test('static well and grip references survive detaching the original assembly',()=>{
+  const scene=new SceneController(change({},{kind:'preset',name:'optics'}))
+  const {id}=scene.devices.all.find(d=>d.part==='corning_384_wellplate_112ul_flat')
+  const snapshot=scene.space()
+  const [x,y,z]=snapshot.getWorldPose(id)
+  scene.devices.reconcile({})
+  assert.equal(scene.space().getWell(id,'A1'),undefined)
+  assert.deepEqual(snapshot.getWell(id,'A1').bottom,[x+12.12,y+76.48,z+2.79])
+  assert.deepEqual(snapshot.getAnchor(id,'grip'),[x+63.88,y+42.735,z+12.4])
+  assert.deepEqual(snapshot.getBounds(id).max,[x+127.76,y+85.47,z+14.22])
+})
+test('recorded geometry is independent of input edits even before the first well query',()=>{
+  const input=structuredClone({commands:[plate]})
+  const movie=makeRecording(input)
+  const retained=movie.spaceAt(0)
+  const [x,y,z]=retained.getWorldPose('x')
+  const wells=input.commands[0].result.definition.wells
+  wells.A1.x=444
+  wells.A1.depth=1
+  wells.B2=wells.A1
+  for(const world of [retained,movie.spaceAt(0)]){
+    assert.deepEqual(world.getWell('x','A1'),{name:'A1',bottom:[x+18,y+30,z+2],top:[x+18,y+30,z+12],depth:10})
+    assert.equal(world.getWell('x','B2'),undefined)
+    assert.throws(()=>{ world.getWell('x','A1').bottom[0]=0 })
+  }
+})
 test('spatial queries respect arrival, descendants, handoff, hidden state and rewind without exposing geometry',()=>{
   const movie=makeRecording({commands:[step('waitForResume'),plate,step('loadLid',{location:{labwareId:'x'},loadName:'cover'},
     {labwareId:'lid',definition:{dimensions}}),move({slotName:'B2'}),move('offDeck'),move({slotName:'C2'})]})
@@ -51,6 +77,10 @@ test('spatial queries respect arrival, descendants, handoff, hidden state and re
   const hidden=movie.spaceAt(movie.cues[5].start)
   assert.equal(hidden.getInstance('x').offDeck,true)
   assert.equal(hidden.getWell('x','A1'),undefined)
+  assert.equal(hidden.getAnchor('x','grip'),undefined)
+  assert.equal(hidden.getBounds('x'),undefined)
+  assert.equal(hidden.getBounds('lid'),undefined)
+  assert.equal(hidden.getParent('lid'),'x')
   assert.equal(hidden.getWorldPose('lid'),undefined)
   assert.equal(movie.spaceAt(movie.duration).getParent('x'),'C2')
   assert.deepEqual(first.getWorldPose('x'),movie.spaceAt(time).getWorldPose('x'))

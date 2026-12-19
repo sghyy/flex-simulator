@@ -1,3 +1,4 @@
+import {replayQuery} from '../src/flex/playback/query.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { timelineBrowser } from '../src/flex/timeline/navigation.ts'
@@ -17,7 +18,7 @@ function fixture() {
     command:{commandType:'test',id:'id-'+i,index:i,params:{},result:{}},
   }))
   cues[1].events=[annotation('sample-a','recorded'),annotation('sample-b','inferred')]
-  return {title:'Fixture',duration:900,count:cues.length,cues,layout:{approximated:[]},modules:{summary:()=>''}}
+  return {title:'Fixture',duration:900,count:cues.length,cues,layout:{approximated:[],wares:new Map()},modules:{summary:()=>''}}
 }
 
 test('a difference groups at its exact phase, preserves other markers and leaves the clock running',()=>{
@@ -76,7 +77,7 @@ function controls(width,height) {
   const movie=fixture()
   const clock=new PlaybackClock(movie),browser=timelineBrowser(movie)
   const player={
-    current:{clock,browser,movie},
+    current:{query:replayQuery(movie,()=>clock.time,browser.index),clock,browser,movie},
     browse(lane,group) { if (lane) browser.show(lane,clock.time,group); else browser.close() },
     jump(at,dismiss) { clock.pause(); clock.seek(at); if (dismiss) browser.close() },
     scroll(n) { browser.scroll(n) },

@@ -274,14 +274,14 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     if(!player.loading)btn(t('退出回放','Exit replay'),t('退出','Exit'),w/2-38,h/2+44,76,()=>void player.close())
     return
   }
-  const {clock,movie,browser}=active
+  const {clock,query,browser}=active
   const controls=prefs?.graphics.platform.panel
   const general=prefs?.getSettings().general
   if(general)browser.setMarkers(general.replayDiagnostics && general.replayMarkers)
-  const { command,issue,pause }=clock.cue
+  const {issue,pause,handoff,startMs,conditional,timing,stroke}=query.getCurrentAction()
   const warning=player.error||issue
   const english=locale()==='en-US'
-  const ext=movie.layout.approximated.length
+  const ext=query.approximated
   const badge=ext?t('简模 × ','Approx. × ')+ext:''
   const badgeWidth=badge?(english?82:68):0
   const railWidth=Math.min(w-24,746)
@@ -292,7 +292,7 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const fullList=shortReport || (browser.open&&h<(warning?430:380))
   if (!fullList) {
     const tx=controls?141:83
-    const titleW=Math.min(w-132,Math.max(tx+95,Math.min(438,movie.title.length*10+tx+35+badgeWidth)),s.environment==='show'?w-(small?210:342):w)
+    const titleW=Math.min(w-132,Math.max(tx+95,Math.min(438,query.title.length*10+tx+35+badgeWidth)),s.environment==='show'?w-(small?210:342):w)
     surfaceBox(14,14,titleW,42,14,true)
     btn(t('回放报告','Replay report'),t('报告','Report'),17,17,56,()=>player.showReport(!player.report),!!player.report)
     if(controls)btn(t('回放与观察','Replay options'),t('观察','View'),77,17,54,()=>{
@@ -305,7 +305,7 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     },browser.optionsOpen)
     const showBadge=badge && titleW>badgeWidth+tx+35
     const titleWidth=titleW-tx+1-(showBadge?badgeWidth:0)
-    if(titleWidth>18)text(cut(movie.title,titleWidth,13),tx,35,13,white,600,'left',titleWidth)
+    if(titleWidth>18)text(cut(query.title,titleWidth,13),tx,35,13,white,600,'left',titleWidth)
     if (showBadge) {
       box(titleW+5-badgeWidth,23,badgeWidth,24,8,'#294359')
       text(badge,titleW+5-badgeWidth/2,35,11,dim,600,'center',badgeWidth-10)
@@ -326,17 +326,16 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const top=y-offset
   surfaceBox(x,top,railWidth,102+offset,17,true)
   const end=clock.ended
-  const handoff=clock.cue.events?.find(e=>e.kind==='manual')
-  const waiting=pause&&!clock.playing&&!end&&clock.time===clock.cue.start
+  const waiting=pause&&!clock.playing&&!end&&clock.time===startMs
   const status=warning?t('已停止','Stopped'):end?t('已结束','End'):waiting?t('等待继续','Waiting'):clock.playing?t('播放中','Playing'):t('已暂停','Paused')
   const row=browser.index.commands[clock.index]
   const label=english?(handoff??row).en:(handoff??row).label
-  const count=(clock.index+1)+' / '+movie.count
+  const count=(clock.index+1)+' / '+query.totalSteps
   const tWidth=small?91:124
   text(status,x+15,top+21,12,warning?'#ffb986':aqua,650,'left',57)
   text(cut(count+'   '+label,railWidth-96-tWidth,13),x+79,top+21,13,white,600,'left',railWidth-96-tWidth)
-  const fine=movie.duration<10000
-  text(time(clock.time,fine)+' / '+time(movie.duration,fine),x+railWidth-16,top+21,12,dim,550,'right',tWidth)
+  const fine=query.durationMs<10000
+  text(time(clock.time,fine)+' / '+time(query.durationMs,fine),x+railWidth-16,top+21,12,dim,550,'right',tWidth)
   const sx=x+17, sw=railWidth-34, sy=y+46
   box(sx,sy-2,sw,4,2,'#42596b')
   const fill=sw*clock.time/clock.duration
@@ -371,16 +370,14 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const playTitle=clock.playing?t('暂停回放','Pause replay'):end?t('重新播放','Replay'):waiting&&handoff?t('继续人工移交','Continue handoff'):t('播放','Play')
   btn(playTitle,clock.playing?'Ⅱ':end?'↻':'▶',position+bw+5,at,bw+6,player.toggle,true)
   btn(t('下一步','Next step'),'▶|',position+2*bw+16,at,bw,()=>player.step(1))
-  const part=browser.index.active(clock.time)
-  const timing=clock.cue.timing
+  const part=query.getCurrentPhase()
   const info=timing==='endpoint' ? t('按终点示意','Endpoint only') :
-    command.params.skipIfMountPositionOk ? t('条件归位 · 保留姿态','Conditional · pose held') :
-    movie.modules.summary(clock.time,english) || (part?(english?part.en:part.label):
+    conditional ? t('条件归位 · 保留姿态','Conditional · pose held') :
+    query.moduleSummary(english) || (part?(english?part.en:part.label):
       timing==='recorded'?t('记录时长','Recorded'):
       timing==='state'?t('状态变化','State only'):t('视觉时长','Visual timing'))
   const actionWidth=small?62:86
   const infoWidth=railWidth-3*bw-actionWidth-120
-  const stroke=clock.cue.stroke
   const infoX=x+3*bw+38
   if(stroke && clock.time>=stroke.start && clock.time<=stroke.end && stroke.end>stroke.start) {
     const fraction=(clock.time-stroke.start)/(stroke.end-stroke.start)

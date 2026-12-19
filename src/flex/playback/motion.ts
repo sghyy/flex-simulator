@@ -1,3 +1,4 @@
+import { transferStrategy } from './semantics.ts'
 import { createActions, type Transfer, type WellTarget } from '../motion/actions.ts'
 import { t } from '../../i18n.ts'
 import { checkReferences, checkDestination } from './continuity.ts'
@@ -29,10 +30,8 @@ function pointMm(value:unknown){
 
 function transferTarget(layout:ReplayLayout,c:AnalysisCommand):Transfer {
   const {params:p,result}=c
-  let via:Transfer['via']
-  if(p.strategy==='usingGripper')via='gripper'
-  else if(p.strategy==='manualMoveWithPause'||p.strategy==='manualMoveWithoutPause')via='manual'
-  else throw Error(t('缺少或未知转移策略','Missing or unknown transfer strategy')+' · '+p.labwareId+' · strategy')
+  const via=transferStrategy(p.strategy)?.via
+  if(!via)throw Error(t('缺少或未知转移策略','Missing or unknown transfer strategy')+' · '+p.labwareId+' · strategy')
   return {
     id:p.labwareId,via,mount:decodeMount(layout,p.newLocation),offsetId:result.offsetId,
     pickUpMm:p.pickUpOffset==null?undefined:pointMm(p.pickUpOffset),

@@ -1,3 +1,4 @@
+import {replayQuery} from '../src/flex/playback/query.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {makeRecording} from '../src/flex/playback/timeline.ts'
@@ -54,7 +55,7 @@ for(const [width,height] of [[1440,900],[390,844],[844,390],[640,320],[320,568]]
     setLocale('zh-CN')
     const buttons=[]
     const clock=new PlaybackClock(movie)
-    const player={current:{movie,clock,browser:{index,open:false}},report,
+    const player={current:{query:replayQuery(movie,()=>clock.time,index),movie,clock,browser:{index,open:false}},report,
       jump:at=>clock.seek(at)}
     playbackOverlay(player,{environment:'show',index:0},{},width,height,{
       surfaceBox(){},box(){},text(){},add(title,x,y,w,h,act){buttons.push({title,x,y,w,h,act})}

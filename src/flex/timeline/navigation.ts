@@ -1,3 +1,4 @@
+import { commandMessage, commandTerms } from '../playback/semantics.ts'
 import type { Cue } from '../playback/cue.ts'
 import { routeOf } from '../playback/catalogue.ts'
 import type { Difference } from './clip.ts'
@@ -81,7 +82,7 @@ const inStepOrder=(rows:readonly Entry[])=>rows.every((r,i)=>i===0 || rows[i-1].
 function indexCue(cue:Cue, source:number): Entry {
   const type = cue.command.commandType
   const name = Object.hasOwn(names,type) ? names[type] : type
-  const message = cue.command.params.message
+  const message = commandMessage(cue.command)
   const detail = typeof message === 'string' && message ? ' · '+message : ''
   const manual=cue.events?.find(e=>e.kind==='manual')
   return {
@@ -142,10 +143,8 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
   let previous: {rows:readonly Entry[];query:string;result:readonly Entry[]}|undefined
   function commandText(i:number) {
     const row=commands[i], cue=cues[i]
-    const {id,key,params:p,result:r}=cue.command
     let text=row.kind+' '+row.label
-    for(const s of [id,key,p.moduleId,p.labwareId,p.pipetteId,p.wellName,p.loadName,
-      p.location?.slotName,p.newLocation?.slotName,p.liquidId,r.moduleId,r.pipetteId,r.labwareId,cue.issue]){
+    for(const s of commandTerms(cue)){
       if(typeof s==='string')text+=' '+s
     }
     return text.toLowerCase()

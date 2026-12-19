@@ -1,3 +1,4 @@
+import {replayQuery} from '../src/flex/playback/query.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createPreferences } from '../src/settings.ts'
@@ -46,7 +47,7 @@ function movieFixture(){
   cues[1].stroke={start:1200,end:1800,estimated:true}
   cues[1].segments=[{kind:'demo',label:'动作段',en:'Example segment',start:1200,end:1800}]
   cues[2].events.push(event('diagnostic',2000,'carry.placement','error'))
-  return {title:'Preview',count:4,duration:4000,cues,layout:{approximated:[]},modules:{summary:()=>''}}
+  return {title:'Preview',count:4,duration:4000,cues,layout:{approximated:[],wares:new Map()},modules:{summary:()=>''}}
 }
 test('masking does not erase timing boundaries, pauses, failures or report evidence',()=>{
   const movie=movieFixture(), snapshot=structuredClone(movie.cues)
@@ -99,7 +100,7 @@ for(const [width,height] of [[1440,900],[390,844],[844,390],[640,320]]) {
     const movie=movieFixture(), clock=new PlaybackClock(movie), browser=timelineBrowser(movie)
     clock.seek(1500)
     const player={
-      current:{movie,clock,browser},
+      current:{query:replayQuery(movie,()=>clock.time,browser.index),movie,clock,browser},
       browse(lane,group){if(lane)browser.show(lane,clock.time,group);else browser.close()},
       refreshDisplay(){}, scroll(n){browser.scroll(n)},
     }
