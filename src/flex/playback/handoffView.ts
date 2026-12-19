@@ -1,10 +1,12 @@
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, type Material } from 'three'
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three'
+import { createSurfaceLayers, type SurfaceLayers } from '../visual/surfaceLayers.ts'
 import type { Handoff } from '../motion/handoff.ts'
 import type { ReplayLayout } from './layout.ts'
 import type { Placement } from '../runtime/instances.ts'
 
 /** UI corners belong to the scene, never to the moving object's branch. */
-export function handoffProjection(root:Group,layout:ReplayLayout){
+export function handoffProjection(root:Group,layout:ReplayLayout,shared?:SurfaceLayers){
+  const layers=shared??createSurfaceLayers()
   const beam=new BoxGeometry(1,1,1)
   function reticle(name:string,color:number){
     const group=new Group()
@@ -30,8 +32,6 @@ export function handoffProjection(root:Group,layout:ReplayLayout){
     return {show,clear:()=>group.removeFromParent(),dispose:()=>ink.dispose()}
   }
   const source=reticle('handoff-source',0x61beff),target=reticle('handoff-target',0x44ffd1)
-  const originals=new Map<Mesh,{material:Material|Material[];cast:boolean}>()
-  const copies=new Map<Material,Material>()
   let owner:Group|undefined,oldY=0,visible=true
   function clear(){
     if(!owner)return
@@ -40,13 +40,10 @@ export function handoffProjection(root:Group,layout:ReplayLayout){
     owner=undefined
     source.clear()
     target.clear()
-    for(const [mesh,saved] of originals){
-      mesh.material=saved.material
-      mesh.castShadow=saved.cast
-    }
-    originals.clear()
+    layers.fade()
   }
   function apply(h:Handoff,node:Group){
+    clear()
     owner=node
     oldY=node.position.y
     visible=node.visible
@@ -55,30 +52,11 @@ export function handoffProjection(root:Group,layout:ReplayLayout){
     if(!visible)return
     node.position.y+=h.lift/1000
     if(h.opacity===0){node.visible=false;return}
-    if(h.opacity===1)return
-    function fade(material:Material){
-      let copy=copies.get(material)
-      if(!copy){
-        copy=material.clone()
-        copy.transparent=true
-        copy.depthWrite=false
-        copies.set(material,copy)
-      }
-      copy.opacity=material.opacity*h.opacity
-      return copy
-    }
-    node.traverseVisible(mesh=>{
-      if(!(mesh instanceof Mesh))return
-      const material=mesh.material
-      originals.set(mesh,{material,cast:mesh.castShadow})
-      mesh.material=Array.isArray(material)?material.map(fade):fade(material)
-      mesh.castShadow=false
-    })
+    layers.fade(node,h.opacity)
   }
   return {apply,clear,dispose(){
     clear()
-    for(const mat of copies.values())mat.dispose()
-    copies.clear()
+    if(!shared)layers.dispose()
     beam.dispose()
     source.dispose()
     target.dispose()

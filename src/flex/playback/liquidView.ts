@@ -1,4 +1,5 @@
-import { DataTexture, Group, LinearFilter, Material, Mesh, Sprite, SpriteMaterial } from 'three'
+import { DataTexture, Group, LinearFilter, Sprite, SpriteMaterial } from 'three'
+import type { SurfaceLayers } from '../visual/surfaceLayers.ts'
 import { createLiquidBatch } from '../geometry/liquidBatch.ts'
 import { liquidHeight } from '../geometry/liquid.ts'
 import { tipBore, type TipBore } from '../geometry/tipBore.ts'
@@ -13,49 +14,6 @@ import type { PlaybackMachine } from './viewTypes.ts'
 type Batch=ReturnType<typeof createLiquidBatch>
 const sides:Side[]=['left','right']
 const amber='#ffb433', red='#ff3929'
-
-// Inspect only the current shells. Never mutate shared GLB materials.
-// Cache one translucent clone per source, and restore references on every
-// scope change, including a direct seek out of a partially drawn command.
-function inspection() {
-  const copies=new Map<Material,Material>()
-  const changed=new Map<Mesh,{material:Mesh['material'];cast:boolean;order:number}>()
-  let previous:Group[]=[]
-  function fade(mat:Material){
-    let copy=copies.get(mat)
-    if(!copy){
-      copy=mat.clone()
-      copy.transparent=true
-      copy.depthWrite=false
-      copy.opacity=Math.min(.20,mat.opacity*.42)
-      copies.set(mat,copy)
-    }
-    return copy
-  }
-  function show(groups:Group[]){
-    if(groups.length===previous.length && groups.every((g,i)=>g===previous[i]))return
-    for(const [mesh,old] of changed){
-      mesh.material=old.material
-      mesh.castShadow=old.cast
-      mesh.renderOrder=old.order
-    }
-    changed.clear()
-    previous=groups
-    function visit(group:Group){
-      group.traverse(o=>{
-        if(!(o instanceof Mesh) || o.userData.replayLiquid || changed.has(o))return
-        for(let p=o.parent;p && p!==group;p=p.parent)if(p.userData.instance)return
-        if(o.name.startsWith('replay-tip-') && o.name!=='replay-tip-normal')return
-        changed.set(o,{material:o.material,cast:o.castShadow,order:o.renderOrder})
-        o.material=Array.isArray(o.material)?o.material.map(fade):fade(o.material)
-        o.castShadow=false
-        o.renderOrder=1
-      })
-    }
-    groups.forEach(visit)
-  }
-  return {show,dispose(){show([]);for(const mat of copies.values())mat.dispose();copies.clear()}}
-}
 
 // One depth-tested warning glyph per action, even on a 96-channel array.
 // Keeping this separate from the liquid tint preserves user-defined reds.
@@ -149,13 +107,12 @@ function drawTips(batch:Batch,group:TipGroup,bore:TipBore,fluids:LiquidSample['t
 
 /** Each vessel and attached tip set owns its local batch. Parent transforms
  * and visibility already carry the correct state for this absolute frame. */
-export function createLiquidView(machine:PlaybackMachine,layout:ReplayLayout) {
+export function createLiquidView(machine:PlaybackMachine,layout:ReplayLayout,surfaces:SurfaceLayers) {
   const plates=new Map<string,{batch:Batch;prev?:ReadonlyMap<string,Mixture>}>()
   const streams=new Map<Side,Batch>()
   const rendered=new Map<Side,{matches:TipGroup['matches'];contents:LiquidSample['tips'][Side];diagnostics:boolean}>()
   const noAlerts=new Map<string,string>()
   const bores=new Map<string,TipBore>()
-  const lens=inspection()
   const badge=warningIcon()
   const owner=(ware:ReplayWare)=>machine.installed.get(ware.instance)
   for(const [id,ware] of layout.wares){
@@ -174,7 +131,7 @@ export function createLiquidView(machine:PlaybackMachine,layout:ReplayLayout) {
     const fade:Group[]=[]
     if(inspect && vessel)fade.push(vessel)
     if(inspect && group)fade.push(group)
-    lens.show(fade)
+    surfaces.inspect(fade)
     for(const [id,row] of plates)if(!sample.wells.has(id)){
       row.batch.mesh.visible=false
       row.prev=undefined
@@ -250,7 +207,7 @@ export function createLiquidView(machine:PlaybackMachine,layout:ReplayLayout) {
   return {
     apply,
     dispose(){
-      lens.dispose()
+      surfaces.inspect([])
       badge.dispose()
       for(const {batch} of plates.values())batch.dispose()
       for(const batch of streams.values())batch.dispose()

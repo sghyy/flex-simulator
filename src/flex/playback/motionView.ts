@@ -4,6 +4,7 @@ import registration from '../../../data/visual/registration.json' with { type: '
 import hw from '../data/hardware.ts'
 import { createGantry } from '../visual/gantry.ts'
 import { projectJoint } from '../visual/jointProjection.ts'
+import { createSurfaceLayers, type SurfaceLayers } from '../visual/surfaceLayers.ts'
 import type { PlaybackMachine } from './viewTypes.ts'
 import type { ReplayLayout } from './layout.ts'
 import { carryProjection } from './carryPreview.ts'
@@ -17,7 +18,7 @@ type Track=ReturnType<typeof createMotionTrack>
 const sides: Side[]=['left','right']
 const hidden=new Matrix4().makeScale(0,0,0)
 
-function rackProjection(source:Group) {
+function rackProjection(source:Group,layers:SurfaceLayers) {
   // Share the GLB geometry and materials. Preserve every original instance
   // matrix so that a seek before a pickup restores precisely the same rack.
   const batches=source.children.filter((m):m is InstancedMesh => m instanceof InstancedMesh && m.name.startsWith('tips.'))
@@ -43,7 +44,7 @@ function rackProjection(source:Group) {
       const items=tips.matches.filter(m=>diagnostics ? m.appearance===appearance : appearance==='normal' && !!m.entity)
       if(!items.length)continue
       for(const {mesh,matrices} of batches) {
-        const material=appearance==='normal'?mesh.material:appearance==='extra'?yellow:red
+        const material=appearance==='normal'?layers.original(mesh):appearance==='extra'?yellow:red
         const copy=new InstancedMesh(mesh.geometry,material,items.length)
         copy.name='replay-tip-'+appearance
         copy.layers.mask=mesh.layers.mask
@@ -66,7 +67,7 @@ function rackProjection(source:Group) {
   return {update,mount}
 }
 
-function tipProjection(machine:PlaybackMachine,layout:ReplayLayout) {
+function tipProjection(machine:PlaybackMachine,layout:ReplayLayout,layers:SurfaceLayers) {
   const red=new MeshBasicMaterial({color:0xff3944,transparent:true,opacity:0.56,depthWrite:false,toneMapped:false})
   const yellow=new MeshBasicMaterial({color:0xffb51b,toneMapped:false})
   const racks=new Map<string,ReturnType<typeof rackProjection>>()
@@ -74,7 +75,7 @@ function tipProjection(machine:PlaybackMachine,layout:ReplayLayout) {
   for(const [id,ware] of layout.wares) {
     const node=machine.installed.get(ware.instance)
     if(node?.children.some(child=>child instanceof InstancedMesh && child.name.startsWith('tips.')))
-      racks.set(id,rackProjection(node))
+      racks.set(id,rackProjection(node,layers))
   }
   const active=sides.map(side=>{
     const owner=machine.installed.get(layout.assembly[side]?.id??'')
@@ -118,10 +119,33 @@ export function createMotionView(machine:PlaybackMachine,layout:ReplayLayout,tra
   const {root,installed}=machine
   const bySlot=(slot?:string)=>slot?installed.get(layout.assembly[slot]?.id??''):undefined
   const gripper=bySlot('extension')
-  const tips=tipProjection(machine,layout)
+  const instances=new Set(installed.values())
+  const layers=createSurfaceLayers(instances)
+  const equipment=new Map<string,Group>()
+  // Controls without a recorded ID (e.g. the gripper) use their hardware
+  // identity. The model pool's private ware keys are not queryable aliases.
+  const models=new Set(Array.from(layout.wares.values(),w=>w.instance))
+  for(const item of Object.values(layout.assembly)){
+    if(!item || models.has(item.id))continue
+    const node=installed.get(item.id)
+    if(node)equipment.set(item.id,node)
+  }
+  if(gripper)equipment.set('extension',gripper)
+  for(const [id,slot] of layout.pipettes??[]){
+    const node=bySlot(slot)
+    if(node)equipment.set(id,node)
+  }
+  const tips=tipProjection(machine,layout,layers)
   const lids=new Map<string,{node:Group['children'][number];rest:Group['position']}>()
   for(const [id,slot] of layout.modules) {
-    const node=bySlot(slot)?.getObjectByName(registration.reader.lid)
+    const module=bySlot(slot)
+    if(!module)continue
+    // A combined carrier shares a deck cutout with its removable magnetic
+    // block. Keep the two file IDs independently selectable on that cutout.
+    const block=layout.moduleParts?.get(id)==='magnetic' && module.getObjectByName('mod-magnetic')
+    if(block instanceof Group)instances.add(block)
+    equipment.set(id,block instanceof Group?block:module)
+    const node=module.getObjectByName(registration.reader.lid)
     if(node)lids.set(id,{node,rest:node.position.clone()})
   }
   const nodes=new Map<string,{node:Group;parent:Group;position:Group['position'];visible:boolean}>()
@@ -130,9 +154,21 @@ export function createMotionView(machine:PlaybackMachine,layout:ReplayLayout,tra
     if(!node?.parent)throw Error('Missing playback mesh '+ware.name)
     nodes.set(id,{node,parent:node.parent as Group,position:node.position.clone(),visible:node.visible})
   }
-  const preview=carryProjection(root,nodes)
-  const handoff=handoffProjection(root,layout)
-  const liquid=liquidAt && createLiquidView(machine,layout)
+  const preview=carryProjection(root,nodes,layers)
+  const handoff=handoffProjection(root,layout,layers)
+  const liquid=liquidAt && createLiquidView(machine,layout,layers)
+  let disposed=false
+  /** File IDs stay stable across reparenting and seeks. Never select children
+   * merely because they happen to rest on the selected parent at this frame. */
+  function resolve(id:string) {
+    if(!disposed)return nodes.get(id)?.node??equipment.get(id)
+  }
+  function highlight(id?:string) {
+    if(disposed)return false
+    const group=id===undefined?undefined:resolve(id)
+    layers.highlight(group)
+    return group!==undefined
+  }
 
   function apply(ms:number,diagnostics=true,inspect=false) {
     handoff.clear()
@@ -181,9 +217,12 @@ export function createMotionView(machine:PlaybackMachine,layout:ReplayLayout,tra
     if(frame.handoff)handoff.apply(frame.handoff,nodes.get(frame.handoff.id)!.node)
   }
   function dispose() {
+    if(disposed)return
+    disposed=true
     handoff.dispose()
     preview()
     liquid?.dispose()
+    layers.dispose()
     tips.apply()
     rig.reset()
     for(const {node,rest} of lids.values())node.position.copy(rest)
@@ -194,6 +233,6 @@ export function createMotionView(machine:PlaybackMachine,layout:ReplayLayout,tra
       item.node.visible=item.visible
     }
   }
-  return {apply,dispose}
+  return {apply,highlight,dispose,resolve,owners:instances as ReadonlySet<Group>}
 }
 const [modelRest]=anchors.parts.grip.joints.jaws.rangeMm
