@@ -7,7 +7,7 @@ import { projectJoint } from '../visual/jointProjection.ts'
 import type { PlaybackMachine } from './viewTypes.ts'
 import type { ReplayLayout } from './layout.ts'
 import type { createMotionTrack } from './motion.ts'
-import type { Side, TipGroup, Vacancies } from './motionTips.ts'
+import type { Side, TipGroup, Vacancies } from '../motion/tips.ts'
 
 type Track=ReturnType<typeof createMotionTrack>
 const sides: Side[]=['left','right']

@@ -8,7 +8,7 @@ import { InstanceTree } from '../runtime/instances.ts'
 import model from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import { t } from '../../i18n.ts'
 import { addressOrigin, placementFor, type Placement, type ReplayLayout } from '../playback/layout.ts'
-import { displayTips, rackIndex, stageOrigin, toolGeometry, updateVacancies, type Side, type TipGroup, type Vacancies } from '../playback/motionTips.ts'
+import { displayTips, rackIndex, stageOrigin, toolGeometry, updateVacancies, type Side, type TipGroup, type Vacancies } from './tips.ts'
 export type Target = { speed?:number; labwareId?:string; wellName?:string; forceDirect?:boolean; minimumZHeight?:number }
 type RecordedLocation = { x:number; y:number; z:number }
 type Pick = Target & {labwareId:string;wellName:string;pipetteId:string}

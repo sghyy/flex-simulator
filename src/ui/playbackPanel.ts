@@ -16,7 +16,6 @@ const time = (ms:number, fine:boolean) => {
   const sec = Math.floor(ms/1000)
   return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+(fine?'.'+Math.floor(ms%1000/100):'')
 }
-const endpointOnly = new Set(['touchTip','liquidProbe','tryLiquidProbe','aspirateWhileTracking','dispenseWhileTracking'])
 const precise = (ms:number) => time(ms,false)+'.'+String(Math.floor(ms%1000)).padStart(3,'0')
 const tint = (priority:Marker['priority']) => priority==='error'?'#ff9487':priority==='pause'?'#ffce80':aqua
 
@@ -165,7 +164,6 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const end=clock.ended
   const waiting=pause&&!clock.playing&&!end
   const status=warning?t('已停止','Stopped'):end?t('已结束','End'):waiting?t('等待继续','Waiting'):clock.playing?t('播放中','Playing'):t('已暂停','Paused')
-  const type=command.commandType
   const row=browser.index.commands[clock.index]
   const label=english?row.en:row.label
   const count=(clock.index+1)+' / '+movie.count
@@ -206,7 +204,7 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   btn(t('下一步','Next step'),'▶|',position+2*bw+16,at,bw,()=>player.step(1))
   const part=browser.index.active(clock.time)
   const timing=clock.cue.timing
-  const info=timing==='endpoint'||endpointOnly.has(type) ? t('按终点示意','Endpoint only') :
+  const info=timing==='endpoint' ? t('按终点示意','Endpoint only') :
     command.params.skipIfMountPositionOk ? t('条件归位 · 保留姿态','Conditional · pose held') :
     movie.modules.summary(clock.time,english) || (part?(english?part.en:part.label):
       timing==='recorded'?t('记录时长','Recorded'):

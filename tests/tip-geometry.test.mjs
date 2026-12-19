@@ -7,7 +7,7 @@ import hardware from '../src/flex/data/hardware.ts'
 
 import { home } from '../src/flex/motion/gantry.ts'
 import { createMotionView } from '../src/flex/playback/motionView.ts'
-import { toolGeometry, displayTips, updateVacancies } from '../src/flex/playback/motionTips.ts'
+import { toolGeometry, displayTips, updateVacancies } from '../src/flex/motion/tips.ts'
 
 // Independent contract-1 visual fixtures. Measure GLB shells and the lowest
 // metal vertex. Do not derive the expectation from the animation or its pose.

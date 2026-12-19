@@ -1,9 +1,9 @@
 import geometry from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import fit from '../../../data/visual/tip-fit.json' with { type: 'json' }
 import hw from '../data/hardware.ts'
-import { minus, plus, type Point } from '../motion/gripper.ts'
+import { minus, plus, type Point } from './gripper.ts'
 import { t } from '../../i18n.ts'
-import type { ReplayLayout, ReplayWare } from './layout.ts'
+import type { ReplayLayout, ReplayWare } from '../playback/layout.ts'
 
 export type Side = 'left' | 'right'
 export type Nozzles = { primary: Point; selected: Point[]; overlap: number; rise: number }
