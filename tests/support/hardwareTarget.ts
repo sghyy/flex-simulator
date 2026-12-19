@@ -1,7 +1,7 @@
-import { directUSB, fixtures, hardware, options, rows, slots, tools } from './assembly.ts'
-import { combineFixture } from './sharedFixtures.ts'
-import { definitionFor } from './devices.ts'
-import { isSetupRecord, planHardware, type RunRequirements } from './runSetup.ts'
+import { directUSB, fixtures, hardware, options, rows, slots, tools } from '../../src/flex/runtime/assembly.ts'
+import { combineFixture } from '../../src/flex/runtime/sharedFixtures.ts'
+import { definitionFor } from '../../src/flex/runtime/devices.ts'
+import { isSetupRecord, planHardware, type RunRequirements } from '../../src/flex/runtime/runSetup.ts'
 
 const parts = [...new Set([...hardware, ...tools.flatMap((mount) => options(mount))])]
 

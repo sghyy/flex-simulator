@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { planHardware } from '../src/flex/runtime/runSetup.ts'
-import { hardwareTarget } from '../src/flex/runtime/hardwareTarget.ts'
+import { hardwareTarget } from './support/hardwareTarget.ts'
 import { fixtures, hardware, options, tools } from '../src/flex/runtime/assembly.ts'
 import { definitionFor } from '../src/flex/runtime/devices.ts'
 

@@ -82,3 +82,20 @@ test('transfer strategy is shared by layout, continuity, clock and action decodi
   assert.deepEqual(transferStrategy('usingGripper'),{via:'gripper',pause:false})
   assert.equal(transferStrategy('manual'),undefined)
 })
+
+test('event sources stay addressable at shared boundaries and static hardware never contains a staged prop',()=>{
+  const movie=show(),q=replayQuery(movie,()=>0)
+  assert.equal(q.getHardwarePart('D2'),undefined)
+  const step=q.getAction(3)
+  assert.equal(step.subject,'x')
+  assert.equal(step.step,3)
+  assert.equal(q.getCurrentAction(step.endMs).step,4)
+  assert.equal(q.getAction(0),undefined)
+  assert.equal(q.getAction(5),undefined)
+  assert.equal(q.getAction(2.5),undefined)
+  const fixture=makeRecording({commands:[
+    row('loadModule',{model:'thermocyclerModuleV2',location:{slotName:'B1'}},{moduleId:'lid'}),lights]})
+  const ref=replayQuery(fixture,()=>0)
+  assert.equal(ref.getHardwarePart('B1'),'cycler')
+  assert.ok(Object.isFrozen(ref.getModule('lid')))
+})

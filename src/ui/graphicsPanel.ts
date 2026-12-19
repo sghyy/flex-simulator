@@ -7,7 +7,7 @@ import {
   type Preset,
   type Values,
 } from '../graphics/settings.ts'
-import type { Controls } from './settingsPanel'
+import type { SettingsControls as Controls } from './hudTypes'
 import { t } from '../i18n.ts'
 
 const titles: Record<Parameter, string> = {

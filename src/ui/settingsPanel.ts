@@ -10,27 +10,11 @@ import {
   type PresenceOption,
 } from '../settings'
 import { makeGraphicsPanel } from './graphicsPanel'
-import type { Menu } from './hud'
+import type { Menu, SettingsControls as Controls, SettingsPaint, SettingsTheme } from './hudTypes'
 import { drawWorkbenchMap } from './workbenchMap'
 import { replayOptions } from './replaySettings'
 
-type Paint = {
-  ctx: CanvasRenderingContext2D
-  box: (x: number, y: number, w: number, h: number, r: number, color: string, stroke?: string) => void
-  text: (
-    s: string,
-    x: number,
-    y: number,
-    size?: number,
-    color?: string,
-    weight?: number,
-    align?: CanvasTextAlign,
-    maxWidth?: number,
-  ) => void
-  icon: (i: number, x: number, y: number, size: number, color: string) => void
-  add: (s: string, x: number, y: number, w: number, h: number, act: () => void) => boolean
-  surfaceBox: (x: number, y: number, w: number, h: number, r: number, dark?: boolean) => void
-}
+export type { SettingsControls as Controls } from './hudTypes'
 
 function status(code: Notice) {
   const strings: Record<Notice, string> = {
@@ -56,7 +40,7 @@ function status(code: Notice) {
 }
 const name = (id: Locale) => (id === 'zh-CN' ? '简体中文' : 'English')
 const height = 642
-function colors(dark: boolean) {
+function colors(dark: boolean): SettingsTheme {
   return {
     dark,
     fg: dark ? '#f4f8fc' : '#172e3b',
@@ -70,29 +54,10 @@ function colors(dark: boolean) {
     disabled: dark ? '#778894' : '#91a2a8',
   }
 }
-type Chip = (
-  title: string,
-  caption: string,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  on: boolean,
-  fn: () => void,
-  enable?: boolean,
-) => void
-export type Controls = Paint &
-  ReturnType<typeof colors> & {
-    left: number
-    right: number
-    w: number
-    chip: Chip
-    run: (action: () => unknown) => void
-  }
 
 export function makeSettingsPanel(
   p: Preferences,
-  paint: Paint,
+  paint: SettingsPaint,
   toggle: () => void,
   redraw: () => void,
   openBench: () => void,
@@ -695,7 +660,7 @@ export function makeSettingsPanel(
       )
       const close = add(t('关闭设置', 'Close settings'), right - 28, y + 9, 40, 42, toggle)
       icon(5, right - 7, y + 30, 18, close ? accent : muted)
-      const chip: Chip = (title, caption, bx, by, bw, h, on, action, enable = true) => {
+      const chip: Controls['chip'] = (title, caption, bx, by, bw, h, on, action, enable = true) => {
         const hot = enable && add(title, bx, by, bw, h, () => run(action))
         if (on || hot) box(bx, by, bw, h, 8, on ? (enable ? bright : disabled) : hotFill)
         text(

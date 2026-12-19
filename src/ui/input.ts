@@ -21,7 +21,8 @@ import {
   parentOf,
   destination,
 } from '../flex/runtime/assembly'
-import type { Command, Menu, makeHud } from './hud'
+import type { Command, Menu } from './hudTypes'
+import type { makeHud } from './hud'
 import type { OperatorGuide } from '../world/installationCamera'
 import type { Handwork } from '../world/handwork'
 import type { OperatorHands } from '../world/operatorHands'

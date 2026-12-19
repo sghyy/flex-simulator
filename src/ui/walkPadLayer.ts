@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { benchCamera } from '../world/camera'
-import type { Menu } from './hud'
+import type { Menu } from './hudTypes'
 import { createWalkPad, drawWalkPad, walkPadLayout } from './walkPad'
 
 // Only this small sprite changes during thumb movement. The controls and

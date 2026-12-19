@@ -3,7 +3,7 @@ import type { FilePlayback } from '../flex/playback/player.ts'
 import type { Category, Entry, Lane, Marker } from '../flex/timeline/navigation.ts'
 import type { Preferences } from '../settings.ts'
 import { replayOptions } from './replaySettings.ts'
-import type { Menu, Command } from './hud.ts'
+import type { Menu, Command } from './hudTypes.ts'
 
 type Tools = {
   box(x:number,y:number,w:number,h:number,r:number,fill:string,stroke?:string):void

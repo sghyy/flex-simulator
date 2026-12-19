@@ -1,10 +1,9 @@
-import geometry from '../../../data/visual/carry.json' with { type: 'json' }
-import hw from '../data/hardware.ts'
-import { tips } from '../runtime/assembly.ts'
+// Independent geometry checks for recorded display fixtures.
+import geometry from '../../data/visual/carry.json' with { type: 'json' }
+import { tips } from '../../src/flex/runtime/assembly.ts'
 
 // Device XYZ in mm, [minimum XYZ, maximum XYZ]. Bounds come from GLB triangles.
 export type Box = readonly number[]
-const modules: Record<string, { closed: Box[]; open?: Box[] }> = geometry.modules
 const shapes: Record<string, { box: Box; contact: number[] | null }> = geometry.shapes
 export function carryShape(part: string) {
   return shapes[part === 'covered' || tips.includes(part) ? 'rack' : part]

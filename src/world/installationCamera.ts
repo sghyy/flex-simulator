@@ -1,6 +1,6 @@
 import type { PerspectiveCamera } from 'three'
 import type { buildMachine } from '../flex/visual/machine'
-import type { Menu } from '../ui/hud'
+import type { Menu } from '../ui/hudTypes'
 import { benchCamera, operatorZoom, type viewController } from './camera'
 import type { ActionPrompt } from '../flex/visual/manualAction'
 import { handStation, workPosition, type WorkStation } from './workPositions'

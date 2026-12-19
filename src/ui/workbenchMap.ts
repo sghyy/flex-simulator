@@ -2,8 +2,7 @@ import { layouts, type Area, type Room } from '../bench/layout.ts'
 import { project } from '../bench/stock.ts'
 import { t } from '../i18n.ts'
 import { benchOrigin, worktopGeometry } from '../world/worktop.ts'
-import type { Menu } from './hud'
-import type { Controls } from './settingsPanel'
+import type { Menu, SettingsControls as Controls } from './hudTypes'
 
 // The tabletop's source shape is in metres, (X, -Z). Read its planar outline
 // once per room. The drawing uses the same millimetres as the bench layout.

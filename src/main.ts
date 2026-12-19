@@ -99,7 +99,7 @@ async function start() {
   }
   let work: Handwork | undefined
   const view = viewController(camera, canvas, invalidate, () =>
-    (menu.playback?.current?.movie.layout.assembly ?? menu.state).B1?.part === 'cycler')
+    (menu.playback?.query ? menu.playback.query.getHardwarePart('B1') : menu.state.B1?.part) === 'cycler')
   let moved = false,
     lastMotion = 0,
     lastReadout = 0,

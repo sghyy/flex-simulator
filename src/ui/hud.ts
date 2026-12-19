@@ -1,5 +1,5 @@
-import { destinations, project, type Stock } from '../bench/stock'
-import type { Tray, BenchControls } from './benchTypes'
+import { destinations, project } from '../bench/stock'
+import type { Menu, Command } from './hudTypes'
 import { benchPanel, trayHeight } from './benchPanel'
 import { showroomCards } from './showroomCards'
 import { locale, t } from '../i18n'
@@ -17,13 +17,10 @@ import {
   shortName,
   slotTitle,
 } from './sceneText'
-import type { Environment } from '../world/studio'
 import * as T from 'three'
 import { views, benchCamera, frontCamera } from '../world/camera'
-import { drawInstrumentOverlay, type InstrumentOverlay } from './instrumentOverlay'
-import type { InstallOverlay } from './installOverlay'
+import { drawInstrumentOverlay } from './instrumentOverlay'
 import { drawInstallOverlay } from './installOverlay'
-import type { Change } from '../flex/runtime/assembly'
 import {
   options,
   wares,
@@ -35,69 +32,14 @@ import {
   destination,
   reservedBy,
   type Preset,
-  type Assembly,
-  type Part,
 } from '../flex/runtime/assembly'
 
 import { playbackEntry, playbackOverlay, type SeekRegion } from './playbackPanel.ts'
-import type { FilePlayback } from '../flex/playback/player.ts'
+
+export type { Menu, Command } from './hudTypes'
 
 type Button = { x: number; y: number; w: number; h: number; title: string; act: () => void }
 
-export type Menu = {
-  playback?: FilePlayback
-  installation?: InstallOverlay | InstrumentOverlay
-  settingsPage: 'general' | 'compare' | 'workbench' | 'camera' | 'graphics' | 'replay' | 'about' | null
-  captured: boolean
-  cursor?: { x: number; y: number }
-  wizard: boolean
-  environment: Environment
-  group?: string
-  page: number
-  canUndo: boolean
-  canRedo: boolean
-  switching: boolean
-  index: number
-  state: Assembly
-  stock: Stock
-  tray: Tray | null
-  selected: string | null
-  moving: boolean
-  pending: Part | null | undefined
-  message: string
-  hidden: boolean
-  zones: boolean
-  busy: boolean
-  open: boolean
-}
-export type Command = BenchControls & {
-  readonly deviceBusy: boolean
-  readonly protocolActive: boolean
-  readonly comparison: import('../flex/display/runSetupPage').RunSetupControls
-  canUndoSetup(): boolean
-  undoSetup(): Promise<boolean>
-  setRunTarget: (target: import('../flex/runtime/runSetup').RunRequirements) => void
-  commitInstallation: (command: Change) => Promise<boolean>
-  announce: (message: string) => void
-  capture: () => void
-  immersive: () => void
-  settings: (page?: 'general' | 'graphics' | 'workbench' | 'camera') => void
-  environment: (id: Environment, focusScreen?: boolean) => void
-  camera: (i: number) => void
-  zones: () => void
-  config: (slot: string | null) => void
-  preset: (s: Preset) => void
-  history: (op: 'undo' | 'redo') => void
-  file: (op: 'save' | 'load' | 'import' | 'export') => void
-  browse: (group: string, page: number) => void
-  stage: (p: Part | null) => void
-  move: () => void
-  accept: () => void
-  cancel: () => void
-  hide: () => void
-  inspect: () => void
-  door: () => void
-}
 const drawings = [
   'M3 7L12 2L21 7L21 17L12 22L3 17ZM3 7L12 12L21 7M12 12V22',
   'M4 21V3H20V21H4M4 7H20M8 7V15H11V7M14 7V15H17V7M9.5 15V18M15.5 15V18',

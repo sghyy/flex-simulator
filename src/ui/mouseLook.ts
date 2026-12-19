@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import type { Menu } from './hud'
+import type { Menu } from './hudTypes'
 import { benchCamera } from '../world/camera'
 
 // Pointer lock belongs to the browser. Only publish the captured state after

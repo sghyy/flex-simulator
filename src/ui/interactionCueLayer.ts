@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { Menu } from './hud'
+import type { Menu } from './hudTypes'
 import type { Preferences } from '../settings'
 import type { buildMachine } from '../flex/visual/machine'
 import { benchCamera, type viewController } from '../world/camera'

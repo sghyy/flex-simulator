@@ -2,7 +2,7 @@ import { t } from '../i18n'
 import { spots } from '../bench/layout'
 import { catalogue, destinations, project, removable } from '../bench/stock'
 import { wares } from '../flex/runtime/assembly'
-import type { Menu, Command } from './hud'
+import type { Menu, Command } from './hudTypes'
 import { partName, partCaption } from './sceneText'
 import type { Tray } from './benchTypes'
 

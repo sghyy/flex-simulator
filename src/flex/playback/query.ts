@@ -18,6 +18,10 @@ export function replayQuery(movie:Recording,now:()=>number,index=navigationIndex
   const limit=(ms:number)=>Number.isFinite(ms)?Math.min(duration,Math.max(0,ms)):0
   const stepAt=(ms:number)=>Math.max(0,lastAt(index.commands,limit(ms),start))
   const carrierIds=new Map(Array.from(movie.layout.wares,([id,w])=>[w.instance,id]))
+  // Static hardware only. A recording may preload future wares into the assembly.
+  // Exposing that projection table would make unarrived objects appear present.
+  const hardware=new Map(Object.entries(movie.layout.assembly??{}).flatMap(([slot,item])=>
+    item&&!carrierIds.has(item.id)?[[slot,item.part] as const]:[]))
   function actionAt(i:number){
     const cue=cues[i],row=index.commands[i],c=cue.command
     const {ids,gripper,well,via,conditional,actor}=describeCommand(c)
@@ -86,6 +90,8 @@ export function replayQuery(movie:Recording,now:()=>number,index=navigationIndex
   }
   return Object.freeze({title:movie.title,durationMs:duration,totalSteps:movie.count,recordedSteps:cues.length,
     approximated:movie.layout.approximated.length,
+    getHardwarePart:(slot:string)=>hardware.get(slot),
+    getAction:(step:number)=>Number.isInteger(step)&&step>=1&&step<=cues.length?actionAt(step-1):undefined,
     getCurrentAction,getCurrentPhase,getCurrentState,getUpcomingEvents,eventsBetween,getDiagnostics,
     getActiveObjects:(ms=now())=>getCurrentAction(ms).objects,
     spaceAt:(ms=now())=>movie.spaceAt(limit(ms)),getModule,getLiquid,getTipLayers,

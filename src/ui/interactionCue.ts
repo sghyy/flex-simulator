@@ -1,5 +1,5 @@
 import { t } from '../i18n.ts'
-import type { Menu } from './hud.ts'
+import type { Menu } from './hudTypes.ts'
 import type { Page } from '../flex/display/instrumentFlow.ts'
 import type { Vector3 } from 'three'
 

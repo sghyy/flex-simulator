@@ -1,0 +1,96 @@
+# Flex Simulator 架构和扩展接口
+
+本项目有两种可以独立使用的体验。手动配置维护用户的装配。导入已有分析 JSON 时，播放器暂时接管同一台 Flex 的显示，按一个时钟重建记录中的状态。关闭回放会恢复用户配置和视角。网页和单文件离线版共用同一条路径。
+
+## 一次回放经过哪些层
+
+```text
+文件选择 / 拖入
+  → 读取记录、确认可以解释的范围、整理装配
+  → 解释每条记录的含义、对象 ID 和目标
+  → Motion API 生成动作片段，模块和液量轨道记录变化
+  → 时间轴编排片段和事件
+  → 播放器按绝对时间采样
+       ├─ 实例树、设备状态及语义查询 → 时间轴、机载显示、报告
+       └─ Three.js 场景投影 → 当前画面的定位、选中、镜头和标签
+```
+
+| 要修改的行为 | 入口 | 约束 |
+| --- | --- | --- |
+| 文件字段、兼容性和停止原因 | [读取](../src/flex/playback/source.ts)、[连续性](../src/flex/playback/continuity.ts)、[布局](../src/flex/playback/layout.ts) | 保留可确定的前段和第一个停止原因。预载模型不代表它已经出现在画面中 |
+| 一条记录的含义 | [语义](../src/flex/playback/semantics.ts)、[动作转换](../src/flex/playback/motion.ts)、[模块转换](../src/flex/playback/modules.ts) | 文件字段和人工移交策略在这里解释。给下层传对象、目标、方式和数值 |
+| 位置、父子关系和挂载 | [装配](../src/flex/runtime/scene.ts)、[定位](../src/flex/runtime/placement.ts)、[实例树](../src/flex/runtime/instances.ts) | 用户装配由 SceneController 持有。回放只在临时实例树中体现到场、转挂和离场 |
+| 机械轨迹和持续时间 | [Motion API](../src/flex/motion/actions.ts)、[动作类型](../src/flex/motion/types.ts)、[机械控制](../src/flex/motion/controls.ts)、[时间参数](../src/flex/motion/timing.ts) | 接受已解释的动作。输出可以按时间采样的片段，不读取原文件或操作网格 |
+| 组合片段、等待、事件、状态 | [片段](../src/flex/timeline/clip.ts)、[编排](../src/flex/playback/timeline.ts)、[液量取样](../src/flex/playback/liquidSampling.ts) | 记录中的命令、时间片段和瞬时事件有不同的边界。暂停、拖动和倍速共用同一份记录 |
+| 文件和播放控制 | [文件入口](../src/flex/playback/fileControls.ts)、[播放器](../src/flex/playback/player.ts)、[时钟](../src/flex/playback/clock.ts)、[场景接管](../src/flex/playback/stage.ts) | 浏览器事件、播放位置、临时装配的生命周期各有一个归属。恢复失败保留退出重试 |
+| 导航和页面 | [导航索引](../src/flex/timeline/navigation.ts)、[回放界面](../src/ui/playbackPanel.ts)、[界面类型](../src/ui/hudTypes.ts) | 交互委托给播放器。过滤、分组、显示语言和标注开关不得改变时间轴 |
+| 网格、光照和材质 | [动作投影](../src/flex/playback/motionView.ts)、[模块投影](../src/flex/playback/modulesView.ts)、[临时材质](../src/flex/visual/surfaceLayers.ts) | 处理当前画面的姿态和显示。保留共享原材质与资源所有权 |
+
+手动安装继续由机载页面、装配和安装会话决定。安装分镜、人物和相机可以随体验打磨，不能作为记录分析器或改变回放的提交时机。应用只展示已有分析结果，不运行用户脚本，也没有设备控制服务。
+
+## 语义和动作如何分工
+
+以一次画面中的物件转移为例。读取层找出来源、去向和人工等待语义。动作转换层把目标转换为本地挂载描述。Motion API 收到 `Transfer`，其中 `via` 为 `manual` 或 `gripper`。是否要暂停由时间轴记录，动作层只生成相应的轨迹、转挂和释放阶段。相机读取当前对象，材质层展示移交或提示。改变标签和过渡样式不改变实例的父级。
+
+片段内的 `sample(ms)` 使用相对毫秒。整条记录、时钟和下文接口使用绝对毫秒。事件时刻应直接传给 `player.jump(at)`。先算百分比再乘回总时长可能落在前一帧。连续播放会在规定的等待点停住。直接定位只还原所需画面。
+
+## 供新功能使用的只读接口
+
+从现有播放器取得 [player.presentation](../src/flex/playback/observers.ts)。新镜头、标签、音效和观察工具只接收这个对象及各自需要的视图资源。接管前、退出后 `port.query` 为 `undefined`。每次导入会建立一份新的 [ReplayQuery](../src/flex/playback/query.ts)，跨文件不可复用选中 ID 或缓存的查询对象。
+
+| 接口 | 结果与用途 |
+| --- | --- |
+| `getCurrentAction(ms?)`、`getAction(step)` | 当前动作或指定步骤的只读说明，含步骤号、类型、双语标题、主对象、操作对象、位置名、时间区间、等待和停止信息。步骤号从 1 开始。事件恰好落在下一步开始时按事件自己的 step 取原步骤 |
+| `getCurrentPhase(ms?)`、`getActiveObjects(ms?)` | 当前动作分段和相关文件 ID。没有可定位目标时允许为空 |
+| `getUpcomingEvents(count?, ms?)`、`eventsBetween(fromMs, toMs)` | 默认取未来三项。后者返回前开后闭区间内的全部事件，同一毫秒可有多项 |
+| `getDiagnostics(ms?)` | 在给定时间有效的异常及依据。时间轴的历史标记和完整报告仍可独立查看 |
+| `getHardwarePart(slot)`、`getCurrentState(ms?)`、`getModule(id, ms?)` | 静态硬件型号、运动和灯光快照、指定模块的独立状态。静态硬件表排除预载的活动物件 |
+| `getLiquid(id, well, ms?)`、`getTipLayers(side, mouth, ms?)` | 已有画面的液量示意和分段快照。缺失值保持未知 |
+| `spaceAt(ms?)` | 当前或指定时间的只读空间快照，可在没有画布的环境中使用 |
+| `port.locate(id, well?)` | 当前画面中的世界坐标，用于镜头和锚定标签。隐藏、离场、无几何依据时返回 undefined |
+| `port.highlight(id?)` | 请求一个选中对象。省略或找不到 ID 会清除选中。只修改当前临时画面的选中效果 |
+| `port.observe(listener)` | 订阅当前和后续回放，返回取消订阅函数。已经打开文件时立即收到一次 snapshot |
+
+### 两种位置分别用于什么
+
+[空间快照](../src/flex/runtime/space.ts)来自 `scene.space()`、`scene.inspection().space()` 或 `query.spaceAt(ms)`。设备坐标以毫米计、Z 向上。`ids()`、`getInstance`、`getParent`、`getChildren` 查身份和挂载。`getWorldPose` 是设备内的绝对位置，`getLocalPose` 是相对父级的位置。`getWell(id,name)` 返回孔底、孔口和深度。`getAnchor(id,name?)`、`getBounds(id)` 在有依据时提供锚点和范围。保留的快照不会被后来的拖动改写。
+
+[画面定位](../src/flex/visual/target.ts)以米计、Y 向上。它使用已经投影的模型，包含画面上的人工抬升等临时偏移。有孔名时取孔口，否则取物件几何中心或硬件自身可见网格的包围盒中心。这个结果不代表通过了视锥或遮挡检测。也不能用它反写设备坐标。
+
+### 订阅画面和一次性事件
+
+```ts
+import type { ReplayPresentation } from '../src/flex/playback/observers.ts'
+
+function attach(port: ReplayPresentation, caption: (text: string) => void) {
+  return port.observe(frame => {
+    if (frame.reason === 'exit' || frame.reason === 'error') {
+      caption('')
+      return
+    }
+    caption(frame.phase?.label ?? frame.action.label)
+    for (const event of frame.events) {
+      const owner = frame.query.getAction(event.step)
+      console.debug(owner?.id, event.kind, event.startMs)
+    }
+  })
+}
+```
+
+画面应用后发布帧通知。`tick` 只有向前越过事件时才携带它们。初次订阅、导入、调速、暂停、继续、拖动、刷新和退出均不补播声音。零时刻的开场用 `mount` 处理。等待、跳转和倒拖后按当前帧重建画面。订阅回调同步执行，避免长任务。同步抛错的订阅会被隔离并移除。调用方负责在界面关闭时取消订阅并释放自己的标签、声音等资源。
+
+## 开发验证
+
+运行 `npm run dev` 后在地址后附加 `?replayDemo=1`。在展厅导入已有回放，定位到有目标的步骤，可观察当前目标的跟随、标签和选中效果。[示例](../src/dev/replayDemo.ts)可以通过控制台的 `flexDebug.replayDemo.configure({follow:false, label:true, highlight:false})` 独立调整三项效果。`flexDebug.replayDemo.enable(false)` 关闭示例并恢复视角。示例使用立即定位来检验坐标，正式网页与离线包不含该工具。
+
+- `npm test` 先检查导入方向、循环和越层访问，再运行无画布测试。单独检查可用 `npm run audit:architecture -- --out graph.json`。检查器对静态源码生效，不能证明所有动态语义都正确。
+- `npm run test:presentation` 在 Chrome 中检查跟随、反向跳转、单独开关、事件和退出恢复。`npm run test:playback`、`npm run test:timeline`、`npm run test:inspector` 覆盖文件操作、索引和开发面板。
+- 对本地保留的同一批记录，先用 `npm run audit:equivalence -- --manifest list.json --out baseline.json` 保存旧版签名。修改后指定另一输出文件并加 `--against baseline.json`。签名包括命令、片段、事件、报告及各取样时刻的挂载和设备状态，排除导入时随机产生的模型 ID。
+- `npm run audit:release -- --help` 列出批量回归需要的本地材料。完整检查还需已保存的分析、独立预期、基线和指定版本的参考数据模型环境。它们不属于应用运行依赖。
+
+## 后续开发如何选入口
+
+- 导演模式从当前动作和后续事件选择焦点，使用画面定位驱动相机。摄影策略独立管理，不改变回放时间。
+- UI 和三维信息使用同一查询对象。原始字段新增含义时，先在语义层解释，再决定是否公开新的只读字段。
+- 更换外观时修改基础材质配方。短暂选中、透视、移交渐隐、异常遮罩通过临时材质层组合，避免多个功能各自恢复同一材质。
+- 做性能优化时分开量取文件整理、片段取样、网格更新和实际绘制。用同一输入和时刻对照正确性，另做同机位帧时间测量。静止画面保持按需绘制。
