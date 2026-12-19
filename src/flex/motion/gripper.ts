@@ -63,6 +63,8 @@ type Transfer = {
   initialJawWidthMm: number
   hasHead: boolean
   travelZ?: number
+  /** Recorded objects are carried until opening. Reader lids have a separate seating clip. */
+  holdThroughSeat?: boolean
 }
 
 // The gantry shares its timeline with the other mounts. Speed changes
@@ -81,6 +83,7 @@ export function planGripperTransfer({
   initialJawWidthMm,
   hasHead,
   travelZ = 0,
+  holdThroughSeat = false,
 }: Transfer) {
   if (
     !Number.isFinite(start.x) ||
@@ -111,7 +114,7 @@ export function planGripperTransfer({
   function stage(phase: Phase, hold: Hold, next: RigPose, nextWidth: number) {
     const move = leg(previous, next, hasHead)
     const fromWidth = aperture
-    if (!move && fromWidth === nextWidth) return
+    if (!move && fromWidth === nextWidth && !(holdThroughSeat && phase === 'release')) return
     const startMs = duration
     const length = move ? move.duration : jawMs
     duration += length
@@ -141,7 +144,7 @@ export function planGripperTransfer({
   stage('carry', 'carried', { ...place, extension: travelZ }, widthMm)
   stage('lower', 'carried', place, widthMm)
   // Some models have a distinct drop offset after they reach their support.
-  if (drop !== pickup) stage('seat', 'destination', release, widthMm)
+  if (drop !== pickup) stage('seat', holdThroughSeat ? 'carried' : 'destination', release, widthMm)
   stage('release', 'destination', previous, wide)
   stage('withdraw', 'destination', { ...release, extension: 0 }, wide)
   stage('rest', 'destination', previous, rest)

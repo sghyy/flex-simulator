@@ -7,7 +7,6 @@ import bounds from '../../../data/visual/carry.json' with { type: 'json' }
 import { create, fixtures, labwareSlot, options, parentOf, primary,
   type Assembly, type Instance } from '../runtime/assembly.ts'
 import { completeFixture } from '../runtime/sharedFixtures.ts'
-import { carryShape } from '../motion/obstacles.ts'
 import type { AnalysisCommand } from './types.ts'
 
 type Data = Record<string, any>
@@ -34,6 +33,7 @@ export type ReplayWare = Placement & {
   max: PointMm
   width: number
   grip: PointMm
+  gripHeightSource?: 'origin' | 'bottom' | 'estimated'
   height: number
   top: number
 }
@@ -95,13 +95,15 @@ function shapeOf(id:string,name:string,d:Data):ReplayWare {
   }
   const profile=shapeProfile(d,name)
   const {min,max}=profile
-  const size=max.map((n,i)=>n-min[i])
   const part=matchingPart(name,d,profile)
-  const contact=part ? carryShape(part)?.contact : null
-  const z=d.gripHeightFromLabwareOrigin ?? d.gripHeightFromLabwareBottom ?? contact?.[3] ?? (min[2]+max[2])/2
-  const grip:PointMm = contact ? [contact[0],(contact[1]+contact[2])/2,z] :
-    [(min[0]+max[0])/2,(min[1]+max[1])/2,z]
-  return {id,name,part,definition:d,profile,min,max,width:contact ? contact[2]-contact[1] : size[1],
+  // Asset selection must never change the recorded object's grip or width.
+  const gripHeightSource=d.gripHeightFromLabwareOrigin!=null?'origin':
+    d.gripHeightFromLabwareBottom!=null?'bottom':'estimated'
+  const height=gripHeightSource==='origin'?d.gripHeightFromLabwareOrigin:d.gripHeightFromLabwareBottom
+  if(gripHeightSource!=='estimated'&&!Number.isFinite(height))throw Error('Invalid grip height for '+name)
+  const z=gripHeightSource==='origin'?height:gripHeightSource==='bottom'?min[2]+height:(min[2]+max[2])/2
+  const grip:PointMm=[(min[0]+max[0])/2,(min[1]+max[1])/2,z]
+  return {id,name,part,definition:d,profile,min,max,width:max[1]-min[1],gripHeightSource,
     height:max[2],top:max[2],grip,instance:create(part??'custom').id,position:none,offDeck:false}
 }
 

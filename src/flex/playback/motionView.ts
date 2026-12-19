@@ -6,6 +6,7 @@ import { createGantry } from '../visual/gantry.ts'
 import { projectJoint } from '../visual/jointProjection.ts'
 import type { PlaybackMachine } from './viewTypes.ts'
 import type { ReplayLayout } from './layout.ts'
+import { carryProjection } from './carryPreview.ts'
 import type { createMotionTrack } from './motion.ts'
 import type { Side, TipGroup, Vacancies } from '../motion/tips.ts'
 
@@ -120,6 +121,7 @@ export function createMotionView(machine:PlaybackMachine,layout:ReplayLayout,tra
     if(!node?.parent)throw Error('Missing playback mesh '+ware.name)
     nodes.set(id,{node,parent:node.parent as Group,position:node.position.clone(),visible:node.visible})
   }
+  const preview=carryProjection(root,nodes)
 
   function apply(ms:number) {
     const frame=track.sample(ms)
@@ -162,8 +164,10 @@ export function createMotionView(machine:PlaybackMachine,layout:ReplayLayout,tra
     }
     for(const id of nodes.keys())applyNode(id)
     tips.apply(frame)
+    preview(frame.carryPreview)
   }
   function dispose() {
+    preview()
     tips.apply()
     rig.reset()
     for(const {node,rest} of lids.values())node.position.copy(rest)

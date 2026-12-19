@@ -4,6 +4,7 @@ import { axisMotion, readerMotion } from './controls.ts'
 import { timing } from './timing.ts'
 import { caption, clip, sampleAt, sequence, type MotionClip, type Caption } from '../timeline/clip.ts'
 import { transferPhases, axisLabel } from './segments.ts'
+import { carryDifferences, type CarryPreview } from './carryDifference.ts'
 import { InstanceTree } from '../runtime/instances.ts'
 import model from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import { t } from '../../i18n.ts'
@@ -20,6 +21,7 @@ const axes = { x: 'x', y: 'y', leftZ: 'left', rightZ: 'right', extensionZ: 'exte
 const visibleAxis = (x: string): x is RigAxis => Object.hasOwn(axes,x)
 type Place = Placement & { held?: boolean }
 export type ScenePose = Inventory & {
+  carryPreview?: CarryPreview
   pose: RigPose
   jawWidthMm: number
   objects: ReadonlyMap<string,Place>
@@ -213,19 +215,22 @@ export function createActions(layout: ReplayLayout) {
       if(old.offDeck||(to.offDeck&&!chute))throw Error(t('缺少夹取位置','Missing gripper location'))
       if(!layout.assembly.extension)throw Error(t('缺少夹爪模型','Missing gripper mesh'))
       park('retract')
+      const pickup=plus(ware.grip,offset(p.pickUpOffset))
       const plan=planGripperTransfer({
         start:frame.pose, source:old.position,destination:chute?minus(to.position,ware.grip):to.position,
-        pickup:plus(ware.grip,offset(p.pickUpOffset)), drop:plus(ware.grip,offset(p.dropOffset)),
+        pickup, drop:plus(ware.grip,offset(p.dropOffset)), holdThroughSeat:!chute,
         widthMm:ware.width,initialJawWidthMm:frame.jawWidthMm,hasHead:linked,
       })
       const release=plan.stages.find(s=>s.phase==='release')?.endMs??plan.duration
+      const phases=transferPhases(plan.stages,chute?release:undefined)
+      const preview=carryDifferences(ware,old.position,chute?undefined:to.position,pickup,plan,phases.events)
       append(plan.duration,(base,ms)=>{
         const v=plan.at(ms)
         const carried:Place={position:v.positionMm,offDeck:false,held:true}
         const next=v.hold==='carried'||(chute && ms<release)?carried:to
-        return {pose:v.pose,jawWidthMm:v.jawWidthMm,
+        return {pose:v.pose,jawWidthMm:v.jawWidthMm,carryPreview:preview?.(v,ms),
           objects:v.hold==='source'?base.objects:placed(base.objects,ware.id,next)}
-      },undefined,undefined,transferPhases(plan.stages,chute?release:undefined))
+      },undefined,undefined,phases)
       current={side:'extension'}
     } else {
       const result=placed(frame.objects,ware.id,to)
