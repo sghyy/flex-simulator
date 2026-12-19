@@ -11,6 +11,7 @@ import { fluidTime } from './fluidTime.ts'
 import { createLiquidTrack } from './liquidTrack.ts'
 import { liquidSampler } from './liquidSampling.ts'
 import { annotateLiquids } from './diagnostics.ts'
+import { structuralIssue } from './continuity.ts'
 
 const record = (x: unknown): x is Record<string, any> =>
   !!x && typeof x === 'object' && !Array.isArray(x)
@@ -70,15 +71,6 @@ function blockingReason(c:AnalysisCommand) {
   if(!mode || mode==='unsupported')return t('暂不支持此动作','Unsupported action')
 }
 
-// File-level hardware is global, even with a partial replay. Only scan
-// command-local declarations up to the first known stopping point.
-function prefixLayout(commands:AnalysisCommand[], data:Record<string,any>) {
-  const stop=commands.findIndex(c=>!!blockingReason(c))
-  if(stop<0)return buildLayout(commands,data)
-  if(!stop)throw Error('#1 · '+(commands[0].commandType||'?')+' · '+blockingReason(commands[0]))
-  return buildLayout(commands.slice(0,stop),data)
-}
-
 /**
  * Off-line presentation only. The file supplies the order and outcomes. Each track
  * writes absolute visual keys once; neither sampling nor seeking submits a device command.
@@ -86,17 +78,49 @@ function prefixLayout(commands:AnalysisCommand[], data:Record<string,any>) {
 export function makeRecording(source: unknown, filename?: string) {
   const recording = readRecording(source, filename)
   const {data,commands}=recording
-  const layout = prefixLayout(commands, data)
-  const stop=commands.findIndex(c=>!!blockingReason(c)||layout.issues.has(c.index))
-  const limit=stop<0?commands.length:stop
-  const movie=compile(recording,layout,limit)
-  const last=movie.cues.at(-1)!
-  // A late motion or module error can shorten a valid-looking prefix. Never
-  // infer early volumes using a withdrawal that the viewer cannot reach.
-  return last.issue && last.command.index<limit ? compile(recording,layout,last.command.index) : movie
+  let limit=commands.length, reason:string|undefined
+  const declared=new Set<string>()
+  for(const c of commands){
+    reason=blockingReason(c)??structuralIssue(c,data.commands[c.index],declared)
+    if(reason){limit=c.index;break}
+  }
+  // A failing declaration, module or path may shorten the prefix. Rebuild
+  // *both* the layout and inferred volumes without any unreachable future.
+  for(;;){
+    if(!limit)throw Error('#1 · '+(commands[0].commandType||'?')+' · '+reason)
+    let layout:ReturnType<typeof buildLayout>
+    try{
+      layout=buildLayout(commands.slice(0,limit),data)
+    }catch(error){
+      // Only damaged files pay for isolating the failing opening declaration.
+      // A broken file-level hardware summary has no playable command prefix.
+      buildLayout([],data)
+      let good=0,bad=limit,problem=error
+      while(bad-good>1){
+        const mid=Math.floor((good+bad)/2)
+        try{buildLayout(commands.slice(0,mid),data);good=mid}
+        catch(e){bad=mid;problem=e}
+      }
+      reason=problem instanceof Error?problem.message:String(problem)
+      limit=good
+      continue
+    }
+    if(layout.issues.size){
+      limit=Math.min(...layout.issues.keys())
+      reason=layout.issues.get(limit)
+      continue
+    }
+    const movie=compile(recording,layout,limit,reason)
+    const last=movie.cues.at(-1)!
+    if(!last.issue||last.command.index===limit)return movie
+    limit=last.command.index
+    reason=last.issue.slice(issuePrefix(last.command).length)
+  }
 }
 
-function compile({data,commands,title}:ReturnType<typeof readRecording>,layout:ReturnType<typeof buildLayout>,limit:number) {
+const issuePrefix=(c:AnalysisCommand)=>'#'+(c.index+1)+' · '+(c.commandType||'?')+' · '
+
+function compile({data,commands,title}:ReturnType<typeof readRecording>,layout:ReturnType<typeof buildLayout>,limit:number,reason?:string) {
   const liquids=createLiquidTrack(commands.slice(0,limit),layout,data.liquids)
   const motion = createMotionTrack(layout,liquids)
   const modules = createModuleTrack(layout)
@@ -107,6 +131,10 @@ function compile({data,commands,title}:ReturnType<typeof readRecording>,layout:R
   for (const command of commands) {
     const { commandType: type, params, result } = command
     const start = time
+    if(command.index===limit){
+      cues.push({command,start,end:start,pause:false,issue:issuePrefix(command)+reason,segments:[],events:[],timing:'state'})
+      break
+    }
     let issue: string | undefined
     const segments:Segment[]=[],events:MotionEvent[]=[]
     let origin:Cue['timing']='state'
@@ -115,11 +143,7 @@ function compile({data,commands,title}:ReturnType<typeof readRecording>,layout:R
     const pause = type === 'waitForResume' || type === 'pause' ||
       (type==='moveLabware' && params.strategy==='manualMoveWithPause')
     try {
-      const reason=blockingReason(command)
-      if(reason)throw Error(reason)
       const mode=routeOf(type)
-      const issueAtLoad=layout.issues.get(command.index)
-      if (issueAtLoad) throw Error(issueAtLoad)
       const move = motion.decode(command, start)
       const action=motion.clip()
       const parallel=type==='flexStacker/store'||type==='flexStacker/retrieve'
@@ -182,7 +206,7 @@ function compile({data,commands,title}:ReturnType<typeof readRecording>,layout:R
       undoModule()
       events.length=segments.length=0
       const detail = e instanceof Error ? e.message : String(e)
-      issue = '#' + (command.index + 1) + ' · ' + (type || '?') + ' · ' + detail
+      issue = issuePrefix(command)+detail
     }
     cues.push({ command, start, end: time, pause:pause&&!issue, issue, segments, events, timing:origin, stroke:issue?undefined:stroke })
     if (issue) break

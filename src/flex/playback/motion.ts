@@ -1,4 +1,5 @@
 import { createActions } from '../motion/actions.ts'
+import { checkReferences, checkDestination } from './continuity.ts'
 import type { ReplayLayout } from './layout.ts'
 import { shuttleCarrier } from './modules.ts'
 import type { AnalysisCommand } from './types.ts'
@@ -131,6 +132,7 @@ export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
     const undo=checkpoint()
     try {
       actions.begin(start,c.index??ordinal)
+      checkReferences(c,layout,actions.objects())
       ordinal++
       const stroke=fluidTime(c)
       if(stroke&&c.commandType.endsWith('WhileTracking')){
@@ -138,6 +140,7 @@ export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
         return actions.finish()?.duration??0
       }
       const moved=compile(c)
+      if(c.commandType==='moveLabware')checkDestination(c,actions.objects())
       if(stroke) actions.hold(stroke.duration,stroke.caption)
       return moved||stroke?actions.finish()?.duration??0:undefined
     }catch(error){undo();throw error}

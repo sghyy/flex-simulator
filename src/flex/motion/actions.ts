@@ -438,7 +438,7 @@ export function createActions(layout: ReplayLayout) {
     const key=keys[lo-1]
     return sampleAt(key.action,ms,key.origin,key.offset)
   }
-  return {sample,begin,finish,checkpoint,hold,touch,probe,trackStroke,positionOf,annotate,manualRetrieve,
+  return {sample,begin,finish,checkpoint,hold,touch,probe,trackStroke,positionOf,annotate,manualRetrieve,objects:()=>frame.objects,
     translate,byAxis,transfer,pickup,drop,reader,shuttle,park,
     jaw,sideOf,configure,vacancies,refreshPlacement,open,closed}
 }

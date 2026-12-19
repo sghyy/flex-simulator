@@ -25,6 +25,7 @@ const setup = new Set([...registrations, 'comment', 'configureNozzleLayout', 'co
   'flexStacker/setStoredLabware', 'flexStacker/fill'])
 export type ReplayWare = Placement & {
   id: string
+  declaredAt?: number
   instance: string
   part?: string
   anchorOnly?: boolean
@@ -236,7 +237,7 @@ export function buildLayout(commands:readonly AnalysisCommand[],analysis:Data):R
     if (!id || seen.has(id)) return
     seen.add(id)
     if (inTower) hidden.add(id)
-    objects.push({id,name:p.loadName??r.definition?.parameters?.loadName??id,location:p.location,
+    objects.push({id,declaredAt:index,name:p.loadName??r.definition?.parameters?.loadName??id,location:p.location,
       definition:r.definition,offset:r.offsetId,arrival:opening ? undefined : index})
     note(address(p.location))
   }
@@ -317,6 +318,7 @@ export function buildLayout(commands:readonly AnalysisCommand[],analysis:Data):R
     try {
       if (!o.definition) throw new Error('Missing embedded labware definition '+o.name)
       ware=shapeOf(o.id,o.name,o.definition)
+      ware.declaredAt=o.declaredAt
     } catch (error) {
       if (o.arrival===undefined) throw error
       layout.issues.set(o.arrival,error instanceof Error ? error.message : String(error))
