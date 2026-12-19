@@ -1,6 +1,6 @@
 {
   "name": "flex-simulator",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -23,6 +23,10 @@
     "audit:modules": "node --experimental-strip-types --test tests/playback-modules.test.mjs tests/playback-stacker.test.mjs tests/shaker-motion.test.mjs tests/reader-motion.test.mjs tests/cycler-motion.test.mjs tests/fixture-motion.test.mjs",
     "audit:timeline": "node --experimental-strip-types --test tests/timeline-navigation.test.mjs tests/timeline-differences.test.mjs tests/playback.test.mjs tests/playback-lifecycle.test.mjs tests/playback-catalogue.test.mjs tests/playback-prefix.test.mjs tests/playback-report.test.mjs",
     "audit:batch": "node --experimental-strip-types scripts/audit-batch.mjs",
+    "audit:transfers": "node --experimental-strip-types scripts/audit-transfers.mjs",
+    "audit:meshes": "node --experimental-strip-types tests/transfer-continuity-browser.mjs",
+    "audit:damage": "node --experimental-strip-types scripts/audit-damage.mjs",
+    "audit:semantics": "node --experimental-strip-types scripts/audit-semantics.mjs",
     "audit:coverage": "node --experimental-strip-types scripts/audit-coverage.mjs",
     "audit:all": "npm test && npm run upstream:validate && npm run audit:coverage && npm run audit:batch --",
     "test:playback": "node --experimental-strip-types --test tests/playback*.test.mjs && node tests/playback-browser.mjs",

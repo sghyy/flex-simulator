@@ -66,6 +66,7 @@ test('later declarations cannot repair a reference or leak their hardware into t
 test('a missing automatic transfer is detected at the first contradictory record without keeping its hardware',()=>{
   const bad=row('moveLabware',{...move('D2').params,strategy:'usingGripper'},{originLocationSequence:at('B2')})
   const m=stop([x,note],bad)
+  assert.match(m.cues.at(-1).issue,/C2.*B2/)
   assert.equal(m.instances(m.duration).getParent('x'),'C2')
   assert.equal(m.layout.assembly.extension,undefined)
   assert.equal(m.duration,makeRecording({commands:[x,note]}).duration)

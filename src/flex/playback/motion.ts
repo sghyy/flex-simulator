@@ -140,7 +140,7 @@ export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
         return actions.finish()?.duration??0
       }
       const moved=compile(c)
-      if(c.commandType==='moveLabware')checkDestination(c,actions.objects())
+      if(c.commandType==='moveLabware')checkDestination(c,layout,actions.objects())
       if(stroke) actions.hold(stroke.duration,stroke.caption)
       return moved||stroke?actions.finish()?.duration??0:undefined
     }catch(error){undo();throw error}

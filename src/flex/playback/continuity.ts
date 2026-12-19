@@ -1,4 +1,5 @@
 import { t } from '../../i18n.ts'
+import { labels } from '../runtime/assembly.ts'
 import type { Branches, Placement } from '../runtime/instances.ts'
 import type { ReplayLayout } from './layout.ts'
 import type { AnalysisCommand } from './types.ts'
@@ -56,7 +57,16 @@ function checkOccupancy(objects:Branches,id:string,at:Placement,opening=false) {
   }
 }
 
-function checkChain(objects:Branches,id:string,sequence:unknown,source:boolean) {
+function support(layout:ReplayLayout,objects:Branches,id?:string,slot?:string){
+  if(!id)return slot??t('甲板外','Off deck')
+  const mount=layout.modules.get(id),part=layout.moduleParts.get(id)
+  if(mount&&part)return mount+' '+t(labels[part]??'模块',part==='cycler'?'Thermocycler':'module')
+  const owner=objects.get(id)
+  const where=owner?.slot?.replace(/\++$/,'')??(owner?.offDeck?t('甲板外','Off deck'):'')
+  return (where+' '+t('承载物','support')+' '+id.slice(0,8)).trim()
+}
+
+function checkChain(layout:ReplayLayout,objects:Branches,id:string,sequence:unknown,source:boolean) {
   if(sequence==null)return
   const reason=source?t('转移起点与当前挂载不符','Transfer source contradicts current placement'):
     t('转移目标与记录不符','Transfer destination contradicts record')
@@ -70,8 +80,11 @@ function checkChain(objects:Branches,id:string,sequence:unknown,source:boolean) 
       (item.kind==='onModule' && (!isId(item.moduleId)||node.parentId!==item.moduleId)) ||
       (item.kind==='notOnDeck' && !node.offDeck) ||
       (item.kind==='onAddressableArea' && /^[A-D][1-4]$/.test(area) && (slot!==area || node.offDeck))
-    if(contradiction)throw Error(reason+' · '+id+' · '+(node.parentId??slot??'offDeck')+
-      ' ≠ '+(item.labwareId??item.moduleId??area??'offDeck'))
+    if(contradiction){
+      const actual=support(layout,objects,node.parentId,slot)
+      const expected=support(layout,objects,item.labwareId??item.moduleId,area)
+      throw Error(reason+' · '+t('当前 ','Current ')+actual+' · '+t('记录 ','Recorded ')+expected)
+    }
     if(item.kind==='onLabware')node=objects.get(item.labwareId)
   }
 }
@@ -83,7 +96,7 @@ export function checkReferences(c:AnalysisCommand,layout:ReplayLayout,objects:Br
   if(type==='loadLabware'||type==='loadLid'||type==='loadLidStack') {
     const ids=type==='loadLidStack'?[r.stackLabwareId??p.stackLabwareId,...r.labwareIds]:[r.labwareId??p.labwareId]
     for(const id of ids)if(id && layout.initial.has(id))checkOccupancy(layout.initial,id,layout.initial.get(id)!,true)
-    if(type!=='loadLidStack')checkChain(objects,ids[0],r.locationSequence,false)
+    if(type!=='loadLidStack')checkChain(layout,objects,ids[0],r.locationSequence,false)
     return
   }
   const id=p.labwareId
@@ -92,7 +105,7 @@ export function checkReferences(c:AnalysisCommand,layout:ReplayLayout,objects:Br
   if(!at||(layout.wares.get(id)?.declaredAt??0)>c.index)
     throw Error(t('未找到当前耗材','Missing current labware')+' · '+id)
   if(type==='moveLabware'){
-    checkChain(objects,id,r.originLocationSequence,true)
+    checkChain(layout,objects,id,r.originLocationSequence,true)
     return
   }
   if(at.offDeck && type!=='loadLiquid' && type!=='setTipState' && type!=='reloadLabware')
@@ -105,8 +118,8 @@ export function checkReferences(c:AnalysisCommand,layout:ReplayLayout,objects:Br
   }
 }
 
-export function checkDestination(c:AnalysisCommand,objects:Branches){
+export function checkDestination(c:AnalysisCommand,layout:ReplayLayout,objects:Branches){
   const id=c.params.labwareId
   checkOccupancy(objects,id,objects.get(id)!)
-  checkChain(objects,id,c.result.immediateDestinationLocationSequence,false)
+  checkChain(layout,objects,id,c.result.immediateDestinationLocationSequence,false)
 }

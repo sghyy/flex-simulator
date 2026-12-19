@@ -134,3 +134,13 @@ console.log(pose.pose, modules.railLights, tree.getChildren('B1'))
 无有效记录、分析未成功、首帧缺少必要几何或首条记录失败时，文件不会进入可播放状态。遇到后续未知动作、缺少后续部件定义或无法构建的片段，保留之前的画面并显示原步骤号和原因。末尾进度只覆盖可播放部分，停止标志优先于完成状态。播放只用于观察，不能得出实机路径、公差、避障或执行时间结论。
 
 本地开发时按 Ctrl + Alt + M 可打开动作检查面板。正式网页和离线包不包含开发面板。相关测试包括 [动作与挂载](../tests/motion-api.test.mjs)、[生命周期](../tests/playback-lifecycle.test.mjs)、[索引](../tests/timeline-browser.mjs)及[浏览器恢复](../tests/playback-browser.mjs)。
+
+## 人工移交与记录连续性
+
+回放读取已完成的分析记录。按照 [10.1.0 的转移记录](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/move_labware.py)，`strategy` 决定转移表现。连续播放到 `manualMoveWithPause` 会停在原位，确认后才移交。`manualMoveWithoutPause` 直接播放移交。`usingGripper` 保持夹爪路径和抓放动作。手动拖动时间轴只按目标时刻取样。
+
+人工过程采用 1.2 秒的示意过渡。前半段物件在起点淡出，后半段在目标落下。完全不可见时切换原实例的父级，子件和内容物随它移动。抬升和时长仅用于辨认移交，不代表实测人工轨迹。甲板外只显示有实际位置的一端。
+
+每次转移以当前实例挂载为依据。如记录含有 `originLocationSequence` 和 `immediateDestinationLocationSequence`，同时核对可识别的父件、模块、板位与离场状态。`eventualDestinationLocationSequence` 可能指向稍后才发生的状态。省略可选拾取和放置偏移时使用零偏移。回放报告区分可播放内容、停止步骤及未访问的后续步骤，停止后会排除后续声明和液量推算。
+
+结构合法的记录仍可能缺少中间动作。播放器只报告由现有记录支持的冲突，不能证明文件完整，也不做实机运行评估。
