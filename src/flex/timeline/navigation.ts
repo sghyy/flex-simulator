@@ -1,7 +1,8 @@
 import type { Cue } from '../playback/timeline.ts'
+import type { Difference } from './clip.ts'
 
 /** Navigation is a read-only index over the completed recording, never a second clock. */
-export type Lane = 'commands' | 'segments' | 'events'
+export type Lane = 'commands' | 'segments' | 'events' | 'differences'
 export type Entry = {
   lane: Lane
   source: number
@@ -10,13 +11,17 @@ export type Entry = {
   kind: string
   label: string
   en: string
-  priority: 'normal' | 'pause' | 'error'
+  priority: 'normal' | 'pause' | 'difference' | 'error'
+  differences?: readonly Difference[]
+  detail?: Difference
 }
 export type Marker = {
   fraction: number
   priority: Entry['priority']
   entries: Entry[]
+  action?: Entry
 }
+const precedence = {normal:0, pause:1, difference:2, error:3}
 
 const names: Record<string,string> = {
   home:'归位', comment:'说明', loadPipette:'登记移液器', loadModule:'登记模块', loadLabware:'定位耗材',
@@ -70,16 +75,41 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
     for (const s of cue.segments ?? []) {
       segments.push({lane:'segments',source:i,at:s.start,end:s.end,kind:s.kind,label:s.label,en:s.en,priority:'normal'})
     }
+    // Each source, phase and exact timestamp gets one annotation, even if a
+    // renderer provided separate findings for individual scene objects.
+    const phases=new Map<string,Entry>()
     for (const e of cue.events ?? []) {
-      events.push({lane:'events',source:i,at:e.at,end:e.at,kind:e.kind,label:e.label,en:e.en,priority:row.priority})
+      const entry:Entry={lane:'events',source:i,at:e.at,end:e.at,kind:e.kind,label:e.label,en:e.en,
+        priority:row.priority}
+      if (e.differences?.length) {
+        const key=e.kind+'@'+e.at
+        const prior=phases.get(key)
+        if (prior?.differences) {
+          prior.differences=[...prior.differences,...e.differences]
+          continue
+        }
+        if (!cue.issue) entry.priority='difference'
+        entry.differences=e.differences
+        phases.set(key,entry)
+      }
+      events.push(entry)
     }
+    if (phases.size && row.priority==='normal') row.priority='difference'
     if (cue.issue || (!cue.events?.length && (cue.pause || row.kind==='comment' || row.kind==='waitForDuration'))) {
       events.push({...row,lane:'events',end:row.at})
     }
   })
   segments.sort((a,b)=>a.at-b.at)
   events.sort((a,b)=>a.at-b.at)
-  const lanes = {commands,segments,events}
+  const differences=events.filter(e=>e.differences?.length).map<Entry>(e=>({...e,lane:'differences'}))
+  const lanes = {commands,segments,events,differences}
+  function details(action:Entry): Marker {
+    return {fraction:action.at/Math.max(1,duration),priority:'difference',action,
+      entries:(action.differences??[]).map(detail=>({
+        lane:'differences',source:action.source,at:action.at,end:action.at,priority:'difference',
+        kind:detail.code,label:detail.detail,en:detail.detailEn,detail,
+      }))}
+  }
   const starts = (e:Entry) => e.at
   function find(lane:Lane, query:string, group?:Marker): readonly Entry[] {
     const rows = group?.entries ?? lanes[lane]
@@ -89,7 +119,8 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
       const step = Number(q.replace('#',''))-1
       return rows.filter(r=>r.source===step)
     }
-    return rows.filter(r=>search[r.source].includes(q) ||
+    const match=(d:Difference)=>[d.subject,d.code,d.detail,d.detailEn,d.evidence].join(' ').toLowerCase().includes(q)
+    return rows.filter(r=>search[r.source].includes(q) || r.differences?.some(match) || (r.detail && match(r.detail)) ||
       (r.lane!=='commands' && [r.kind,r.label,r.en].join(' ').toLowerCase().includes(q)))
   }
 
@@ -119,7 +150,7 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
         markers.push({fraction:pixel/size,priority:row.priority,entries:[row]})
       } else {
         group.entries.push(row)
-        if (row.priority==='error' || group.priority==='normal') group.priority=row.priority
+        if (precedence[row.priority]>precedence[group.priority]) group.priority=row.priority
       }
     }
     return overview={ticks,markers}
@@ -136,7 +167,7 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
     const row = segments[lastAt(segments,ms,starts)]
     return row && ms<row.end ? row : undefined
   }
-  return {commands,segments,events,find,project,adjacent,active}
+  return {commands,segments,events,differences,details,find,project,adjacent,active}
 }
 
 /** A virtual window into a lane. Filtering and scrolling never move the playhead. */
@@ -164,6 +195,9 @@ export function timelineBrowser(recording:Parameters<typeof navigationIndex>[0])
     lane=tab
     group=marker
     filter(marker?'':query)
+    if (marker?.priority==='difference' && !marker.action) {
+      first=Math.max(0,rows.findIndex(r=>r.differences?.length))
+    }
     if (!query && !marker) center=at
   }
   function visible(count:number) {

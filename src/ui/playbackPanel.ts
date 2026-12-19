@@ -11,13 +11,13 @@ type Tools = {
 }
 type Region = { x:number; y:number; width:number; height:number }
 export type SeekRegion = Region & { list?:Region }
-const white = '#f3fbff', dim = '#b8cedb', aqua = '#90efdb'
+const white = '#f3fbff', dim = '#b8cedb', aqua = '#90efdb', amber = '#ffab59'
 const time = (ms:number, fine:boolean) => {
   const sec = Math.floor(ms/1000)
   return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+(fine?'.'+Math.floor(ms%1000/100):'')
 }
 const precise = (ms:number) => time(ms,false)+'.'+String(Math.floor(ms%1000)).padStart(3,'0')
-const tint = (priority:Marker['priority']) => priority==='error'?'#ff9487':priority==='pause'?'#ffce80':aqua
+const tint = (priority:Marker['priority']) => priority==='error'?'#ff9487':priority==='difference'?amber:priority==='pause'?'#ffce80':aqua
 
 // Canvas fillText squeezes long names to the requested width. Clip the
 // display label instead and keep the original in the accessible button.
@@ -36,7 +36,8 @@ function navigator(player:FilePlayback, w:number, bottom:number, p:Tools):Region
   const {surfaceBox,text,add,box}=p
   const narrow=w<660, compact=bottom<335
   const width=Math.min(392,w-24), x=narrow?(w-width)/2:14
-  const heading=compact?86:121, rowHeight=compact?36:46
+  const parent=browser.group?.action
+  const heading=compact?86:121, rowHeight=parent?(compact?58:68):(compact?36:46)
   const available=bottom-66
   const count=Math.min(10, Math.max(1,Math.floor((available-heading-9)/rowHeight)))
   const height=heading+count*rowHeight+9
@@ -46,15 +47,19 @@ function navigator(player:FilePlayback, w:number, bottom:number, p:Tools):Region
   const english=locale()==='en-US'
   surfaceBox(x,y,width,height,16,true)
   box(x+1,y+1,width-2,height-2,16,'#0e1d2edf')
-  const action=(name:string,caption:string,left:number,top:number,wide:number,run:()=>void,selected=false)=>{
+  const action=(name:string,caption:string,left:number,top:number,wide:number,run:()=>void,selected=false,flag=false)=>{
     const hot=add(name,left,top,wide,33,run)
-    box(left,top,wide,33,9,selected?'#205654':hot?'#375067':'#21364b')
-    text(caption,left+wide/2,top+16.5,caption.length===1?17:12,selected?aqua:white,600,'center',wide-7)
+    box(left,top,wide,33,9,selected?(flag?'#593d28':'#205654'):hot?'#375067':'#21364b')
+    text(caption,left+wide/2,top+16.5,caption.length===1?17:12,flag?amber:selected?aqua:white,600,'center',wide-7)
   }
   const tabs:[Lane,string][]=[['commands',t('命令','Commands')],['segments',t('动作片段','Segments')],['events',t('关键事件','Events')]]
+  const flags=browser.index.differences.length
+  if (flags) tabs.push(['differences',t('差异','Differences')])
   const totalLabel=total?(top+1)+'–'+(top+rows.length)+' / '+total:'0'
   if (!compact) {
-    text(browser.group?t('事件组','Event group'):t('回放索引','Timeline'),x+17,y+23,15,white,650,'left')
+    const headingText=parent?'#'+(parent.source+1)+' · '+(english?parent.en:parent.label):
+      browser.group?t('事件组','Event group'):t('回放索引','Timeline')
+    text(cut(headingText,107,15),x+17,y+23,15,parent?amber:white,650,'left',107)
     text(totalLabel,x+width-134,y+23,12,dim,500,'right',width-245)
   }
   const pageY=y+(compact?6:7)
@@ -64,18 +69,25 @@ function navigator(player:FilePlayback, w:number, bottom:number, p:Tools):Region
   action(t('下一页','Next page'),'›',pager+pageWidth+4,pageY,pageWidth,()=>player.scroll(count))
   action(t('关闭索引','Close timeline'),'×',pager+2*(pageWidth+4),pageY,pageWidth,()=>player.browse())
   const ty=y+(compact?6:46)
-  const tw=((compact?pager-x:width-8)-14)/3
-  tabs.forEach(([lane,label],i)=>action(label,label,x+10+i*tw,ty,tw-3,()=>player.browse(lane),browser.lane===lane))
+  const tw=((compact?pager-x:width-8)-14)/tabs.length
+  tabs.forEach(([lane,label],i)=>{
+    const flag=lane==='differences'
+    const caption=flag?t('差异 ','Diffs ')+flags:label
+    action(label,caption,x+10+i*tw,ty,tw-3,()=>player.browse(lane),browser.lane===lane,flag)
+  })
   const fy=ty+38
   const clear=browser.query || browser.group
   const searchWidth=width-21-(clear?37:0)
   const hot=add(t('搜索回放','Search replay'),x+10,fy,searchWidth,32,player.find)
   box(x+10,fy,searchWidth,32,8,'#0a1524',player.searching?aqua:hot?'#69869a':'#32485c')
-  const placeholder=browser.group?t('搜索组内事件','Search this group'):t('按名称、ID 或 #步号查找','Find by name, ID or #step')
+  const placeholder=parent?t('搜索差异详情','Search details'):
+    browser.lane==='differences'?t('按对象、原因或 #步号查找','Find by object, reason or #step'):
+    browser.group?t('搜索组内事件','Search this group'):t('按名称、ID 或 #步号查找','Find by name, ID or #step')
   const query=browser.query+(player.searching?'│':'')
   text(cut(query||placeholder,searchWidth-20,13),x+20,fy+16,13,query?white:dim,500,'left',searchWidth-20)
   if (clear) {
     if (browser.query) action(t('清除搜索','Clear search'),'×',x+width-43,fy,32,player.clearFind)
+    else if (parent) action(t('全部差异','All differences'),'‹',x+width-43,fy,32,()=>player.browse('differences'))
     else action(t('全部事件','All events'),'↗',x+width-43,fy,32,()=>player.browse('events'))
   }
   const listY=y+heading
@@ -87,14 +99,39 @@ function navigator(player:FilePlayback, w:number, bottom:number, p:Tools):Region
       row.lane==='segments'?segment===row:clock.time===row.at
     const title=english?row.en:row.label
     const step='#'+(row.source+1)
-    const button=t('跳至 ','Jump to ')+step+' · '+title+' · '+precise(row.at)+' · '+(top+i+1)
-    const hot=add(button,x+8,at,width-18,rowHeight,()=>player.jump(row.at,narrow||compact))
-    if (selected||hot) box(x+8,at,width-18,rowHeight-1,8,selected?'#1d484d':'#243d53')
+    const detail=row.detail
+    const evidence=detail?.evidence==='inferred'?t('推定','Inferred'):t('记录','Recorded')
+    const full=detail?[evidence,detail.subject,title,detail.code].join(' · '):title
+    const button=t('跳至 ','Jump to ')+step+' · '+full+' · '+precise(row.at)+' · '+(top+i+1)
+    const offset=row.differences?.length?52:0
+    const hot=add(button,x+8,at,width-18-offset,rowHeight,()=>player.jump(row.at,narrow||compact))
+    if (selected||hot) box(x+8,at,width-18-offset,rowHeight-1,8,selected?'#1d484d':'#243d53')
     const color=tint(row.priority)
+    if (detail) {
+      // Keep the object's identifying suffix and site names visible even
+      // when an analysis uses UUIDs. Search and the native button use the full ID.
+      const id=detail.subject
+      const subject=id.length>24 ? id.slice(0,6)+'…'+id.slice(-15) : id
+      const summary=step+' · '+evidence+' · '+subject
+      text(summary,x+16,mid-17,12,amber,650,'left',width-116)
+      text(precise(row.at),x+width-21,mid-17,11,dim,500,'right',78)
+      const line=cut(title,width-37,12)
+      const more=title!==line
+      const word=english?line.lastIndexOf(' '):-1
+      const split=word>line.length*.65?word:line.length-1
+      text(more?title.slice(0,split):line,x+16,mid+(more?1:8),12,white,500,'left',width-37)
+      if (more) text(title.slice(split).trimStart(),x+16,mid+17,12,white,500,'left',width-37)
+      return
+    }
     box(x+15,mid-3,6,6,3,color)
     text(step,x+29,mid,11.5,selected?white:dim,600,'left',44)
-    text(cut(title,width-176,13),x+79,mid,13,selected?color:white,600,'left',width-176)
-    text(precise(row.at),x+width-21,mid,12,selected?aqua:dim,500,'right',78)
+    text(cut(title,width-176-offset,13),x+79,mid,13,selected?color:white,600,'left',width-176-offset)
+    text(precise(row.at),x+width-21-offset,mid,12,selected?aqua:dim,500,'right',78)
+    if (row.differences?.length) {
+      const name=t('查看差异 ','Show differences ')+step+' · '+title+' · '+precise(row.at)+' · '+(top+i+1)
+      action(name,row.differences.length+' ›',x+width-60,mid-16.5,45,
+        ()=>player.browse('differences',browser.index.details(row)),false,true)
+    }
   })
   if (total>count) {
     const track=count*rowHeight-6, knob=Math.max(12,track*count/total)
@@ -137,26 +174,31 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const badgeWidth=badge?(english?82:68):0
   const railWidth=Math.min(w-24,746)
   const x=(w-railWidth)/2, y=h-(h<450?110:127)
-  const titleW=Math.min(w-126,Math.max(178,Math.min(380,movie.title.length*10+118+badgeWidth)),s.environment==='show'?w-(small?206:342):w)
-  surfaceBox(14,14,titleW,42,14,true)
-  text(t('回放','REPLAY'),29,35,11,aqua,700,'left')
-  const tx=english?87:68
-  const titleWidth=titleW-tx+1-badgeWidth
-  text(cut(movie.title,titleWidth,13),tx,35,13,white,600,'left',titleWidth)
-  if (badge) {
-    box(titleW+5-badgeWidth,23,badgeWidth,24,8,'#294359')
-    text(badge,titleW+5-badgeWidth/2,35,11,dim,600,'center',badgeWidth-10)
+  // On a short touchscreen the open list occupies the upper toolbar area.
+  // Remove its underlying hit targets as well as its paint while browsing.
+  const fullList=browser.open&&h<(warning?430:380)
+  if (!fullList) {
+    const titleW=Math.min(w-126,Math.max(178,Math.min(380,movie.title.length*10+118+badgeWidth)),s.environment==='show'?w-(small?206:342):w)
+    surfaceBox(14,14,titleW,42,14,true)
+    text(t('回放','REPLAY'),29,35,11,aqua,700,'left')
+    const tx=english?87:68
+    const titleWidth=titleW-tx+1-badgeWidth
+    text(cut(movie.title,titleWidth,13),tx,35,13,white,600,'left',titleWidth)
+    if (badge) {
+      box(titleW+5-badgeWidth,23,badgeWidth,24,8,'#294359')
+      text(badge,titleW+5-badgeWidth/2,35,11,dim,600,'center',badgeWidth-10)
+    }
+    if(s.environment==='show'&&small) {
+      surfaceBox(w-188,14,70,42,14,true)
+      btn(t('切换机位','Cycle view'),t('机位 ↻','View ↻'),w-185,17,64,()=>actions.camera((s.index+1)%3))
+    } else if(s.environment==='show') {
+      const labels=[t('整机','Robot'),t('前窗','Door'),t('甲板','Deck')]
+      surfaceBox(w-310,14,191,42,14,true)
+      labels.forEach((name,i)=>btn(name,name,w-307+i*62,17,60,()=>actions.camera(i),s.index===i))
+    }
+    surfaceBox(w-109,14,95,42,14,true)
+    btn(t('退出回放','Exit replay'),t('退出回放','Exit replay'),w-106,17,89,()=>void player.close())
   }
-  if(s.environment==='show'&&small) {
-    surfaceBox(w-188,14,70,42,14,true)
-    btn(t('切换机位','Cycle view'),t('机位 ↻','View ↻'),w-185,17,64,()=>actions.camera((s.index+1)%3))
-  } else if(s.environment==='show') {
-    const labels=[t('整机','Robot'),t('前窗','Door'),t('甲板','Deck')]
-    surfaceBox(w-310,14,191,42,14,true)
-    labels.forEach((name,i)=>btn(name,name,w-307+i*62,17,60,()=>actions.camera(i),s.index===i))
-  }
-  surfaceBox(w-109,14,95,42,14,true)
-  btn(t('退出回放','Exit replay'),t('退出回放','Exit replay'),w-106,17,89,()=>void player.close())
   const overview=browser.index.project(railWidth-34)
   const offset=overview.markers.length?32:0
   const top=y-offset
@@ -182,14 +224,17 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     const px=sx+group.fraction*sw
     const first=group.entries[0], n=group.entries.length
     const multi=n>1
-    const title=multi?t('展开事件组','Expand events')+' × '+n:
+    const flagged=group.priority==='difference'
+    const title=multi?t('展开事件组','Expand events')+' × '+n+(flagged?t(' · 有差异',' · Differences'):''):
+      flagged?t('查看差异','Show differences')+' · '+(english?first.en:first.label):
       t('定位事件','Go to event')+' · '+(english?first.en:first.label)
     const hot=add(title+' · #'+(first.source+1)+' · '+precise(first.at),px-16,sy-43,32,30,
-      ()=>multi?player.browse('events',group):player.jump(first.at))
+      ()=>multi?player.browse('events',group):flagged?
+        player.browse('differences',browser.index.details(first)):player.jump(first.at))
     if(hot)hover=group
     const color=tint(group.priority)
-    const selected=hot || browser.group===group
-    const caption=multi?(n>999?'999+':String(n)):group.priority==='pause'?'Ⅱ':group.priority==='error'?'!':''
+    const selected=hot || browser.group===group || browser.group?.action===first
+    const caption=multi?(n>999?'999+':String(n)):group.priority==='pause'?'Ⅱ':group.priority==='error'||flagged?'!':''
     const mw=caption?Math.max(20,caption.length*5+9):10
     box(px-.65,sy-23,1.3,16,1,color+'ad')
     box(px-mw/2,sy-(caption?38:33),mw,caption?20:10,6,selected?color:caption?'#213c4f':color,caption?color+'95':undefined)
@@ -215,11 +260,12 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   btn(t('回放索引','Timeline'),t('索引','Timeline'),x+railWidth-78-actionWidth,at,actionWidth,
     ()=>player.browse(browser.open?undefined:'commands'),browser.open)
   btn(t('切换倍速','Playback speed'),clock.speed+'×',x+railWidth-72,at,62,player.speed)
-  if(warning){
+  const showWarning=warning&&!fullList
+  if(showWarning){
     surfaceBox(x,top-47,railWidth,38,12,true)
     text(warning,x+railWidth/2,top-28,13,'#ffcb9b',600,'center',railWidth-24)
   }
-  const list=browser.open ? navigator(player,w,top-(warning?54:10),p) : undefined
+  const list=browser.open ? navigator(player,w,top-(showWarning?54:10),p) : undefined
   const mark=browser.open?undefined:hover?.entries[0]
   const tooltip=player.tooltip??mark?.at
   if (tooltip!==undefined && !warning) {
@@ -231,7 +277,9 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     box(left,up,width,58,12,'#0c1c2cf7','#6e98aa')
     text('#'+(i+1)+'   '+cut(english?here.en:here.label,width-156,12),left+13,up+17,12.5,white,650,'left',width-108)
     text(precise(ms),left+width-13,up+17,12,aqua,600,'right',82)
-    const caption=mark&&hover?(hover.entries.length>1?
+    const caption=mark&&hover?(hover.priority==='difference'?
+      t('差异动作 · ','Flagged actions · ')+hover.entries.filter(e=>e.differences).length:
+      hover.entries.length>1?
       t('展开 ','View ')+hover.entries.length+t(' 个事件',' events')+' · #'+(mark.source+1)+'–#'+(hover.entries.at(-1)!.source+1):
       (english?mark.en:mark.label)):phase?(english?phase.en:phase.label):precise(here.at)+' – '+precise(here.end)
     text(cut(caption,width-26,12),left+13,up+39,12,dim,500,'left',width-26)
