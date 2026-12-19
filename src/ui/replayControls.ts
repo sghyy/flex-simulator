@@ -32,8 +32,8 @@ export function replayControls(player:FilePlayback,s:Menu,w:number,h:number,p:To
   text('×',x+width-31,y+23,23,hot?green:white)
   label(t('观察机位','Camera')+(d?.fallback?t('   ·   当前无目标，暂用甲板视角','   ·   No target, using deck view'):''),0)
   const modes:[DirectorMode,string][]=[
-    ['free',t('自由','Free')],['robot',t('整机','Wide')],['deck',t('甲板','Deck')],['auto',t('自动','Auto')],
-    ['pipette',t('移液器','Pipette')],['gripper',t('夹爪','Gripper')],['target',t('目标','Target')],
+    ['auto',t('自动导演','Auto')],['robot',t('整机','Wide')],['deck',t('甲板','Deck')],['target',t('目标','Target')],
+    ['pipette',t('移液器','Pipette')],['gripper',t('夹爪','Gripper')],['module',t('模块','Module')],
   ]
   modes.forEach(([mode,title],i)=>button(t('播放机位 · ','Camera · ')+title,title,1+Math.floor(i/4),i%4,4,
     ()=>{ d?.choose(mode);player.showTools(false) },d?.mode===mode,d?.available(mode)??false))

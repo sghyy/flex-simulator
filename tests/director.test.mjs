@@ -31,13 +31,16 @@ function fixture(mode = 'show') {
   const view = viewController(camera, canvas, invalidate, () => false)
   view.enter(mode, 0, 0)
   const ids = { left: 'p1', right: 'p2', extension: 'gr' }
-  const sample = {}
+  const sample = { parents: {}, modules: {}, history: {} }
   const marks = []
-  const action = { step: 12, label: '当前动作', en: 'Current action', subject: 'box', well: 'F1', actor: 'p2' }
+  const action = { step: 12, route: 'motion', objects: ['box', 'p2'], label: '当前动作', en: 'Current action',
+    subject: 'box', well: 'F1', actor: 'p2' }
   let phase = 'seat', diagnostics = true
   const clock = { time: 20, speed: 1, playing: false }
   const query = {
-    getCurrentAction: () => action, getCurrentPhase: () => ({ kind: phase, label: '分段', en: 'Phase' }),
+    get moduleIds() { return Object.keys(sample.modules) },
+    getAction: step => sample.history[step],
+    getCurrentAction: () => ({ ...action }), getCurrentPhase: () => ({ kind: phase, label: '分段', en: 'Phase' }),
     eventsBetween: () => [], getHardwareId: key => ids[key], getHardwarePart: () => undefined,
     getDiagnostics: () => [{ step: 12, subject: 'box', severity: 'warning', detail: '有偏差', detailEn: 'Difference' }],
     getLiquid: (id, well, ms) => {
@@ -46,7 +49,7 @@ function fixture(mode = 'show') {
       return { volume: ms, estimated: true }
     },
     spaceAt: ms => ({
-      getInstance: id => ({ name: id, part: id, slot: 'B2' }),
+      getInstance: id => ({ name: id, part: id, parent: sample.parents[id], slot: 'B2' }),
       getAnchor(id, name) {
         if (sample.anchor) return sample.anchor
         if (id === 'gr' && name === 'jawCenter') return [200, 55, ms]
@@ -58,7 +61,7 @@ function fixture(mode = 'show') {
   }
   const { port, publish } = replayPresentation(() => ({
     clock, query, highlight: id => { marks.push(id); return !!id },
-    locate: (id, well) => sample.subject ?? (id === 'box'
+    locate: (id, well) => sample.subject ?? sample.modules[id] ?? (id === 'box'
       ? { x: .16 + clock.time / 1000, y: well ? .05 : 0, z: -.245 } : undefined),
   }), invalidate, e => { throw e })
   const director = replayDirector({ view, camera, canvas, port, invalidate,
@@ -82,7 +85,7 @@ function fixture(mode = 'show') {
     director.render({ render(scene, camera) { assert.ok(camera.isOrthographicCamera); drawn = scene } })
     return drawn
   }
-  return { director, run, jump, publish, frames: () => frames, camera, overlay, motion, view, clock, ids,
+  return { director, run, jump, publish, frames: () => frames, camera, canvas, overlay, motion, view, clock, ids,
     marks, action, sample, diagnostics: on => { diagnostics = on } }
 }
 function near(v, values) {
@@ -100,31 +103,37 @@ for (const mode of ['lab', 'show']) {
     target.set(...looking)
     camera.lookAt(target)
     const zoom = camera.zoom
+    d.choose('deck')
+    assert.equal(d.active, false)
+    d.enter()
+    run(1)
+    assert.equal(d.mode, 'auto')
+    near(target, [.18, .05, -.245])
     d.choose('robot')
     run(12)
     assert.ok(d.active && !view.controls.enabled && camera.position.z < .8)
+    d.enter()
+    assert.equal(d.mode, 'robot')
     d.choose('deck')
     run()
     near(target, [.239, .002, -.212])
     const settled = frames()
     run()
     assert.equal(frames(), settled)
-    d.choose('free')
-    run(4)
-    assert.ok(d.active)
-    run()
+    d.leave()
     near(camera.position, initial)
     near(target, looking)
     assert.equal(d.active, false)
     assert.equal(view.controls.enabled, mode === 'show')
     assert.equal(camera.zoom, zoom)
+    d.enter()
     d.choose('target')
     run(9)
-    d.interrupt()
-    assert.equal(d.mode, 'free')
+    d.leave()
+    assert.equal(d.mode, 'auto')
     near(camera.position, initial)
     near(target, looking)
-    d.choose('auto')
+    d.enter()
     run(42)
     publish('exit')
     near(camera.position, initial)
@@ -135,20 +144,25 @@ for (const mode of ['lab', 'show']) {
   })
 }
 
-test('tools follow sampled anchors, with one coordinate transform and no mutable scene dependency', () => {
-  const { director: d, view, run, jump, clock, motion, ids, frames } = fixture()
+test('tools ease during continuous playback, seek without stale travel, and obey reduced motion', () => {
+  const { director: d, view, run, jump, clock, motion, ids, frames, publish } = fixture()
   const focus = view.controls.target
+  d.enter()
   d.choose('pipette')
   run()
   assert.equal(d.selected, 'p2')
   near(focus, [.03, .07, -.09])
-  jump(132)
+  clock.time = 132
+  publish('tick')
   run(1)
   assert.ok(focus.x > .03 && focus.x < .142)
   run()
   near(focus, [.142, .07, -.09])
+  d.choose('robot')
+  run(12)
+  d.choose('pipette')
   jump(20)
-  run()
+  run(1)
   near(focus, [.03, .07, -.09])
   assert.deepEqual(clock, { time: 20, speed: 1, playing: false })
   d.choose('gripper')
@@ -169,7 +183,7 @@ test('tools follow sampled anchors, with one coordinate transform and no mutable
 
 test('auto tracks travel vs contact and falls back to the deck on missing targets', () => {
   const { director: d, view, run, jump, action, marks, publish } = fixture()
-  d.choose('auto')
+  d.enter()
   d.setHighlight(true)
   jump(20, 'xy')
   run()
@@ -191,6 +205,73 @@ test('auto tracks travel vs contact and falls back to the deck on missing target
   d.dispose()
 })
 
+test('hiding the player drops all overlays and the next entry uses the latest paused frame', () => {
+  const { director: d, view, run, jump, marks, overlay } = fixture()
+  const first = view.controls.target.toArray()
+  d.enter()
+  d.setInfo(true)
+  d.setHighlight(true)
+  d.choose('pipette')
+  run(1)
+  assert.ok(overlay())
+  d.leave()
+  d.leave()
+  assert.deepEqual(marks, ['p2', undefined])
+  assert.ok(!d.info && !d.highlight && !d.caption && !overlay() && !d.selected)
+  d.setInfo(true)
+  d.setHighlight(true)
+  d.choose('deck')
+  jump(64, 'xy')
+  run(1)
+  near(view.controls.target, first)
+  assert.ok(!d.info && !d.highlight && !d.active)
+  view.controls.target.set(.1, .2, -.5)
+  d.enter()
+  run(1)
+  assert.equal(d.mode, 'auto')
+  near(view.controls.target, [.074, .07, -.09])
+  d.dispose()
+  near(view.controls.target, [.1, .2, -.5])
+})
+
+test('module shots follow the addressed module or a nested carrier, with a stable wait and deterministic seeks', () => {
+  const { director: d, view, run, jump, sample, action, camera, frames } = fixture()
+  d.enter()
+  d.choose('module')
+  assert.equal(d.mode, 'auto')
+  assert.ok(!d.available('free') && !d.available('module'))
+  sample.modules.first = new Vector3(.05, .08, -.18)
+  sample.modules.second = new Vector3(.27, .108, -.21)
+  sample.parents = { box: 'holder', holder: 'second' }
+  assert.ok(d.available('module'))
+  d.choose('module')
+  run(1)
+  assert.equal(d.selected, 'second')
+  near(view.controls.target, sample.modules.second.toArray())
+  Object.assign(action, { route: 'module', subject: 'first', objects: ['first'] })
+  jump(50)
+  run(1)
+  assert.equal(d.selected, 'first')
+  near(view.controls.target, sample.modules.first.toArray())
+  const eye = camera.position.toArray()
+  sample.history[12] = { ...action }
+  sample.history[13] = { step: 13, route: 'annotation' }
+  Object.assign(action, { step: 14, route: 'clock', subject: undefined, actor: undefined, objects: [] })
+  const before = frames()
+  jump(65)
+  run()
+  near(camera.position, eye)
+  assert.equal(frames(), before)
+  d.choose('deck')
+  run()
+  d.choose('auto')
+  jump(4000)
+  run(1)
+  near(camera.position, eye)
+  assert.equal(d.selected, 'first')
+  d.dispose()
+})
+
 test('tracking shots look through the front pane at the parked anchor and deck edges', async () => {
   const data = await readFile(new URL('../public/models/local/device.glb', import.meta.url))
   const loader = new GLTFLoader().register(() => ({ name: 'NO_TEXTURES', loadTexture: async () => null }))
@@ -201,7 +282,9 @@ test('tracking shots look through the front pane at the parked anchor and deck e
   const ray = new Raycaster()
   const { director, run, view, camera, motion, sample, jump } = fixture('lab')
   motion.matches = true
-  for (const mode of ['gripper', 'pipette', 'target', 'auto']) {
+  director.enter()
+  sample.modules.base = new Vector3()
+  for (const mode of ['gripper', 'pipette', 'target', 'auto', 'module']) {
     director.choose(mode)
     for (const x of [20, 226, 433, 581.25]) for (const y of [41, 255, 406.725]) for (const z of [16, 166.025]) {
       sample.anchor = [x, y, z]
@@ -222,6 +305,8 @@ test('tracking shots look through the front pane at the parked anchor and deck e
 
 test('independent overlays are localized, distinguish estimates, suppress disabled diagnostics and release resources', () => {
   const { director: d, overlay, camera, view, run, jump, marks, frames, diagnostics, publish } = fixture()
+  d.enter()
+  run(1)
   const eye = camera.position.clone()
   d.setInfo(true)
   run()
@@ -280,4 +365,24 @@ test('readout stays inside the usable viewport across landscape, portrait and 4K
       assert.ok(box.upper >= Math.min(h * .18, 72) && box.upper + box.h <= h - Math.min(h * .31, 158) + .1)
     }
   }
+})
+
+test('director framing keeps the point of interest clear of the timeline and releases lens shift on leave', () => {
+  const { director: d, run, camera, canvas, view, motion } = fixture()
+  const previous = camera.view
+  motion.matches = true
+  d.enter()
+  for (const [w, h] of [[390, 844], [844, 390], [3840, 2160], [1280, 800]]) {
+    canvas.clientWidth = w
+    canvas.clientHeight = h
+    camera.aspect = w / h
+    view.fit(camera.aspect, true)
+    run(1)
+    const p = view.controls.target.clone().project(camera)
+    const y = (1 - p.y) * h / 2
+    assert.ok(Math.abs(p.x) < 1e-6 && Math.abs((y-58)-(h-y-158)) < .01)
+  }
+  d.leave()
+  assert.deepEqual(camera.view, previous)
+  d.dispose()
 })

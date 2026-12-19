@@ -1,9 +1,10 @@
-import { MathUtils, Spherical, Vector3, type PerspectiveCamera, type WebGLRenderer } from 'three'
+import { MathUtils, Vector3, type PerspectiveCamera, type WebGLRenderer } from 'three'
 import type { ReplayPresentation, PresentationFrame } from '../flex/playback/observers.ts'
 import type { viewController } from './camera.ts'
 import { replayLabel, describeLabel } from './replayLabel.ts'
 
-export type DirectorMode = 'free' | 'robot' | 'deck' | 'pipette' | 'gripper' | 'target' | 'auto'
+const modes = ['auto', 'robot', 'deck', 'pipette', 'gripper', 'module', 'target'] as const
+export type DirectorMode = typeof modes[number]
 type Host = {
   port: ReplayPresentation
   view: Pick<ReturnType<typeof viewController>, 'bookmark' | 'halt' | 'controls'>
@@ -19,28 +20,14 @@ type Target = { id: string; point: Vector3; well?: string }
 type Pose = { eye: Vector3; focus: Vector3; zoom: number }
 type Transition = { from: Pose; start?: number }
 const center = new Vector3(.232, .225, -.207)
+const toolbarPx = 58, timelinePx = 158
 const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
-// The viewing clock is independent of recording time. In particular, a backwards
-// seek while paused must still finish a pending shot change in forward wall time.
-function blend(from: Pose, to: Pose, fraction: number, around: Vector3): Pose {
-  const eye = from.eye.clone().lerp(to.eye, fraction)
-  // Travel around the cabinet when entering from the back or either side.
-  const a = new Spherical().setFromVector3(from.eye.clone().sub(around))
-  const b = new Spherical().setFromVector3(to.eye.clone().sub(around))
-  const angle = Math.atan2(Math.sin(b.theta - a.theta), Math.cos(b.theta - a.theta))
-  if (Math.abs(angle) > Math.PI / 3) {
-    eye.setFromSphericalCoords(MathUtils.lerp(a.radius, b.radius, fraction),
-      MathUtils.lerp(a.phi, b.phi, fraction), a.theta + angle * fraction).add(around)
-  }
-  // Interpolate the direction independently. The operator can be facing away
-  // from the cabinet, when interpolating look-at points could flip the view.
-  const u = new Spherical().setFromVector3(from.eye.clone().sub(from.focus))
-  const v = new Spherical().setFromVector3(to.eye.clone().sub(to.focus))
-  const turn = Math.atan2(Math.sin(v.theta - u.theta), Math.cos(v.theta - u.theta))
-  const focus = eye.clone().sub(new Vector3().setFromSphericalCoords(
-    MathUtils.lerp(u.radius, v.radius, fraction), MathUtils.lerp(u.phi, v.phi, fraction), u.theta + turn * fraction))
-  return { eye, focus, zoom: MathUtils.lerp(from.zoom, to.zoom, fraction) }
+// Only blend between two director shots. The roaming or orbit view can be
+// behind the cabinet, or facing away from it, so it is never a travel endpoint.
+function blend(from: Pose, to: Pose, fraction: number): Pose {
+  return { eye: from.eye.clone().lerp(to.eye, fraction), focus: from.focus.clone().lerp(to.focus, fraction),
+    zoom: MathUtils.lerp(from.zoom, to.zoom, fraction) }
 }
 function settled(a: Pose, b: Pose) {
   return a.eye.distanceToSquared(b.eye) < 1e-10 && a.focus.distanceToSquared(b.focus) < 1e-10 &&
@@ -51,22 +38,24 @@ function settled(a: Pose, b: Pose) {
  * constraints nor the recording's time and attachments belong to this observer. */
 export function replayDirector(host: Host) {
   const { camera, view, port, canvas } = host
-  let mode: DirectorMode = 'free', info = false, highlight = false, fallback = false
+  let mode: DirectorMode = 'auto', info = false, highlight = false, fallback = false
   let frame: PresentationFrame | undefined, target: Target | undefined
   let label: ReturnType<typeof replayLabel> | undefined
   let marked: string | undefined, disposed = false
-  let saved: { pose: Pose; restore: () => number } | undefined
+  let restore: (() => void) | undefined
+  let cut = true
+  let context: { action: PresentationFrame['action']; subject: PresentationFrame['action'] } | undefined
   let transition: Transition | undefined, previous = 0
   const current = (): Pose => ({ eye: camera.position.clone(), focus: view.controls.target.clone(), zoom: camera.zoom })
   const world = (p: Vector3) => host.toWorld?.(p) ?? p
 
   function available(which: DirectorMode) {
-    if (disposed) return false
-    if (which === 'free') return true
+    if (disposed || !restore || !modes.includes(which)) return false
     const q = frame?.query
     if (!q) return false
     if (which === 'pipette') return !!(q.getHardwareId('left') || q.getHardwareId('right'))
     if (which === 'gripper') return !!q.getHardwareId('extension')
+    if (which === 'module') return q.moduleIds.length > 0
     return true
   }
   function mark(id?: string) {
@@ -76,44 +65,55 @@ export function replayDirector(host: Host) {
     marked = id
     port.highlight(id)
   }
-  function release() {
-    transition = undefined
-    fallback = false
-    mode = 'free'
-    if (!saved) return
-    const { restore } = saved
-    saved = undefined
-    restore()
+  function enter() {
+    if (disposed || restore || !frame) return
+    view.halt()
+    const back = view.bookmark()
+    const oldWindow = camera.view && { ...camera.view }
+    restore = () => {
+      camera.view = oldWindow
+      back()
+    }
+    mode = 'auto'
+    cut = true
     host.changed()
     host.invalidate()
   }
-  function clear() {
-    frame = target = undefined
-    info = highlight = false
+  function leave() {
+    if (!restore) return
+    const back = restore
+    restore = undefined
+    transition = target = context = undefined
+    info = highlight = fallback = false
+    mode = 'auto'
     mark()
     label?.hide()
-    release()
+    back()
+    host.changed()
+    host.invalidate()
   }
   const detach = port.observe(next => {
-    if (next.reason === 'exit' || next.reason === 'error') clear()
-    else frame = next
+    if (next.reason === 'exit' || next.reason === 'error') {
+      frame = undefined
+      leave()
+      return
+    }
+    // Keep observing while hidden so re-entry works even on a paused frame.
+    if (next.reason === 'seek' || frame?.query !== next.query) cut = true
+    frame = next
   })
 
   function choose(next: DirectorMode) {
-    if (disposed || !frame || next === mode) return
-    if (!saved) {
-      view.halt()
-      saved = { pose: current(), restore: view.bookmark() }
-    }
+    if (next === mode || !available(next)) return
     mode = next
-    transition = { from: current() }
+    if (!cut) transition = { from: current() }
     host.changed()
     host.invalidate()
   }
 
   function shot(focus: Vector3, delta: Vector3, framing: number): Pose {
     const height = Math.max(1, canvas.clientHeight)
-    const vertical = MathUtils.clamp((1 - 158 / height) / .8, .58, 1)
+    const vertical = MathUtils.clamp((1 - (toolbarPx + timelinePx) / height) / .8, .34, 1)
     const zoom = Math.min(vertical, camera.aspect / framing)
     return { eye: focus.clone().add(delta), focus, zoom }
   }
@@ -123,13 +123,39 @@ export function replayDirector(host: Host) {
       ? shot(world(new Vector3(.218, .067, -.216)), new Vector3(.025, .52, .81), 1.59)
       : shot(world(new Vector3(.229, .002, -.212)), new Vector3(.06, .521, .77), 1.59)
   }
+  // Waits have no target of their own. Keep the preceding point of interest,
+  // including on a direct seek, with a one-step cache for prolonged waits.
+  function pointOfInterest({query, action}: PresentationFrame) {
+    if (context?.action === action) return context.subject
+    let subject = action
+    while (subject.route === 'clock' || subject.route === 'metadata' || subject.route === 'annotation') {
+      const prior = query.getAction(subject.step - 1)
+      if (!prior) break
+      subject = prior
+    }
+    context = {action, subject}
+    return subject
+  }
   function follow(f: PresentationFrame, t: number) {
-    const { query, action, timeMs } = f
+    const { query, timeMs } = f
+    const action = pointOfInterest(f)
     const left = query.getHardwareId('left'), right = query.getHardwareId('right')
     const gripper = query.getHardwareId('extension')
     const pipette = action.actor && action.actor === right ? right : left ?? right
     let space: ReturnType<typeof query.spaceAt> | undefined
     const spatial = () => space ??= query.spaceAt(timeMs)
+    function moduleId() {
+      const modules = query.moduleIds
+      const direct = action.objects.find(id => modules.includes(id))
+      if (direct || modules.length < 2) return direct ?? modules[0]
+      // A nested carrier may have more than one ancestor before the module.
+      const ancestors = new Set<string>()
+      for (let id = action.subject; id && !ancestors.has(id); id = spatial().getInstance(id)?.parent) {
+        if (modules.includes(id)) return id
+        ancestors.add(id)
+      }
+      return modules[0]
+    }
     function locate(id?: string): Target | undefined {
       if (!id) return
       const well = id === action.subject ? action.well : undefined
@@ -151,14 +177,16 @@ export function replayDirector(host: Host) {
     // An explicit tracking shot stays on that instrument even when another
     // object acts. Auto follows the actor on travel and the recorded subject
     // at contact. All choices derive from the sampled frame, never prior seeks.
-    const travelling = /^(approach|xy|direct|lift|withdraw|retract|rise|up)$/.test(f.phase?.kind ?? '')
+    const travelling = action === f.action && /^(approach|xy|direct|lift|withdraw|retract|rise|up)$/.test(f.phase?.kind ?? '')
     const primary = mode === 'pipette' ? pipette : mode === 'gripper' ? gripper :
+      mode === 'module' ? moduleId() :
       mode === 'auto' && travelling ? action.actor ?? action.subject : action.subject
     target = locate(primary)
     if (!target && mode === 'auto' && primary !== action.subject) target = locate(action.subject)
-    if (!target && mode !== 'pipette' && mode !== 'gripper' && primary !== action.actor) target = locate(action.actor)
+    if (!target && mode !== 'pipette' && mode !== 'gripper' && mode !== 'module' && primary !== action.actor)
+      target = locate(action.actor)
 
-    if (saved) animate(t, f)
+    animate(t, f)
     mark(highlight ? target?.id : undefined)
     if (info && target) {
       label ??= replayLabel()
@@ -168,10 +196,9 @@ export function replayDirector(host: Host) {
   }
 
   function destination(f: PresentationFrame): Pose {
-    const track = mode !== 'free' && mode !== 'robot' && mode !== 'deck'
+    const track = mode !== 'robot' && mode !== 'deck'
     const missing = track && !target
     if (missing !== fallback) { fallback = missing; host.changed() }
-    if (mode === 'free') return saved!.pose
     if (!track || !target) return overview(mode !== 'robot', f.query.getHardwarePart('B1') === 'cycler')
     const focus = target.point.clone()
     const origin = world(new Vector3())
@@ -183,8 +210,9 @@ export function replayDirector(host: Host) {
     const grip = mode === 'gripper', tool = mode === 'pipette'
     const offsetX = grip ? -.186 - along * .92 : tool ? -.14 - along * .84 : .045 - along * .88 - right * .22
     const rise = (grip ? .183 : tool ? .107 : .222) * (1 - .36 * right)
-    const distance = Math.max(grip ? .628 : .52, origin.z + .29 - focus.z)
-    return shot(focus, new Vector3(offsetX, rise, distance), grip ? 1.19 : tool ? 1.16 : 1.15)
+    const module = f.query.moduleIds.includes(target.id)
+    const distance = Math.max(grip ? .628 : module ? .71 : .52, origin.z + .29 - focus.z)
+    return shot(focus, new Vector3(offsetX, rise, distance), grip ? 1.19 : tool ? 1.16 : module ? 1.25 : 1.15)
   }
   function apply(pose: Pose) {
     camera.position.copy(pose.eye)
@@ -200,54 +228,61 @@ export function replayDirector(host: Host) {
   function animate(t: number, f: PresentationFrame) {
     const goal = destination(f)
     let next = goal
-    if (!reduced()) {
+    if (!cut && !reduced()) {
       if (transition) {
         transition.start ??= t
         const fraction = MathUtils.smoothstep(t - transition.start, 0, 560)
-        if (fraction < 1) next = blend(transition.from, goal, fraction, world(center.clone()))
+        if (fraction < 1) next = blend(transition.from, goal, fraction)
       } else {
         const now = current()
         if (!settled(now, goal)) {
-          const alpha = 1 - Math.exp(-MathUtils.clamp(t - previous, 1, 64) / 62)
-          next = { eye: now.eye.lerp(goal.eye, alpha), focus: now.focus.lerp(goal.focus, alpha),
-            zoom: MathUtils.lerp(now.zoom, goal.zoom, alpha) }
+          // Follow small motions closely, ease into a distant new subject.
+          const tau = MathUtils.lerp(62, 175, MathUtils.smoothstep(now.focus.distanceTo(goal.focus), .035, .25))
+          next = blend(now, goal, 1 - Math.exp(-MathUtils.clamp(t - previous, 1, 64) / tau))
         }
       }
     }
+    cut = false
     previous = t
     if (next === goal || settled(next, goal)) {
       transition = undefined
-      if (mode === 'free') { release(); return }
       next = goal
     } else host.invalidate()
     if (!camera.position.equals(next.eye) || !view.controls.target.equals(next.focus) || camera.zoom !== next.zoom)
       apply(next)
   }
   function tick(t: number) {
-    if (!frame || disposed) return
-    if (!info && !highlight && (mode === 'free' || mode === 'robot' || mode === 'deck')) {
+    if (!frame || !restore || disposed) return
+    // Center the optical axis in the unobstructed area. Keep the camera's
+    // actual look-at point on the recorded object, including after a resize.
+    const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight)
+    const shift = Math.min((timelinePx - toolbarPx) / 2, h * .14)
+    const window = camera.view
+    if (!window?.enabled || window.fullWidth !== w || window.fullHeight !== h || window.offsetY !== shift)
+      camera.setViewOffset(w, h, 0, shift, w, h)
+    if (!info && !highlight && (mode === 'robot' || mode === 'deck')) {
       target = undefined
-      if (saved) animate(t, frame)
+      animate(t, frame)
       return
     }
     follow(frame, t)
   }
   return Object.freeze({
-    choose, available, tick, interrupt: release,
+    enter, leave, choose, available, tick,
     render(renderer: WebGLRenderer) { label?.render(renderer) },
-    get mode() { return mode }, get active() { return !!saved },
+    get mode() { return mode }, get active() { return !!restore },
     get selected() { return target?.id }, get fallback() { return fallback },
     get info() { return info }, get highlight() { return highlight },
     get caption() { return label?.caption },
     setInfo(on: boolean) {
-      if (disposed || info === on) return
+      if (disposed || !restore || info === on) return
       info = on
       if (!on) label?.hide()
       host.changed()
       host.invalidate()
     },
     setHighlight(on: boolean) {
-      if (disposed || highlight === on) return
+      if (disposed || !restore || highlight === on) return
       highlight = on
       if (!on) mark()
       host.changed()
@@ -257,7 +292,8 @@ export function replayDirector(host: Host) {
       if (disposed) return
       disposed = true
       detach()
-      clear()
+      leave()
+      frame = undefined
       label?.dispose()
     },
   })
