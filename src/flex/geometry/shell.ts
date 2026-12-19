@@ -50,14 +50,18 @@ export function shellGeometry({ min, max, holes }: ShapeProfile) {
   }
   // The order of the two contours controls inward/outward normals.
   function strip(a: Vector2[], z: number, c: Color, b: Vector2[], end: number, d: Color, smooth = true) {
-    if (z === end) return
+    if (z === end && a === b) return
     const first = positions.length / 3
     for (let i = 0; i < a.length; i++) {
       const j = (i + 1) % a.length
       const lo = vertex(a[i], z, c), hi = vertex(b[i], end, d)
       const next = smooth ? first + 2 * j : vertex(a[j], z, c)
       const last = smooth ? next + 1 : vertex(b[j], end, d)
-      indices.push(lo, next, last, lo, last, hi)
+      // At a flat shoulder one rectangle dimension can stay unchanged.
+      // Its coincident side contributes no area.
+      if (z!==end || smooth ||
+          !((a[i].x===a[j].x && a[i].x===b[i].x) || (a[i].y===a[j].y && a[i].y===b[i].y)))
+        indices.push(lo, next, last, lo, last, hi)
     }
   }
   function disk(points: Vector2[], z: number, color: Color, down = false) {
@@ -73,13 +77,35 @@ export function shellGeometry({ min, max, holes }: ShapeProfile) {
   strip(edge, z0, side, edge, z1 - bevel, ivory)
   strip(edge, z1 - bevel, ivory, top, z1, ivory)
   disk(edge, z0, side, true)
-  holes.forEach(({ rim, bottom, round }, i) => {
+  holes.forEach(({ rim, bottom, round, rings, x, y, width, height }, i) => {
     const path = apertures[i]
     // A recessed mouth has an outer neck above its declared rim. The bore
     // below the rim uses the local depth, independent of the other openings.
     strip(path, z1, side, path, rim, lip, round)
-    strip(path, rim, lip, path, bottom, shade, round)
-    disk(path, bottom, floor)
+    if (!rings) {
+      strip(path, rim, lip, path, bottom, shade, round)
+      disk(path, bottom, floor)
+      return
+    }
+    let prev=path, z=rim, tint=lip
+    for (const [w,h,nextZ] of rings) {
+      const nextTint=lip.clone().lerp(shade,(rim-nextZ)/(rim-bottom))
+      if (w===0) {
+        // A single vertex closes a pointed bottom without zero-area faces.
+        const apex=vertex(new Vector2(x,y),nextZ,nextTint)
+        const start=apex+1
+        for(const p of prev) vertex(p,z,tint)
+        for(let j=0;j<prev.length;j++) indices.push(start+j,start+(j+1)%prev.length,apex)
+        return
+      }
+      // Reuse the aperture's subdivision count throughout a taper.
+      const next=path.map(p=>new Vector2(x+(p.x-x)*w/width,y+(p.y-y)*h/height))
+      strip(prev,z,tint,next,nextZ,nextTint,round)
+      prev=next
+      z=nextZ
+      tint=nextTint
+    }
+    disk(prev,bottom,floor)
   })
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))

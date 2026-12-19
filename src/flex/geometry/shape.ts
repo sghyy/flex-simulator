@@ -1,3 +1,5 @@
+import { wallRings, type Ring } from './walls.ts'
+
 // Source coordinates stay in the original frame (millimetres, Z up). This
 // description is independent of a Three.js object, fixture or installed part.
 export type PointMm = readonly [number, number, number]
@@ -5,6 +7,7 @@ type Data = Record<string, any>
 export type Opening = {
   x: number; y: number; width: number; height: number
   round: boolean; bottom: number; rim: number
+  rings?: Ring[]
 }
 export type ShapeProfile = {
   min: PointMm; max: PointMm
@@ -45,7 +48,8 @@ export function shapeProfile(d: Data, name = ''): ShapeProfile {
     const height = round ? diameter : yDimension
     if ((!round && kind !== 'rectangular') || ![x, y, width, height].every(Number.isFinite) ||
         width <= 0 || height <= 0 || x - width / 2 <= min[0] || x + width / 2 >= max[0] ||
-        y - height / 2 <= min[1] || y + height / 2 >= max[1] || depth === 0) {
+        y - height / 2 <= min[1] || y + height / 2 >= max[1] ||
+        (depth!=null && (!Number.isFinite(depth) || depth<=0)) || (z!=null && !Number.isFinite(z))) {
       notes.push(id + ': unsupported or out-of-bounds opening')
       continue
     }
@@ -57,10 +61,17 @@ export function shapeProfile(d: Data, name = ''): ShapeProfile {
       notes.push(id + ': opening height outside bounds')
       continue
     }
-    const hole = { x, y, width, height, round, bottom, rim }
+    const hole:Opening = { x, y, width, height, round, bottom, rim }
     if (holes.some(other => overlaps(hole, other))) {
       notes.push(id + ': overlapping opening')
       continue
+    }
+    const idRef=w.geometryDefinitionId
+    if (idRef!=null) {
+      const shapes=d.innerLabwareGeometry
+      const sections=shapes && Object.hasOwn(shapes,idRef) ? shapes[idRef]?.sections : undefined
+      hole.rings=wallRings(hole,sections)
+      if (!hole.rings) notes.push(id + ': missing or unsupported inner profile, using straight walls')
     }
     holes.push(hole)
   }

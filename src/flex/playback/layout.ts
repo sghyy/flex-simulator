@@ -1,6 +1,8 @@
 import hardware from '../data/hardware.ts'
 import { shapeProfile, type ShapeProfile, type PointMm } from '../geometry/shape.ts'
 import { matchingPart } from '../geometry/catalogue.ts'
+import { footprintOffset, mountFace } from '../geometry/footprints.ts'
+import { definitionFor } from '../runtime/devices.ts'
 import anchors from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import deckData from '../../../data/assembly/fixtures.json' with { type: 'json' }
 import bounds from '../../../data/visual/carry.json' with { type: 'json' }
@@ -146,28 +148,38 @@ export function placementFor(layout:ReplayLayout, ware:ReplayWare, location:any,
     const [px,py,pz]=xyz(parent.definition.cornerOffsetFromSlot)
     const support=parent.definition.features?.slotFootprintAsParent
     const footprint=d.features?.slotFootprintAsChild
-    if (support && footprint && !overlap) {
-      local=[support.backLeft.x-footprint.backLeft.x,support.frontRight.y-footprint.frontRight.y,support.z-footprint.z]
-    } else {
-      const lidBase=parent.definition.features?.opentronsFlexTipRackLidAsParent
-      const lid=d.features?.opentronsFlexTipRackLidAsChild
-      if (lidBase && lid && !overlap) local=[0,0,lidBase.matingZ-lid.matingZ]
-      else local=add([(overlap?.x ?? 0)-px,(overlap?.y ?? 0)-py,parent.height-(overlap?.z ?? 0)-pz],corner)
-    }
+    const lidBase=parent.definition.features?.opentronsFlexTipRackLidAsParent
+    const lid=d.features?.opentronsFlexTipRackLidAsChild
+    // In v3 a matching locating pair takes precedence over legacy hints.
+    const useFeatures=!overlap || (d.schemaVersion===3 && parent.definition.schemaVersion===3)
+    if (useFeatures && lidBase && lid) local=[0,0,lidBase.matingZ+lid.matingZ]
+    else if (useFeatures && support && footprint) local=footprintOffset(support,footprint)
+    else local=add([(overlap?.x ?? 0)-px,(overlap?.y ?? 0)-py,parent.height-(overlap?.z ?? 0)-pz],corner)
   } else if (moduleSlot && modulePart) {
     parentId=moduleId
     slot=modulePart==='stacker' ? moduleSlot[0]+'4' : moduleSlot+'+'
     origin=add(mounts[moduleSlot],none)
     const overlap=d.stackingOffsetWithModule?.[anchors.parts[modulePart as keyof typeof anchors.parts].model]
     const surface=fixtures[modulePart].areas[0]
-    local=add(add(surface,corner),[overlap?.x ?? 0,overlap?.y ?? 0,-(overlap?.z ?? 0)])
+    const foot=d.schemaVersion===3 && d.features?.slotFootprintAsChild
+    const dims=definitionFor(modulePart)?.dimensionsMm
+    if (foot && dims && 'labwareInterfaceXDimension' in dims && 'labwareInterfaceYDimension' in dims) {
+      const support=mountFace(dims.labwareInterfaceXDimension,dims.labwareInterfaceYDimension)
+      local=add(surface,footprintOffset(support,foot))
+    } else local=add(add(surface,corner),[overlap?.x ?? 0,overlap?.y ?? 0,-(overlap?.z ?? 0)])
   } else if (validSlot(area)) {
     slot=labwareSlot(assembly,area)
     const shared=parentOf(slot)
     origin=add(mounts[shared??area],none)
     const placement=area.endsWith('4') ? surfaces[area].positionMm : none
     const foot=d.features?.slotFootprintAsChild
-    const shift=foot ? [-foot.backLeft.x,-foot.frontRight.y,-foot.z] : corner
+    const deck=deckData.areas[area as keyof typeof deckData.areas]
+    // Unversioned compact previews used a front-left reference. Only a
+    // declared v3 footprint opts in to the deck's directional reference.
+    const shift=foot && d.schemaVersion===3
+      ? footprintOffset(mountFace(deck.sizeMm[0],deck.sizeMm[1],
+        'springDirectionalForceAsParent' in deck.features ? deck.features.springDirectionalForceAsParent : undefined),foot)
+      : foot ? [-foot.backLeft.x,-foot.frontRight.y,-foot.z] : corner
     local=add(placement,shift)
   } else if (area && Object.hasOwn(surfaces,area)) {
     const destination=addressOrigin(area)
@@ -175,7 +187,9 @@ export function placementFor(layout:ReplayLayout, ware:ReplayWare, location:any,
     return {position:add(destination,offset),offDeck:false,offsetId}
   } else if (area==='offDeck' || area==='systemLocation' || location?.offDeck) return offDeck
   else throw new Error('Unknown recorded parent for '+ware.name)
-  return {position:add(add(origin,local),offset),offDeck:inheritedHidden,parentId,slot,offsetId}
+  const position=add(add(origin,local),offset)
+  if (!position.every(Number.isFinite)) throw Error('Invalid recorded placement for '+ware.name)
+  return {position,offDeck:inheritedHidden,parentId,slot,offsetId}
 }
 
 export function buildLayout(commands:readonly AnalysisCommand[],analysis:Data):ReplayLayout {
