@@ -1,18 +1,21 @@
 import type { ProtocolEntry, Preparation } from '../playback/library.ts'
 import { fixtureLabel, instrumentLabel } from './messages.ts'
-import { clock } from './onboardRun.ts'
+import type { ProtocolDetails } from '../playback/protocolDetails.ts'
+import { tools, heads } from '../runtime/assembly.ts'
+import { deckPosition } from './deck.ts'
+import { labware, liquids, parameters, placementList, table } from './protocolTables.ts'
 import {
   type Painter, AMBER, DARK_GREEN, GREEN, GREY, INK, LILAC, MUTED, PALE,
   PANEL, PURPLE, WHITE, YELLOW, stamp,
 } from './protocolPaint.ts'
 
 export type DetailTab = 'summary' | 'parameters' | 'hardware' | 'labware' | 'liquids' | 'deck'
+  | 'values' | 'equipment' | 'fixtures' | 'placements'
 export type Strategy = 'verify' | 'simulate'
 type CatalogNav = {
   back(): void
   tab(tab: DetailTab): void
   setup(): void
-  choose(strategy: Strategy): void
   start(): void
 }
 
@@ -69,53 +72,89 @@ function partName(p: Painter, part?: string) {
   return instrumentLabel('Flex ' + channels + '-Channel ' + match[2] + ' µL', lang)
 }
 
-type Item = { name: string; location?: string; note?: string; warning?: boolean; color?: string }
-function table(p: Painter, columns: string[], rows: Item[]) {
-  const { box, label } = p
-  columns.forEach((s, i) => label(s, [64, 536, 754][i], 263, 20, MUTED, 400))
-  if (!rows.length) label(p.t('No items', '无项目'), 512, 406, 28, GREY, 600, 512, 'center')
-  p.list(288, 312, rows.length * 76 + 12, start => {
-    for (let i = Math.floor((288 - start) / 76); i < rows.length; i++) {
-      const y = start + i * 76
-      if (y >= 600) break
-      const row = rows[i]
-      box(40, y, 944, 68, row.warning ? YELLOW : PANEL)
-      if (row.color) box(64, y + 18, 32, 32, row.color, 16)
-      const pad = row.color ? 52 : 0
-      p.multi(row.name.slice(0, 200), 64 + pad, y + 34, (columns.length === 1 ? 896 : 450) - pad, 21, INK, 600)
-      if (row.location) label(row.location, 536, y + 34, 21, MUTED, 400, 200)
-      if (row.note) p.multi(row.note.slice(0, 100), 754, y + 34, 214, 20, row.warning ? AMBER : MUTED)
-    }
+function dateLabel(entry: ProtocolEntry, p: Painter) {
+  if (entry.createdAt) return new Date(entry.createdAt).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+  if (!entry.builtin && entry.importedAt) return stamp(entry.importedAt)
+  return entry.builtin ? p.t('Built-in', '内置') : p.t('No data', '无数据')
+}
+
+function summary(p: Painter, e: ProtocolEntry) {
+  const { t, label } = p
+  const heading = t('Author', '作者')
+  const lines = (e.description || t('No summary', '暂无摘要')).slice(0, 3000)
+    .split(/\r?\n/).flatMap(line => line ? p.lines(line, 938, 24, 400, 60) : [''])
+  const date = t('Date added', '添加日期') + '  ' + dateLabel(e, p)
+  p.list(252, 348, 154 + lines.length * 35, start => {
+    label(heading, 40, start + 18, 24)
+    const x = 58 + p.width(heading, 24)
+    label((e.author ?? '—').slice(0, 200), x, start + 18, 24, INK, 400, 974 - x)
+    lines.forEach((line, i) => label(line, 40, start + 74 + i * 35, 24, e.description ? INK : GREY, 400, 938))
+    const top = start + 96 + lines.length * 35
+    p.box(40, top, p.width(date, 20, 400) + 32, 42, PANEL, 8)
+    label(date, 56, top + 21, 20, MUTED, 400)
   })
 }
 
-function deck(p: Painter, entry: ProtocolEntry) {
-  const slots = new Map<string, string[]>()
-  function add(slot: string, name: string) {
-    const stack = slots.get(slot) ?? []
-    stack.push(name)
-    slots.set(slot, stack)
+function hardwareRows(e: ProtocolEntry, check: Preparation) {
+  const state = Object.fromEntries(e.hardware.map(({ slot, part }) => [slot, { id: slot, part }]))
+  const rows: { slot: string; part?: string; problem?: Preparation['problems'][number] }[] = []
+  for (const { slot, part } of e.hardware) {
+    const problem = check.problems.find(c => c.slot === slot)
+    const pos = slot.endsWith('3') ? deckPosition(state, slot) : undefined
+    if (!pos?.outer) rows.push({ slot, part, problem })
+    else {
+      if (pos.inner) rows.push({ slot, part: pos.inner, problem })
+      rows.push({ slot: slot[0] + '4', part: pos.outer, problem })
+    }
   }
-  for (const item of entry.hardware) add(item.slot, partName(p, item.part))
-  for (const item of entry.labware) {
-    if (item.initial && !item.offDeck && item.slot) add(item.slot, item.name.slice(0, 100))
+  for (const problem of check.problems) if (!e.hardware.some(h => h.slot === problem.slot)) {
+    rows.push({ slot: problem.slot, part: problem.expected, problem })
   }
-  p.label(p.t('Initial deck layout', '初始甲板布局'), 40, 265, 22, MUTED, 400)
-  for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
-    const slot = 'ABCD'[row] + (col + 1)
-    const x = 40 + col * 238, y = 291 + row * 73
-    const stack = slots.get(slot)
-    p.box(x, y, 230, 65, stack ? PALE : '#e9ebed', 8)
-    p.label(slot, x + 12, y + 33, 18, stack ? INK : GREY)
-    if (stack) p.multi(stack.join(' + '), x + 50, y + 33, 172, 17)
-  }
+  return rows
 }
 
-export function details(p: Painter, e: ProtocolEntry, check: Preparation, a: CatalogNav, tab: DetailTab) {
+function hardwareTable(p: Painter, rows: ReturnType<typeof hardwareRows>, tab: DetailTab) {
+  const { label, t, box } = p
+  const showActual = rows.some(row => row.problem)
+  const headers: [string, number][] = [[t('Location', '位置'), 64], [t('Hardware', '硬件'), 312]]
+  if (showActual) headers.push([t('On robot', '当前配置'), 714])
+  table(p, tab === 'hardware' ? 242 : 122, headers, rows, (row, y) => {
+    const location = row.part && heads.includes(row.part) ? t('Both mounts', '左右安装位') : slotName(p, row.slot)
+    if (tools.includes(row.slot)) {
+      p.pin(78, y)
+      label(location, 106, y, 21, INK, 600, 183)
+    } else {
+      box(64, y - 21, 60, 42, WHITE, 6)
+      label(location, 94, y, 22, INK, 600, 58, 'center')
+    }
+    p.multi(partName(p, row.part), 312, y, showActual ? 378 : 640, 22, INK, 600)
+    if (showActual && row.problem) p.multi(partName(p, row.problem.actual), 714, y, 242, 21, AMBER)
+    else if (showActual) p.mark(730, y, true, 28)
+  }, row => !!row.problem)
+}
+
+function awaitingDetails(p: Painter, y: number) {
+  p.label(p.t('Loading…', '正在加载…'), 512, y, 26, GREY, 400, 800, 'center')
+}
+
+export function details(p: Painter, e: ProtocolEntry, check: Preparation, a: CatalogNav, tab: DetailTab,
+  info?: ProtocolDetails, strategy: Strategy = 'verify') {
   const { t, box, label } = p
+  if (tab === 'values' || tab === 'equipment' || tab === 'fixtures' || tab === 'placements') {
+    const titles = { values: t('Parameters', '参数'), equipment: t('Instruments', '工具'),
+      fixtures: t('Deck hardware', '甲板硬件'), placements: t('Labware & liquids', '耗材和液体') }
+    p.back(titles[tab], a.back)
+    if (tab === 'fixtures' || tab === 'equipment') {
+      const rows = hardwareRows(e, check).filter(r => tools.includes(r.slot) === (tab === 'equipment'))
+      hardwareTable(p, rows, tab)
+    } else if (!info) awaitingDetails(p, 340)
+    else if (tab === 'values') parameters(p, info.parameters, true)
+    else placementList(p, info.deck, 132, info.liquids)
+    return
+  }
   p.glyph('back', 52, 82, 48)
   p.add(0, 20, 96, 124, a.back)
-  const ready = check.ready && !e.stop
+  const ready = (check.ready || strategy === 'simulate') && !e.stop
   const state = e.stop ? t('Partial playback', '仅部分可回放')
     : ready ? t('Ready to run', '可运行') : t('Hardware required', '需要配置硬件')
   box(104, 26, p.width(state, 22) + 68, 44, ready ? GREEN : YELLOW, 22)
@@ -133,83 +172,56 @@ export function details(p: Painter, e: ProtocolEntry, check: Preparation, a: Cat
     p.button(text, x, 164, width, 60, () => a.tab(key), selected ? PURPLE : LILAC, selected ? WHITE : INK)
     x += width + 8
   }
-  if (tab === 'parameters' && e.hasParameters) {
-    label(t('Undefined parameters', '未定义参数'), 40, 285, 28)
-  } else if (tab === 'hardware') {
-    const rows = e.hardware.map(({ part, slot }) => {
-      const problem = check.problems.find(item => item.slot === slot)
-      return { name: partName(p, part), location: slotName(p, slot), warning: !!problem,
-        note: problem ? partName(p, problem.actual) : t('Matched', '已匹配') }
-    })
-    // A conflict can also be caused by an occupied slot that should be empty.
-    for (const problem of check.problems) if (!e.hardware.some(h => h.slot === problem.slot)) {
-      rows.push({ name: partName(p, problem.expected), location: slotName(p, problem.slot),
-        note: partName(p, problem.actual), warning: true })
-    }
-    table(p, [t('Required hardware', '所需硬件'), t('Location', '位置'), t('On robot', '当前配置')], rows)
-  } else if (tab === 'labware') {
-    table(p, [t('Labware', '耗材'), t('Location', '位置'), t('Loading', '加载时机')], e.labware.map(item => ({
-      name: item.name, location: item.offDeck ? t('Off deck', '甲板外') : slotName(p, item.slot),
-      note: item.initial ? t('At start', '初始加载') : t('During run', '运行期间'),
-    })))
-  } else if (tab === 'liquids') {
-    table(p, [t('Liquid name', '液体名称')], (e.liquids ?? []).map(item => ({ name: item.name, color: item.color })))
-  } else if (tab === 'deck') deck(p, e)
-  else {
-    const fields = [
-      [t('Author', '作者'), e.author ?? '—'],
-      [t('Steps', '步骤'), String(e.steps)],
-      [t('Est. duration', '预计时长'), clock(e.durationMs)],
-      [t('Source', '来源'), e.filename],
-    ]
-    if (e.createdAt) fields.push([t('Created', '创建日期'), e.createdAt])
-    const rows = p.lines((e.description || t('No description', '无描述')).slice(0, 1000), 922, 24, 400, 20)
-    p.list(252, 348, rows.length * 34 + fields.length * 56 + 48, start => {
-      rows.forEach((s, i) => label(s, 40, start + 20 + i * 34, 24, INK, 400, 940))
-      fields.forEach(([name, value], i) => {
-        const y = start + rows.length * 34 + 52 + i * 56
-        p.box(40, y - 28, 944, 1, PANEL, 0)
-        label(name, 40, y, 22, MUTED, 400)
-        label(value.slice(0, 160), 304, y, 22, INK, 600, 680)
-      })
-    })
-  }
+  if (tab === 'summary') summary(p, e)
+  else if (tab === 'hardware') hardwareTable(p, hardwareRows(e, check), tab)
+  else if (!info) awaitingDetails(p, 390)
+  else if (tab === 'parameters') parameters(p, info.parameters, false)
+  else if (tab === 'labware') labware(p, info.labware)
+  else if (tab === 'liquids') liquids(p, info.liquids)
+  else placementList(p, info.deck, 240)
 }
 
-export function setup(p: Painter, e: ProtocolEntry, check: Preparation, a: CatalogNav, strategy: Strategy) {
+export function setup(p: Painter, e: ProtocolEntry, check: Preparation, a: CatalogNav, strategy: Strategy,
+  info?: ProtocolDetails) {
   const { t, box, label } = p
-  const verify = strategy === 'verify'
-  const blocked = verify && !check.ready
+  const blocked = strategy === 'verify' && !check.ready
   label(t('Protocol setup', '运行准备'), 40, 51, 32, INK, 700)
   label(e.title.slice(0, 180), 40, 96, 28, MUTED, 600, 680)
   p.circle(818, 82, 100, 'stop', a.back)
   p.circle(934, 82, 100, 'play', blocked ? undefined : a.start)
-  for (const mode of ['verify', 'simulate'] as const) {
-    const active = mode === strategy
-    const name = mode === 'verify' ? t('Use current hardware', '使用当前配置') : t('Simulate setup', '临时模拟配置')
-    p.button(name, mode === 'verify' ? 40 : 516, 164, 468, 64, () => a.choose(mode),
-      active ? PURPLE : LILAC, active ? WHITE : INK, 24)
+  const note = blocked
+    ? t('Check hardware or switch the setup mode in simulator settings.', '请核对硬件。也可在模拟器设置中切换配置方式。')
+    : e.stop ? t('Playback stops at step ', '回放将在此步骤停止 ') + e.stop.step + ' · ' + e.stop.issue.slice(0, 100)
+      : undefined
+  if (note) {
+    box(40, 152, 944, 60, YELLOW, 8)
+    p.mark(75, 182, false, 27)
+    p.multi(note, 106, 182, 854, 20, AMBER, 600)
   }
-  const info = blocked ? t('Check hardware requirements before starting.', '开始前请核对所需硬件。')
-    : verify ? t('Your hardware matches the protocol.', '当前硬件符合要求。')
-      : t('Your original configuration will be restored on exit.', '退出回放后将恢复原配置。')
-  label(info, 40, 265, 22, blocked ? AMBER : MUTED, 400, 944)
-  const rows: [DetailTab, string, string][] = [
-    ['hardware', t('Hardware', '硬件'), blocked ? t('Needs attention', '需调整') : String(e.hardware.length)],
-    ['labware', t('Labware', '耗材'), String(e.labware.length)],
-    ['deck', t('Deck layout', '甲板布局'), t('View', '查看')],
-  ]
-  if (e.stop) rows.unshift(['summary', t('Playback stops at step ', '回放将在此步骤停止 ') + e.stop.step, e.stop.issue])
-  p.list(300, 300, rows.length * 92 + 12, start => {
-    rows.forEach(([tab, name, note], i) => {
-      const warning = (tab === 'hardware' && blocked) || tab === 'summary'
-      const y = start + i * 92
-      box(40, y, 944, 84, warning ? YELLOW : PANEL)
-      if (warning) p.mark(84, y + 42, false)
-      label(name, warning ? 119 : 66, y + 42, 26, INK, 600, 410)
-      label(note.slice(0, 180), 914, y + 42, 22, warning ? AMBER : MUTED, 400, 410, 'right')
-      p.glyph('next', 953, y + 42)
-      p.add(40, y, 944, 84, () => a.tab(tab))
+  const hardware = hardwareRows(e, check)
+  const steps: { tab: DetailTab; name: string; value: string; warn?: boolean }[] = []
+  if (e.hasParameters) steps.push({ tab: 'values', name: t('Parameters', '参数'), value: t('View only', '只读') })
+  for (const equipment of [true, false]) {
+    const rows = hardware.filter(row => tools.includes(row.slot) === equipment)
+    const warn = blocked && rows.some(row => row.problem)
+    steps.push({ tab: equipment ? 'equipment' : 'fixtures', warn,
+      name: equipment ? t('Instruments', '工具') : t('Deck hardware', '甲板硬件'),
+      value: warn ? t('Needs attention', '需调整') : rows.length ? String(rows.length) : t('None required', '无需配置') })
+  }
+  steps.push({ tab: 'placements', name: t('Labware & liquids', '耗材和液体'),
+    value: info ? t('View deck layout', '查看甲板布局') : t('Loading…', '正在加载…') })
+  const top = note ? 228 : 160
+  p.list(top, 600 - top, steps.length * 89 + 12, start => {
+    steps.forEach(({ tab, name, value, warn }, i) => {
+      const y = start + i * 89
+      box(40, y, 944, 81, warn ? YELLOW : PANEL, 8)
+      if (tab === 'values') p.glyph('lock', 84, y + 40, 30)
+      else if (tab === 'placements') p.glyph('deck', 84, y + 40, 30)
+      else p.mark(84, y + 40, !warn, 31)
+      label(name, 120, y + 41, 26, INK, 600, 440)
+      label(value, 914, y + 41, 22, warn ? AMBER : MUTED, 400, 342, 'right')
+      p.glyph('next', 953, y + 41)
+      p.add(40, y, 944, 81, () => a.tab(tab))
     })
   })
 }

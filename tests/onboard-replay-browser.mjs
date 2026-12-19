@@ -41,17 +41,45 @@ try {
         labware: [{ slot: 'A1', initial: true, name: 'First item' }, { slot: 'D2', initial: false, name: 'Later item' }],
         liquids: [{ name: 'Example color', color: '#4020ff' }],
       }
-      const state = { entries: [second, first], starts: [], exits: 0, cancels: 0, reads: 0 }
+      const { createLibrary } = await import('/src/flex/playback/library.ts')
+      const { openLibraryStore } = await import('/src/flex/playback/libraryStore.ts')
+      const store = await openLibraryStore()
+      const originalFile = {
+        runTimeParameters: [
+          {displayName:'Orientation',type:'str',choices:[{displayName:'Left',value:'l'},
+            {displayName:'Right',value:'r'}],default:'l',value:'r'},
+          {displayName:'Display lights',type:'bool',default:true,value:false},
+          {displayName:'Count',type:'int',default:5,value:0,min:0,max:5,suffix:'pcs'},
+          {displayName:'No selection',type:'int',default:10},
+          {displayName:'Table',type:'csv_file',file:{name:'table.csv',data:'sensitive'}},
+        ],
+        commands:[{commandType:'setRailLights',params:{on:false},result:{}}],
+      }
+      await store.save({ ...second, runTimeParameters:undefined },JSON.stringify(originalFile))
+      let updates=0
+      const oldLibrary=createLibrary(()=>updates++)
+      await oldLibrary.ready
+      if (oldLibrary.detail('b') || JSON.stringify(oldLibrary.entries).includes('table.csv')) throw Error('Heavy summary')
+      await oldLibrary.ensureDetails('b')
+      if (updates!==2) throw Error('Missing details update')
+      const {parameters}=oldLibrary.detail('b')
+      const firstWare={id:'x',slot:'A1',name:'First item',kind:'wells',cols:12,rows:8,depth:2,quantity:2,standard:true}
+      const info={
+        parameters,labware:[firstWare,{...firstWare,kind:'tips',name:'Later item',quantity:1,standard:false}],
+        liquids:second.liquids,deck:{items:[firstWare],fixtures:[{slot:'A3',part:'staging'}]},
+      }
+      const state = { entries: [second, first], starts: [], exits: 0, cancels: 0, reads: 0, strategy:'verify' }
       const port = {
         list: () => state.entries,
+        strategy: () => state.strategy,
         detail: id => {
           const entry = state.entries.find(e => e.id === id)
           if (!entry) return
           const problems = id === 'b' ? [{ slot: 'left', expected: 'single50', kind: 'missing' }] : []
-          return { entry, check: { ready: !problems.length, problems } }
+          return { entry, check: { ready: !problems.length, problems },details:id==='b'?info:undefined,strategy:state.strategy }
         },
-        start: async (id, strategy) => {
-          state.starts.push({ id, strategy })
+        start: async (id, ...extra) => {
+          state.starts.push({ id, strategy:state.strategy, ...extra })
           if (state.reject) return false
           const { entry } = port.detail(id)
           entry.lastUsed = 200000
@@ -99,8 +127,16 @@ try {
     await tap(360, 335)
     await shown('Bravo')
     await shown(t('Parameters', '参数'))
+    await shown('Test')
+    assert.ok(!(await words()).join(' ').includes('bravo.json'))
+    await snap('summary')
     await tap(275, 197)
-    await shown(t('Undefined parameters', '未定义参数'))
+    await shown(t('Default value', '默认值'))
+    await shown('Orientation')
+    await shown('Left')
+    await shown('Left, Right')
+    assert.ok(!(await words()).includes('Right'))
+    assert.ok(!(await words()).includes('table.csv'))
     assert.ok(!(await words()).join(' ').includes('sensitive'))
     await snap('parameters')
     await tap(445, 197)
@@ -108,8 +144,11 @@ try {
     await snap('hardware')
     await tap(584, 197)
     await shown('Later item')
+    await shown(t('Quantity', '数量'))
+    await snap('labware')
     await tap(750, 197)
     await shown('Example color')
+    await snap('liquids')
     await tap(875, 197)
     await shown('First item')
     assert.ok(!(await words()).includes('Later item'))
@@ -117,12 +156,37 @@ try {
     await tap(895, 82)
     await tap(934, 82)
     assert.equal(await read(() => panel.state.starts.length), 0)
+    await shown(t('Needs attention', '需调整'))
+    assert.ok(!(await words()).includes(t('Simulate setup', '临时模拟配置')))
     await snap('mismatch')
-    await tap(560, 198)
+    await tap(270, 265)
+    await shown(t('Values are view only', '本次参数值仅供查看'))
+    await shown('table.csv')
+    await shown('Right')
+    await shown(t('Off', '关'))
+    await shown('0 pcs')
+    assert.ok(!(await words()).join(' ').includes('sensitive'))
+    await snap('values')
+    await read(() => panel.lcd.scroll(300))
+    await shown(t('No data', '无数据'))
+    assert.ok(!(await words()).includes('10'))
+    await tap(52, 82)
     await tap(270, 335)
-    await shown(t('Required hardware', '所需硬件'))
+    await shown(t('Instruments', '工具'))
+    await shown(t('Empty', '空置'))
+    await tap(52, 82)
+    await tap(270, 435)
+    await shown(t('Deck hardware', '甲板硬件'))
+    await shown('A4')
+    await tap(52, 82)
+    await tap(270, 530)
+    await shown('First item')
+    await shown('Example color')
+    await snap('placements')
     await tap(52, 82)
     await shown(t('Protocol setup', '运行准备'))
+    await read(() => {panel.state.strategy='simulate';panel.lcd.refreshProtocol()})
+    await snap('setup')
     await tap(934, 82)
     assert.deepEqual(await read(() => panel.state.starts), [{ id: 'b', strategy: 'simulate' }])
     await shown(t('Action 1', '动作 1'))
@@ -167,7 +231,6 @@ try {
     await snap('canceled')
     await tap(660, 450)
     await shown(t('Protocol setup', '运行准备'))
-    await tap(560, 198)
     await tap(934, 82)
     await read(() => { panel.state.run.status = 'completed'; panel.lcd.refreshProtocol() })
     await shown(t('Run completed', '运行完成'))
@@ -189,14 +252,14 @@ try {
     await tap(360, 56)
     await tap(360, 250)
     await tap(895, 82)
-    await read(() => { panel.state.reject = true })
+    await read(() => { panel.state.reject = true;panel.state.strategy='verify';panel.lcd.refreshProtocol() })
     await tap(934, 82)
     await shown(t('Action unavailable', '操作不可用'))
     assert.deepEqual(await read(() => panel.state.starts.at(-1)), { id: 'a', strategy: 'verify' })
     assert.deepEqual(errors, [])
     await page.close()
   }
-  console.log('PASS bilingual onboard playback, parameter privacy, hardware preparation, controls and outcomes')
+  console.log('PASS bilingual onboard playback, v1 cache, parameter defaults and read-only values, setup, controls and outcomes')
 } finally {
   await browser?.close()
   await server.close()
