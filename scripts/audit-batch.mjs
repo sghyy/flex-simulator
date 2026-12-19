@@ -11,6 +11,7 @@ const digest = raw=>createHash('sha256').update(raw).digest('hex')
 const json = raw=>JSON.parse(raw.toString().replace(/^\uFEFF/,''))
 const sum = values=>values.reduce((a,b)=>a+b,0)
 const increment = (target,key,n=1)=>{ target[key]=(target[key]??0)+n }
+const checks = ['existing','metadata','timing','display','unresolved']
 
 // Presentation-only test vectors. Their origin is always reported separately.
 export function samples() {
@@ -52,6 +53,11 @@ export function samples() {
     ],{step:2,type:'thermocycler/openLid'}),
     fixture('long-clock',Array.from({length:2048},(_,i)=>i%257===0?['pause']:
       i%3===0?['setRailLights',{on:Boolean(i%2)}]:['waitForDuration',{seconds:0.100000000003}])),
+    fixture('repeated-localized-captions',[
+      ['comment',{message:'片段 · A'}],['comment',{message:'片段 · A'}],
+      ['waitForDuration',{seconds:0}],['comment',{message:'Display / 片段 #3'}],
+      ['pause'],['comment',{message:''}],
+    ]),
   ]
 }
 
@@ -86,10 +92,13 @@ export function audit(manifest) {
     }
   }
   const totals=Object.create(null)
+  const byGroup=Object.create(null)
   const fields=['steps','played','checks','lights','moduleStates','parentEdges','frames','rewinds','children','pauses',
     'inventoryEdges','identities','ghosts','extras','conflicts','retired','returned','endpoints']
   for(const item of cases){
     const row=totals[item.kind]??={counts:0}
+    const group=byGroup[item.kind]??=Object.fromEntries(checks.map(key=>[key,0]))
+    for(const key of checks)group[key]+=sum(Object.values(item.evidence[key]))
     increment(row,'counts')
     for(const key of fields)increment(row,key,item[key])
     increment(row,'carries',item.carries.length)
@@ -97,9 +106,9 @@ export function audit(manifest) {
     increment(row,'verified',sum(Object.values(item.verified)))
   }
   const runs=cases.filter(c=>c.kind!=='synthetic')
-  const sourceStats=key=>{
+  const sourceStats=(key,evidence=false)=>{
     const counts=Object.create(null)
-    for(const item of runs)for(const [k,n] of Object.entries(item[key]))increment(counts,k,n)
+    for(const item of runs)for(const [k,n] of Object.entries((evidence?item.evidence:item)[key]))increment(counts,k,n)
     return counts
   }
   return {
@@ -107,6 +116,7 @@ export function audit(manifest) {
     version:json(readFileSync(new URL('../package.json',import.meta.url))).version,
     elapsedMs:sum(cases.map(item=>item.elapsedMs)),
     totals,commands:sourceStats('commands'),verified:sourceStats('verified'),
+    evidence:Object.fromEntries(checks.map(key=>[key,sourceStats(key,true)])),byGroup,
     timing:sourceStats('timing'),differences:sourceStats('differences'),
     maxPositionErrorMm:Math.max(0,...cases.map(item=>item.maxPositionErrorMm)),
     cases,duplicates,failures,
@@ -114,7 +124,8 @@ export function audit(manifest) {
 }
 
 export function summary(report) {
-  const names={baseline:'冻结基线',negative:'预期停止',historical:'旧空载样本',snapshot:'上游脱敏快照',synthetic:'合成界面数据'}
+  const names={baseline:'冻结基线',negative:'预期停止',historical:'旧空载样本',snapshot:'上游脱敏快照',
+    additional:'新增独立输入','additional-stop':'新增预期停止',synthetic:'合成界面数据'}
   const rows=[
     '# 离线回放数据验收',
     '',
@@ -125,6 +136,19 @@ export function summary(report) {
     '| 组别 | 文件 | 原始条目 | 成功前缀 | 专项核对条目 | 正确停止 | 搬运 | 父级边界 | 架与工具边界 | 来源实体 | 灯光 | 模块 | 采样时刻 | 倒序与乱序复查 |',
     '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
     ...Object.entries(report.totals).map(([kind,r])=>'| '+[names[kind]??kind,r.counts,r.steps,r.played,r.verified,r.stops,r.carries,r.parentEdges,r.inventoryEdges,r.identities,r.lights,r.moduleStates,r.frames,r.rewinds].join(' | ')+' |'),
+    '',
+    '## 专项核对依据',
+    '',
+    '| 组别 | 原有判据 | 新增元数据 | 新增展示时间 | 新增场景状态 | 无独立证据 |',
+    '|---|---:|---:|---:|---:|---:|',
+    ...Object.entries(report.byGroup).map(([kind,r])=>'| '+[names[kind]??kind,...checks.map(key=>r[key])].join(' | ')+' |'),
+    '',
+    '每条成功前缀记录只归入一列。前四列之和为专项核对条目数。未获支持的步骤及其后续内容不计入成功前缀。',
+    '',
+    '- 原有判据沿用 0.13 的实体、挂载、位置、模块、灯光、计时和暂停检查。',
+    '- 新增元数据检查覆盖原记录保留、说明文本、事件及时间。它不证明文件写入或内容物变化。',
+    '- 新增展示时间检查覆盖标记、界面停留和场景静止。只核对播放器的显示约定。',
+    '- 新增场景状态检查覆盖可见姿态、库存数和后续挂载的启用锚点。未出现可观察状态即被替换的布局单列。',
     '',
     '## 实体归属',
     '',
@@ -145,9 +169,10 @@ export function summary(report) {
     '',
     '## 外部样本覆盖',
     '',
-    '| 命令 | 已播放 | 专项核对 |',
-    '|---|---:|---:|',
-    ...Object.keys(report.commands).sort().map(type=>'| '+type+' | '+report.commands[type]+' | '+(report.verified[type]??0)+' |'),
+    '| 命令 | 已播放 | 专项核对 | 原有判据 | 元数据 | 展示时间 | 场景状态 | 无独立证据 |',
+    '|---|---:|---:|---:|---:|---:|---:|---:|',
+    ...Object.keys(report.commands).sort().map(type=>'| '+[type,report.commands[type],report.verified[type]??0,
+      ...checks.map(key=>report.evidence[key][type]??0)].join(' | ')+' |'),
     '',
     '## 时间与差异分类',
     '',
@@ -158,6 +183,7 @@ export function summary(report) {
     ...report.cases.flatMap(c=>[
       ...c.differenceEvents.map(d=>'- '+c.name+' 第 '+d.step+' 步，'+d.phase+' · '+d.code+' · '+d.evidence+' · '+d.at.toFixed(3)+' ms。'),
       ...c.unknownGrip.map(d=>'- '+c.name+' 第 '+d.step+' 步，缺少明确的几何或高度依据，未判定接触。'),
+      ...c.unresolved.map(d=>'- '+c.name+' 第 '+d.step+' 步，'+d.type+'，'+d.reason+'。'),
     ]),
     '',
     '## 停止及失败记录',

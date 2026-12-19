@@ -78,6 +78,46 @@ const displays = {
   'heaterShaker/deactivateHeater':'targetTemperature',
 }
 
+// Independent display contract (ms). These are neither measured durations
+// nor estimates of real operations. Deliberately do not import player timing.
+const metadataMs = new Map([
+  ['comment',650],['createCSV',170],['csvWriteRow',170],
+  ['loadLiquid',90],['loadLiquidClass',90],
+])
+const statusLabels = new Set(['configureForVolume','prepareToAspirate','airGapInPlace',
+  'aspirateInPlace','dispenseInPlace','blowOutInPlace','captureImage'])
+const markerMs = new Map([
+  ['temperatureModule/waitForTemperature',1500],['heaterShaker/waitForTemperature',1500],
+  ['thermocycler/waitForBlockTemperature',1500],['thermocycler/waitForLidTemperature',1500],
+  ['absorbanceReader/initialize',600],['absorbanceReader/read',600],
+  ['thermocycler/runProfile',1500],['thermocycler/runExtendedProfile',1500],
+])
+
+// Match an earlier layout label to its first observable display, in O(n).
+// A replacement before that point has no independent observable outcome.
+function visibleLayouts(cues) {
+  const pending=new Map(), result=new Map()
+  for(const cue of cues){
+    if(cue.issue) break
+    const {commandType,params:{pipetteId}}=cue.command
+    if(commandType==='configureNozzleLayout')pending.set(pipetteId,cue)
+    if(commandType!=='pickUpTip'||!pending.has(pipetteId))continue
+    const at=cue.events.find(e=>e.kind==='attach')?.at
+    if(at!==undefined)result.set(pending.get(pipetteId),at)
+    pending.delete(pipetteId)
+  }
+  return result
+}
+
+function enabledLabels(config,sites) {
+  const [a,b]=corners(config,sites,'layout')
+  // The names supply the grid labels independently of model positions.
+  const within=(n,a,b)=>n>=Math.min(a,b)&&n<=Math.max(a,b)
+  return Object.keys(sites).filter(name=>/^[A-H]\d+$/.test(name) &&
+    within(name.charCodeAt(0),a.charCodeAt(0),b.charCodeAt(0)) &&
+    within(+name.slice(1),+a.slice(1),+b.slice(1))).sort()
+}
+
 // Inspect both tools and every rack at an ownership boundary. A repeated
 // sample of the same wrong frame would not reveal duplicate or lost IDs.
 export function ownership(frame) {
@@ -106,13 +146,16 @@ export function ownership(frame) {
   return ledger
 }
 
-export function inspectTimeline(data, spec={}, movie=makeRecording(data)) {
-  const commands=[data,data.data,data.analysis].find(row=>Array.isArray(row?.commands)).commands
+export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClone(data))) {
+  // Keep original metadata independent from the objects consumed by the player.
+  const recording=[data,data.data,data.analysis].find(row=>Array.isArray(row?.commands))
+  const {commands}=recording
   const {cues,motion,modules,duration}=movie
   const stats={steps:commands.length,played:0,checks:0,commands:{},verified:{},timing:{},differences:{},
     carries:[],parentEdges:0,children:0,lights:0,moduleStates:0,pauses:0,frames:0,rewinds:0,
     inventoryEdges:0,identities:0,ghosts:0,extras:0,conflicts:0,retired:0,returned:0,
-    endpoints:0,maxPositionErrorMm:0,differenceEvents:[],unknownGrip:[]}
+    endpoints:0,maxPositionErrorMm:0,differenceEvents:[],unknownGrip:[],
+    evidence:{existing:{},metadata:{},timing:{},display:{},unresolved:{}},unresolved:[]}
   let step=0
   function check(ok,field,expected,actual) {
     stats.checks++
@@ -138,6 +181,7 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(data)) {
   const clock=new PlaybackClock(movie)
   const readers=new Map(),timers=new Map()
   const configurations=new Map(),lengths=new Map()
+  const layouts=visibleLayouts(cues)
   let end=0
 
   for(const [i,cue] of cues.entries()){
@@ -154,7 +198,7 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(data)) {
       check(cue.issue?.includes('#'+step+' · '+type+' · '),'停止说明',type,cue.issue)
       same(cue.end,start,'停止时刻')
       same(events.length+segments.length,0,'失败片段泄漏')
-      const prefix=makeRecording({...data,commands:commands.slice(0,i)})
+      const prefix=makeRecording(structuredClone({...recording,commands:commands.slice(0,i)}))
       same(sampler(movie)(duration),sampler(prefix)(prefix.duration),'失败后状态回滚')
       stats.stop={step,type,reason:cue.issue}
       break
@@ -192,10 +236,111 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(data)) {
     }
     const current=modules.sample(end-delta)
     const pose=current.modules.get(id)
-    let verified=true
+    let evidence='existing',reason
+    const interval=(kind,ms)=>{
+      same(cue.timing,kind,'显示时长类别')
+      check(Math.abs(end-start-ms)<=1e-6,'展示时长',ms,end-start)
+    }
+    const unchanged=()=> {
+      const a=motion.sample(start),b=motion.sample(end-delta)
+      same(encode(a.pose),encode(b.pose),'状态条目不能移动场景')
+      same(a.jawWidthMm,b.jawWidthMm,'状态条目不能移动夹爪')
+    }
     if(type==='configureNozzleLayout'){
       configurations.set(p.pipetteId,p.configurationParams)
-      verified=false // observable only when a later pose uses this layout
+      interval('state',40)
+      unchanged()
+      const at=layouts.get(cue)
+      if(at!==undefined){
+        const side=movie.layout.pipettes.get(p.pipetteId)
+        const sites=anchors.parts[movie.layout.assembly[side].part].anchors
+        const expected=enabledLabels(p.configurationParams,sites)
+        const actual=motion.sample(at).tips[side]?.matches.filter(m=>m.active).map(m=>m.name).sort()
+        same(encode(actual),encode(expected),'后续显示启用的锚点')
+        evidence='display'
+      }else reason='在可观察的挂载之前已被替换或记录结束'
+    }else if(metadataMs.has(type)){
+      interval('state',metadataMs.get(type))
+      same(encode(cue.command.params),encode(p),'元数据保留')
+      same(encode(cue.command.result),encode(r),'元数据结果保留')
+      if(type==='comment'){
+        const text=String(p.message||'Comment')
+        const note=events.find(e=>e.kind==='comment')
+        same(note?.at,start,'说明标记时间')
+        same(note?.en,text,'说明标记文本')
+        same(note?.label,String(p.message||'说明'),'说明标记本地文本')
+        const part=segments.find(s=>s.kind==='comment')
+        same(part?.start,start,'说明片段开始')
+        same(part?.end,end,'说明片段结束')
+        same(part?.en,text,'说明片段文本')
+      }
+      unchanged()
+      evidence='metadata'
+    }else if(statusLabels.has(type)){
+      interval('state',170)
+      unchanged()
+      evidence='timing'
+    }else if(markerMs.has(type)){
+      interval('estimated',markerMs.get(type))
+      same(events.find(e=>e.kind==='module')?.at,start,'模块标记开始')
+      same(segments.find(s=>s.kind==='module')?.end,end,'模块标记结束')
+      same(Boolean(pose),true,'模块标记所属对象')
+      unchanged()
+      evidence='timing'
+    }else if(type==='home'){
+      const before=motion.sample(start).pose, after=motion.sample(end).pose
+      const fields={x:'x',y:'y',leftZ:'left',rightZ:'right',extensionZ:'extension'}
+      const selected=p.axes?.length?p.axes:Object.keys(fields)
+      if(p.skipIfMountPositionOk){
+        same(encode(after),encode(before),'无分支依据时保持姿态')
+        reason='未记录条件分支的终点'
+      }else if(!selected.some(axis=>contains(fields,axis)))reason='没有可见轴'
+      else {
+        for(const axis of selected)if(contains(fields,axis))same(after[fields[axis]],0,'归位显示终点 '+axis)
+        evidence='display'
+      }
+    }else if(type==='flexStacker/setStoredLabware'){
+      interval('estimated',300)
+      const n=r.count??p.count
+      if(Number.isInteger(n)){
+        same(pose?.count,n,'库存计数')
+        if(Array.isArray(r.storedLabware))same(r.storedLabware.length,n,'显式库存长度')
+        evidence='display'
+      }else reason='未提供库存计数'
+    }else if(type==='robot/openGripperJaw'||type==='robot/closeGripperJaw'){
+      const [min,max]=anchors.parts.grip.joints.jaws.rangeMm
+      same(motion.sample(end).jawWidthMm,type==='robot/openGripperJaw'?max:min,'夹爪显示宽度')
+      evidence='display'
+    }else if(type==='robot/moveTo' && ['left','right'].includes(p.mount) && r.position){
+      const side=p.mount
+      const marks=anchors.parts[movie.layout.assembly[side]?.part]?.anchors
+      const mark=marks?.A1??[0,0,0]
+      const {pose}=motion.sample(end)
+      const {gantry,carriage}=anchors.mounts
+      if(marks?.H1)reason='多锚点工具的当前参考位置未单独核对'
+      else{
+        const actual=[pose.x,pose.y,pose[side]].map((v,k)=>
+          v+gantry[k]+carriage[k]+anchors.mounts[side][k]+mark[k])
+        actual[2]-=lengths.get(side)??0
+        point(actual,[r.position.x,r.position.y,r.position.z],'挂载点显示终点')
+        stats.endpoints++
+        evidence='display'
+      }
+    }else if(type==='robot/moveAxesTo'||type==='robot/moveAxesRelative'){
+      const axes=Object.keys(p.axis_map??{})
+      if(!axes.length || !axes.every(axis=>axis==='x'||axis==='y') ||
+        p.critical_point || movie.layout.assembly.left || !r.position)
+        reason='缺少可独立核对的空载平面参考点'
+      else{
+        const a=motion.sample(start).pose, b=motion.sample(end).pose
+        const {gantry,carriage,left}=anchors.mounts
+        const actual=axes.map(axis=>{
+          const k=axis==='x'?0:1
+          return type==='robot/moveAxesRelative'?b[axis]-a[axis]:b[axis]+gantry[k]+carriage[k]+left[k]
+        })
+        point(actual,axes.map(axis=>r.position[axis]),'空载平面位置或相对位移')
+        evidence='display'
+      }
     }else if(located.has(type) && r.position){
       const side=movie.layout.pipettes.get(p.pipetteId)
       const sites=anchors.parts[movie.layout.assembly[side].part].anchors
@@ -396,18 +541,26 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(data)) {
         same(item?.offDeck,true,'移出场景')
       else if(/^[A-D][1-4]$/.test(area))
         same(item?.slot?.replace(/\++$/,''),area,'记录目标区域')
-      else verified=false
+      else reason='无固定落点可核查'
     }else if(type==='waitForDuration'||type==='waitForTasks'||type==='createTimer'){
       if(type==='createTimer')timers.set(r.task_id,start+1000*(r.time??p.time))
       const until=type==='waitForDuration'?start+1000*p.seconds:
         type==='createTimer'?start:Math.max(start,...(p.task_ids??[]).map(key=>timers.get(key)??start))
       const expected=Math.max(start+40,until)
       check(Math.abs(end-expected)<=1e-6,'等待结束时间',expected,end)
-    }else if(!manual)verified=false
-    if (verified) count(stats.verified,type)
+    }else if(!manual)reason='未设置独立专项断言'
+    if(reason){
+      stats.unresolved.push({step,type,reason})
+      evidence='unresolved'
+    }else count(stats.verified,type)
+    count(stats.evidence[evidence],type)
   }
   same(end,duration,'总时长')
   if(spec.carrySteps) same(encode(stats.carries),encode(spec.carrySteps),'历史搬运步骤')
+  if(spec.expectedUnresolved){
+    const actual=stats.unresolved.map(item=>item.step)
+    same(encode(actual),encode(spec.expectedUnresolved),'缺少独立证据的步骤')
+  }
   if(spec.expectedDifferences) {
     const actual=stats.differenceEvents.map(d=>[d.step,d.code])
     const expected=spec.expectedDifferences
