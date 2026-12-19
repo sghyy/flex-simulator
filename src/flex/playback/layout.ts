@@ -11,7 +11,8 @@ import { carryShape } from '../motion/obstacles.ts'
 import type { AnalysisCommand } from './types.ts'
 
 type Data = Record<string, any>
-export type Placement = { slot?: string; parentId?: string; position: PointMm; offDeck: boolean; offsetId?: string }
+export type { Placement } from '../runtime/instances.ts'
+import type { Placement } from '../runtime/instances.ts'
 type Arrival = { id: string; location: unknown; offsetId?: string; stored: boolean }
 
 // The initial frame includes declarations before the first visible action or

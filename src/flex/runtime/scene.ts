@@ -26,6 +26,7 @@ export class SceneController {
   inspection(){
     const host=this
     const devices={
+      snapshot:()=>host.devices.snapshot(),
       at:(slot:string)=>host.devices.at(slot),
       byId:(id:string)=>host.devices.byId(id),
       get all(){return host.devices.all},

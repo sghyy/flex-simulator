@@ -1,6 +1,9 @@
+import { InstanceTree, type Placement } from './instances.ts'
+import { plus, type Point } from '../motion/gripper.ts'
+import hw from '../data/hardware.ts'
 import catalog from '../../../data/definitions/hardware.json' with { type: 'json' }
 import geometry from '../../../data/kinematics/anchors.json' with { type: 'json' }
-import { deck, parentOf, reservedBy, usbPort, type Assembly } from './assembly.ts'
+import { deck, parentOf, localMm, reservedBy, usbPort, type Assembly } from './assembly.ts'
 import { home, type RigPose } from '../motion/gantry.ts'
 
 
@@ -229,6 +232,35 @@ export class Devices {
   }
   get modules() {
     return this.all.filter((d) => d.definition?.kind === 'module')
+  }
+  /** The same parent/pose query interface as a sampled recording. */
+  snapshot() {
+    const mounts=hw.mounts as Record<string,number[]>
+    const points=new Map<string,Point>()
+    const nodes=new Map<string,Placement>()
+    const pose=this.pose
+    for(const [key,origin] of Object.entries(mounts)){
+      let point=plus([0,0,0],origin)
+      if(key==='left'||key==='right'||key==='extension'){
+        point=plus(plus(plus(mounts.gantry,mounts.carriage),origin),[pose.x,pose.y,pose[key]])
+      }
+      points.set(key,point)
+    }
+    const add=(obj:Device):Point=>{
+      const known=nodes.get(obj.id)
+      if(known)return known.position
+      const parent=obj.assemblyParent,slot=obj.mount
+      const origin=typeof parent==='string'?points.get(slot):add(parent)
+      if(!origin)throw Error('Missing Flex anchor '+slot)
+      const local=this.blockAt(slot)===obj?[0,0,0]:localMm(this.assembly,slot)
+      const position=plus(origin,local)
+      nodes.set(obj.id,{slot,parentId:typeof parent==='string'?undefined:parent.id,position,offDeck:false})
+      for(const [name,offset] of Object.entries(obj.anchors))if(offset.length===3)
+        points.set(obj.id+'/'+name,plus(position,offset))
+      return position
+    }
+    this.all.forEach(add)
+    return new InstanceTree(nodes,points)
   }
   get deck() {
     return Object.fromEntries(
