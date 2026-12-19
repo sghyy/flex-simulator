@@ -6,6 +6,10 @@ export type Difference = Readonly<{
   detail: string
   detailEn: string
   evidence: 'recorded' | 'inferred'
+  severity?: 'error' | 'warning' | 'info'
+  untilMs?: number
+  mouth?: string
+  well?: string
 }>
 export type Caption = Readonly<{kind: string; label: string; en: string; differences?:readonly Difference[]}>
 export type MotionEvent = Caption & {at: number}

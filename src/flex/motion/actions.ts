@@ -92,6 +92,7 @@ export function createActions(layout: ReplayLayout) {
     push(phases?{...action,...phases}:action)
   }
   function set(change:Partial<ScenePose>,event?:Caption) {append(0,()=>change,event,event)}
+  function hold(duration:number,name:Caption) {append(duration,()=>({}),name)}
   function move(pose:Partial<RigPose>, speed?:number, preview?:ScenePose['tips']) {
     const target={...frame.pose,...pose}
     if(linked)target.right=target.left
@@ -381,6 +382,6 @@ export function createActions(layout: ReplayLayout) {
     const key=keys[lo-1]
     return sampleAt(key.action,ms,key.origin,key.offset)
   }
-  return {sample,begin,finish,checkpoint,translate,byAxis,transfer,pickup,drop,reader,shuttle,park,
+  return {sample,begin,finish,checkpoint,hold,translate,byAxis,transfer,pickup,drop,reader,shuttle,park,
     jaw,sideOf,configure,vacancies,refreshPlacement,open,closed}
 }

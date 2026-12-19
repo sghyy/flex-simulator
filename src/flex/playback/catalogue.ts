@@ -9,7 +9,8 @@ const routes = {
     'home','retractAxis','moveRelative','moveToWell','moveToCoordinates','moveToAddressableArea',
     'moveToAddressableAreaForDropTip','aspirate','dispense','blowout','robot/moveTo','robot/moveAxesTo',
     'robot/moveAxesRelative','robot/openGripperJaw','robot/closeGripperJaw','pickUpTip','dropTip',
-    'dropTipInPlace','unsafe/dropTipInPlace','moveLabware',
+    'dropTipInPlace','unsafe/dropTipInPlace','moveLabware','aspirateInPlace','dispenseInPlace',
+    'blowOutInPlace','airGapInPlace','unsafe/blowOutInPlace',
   ],
   endpoint: ['touchTip','liquidProbe','tryLiquidProbe','aspirateWhileTracking','dispenseWhileTracking'],
   module: [
@@ -30,8 +31,7 @@ const routes = {
   ],
   annotation: [
     'comment','savePosition','configureForVolume','captureImage','getNextTip','getTipPresence','verifyTipPresence',
-    'prepareToAspirate','createCSV','csvWriteRow','aspirateInPlace','dispenseInPlace','blowOutInPlace',
-    'airGapInPlace','pressureDispense','unsafe/blowOutInPlace','unsafe/engageAxes','unsafe/updatePositionEstimators',
+    'prepareToAspirate','createCSV','csvWriteRow','pressureDispense','unsafe/engageAxes','unsafe/updatePositionEstimators',
   ],
   clock: ['waitForDuration','createTimer','waitForTasks','pause','waitForResume'],
   marker: [

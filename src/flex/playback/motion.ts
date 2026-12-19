@@ -2,9 +2,9 @@ import { createActions } from '../motion/actions.ts'
 import type { ReplayLayout } from './layout.ts'
 import { shuttleCarrier } from './modules.ts'
 import type { AnalysisCommand } from './types.ts'
+import { fluidTime } from './fluidTime.ts'
 
-// A manual move may resolve to a well or to absolute coordinates. In-place
-// annotations carry no new endpoint and must never trigger a second alignment.
+// In-place strokes occupy time but must never trigger a second alignment.
 const wells = new Set(['moveToWell','aspirate','dispense','blowout','touchTip',
   'aspirateWhileTracking','dispenseWhileTracking','liquidProbe','tryLiquidProbe'])
 const positions = new Set([...wells,'robot/moveTo','moveToCoordinates','moveToAddressableArea',
@@ -72,7 +72,10 @@ export function createMotionTrack(layout:ReplayLayout) {
     try {
       actions.begin(start,c.index??ordinal)
       ordinal++
-      return compile(c)?actions.finish()?.duration??0:undefined
+      const moved=compile(c)
+      const stroke=fluidTime(c)
+      if(stroke) actions.hold(stroke.duration,stroke.caption)
+      return moved||stroke?actions.finish()?.duration??0:undefined
     }catch(error){undo();throw error}
   }
   return {decode, sample:actions.sample, checkpoint, clip:actions.finish}

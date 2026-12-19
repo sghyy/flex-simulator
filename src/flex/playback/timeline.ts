@@ -7,6 +7,7 @@ import { createMotionTrack } from './motion.ts'
 import { createModuleTrack } from './modules.ts'
 import { t } from '../../i18n.ts'
 import { routeOf } from './catalogue.ts'
+import { fluidTime } from './fluidTime.ts'
 
 const record = (x: unknown): x is Record<string, any> =>
   !!x && typeof x === 'object' && !Array.isArray(x)
@@ -50,6 +51,7 @@ export type Cue = {
   segments?:readonly Segment[]
   events?:readonly MotionEvent[]
   timing?: 'estimated'|'recorded'|'state'|'endpoint'
+  stroke?: {start:number;end:number;estimated:boolean}
 }
 
 function milliseconds(n:unknown) {
@@ -93,6 +95,7 @@ export function makeRecording(source: unknown, filename?: string) {
     let issue: string | undefined
     const segments:Segment[]=[],events:MotionEvent[]=[]
     let origin:Cue['timing']='state'
+    let stroke:Cue['stroke']
     const undoMotion=motion.checkpoint(),undoModule=modules.checkpoint(command)
     const pause = type === 'waitForResume' || type === 'pause'
     try {
@@ -125,8 +128,10 @@ export function makeRecording(source: unknown, filename?: string) {
       }
       // Keep the same addition order as the module track so that its
       // end pose and the next cue meet at the exact same millisecond.
-      const end=Math.max(start+timing.minimum,
+      const fluid=fluidTime(command)
+      const end=Math.max(start+(fluid ? 0 : timing.minimum),
         !parallel && module!==undefined ? moduleStart+module : start+duration)
+      if(fluid)stroke={start:start+Math.max(0,duration-fluid.duration),end,estimated:fluid.estimated}
       if(action) {
         for(const s of action.segments)if(s.end>s.start)segments.push({...s,start:start+s.start,end:start+s.end})
         for(const e of action.events)events.push({...e,at:start+e.at})
@@ -163,7 +168,7 @@ export function makeRecording(source: unknown, filename?: string) {
       const detail = e instanceof Error ? e.message : String(e)
       issue = '#' + (command.index + 1) + ' · ' + (type || '?') + ' · ' + detail
     }
-    cues.push({ command, start, end: time, pause, issue, segments, events, timing:origin })
+    cues.push({ command, start, end: time, pause, issue, segments, events, timing:origin, stroke:issue?undefined:stroke })
     if (issue) break
   }
   if (cues[0].issue) throw Error(cues[0].issue)
