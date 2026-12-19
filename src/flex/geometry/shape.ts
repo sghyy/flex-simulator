@@ -12,6 +12,8 @@ export type Opening = {
 export type ShapeProfile = {
   min: PointMm; max: PointMm
   holes: Opening[]
+  /** Keep names separate from the reusable mesh key. Rejected openings have no entry. */
+  openings: ReadonlyMap<string, Opening>
   key: string
   notes: string[]
 }
@@ -38,6 +40,7 @@ export function shapeProfile(d: Data, name = ''): ShapeProfile {
   }
   const notes: string[] = []
   const holes: Opening[] = []
+  const openings = new Map<string, Opening>()
   // Stable key across JSON property order and repeated instances. Instance
   // offsets, parents and visibility never enter the shared mesh cache.
   for (const [id, w] of Object.entries<Data>(d.wells ?? {}).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
@@ -74,6 +77,7 @@ export function shapeProfile(d: Data, name = ''): ShapeProfile {
       if (!hole.rings) notes.push(id + ': missing or unsupported inner profile, using straight walls')
     }
     holes.push(hole)
+    openings.set(id,hole)
   }
-  return { min, max, holes, notes, key: JSON.stringify([min, max, holes]) }
+  return { min, max, holes, openings, notes, key: JSON.stringify([min, max, holes]) }
 }

@@ -11,6 +11,7 @@ import { replayReport, type ReplayReport } from './report.ts'
 import { timelineBrowser, type Lane, type Marker } from '../timeline/navigation.ts'
 
 type Host = {
+  general?: () => import('../../settings.ts').General
   menu: Menu
   machine: PlaybackMachine
   bench: Bench
@@ -142,14 +143,15 @@ export function filePlayback(host: Host) {
       const layoutView = await createLayoutView(machine, layout)
       const clean = [() => layoutView.dispose()]
       try {
-        const motion = createMotionView(machine, layout, movie.motion)
+        const motion = createMotionView(machine, layout, movie.motion,movie.liquidAt)
         clean.unshift(() => motion.dispose())
         const mods = createModuleView(machine, layout, movie.modules, host.lights)
         clean.unshift(() => mods.dispose())
         const view = {
           movie, clock: new PlaybackClock(movie), browser: timelineBrowser(movie),
           apply(ms: number) {
-            motion.apply(ms)
+            const prefs=host.general?.()
+            motion.apply(ms,prefs?.replayDiagnostics!==false && prefs?.replaySceneHints!==false,prefs?.liquidInspection)
             mods.apply(ms)
           },
           dispose() { for (const undo of clean) undo() },
@@ -381,6 +383,7 @@ export function filePlayback(host: Host) {
     get error() { return error },
     get current() { return preview },
     get report() {return reporting?preview?.report:undefined},
+    refreshDisplay(){if(preview && !loading){paint();host.repaint()}},
     showReport,reportRows,exportReport,
     get tooltip() { return tooltip },
     get searching() { return document.activeElement===search },

@@ -16,7 +16,7 @@ function makeCopies(root: Group, original: Group, preview: CarryPreview['preview
   ).multiply(inverse)
   const meshes: Mesh[] = []
   original.traverseVisible(node => {
-    if (node instanceof Mesh && (Array.isArray(node.material) ?
+    if (node instanceof Mesh && !node.userData.replayLiquid && (Array.isArray(node.material) ?
         node.material.some(m => m.visible) : node.material.visible)) meshes.push(node)
   })
 

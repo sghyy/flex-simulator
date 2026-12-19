@@ -9,6 +9,8 @@ import type { ReplayLayout } from './layout.ts'
 import { carryProjection } from './carryPreview.ts'
 import type { createMotionTrack } from './motion.ts'
 import type { Side, TipGroup, Vacancies } from '../motion/tips.ts'
+import type { LiquidSample } from './liquidTypes.ts'
+import { createLiquidView } from './liquidView.ts'
 
 type Track=ReturnType<typeof createMotionTrack>
 const sides: Side[]=['left','right']
@@ -33,11 +35,11 @@ function rackProjection(source:Group) {
     }
     previous=empty
   }
-  function mount(tips:TipGroup,red:MeshBasicMaterial,yellow:MeshBasicMaterial) {
+  function mount(tips:TipGroup,red:MeshBasicMaterial,yellow:MeshBasicMaterial,diagnostics:boolean) {
     const node=new Group()
     node.name='replay-tips'
     for(const appearance of ['normal','ghost','extra','conflict'] as const) {
-      const items=tips.matches.filter(m=>m.appearance===appearance)
+      const items=tips.matches.filter(m=>diagnostics ? m.appearance===appearance : appearance==='normal' && !!m.entity)
       if(!items.length)continue
       for(const {mesh,matrices} of batches) {
         const material=appearance==='normal'?mesh.material:appearance==='extra'?yellow:red
@@ -67,6 +69,7 @@ function tipProjection(machine:PlaybackMachine,layout:ReplayLayout) {
   const red=new MeshBasicMaterial({color:0xff3944,transparent:true,opacity:0.56,depthWrite:false,toneMapped:false})
   const yellow=new MeshBasicMaterial({color:0xffb51b,toneMapped:false})
   const racks=new Map<string,ReturnType<typeof rackProjection>>()
+  const mounted:Partial<Record<Side,Group>>={}
   for(const [id,ware] of layout.wares) {
     const node=machine.installed.get(ware.instance)
     if(node?.children.some(child=>child instanceof InstancedMesh && child.name.startsWith('tips.')))
@@ -78,13 +81,16 @@ function tipProjection(machine:PlaybackMachine,layout:ReplayLayout) {
     const rest=ejector?.position.y??0
     let shown:Group|undefined
     let held:TipGroup|undefined
-    function update(next?:TipGroup,height=0) {
+    let marked=true
+    function update(next?:TipGroup,height=0,diagnostics=true) {
       if(ejector)ejector.position.y=rest+height/1000
-      if(next?.matches!==held?.matches) {
+      if(next?.matches!==held?.matches || diagnostics!==marked) {
+        marked=diagnostics
         shown?.removeFromParent()
         for(const child of shown?.children??[])if(child instanceof InstancedMesh)child.dispose()
         held=next
-        shown=next?racks.get(next.rack)?.mount(next,red,yellow):undefined
+        shown=next?racks.get(next.rack)?.mount(next,red,yellow,diagnostics):undefined
+        mounted[side]=shown
         if(shown&&owner)owner.add(shown)
       }
       if(shown && next)shown.position.y=-next.fall/1000
@@ -93,18 +99,20 @@ function tipProjection(machine:PlaybackMachine,layout:ReplayLayout) {
   })
   let old:Vacancies|undefined
   return {
-    apply(frame?:ReturnType<Track['sample']>) {
+    apply(frame?:ReturnType<Track['sample']>,diagnostics=true) {
       if(old!==frame?.missing) {
         old=frame?.missing
         for(const [id,rack] of racks)rack.update(old?.get(id))
       }
-      for(const {side,update} of active)update(frame?.tips[side],frame?.ejector[side])
+      for(const {side,update} of active)update(frame?.tips[side],frame?.ejector[side],diagnostics)
       if(!frame){red.dispose();yellow.dispose()}
+      return mounted
     },
   }
 }
 
-export function createMotionView(machine:PlaybackMachine,layout:ReplayLayout,track:Track) {
+export function createMotionView(machine:PlaybackMachine,layout:ReplayLayout,track:Track,
+  liquidAt?:(ms:number)=>LiquidSample) {
   const rig=createGantry(machine)
   const {root,installed}=machine
   const bySlot=(slot?:string)=>slot?installed.get(layout.assembly[slot]?.id??''):undefined
@@ -122,8 +130,9 @@ export function createMotionView(machine:PlaybackMachine,layout:ReplayLayout,tra
     nodes.set(id,{node,parent:node.parent as Group,position:node.position.clone(),visible:node.visible})
   }
   const preview=carryProjection(root,nodes)
+  const liquid=liquidAt && createLiquidView(machine,layout)
 
-  function apply(ms:number) {
+  function apply(ms:number,diagnostics=true,inspect=false) {
     const frame=track.sample(ms)
     rig.apply(frame.pose)
     if(gripper)projectJoint(gripper,'jaws',frame.jawWidthMm)
@@ -163,11 +172,13 @@ export function createMotionView(machine:PlaybackMachine,layout:ReplayLayout,tra
       }
     }
     for(const id of nodes.keys())applyNode(id)
-    tips.apply(frame)
-    preview(frame.carryPreview)
+    const mounted=tips.apply(frame,diagnostics)
+    if(liquid && liquidAt)liquid.apply(liquidAt(ms),frame,mounted,diagnostics,inspect)
+    preview(diagnostics ? frame.carryPreview : undefined)
   }
   function dispose() {
     preview()
+    liquid?.dispose()
     tips.apply()
     rig.reset()
     for(const {node,rest} of lids.values())node.position.copy(rest)
