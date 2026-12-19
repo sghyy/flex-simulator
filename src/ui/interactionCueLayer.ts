@@ -91,7 +91,7 @@ export function interactionCueLayer(
     }
     if (!s.captured || s.cursor || s.installation || s.wizard || s.settingsPage) showHelp = false
     wasCaptured = s.captured
-    if (s.environment !== 'lab' || s.switching || s.index >= benchCamera || s.tray) {
+    if (s.environment !== 'lab' || s.switching || s.index >= benchCamera || s.tray || s.playback?.loading) {
       prompt = undefined
       handHistory.reset()
       if (notice) clearScreen()
@@ -140,7 +140,10 @@ export function interactionCueLayer(
   }
   function resolve(s: Menu): InteractionCue | undefined {
     if (s.environment !== 'lab' || s.switching || s.index >= benchCamera || s.settingsPage || s.tray) return
-    if (prompt) return actionCue(prompt)
+    // The HUD takes over input only while expanded. Still paint the cue layer
+    // every frame to retire a previous caption and keep glass feedback in lab.
+    if (s.playback?.controlsVisible || s.playback?.loading) return
+    if (prompt && !s.playback?.active) return actionCue(prompt)
     const step = machine.screen.instrumentStep
     const text = s.message
     const generic = text && !notices.has(text) && !isLabIntro(text)

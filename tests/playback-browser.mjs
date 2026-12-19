@@ -47,9 +47,15 @@ try{
     return [view.index,...camera.position.toArray(),...view.controls.target.toArray(),camera.zoom].map(v=>Math.round(v*1e6))
   })
   const open=async analysis=>{
+    const viaCatalog=await page.evaluate(()=>!flexDebug.hud.regions().some(r=>r.title==='导入分析 JSON'))
+    if(viaCatalog)await btn('协议库')
     const pending=page.waitForEvent('filechooser')
     await btn('导入分析 JSON')
     await (await pending).setFiles(file(analysis))
+    if(viaCatalog){
+      await page.waitForFunction(()=>flexDebug.playback.catalog?.id&&!flexDebug.playback.catalog.busy)
+      await btn('临时预览')
+    }
     await waitOpen()
     assert.equal(await page.evaluate(()=>flexDebug.playback.current.movie.cues.at(-1).issue),undefined)
   }

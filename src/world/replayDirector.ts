@@ -174,11 +174,17 @@ export function replayDirector(host: Host) {
     if (mode === 'free') return saved!.pose
     if (!track || !target) return overview(mode !== 'robot', f.query.getHardwarePart('B1') === 'cycler')
     const focus = target.point.clone()
-    const along = focus.x - world(center.clone()).x
-    // Keep the lens on the open front side of the cabinet near either pillar.
-    if (mode === 'gripper') return shot(focus, new Vector3(.253 - along * .92, .183, .628), 1.19)
-    if (mode === 'pipette') return shot(focus, new Vector3(-.14 - along * .84, .107, .52), 1.16)
-    return shot(focus, new Vector3(MathUtils.clamp(.045 - along * .76, -.14, .14), .222, .52), 1.15)
+    const origin = world(new Vector3())
+    const along = focus.x - origin.x - center.x
+    // The display housing begins at x=.434, y=.267 and extends to z=.099
+    // on the front window. Look through the pane to its left, including at
+    // the parked rear-right anchor. Only the eye moves, never the subject.
+    const right = MathUtils.smoothstep(along, .075, .31)
+    const grip = mode === 'gripper', tool = mode === 'pipette'
+    const offsetX = grip ? -.186 - along * .92 : tool ? -.14 - along * .84 : .045 - along * .88 - right * .22
+    const rise = (grip ? .183 : tool ? .107 : .222) * (1 - .36 * right)
+    const distance = Math.max(grip ? .628 : .52, origin.z + .29 - focus.z)
+    return shot(focus, new Vector3(offsetX, rise, distance), grip ? 1.19 : tool ? 1.16 : 1.15)
   }
   function apply(pose: Pose) {
     camera.position.copy(pose.eye)

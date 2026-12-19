@@ -13,7 +13,7 @@ Flex Simulator 读取一份已经完成的 Flex 分析 JSON，在浏览器里重
 | 关键事件 | 查看瞬时变化，定位到显示状态切换的时刻 |
 | 差异 | 有差异时出现，按步骤与阶段分组，可查阅单个对象并定位 |
 
-空格暂停或继续，左右方向键逐步定位，Home 和 End 跳至两端。拖动可跨过手动等待。连续播放到等待时停下。打开索引后用 Page Up 和 Page Down 翻页，按 / 搜索。Esc 先关闭索引，再退出回放。机载屏幕同步进度。
+空格暂停或继续，左右方向键逐步定位，Home 和 End 跳至两端。拖动可跨过手动等待。连续播放到等待时停下。打开索引后用 Page Up 和 Page Down 翻页，按 / 搜索。展厅按 Esc 先关闭索引，再退出回放。实验室按 H 在机载操控和外层播放器之间切换。
 
 ## 回放报告与筛选
 
@@ -70,11 +70,11 @@ const tree = movie.instances(ms)
 console.log(pose.pose, modules.railLights, tree.getChildren('B1'))
 ```
 
-[文件适配](../src/flex/playback/timeline.ts)识别根对象、data 或 analysis 内的完整 commands。它保留原始索引并组织轨道，使用[场景动作](../src/flex/motion/actions.ts)和[模块轨道](../src/flex/playback/modules.ts)生成视觉片段。[播放时钟](../src/flex/playback/clock.ts)只负责时间、暂停、定位和倍速。Three.js 按同一时刻设置节点、父级、显隐和材质。重复采样、倒退和跳转不重复执行先前的动作。
+[文件适配](../src/flex/playback/timeline.ts)识别根对象、data 或 analysis 内的完整 commands。它保留原始索引并组织轨道，使用[场景动作](../src/flex/motion/actions.ts)和[模块轨道](../src/flex/playback/modules.ts)生成视觉片段。[播放时钟](../src/flex/playback/clock.ts)只负责时间、暂停、定位、倍速、倒放和区间循环。Three.js 按同一时刻设置节点、父级、显隐和材质。重复采样、倒退和跳转不重复执行先前的动作。
 
 [动作片段](../src/flex/timeline/clip.ts)提供 duration、endState、sample(ms)、segments 和 events。片段内部时间从零开始。sequence 顺次组合并平移事件，together 对齐起点，较短片段在终态等待。命令条目中的 start、end、segments 和 events 都使用整条回放的绝对时间。同一边界显示刚开始的片段，事件保留原始来源。载具与滑台同时运动，只占一段时间。
 
-[手动场景](../src/flex/runtime/scene.ts)和回放共用[机构动作](../src/flex/motion/controls.ts)、运动几何与投影。装拆向导管理用户确认、手部与站位。手动配置保存在 flex-static/1，播放时独占场景，临时模型和播放进度不会写入装配或历史。关闭后恢复原装配、页面、视角和关节。若恢复中断，可以再次退出。
+[手动场景](../src/flex/runtime/scene.ts)和回放共用[机构动作](../src/flex/motion/controls.ts)、运动几何与投影。装拆向导管理用户确认、手部与站位。手动配置保存在 flex-static/1，播放时独占场景，临时模型和播放进度不会写入装配或历史。关闭后恢复原装配和关节，释放临时播放器机位，保留用户自由移动后的站位。若恢复中断，可以再次退出。
 
 ## 对象与挂载
 

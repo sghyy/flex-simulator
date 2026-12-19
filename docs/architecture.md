@@ -1,11 +1,11 @@
 # Flex Simulator 架构和扩展接口
 
-本项目有两种可以独立使用的体验。手动配置维护用户的装配。导入已有分析 JSON 时，播放器暂时接管同一台 Flex 的显示，按一个时钟重建记录中的状态。关闭回放会恢复用户配置和视角。网页和单文件离线版共用同一条路径。
+本项目有两种可以独立使用的体验。手动配置维护用户的装配。导入已有分析 JSON 时，播放器暂时接管同一台 Flex 的显示，按一个时钟重建记录中的状态。关闭回放恢复用户配置，释放播放器借用的镜头。自由观察产生的新位置继续保留。网页和单文件离线版共用同一条路径。
 
 ## 一次回放经过哪些层
 
 ```text
-文件选择 / 拖入
+协议库 / 文件选择 / 拖入
   → 读取记录、确认可以解释的范围、整理装配
   → 解释每条记录的含义、对象 ID 和目标
   → Motion API 生成动作片段，模块和液量轨道记录变化
@@ -28,11 +28,19 @@
 
 手动安装继续由机载页面、装配和安装会话决定。安装分镜、人物和相机可以随体验打磨，不能作为记录分析器或改变回放的提交时机。应用只展示已有分析结果，不运行用户脚本，也没有设备控制服务。
 
+## 协议库与两种观察体验
+
+[本地库](../src/flex/playback/library.ts)保留原始文件和用于列表的轻量摘要，按需建立一份回放。[详情](../src/flex/playback/libraryEntry.ts)只暴露是否包含运行参数。[配置核对](../src/flex/playback/requirements.ts)读取开场装配和后续到场位置，区分当前配置与临时预览。静态装配仍由用户持有，临时实例退出时释放。
+
+[机载屏](../src/flex/display/onboardReplay.ts)通过 [OnboardPlayback](../src/flex/display/onboardPort.ts) 查询同一个播放器，机载的当前命令、状态和时间都来自同一次采样。界面只保管选中行、分页和弹窗。机载步骤进度与外层按时长显示的百分比可以不同。运行参数的原文只存在于导入的原始记录中，不进入展示摘要。
+
+[播放控制台](../src/ui/replayControls.ts)改变时间方向、可视区间和循环点。[观察机位](../src/world/replayDirector.ts)接收只读帧，以场景时间平滑跟随，借用前保存自由视角。暂停、反向定位和循环都不回退操作者。退出时取消订阅对象的跟踪并恢复借用的机位。[空间信息](../src/world/replayLabel.ts)在场景后、界面前绘制，不受景深影响。
+
 ## 语义和动作如何分工
 
 以一次画面中的物件转移为例。读取层找出来源、去向和人工等待语义。动作转换层把目标转换为本地挂载描述。Motion API 收到 `Transfer`，其中 `via` 为 `manual` 或 `gripper`。是否要暂停由时间轴记录，动作层只生成相应的轨迹、转挂和释放阶段。相机读取当前对象，材质层展示移交或提示。改变标签和过渡样式不改变实例的父级。
 
-片段内的 `sample(ms)` 使用相对毫秒。整条记录、时钟和下文接口使用绝对毫秒。事件时刻应直接传给 `player.jump(at)`。先算百分比再乘回总时长可能落在前一帧。连续播放会在规定的等待点停住。直接定位只还原所需画面。
+片段内的 `sample(ms)` 使用相对毫秒。整条记录、时钟和下文接口使用绝对毫秒。事件时刻应直接传给 `player.jump(at)`。先算百分比再乘回总时长可能落在前一帧。正向连续播放会在规定的等待点停住。倒放按时间采样，循环越界视作定位，不派发跨越整段的历史事件。直接定位只还原所需画面。
 
 ## 供新功能使用的只读接口
 
@@ -84,6 +92,7 @@ function attach(port: ReplayPresentation, caption: (text: string) => void) {
 运行 `npm run dev` 后在地址后附加 `?replayDemo=1`。在展厅导入已有回放，定位到有目标的步骤，可观察当前目标的跟随、标签和选中效果。[示例](../src/dev/replayDemo.ts)可以通过控制台的 `flexDebug.replayDemo.configure({follow:false, label:true, highlight:false})` 独立调整三项效果。`flexDebug.replayDemo.enable(false)` 关闭示例并恢复视角。示例使用立即定位来检验坐标，正式网页与离线包不含该工具。
 
 - `npm test` 先检查导入方向、循环和越层访问，再运行无画布测试。单独检查可用 `npm run audit:architecture -- --out graph.json`。检查器对静态源码生效，不能证明所有动态语义都正确。
+- `npm run test:experience` 覆盖正式库、双端控制、摄像机和触控。
 - `npm run test:presentation` 在 Chrome 中检查跟随、反向跳转、单独开关、事件和退出恢复。`npm run test:playback`、`npm run test:timeline`、`npm run test:inspector` 覆盖文件操作、索引和开发面板。
 - 对本地保留的同一批记录，先用 `npm run audit:equivalence -- --manifest list.json --out baseline.json` 保存旧版签名。修改后指定另一输出文件并加 `--against baseline.json`。签名包括命令、片段、事件、报告及各取样时刻的挂载和设备状态，排除导入时随机产生的模型 ID。
 - `npm run audit:release -- --help` 列出批量回归需要的本地材料。完整检查还需已保存的分析、独立预期、基线和指定版本的参考数据模型环境。它们不属于应用运行依赖。

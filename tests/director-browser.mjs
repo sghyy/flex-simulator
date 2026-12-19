@@ -56,7 +56,7 @@ try {
     assert.ok(at, 'Missing HUD action ' + title)
     await page.mouse.click(at.x, at.y)
   }
-  const start = async () => page.evaluate(async () => {
+  const start = async (initial = false) => page.evaluate(async initial => {
     const { playback: p } = flexDebug
     await p.previewEntry('showcase', 'simulate')
     if (!p.query) throw Error(p.error || flexDebug.menu.message)
@@ -66,9 +66,9 @@ try {
     const from = events.find(e => e.kind === 'attach'), to = events.find(e => e.kind === 'release')
     if (!from || !to) throw Error('Display piece transfer missing')
     const middle = (from.startMs + to.startMs) / 2
-    p.jump(middle)
-    return { start: action.startMs, middle, end: action.endMs }
-  })
+    if (!initial) p.jump(middle)
+    return { start: action.startMs, middle, end: action.endMs, last: p.query.durationMs }
+  }, initial)
   const seek = ms => page.evaluate(t => {
     const { playback: p } = flexDebug
     p.jump(t)
@@ -121,9 +121,30 @@ try {
   await page.keyboard.press('e')
   await page.waitForFunction(() => flexDebug.menu.environment === 'lab' && !flexDebug.menu.switching &&
     !flexDebug.view.transitioning, undefined, { timeout: 70000 })
-  await start()
+  const labTimes = await start(true)
   const lab = await stable('12-laboratory')
-  assert.ok(!lab.caption && !lab.highlight)
+  assert.ok(!lab.caption && !lab.highlight && lab.time === 0)
+  await click('播放控制台')
+  await click('播放机位 · 夹爪')
+  for (const [key, ms] of [['parked', 0], ['start', labTimes.start], ['middle', labTimes.middle],
+    ['end', labTimes.end], ['last', labTimes.last], ['rewound', 0]]) {
+    if (key !== 'parked') await page.evaluate(ms => flexDebug.playback.jump(ms), ms)
+    const shot = await stable('12-shot-' + key)
+    assert.equal(shot.time, ms)
+    assert.equal(shot.mode, 'gripper')
+    const blocked = await page.evaluate(() => {
+      const { machine, camera } = flexDebug
+      const hits = []
+      for (const x of [-.12, 0, .12]) for (const y of [-.12, 0, .12]) {
+        if (machine.blockedDisplay(x, y, camera) || machine.pick(x, y, camera, false)?.screen) hits.push([x, y])
+      }
+      return hits
+    })
+    assert.deepEqual(blocked, [], key + ' · screen overlaps the tracked subject')
+  }
+  await seek(labTimes.middle)
+  await choose('free')
+  await stable('12-lab-at-middle')
   await choose('target')
   assert.ok((await stable('13-laboratory-shot')).active)
   await page.keyboard.press('h')

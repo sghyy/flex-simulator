@@ -973,7 +973,7 @@ export function makeHud(
       draw()
     },
     render() {
-      if (current && !current.playback?.catalog && !current.playback?.active) cues.render(current, toolbarBottom)
+      if (current) cues.render(current, toolbarBottom)
       pointer.visible = current?.captured ?? false
       if (pointer.visible) {
         const { clientWidth: w, clientHeight: h } = renderer.domElement

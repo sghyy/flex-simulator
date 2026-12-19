@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { PerspectiveCamera, Vector3 } from 'three'
+import { readFile } from 'node:fs/promises'
+import { PerspectiveCamera, Raycaster, Vector3 } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { doorPoses } from '../src/flex/visual/door.ts'
 import { replayDirector } from '../src/world/replayDirector.ts'
 import { labelLayout } from '../src/world/replayLabel.ts'
 import { viewController } from '../src/world/camera.ts'
@@ -28,6 +31,7 @@ function fixture(mode = 'show') {
   const view = viewController(camera, canvas, invalidate, () => false)
   view.enter(mode, 0, 0)
   const ids = { left: 'p1', right: 'p2', extension: 'gr' }
+  const sample = {}
   const marks = []
   const action = { step: 12, label: '当前动作', en: 'Current action', subject: 'box', well: 'F1', actor: 'p2' }
   let phase = 'seat', diagnostics = true
@@ -44,6 +48,7 @@ function fixture(mode = 'show') {
     spaceAt: ms => ({
       getInstance: id => ({ name: id, part: id, slot: 'B2' }),
       getAnchor(id, name) {
+        if (sample.anchor) return sample.anchor
         if (id === 'gr' && name === 'jawCenter') return [200, 55, ms]
         if (id === 'p2' && name === 'A1') return [ms, 120, 70]
         if (id === 'p2' && name === 'H1') return [ms, 60, 70]
@@ -53,8 +58,8 @@ function fixture(mode = 'show') {
   }
   const { port, publish } = replayPresentation(() => ({
     clock, query, highlight: id => { marks.push(id); return !!id },
-    locate: (id, well) => id === 'box'
-      ? { x: .16 + clock.time / 1000, y: well ? .05 : 0, z: -.245 } : undefined,
+    locate: (id, well) => sample.subject ?? (id === 'box'
+      ? { x: .16 + clock.time / 1000, y: well ? .05 : 0, z: -.245 } : undefined),
   }), invalidate, e => { throw e })
   const director = replayDirector({ view, camera, canvas, port, invalidate,
     changed: () => view.lock(director.active), diagnostics: () => diagnostics,
@@ -78,7 +83,7 @@ function fixture(mode = 'show') {
     return drawn
   }
   return { director, run, jump, publish, frames: () => frames, camera, overlay, motion, view, clock, ids,
-    marks, action, diagnostics: on => { diagnostics = on } }
+    marks, action, sample, diagnostics: on => { diagnostics = on } }
 }
 function near(v, values) {
   const other = new Vector3(...values)
@@ -184,6 +189,35 @@ test('auto tracks travel vs contact and falls back to the deck on missing target
   assert.equal(d.active, false)
   assert.equal(d.fallback, false)
   d.dispose()
+})
+
+test('tracking shots look through the front pane at the parked anchor and deck edges', async () => {
+  const data = await readFile(new URL('../public/models/local/device.glb', import.meta.url))
+  const loader = new GLTFLoader().register(() => ({ name: 'NO_TEXTURES', loadTexture: async () => null }))
+  const device = (await loader.parseAsync(new Uint8Array(data).buffer, '')).scene
+  doorPoses(device)(false)
+  device.position.x = .01 // same nonzero world transform used by the fixture
+  device.updateMatrixWorld(true)
+  const ray = new Raycaster()
+  const { director, run, view, camera, motion, sample, jump } = fixture('lab')
+  motion.matches = true
+  for (const mode of ['gripper', 'pipette', 'target', 'auto']) {
+    director.choose(mode)
+    for (const x of [20, 226, 433, 581.25]) for (const y of [41, 255, 406.725]) for (const z of [16, 166.025]) {
+      sample.anchor = [x, y, z]
+      sample.subject = new Vector3(x / 1000 + .01, z / 1000, -y / 1000)
+      jump(0)
+      run(1)
+      near(view.controls.target, sample.subject.toArray())
+      const to = sample.subject.clone().sub(camera.position)
+      ray.far = to.length()
+      ray.set(camera.position, to.normalize())
+      const hit = ray.intersectObject(device, true)
+        .find(({ object }) => !/CLEAR|GLASS|VIEW_PC|FRONT_PMMA/.test(object.material.name))
+      assert.equal(hit?.object.name, undefined, mode + ' ' + sample.anchor + ' blocked by ' + hit?.object.name)
+    }
+  }
+  director.dispose()
 })
 
 test('independent overlays are localized, distinguish estimates, suppress disabled diagnostics and release resources', () => {
