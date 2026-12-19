@@ -97,7 +97,7 @@ export function makeRecording(source: unknown, filename?: string) {
 
 function compile({data,commands,title}:ReturnType<typeof readRecording>,layout:ReturnType<typeof buildLayout>,limit:number) {
   const liquids=createLiquidTrack(commands.slice(0,limit),layout,data.liquids)
-  const motion = createMotionTrack(layout)
+  const motion = createMotionTrack(layout,liquids)
   const modules = createModuleTrack(layout)
   const cues: Cue[] = []
   const timers = new Map<string, number>()

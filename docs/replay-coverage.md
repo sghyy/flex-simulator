@@ -10,8 +10,7 @@
 |---|---:|
 | 模块动作 | 11 |
 | 模块状态或提示 | 26 |
-| 三维动作 | 26 |
-| 终点示意 | 4 |
+| 三维动作 | 30 |
 | 仅事件，无轨迹 | 7 |
 | 记录标记 | 13 |
 | 实例状态 | 4 |
@@ -31,7 +30,7 @@
 | [airGapInPlace](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L418) | AirGapInPlace | 三维动作 |
 | [aspirate](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L419) | Aspirate | 三维动作 |
 | [aspirateInPlace](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L420) | AspirateInPlace | 三维动作 |
-| [aspirateWhileTracking](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L421) | AspirateWhileTracking | 终点示意 |
+| [aspirateWhileTracking](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L421) | AspirateWhileTracking | 三维动作 |
 | [blowOutInPlace](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L428) | BlowOutInPlace | 三维动作 |
 | [blowout](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L427) | BlowOut | 三维动作 |
 | [calibration/calibrateGripper](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L511) | calibration.CalibrateGripper | 仅事件，无轨迹 |
@@ -48,7 +47,7 @@
 | [custom](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L423) | Custom | 未支持 |
 | [dispense](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L424) | Dispense | 三维动作 |
 | [dispenseInPlace](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L425) | DispenseInPlace | 三维动作 |
-| [dispenseWhileTracking](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L426) | DispenseWhileTracking | 终点示意 |
+| [dispenseWhileTracking](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L426) | DispenseWhileTracking | 三维动作 |
 | [dropTip](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L431) | DropTip | 三维动作 |
 | [dropTipInPlace](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L432) | DropTipInPlace | 三维动作 |
 | [flexStacker/empty](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L504) | flex_stacker.Empty | 模块状态或提示 |
@@ -68,7 +67,7 @@
 | [heaterShaker/waitForTemperature](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L472) | heater_shaker.WaitForTemperature | 模块状态或提示 |
 | [home](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L433) | Home | 三维动作 |
 | [identifyModule](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L440) | IdentifyModule | 灯光 |
-| [liquidProbe](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L464) | LiquidProbe | 终点示意 |
+| [liquidProbe](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L464) | LiquidProbe | 三维动作 |
 | [loadLabware](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L435) | LoadLabware | 硬件或部件登记 |
 | [loadLid](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L443) | LoadLid | 硬件或部件登记 |
 | [loadLidStack](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L442) | LoadLidStack | 硬件或部件登记 |
@@ -115,7 +114,7 @@
 | [thermocycler/waitForBlockTemperature](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L486) | thermocycler.WaitForBlockTemperature | 模块状态或提示 |
 | [thermocycler/waitForLidTemperature](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L488) | thermocycler.WaitForLidTemperature | 模块状态或提示 |
 | [touchTip](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L458) | TouchTip | 三维动作 |
-| [tryLiquidProbe](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L465) | TryLiquidProbe | 终点示意 |
+| [tryLiquidProbe](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L465) | TryLiquidProbe | 三维动作 |
 | [unsafe/blowOutInPlace](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L515) | unsafe.UnsafeBlowOutInPlace | 三维动作 |
 | [unsafe/dropTipInPlace](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L516) | unsafe.UnsafeDropTipInPlace | 三维动作 |
 | [unsafe/engageAxes](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L518) | unsafe.UnsafeEngageAxes | 记录标记 |

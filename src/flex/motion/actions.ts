@@ -94,6 +94,37 @@ export function createActions(layout: ReplayLayout) {
   }
   function set(change:Partial<ScenePose>,event?:Caption) {append(0,()=>change,event,event)}
   function hold(duration:number,name:Caption) {append(duration,()=>({}),name)}
+  function positionOf(id:string):Point|undefined {return frame.objects.get(id)?.position}
+  function annotate(event:Caption) {set({},event)}
+  /** Move to the recorded centre before compiling a vertical probe. The low
+   * point belongs to the animation alone. Restore the recorded reference. */
+  function probe(p:Pick,center:Point,low:number,estimated:boolean) {
+    const side=sideOf(p),anchor=wellAnchor(p.labwareId)
+    target(p,side,center,false,undefined,anchor)
+    const rest=frame.pose[side]
+    if(low<center[2]){
+      move({[side]:rest+low-center[2]},speedOf(p),undefined,estimated?
+        caption('probe','探测 · 示意','Probe · illustrative'):caption('probe','探测','Probe'))
+      move({[side]:rest},speedOf(p),undefined,caption('probeReturn','探测收回','Probe return'))
+    }
+  }
+  /** A tracking stroke owns one time interval. Never add a second travel
+   * duration to this interval. Its endpoints share the same reference. */
+  function trackStroke(p:Pick,from:Point,to:Point,duration:number,delay:number,name:Caption) {
+    const side=sideOf(p),anchor=wellAnchor(p.labwareId)
+    target(p,side,from,false,undefined,anchor)
+    const [x,y,z]=minus(to,reference(side,anchor))
+    if(delay>0)hold(delay,caption('trackingDelay','起点吸排','Stationary start'))
+    const travel=duration-delay
+    append(travel,(base,ms)=>{
+      const u=Math.min(1,ms/travel)
+      const pose={...base.pose,x:mix(base.pose.x,x,u),y:mix(base.pose.y,y,u),
+        [side]:mix(base.pose[side],z,u)}
+      if(linked)pose.right=pose.left
+      return {pose}
+    },{...name,kind:'tracking',label:'移动'+name.label,en:name.en+' while moving'})
+    current={side,id:p.pipetteId,ware:p.labwareId,well:p.wellName,anchor,point:to}
+  }
   function move(pose:Partial<RigPose>, speed?:number, preview?:ScenePose['tips'],label?:Caption) {
     const target={...frame.pose,...pose}
     if(linked)target.right=target.left
@@ -396,6 +427,7 @@ export function createActions(layout: ReplayLayout) {
     const key=keys[lo-1]
     return sampleAt(key.action,ms,key.origin,key.offset)
   }
-  return {sample,begin,finish,checkpoint,hold,touch,translate,byAxis,transfer,pickup,drop,reader,shuttle,park,
+  return {sample,begin,finish,checkpoint,hold,touch,probe,trackStroke,positionOf,annotate,
+    translate,byAxis,transfer,pickup,drop,reader,shuttle,park,
     jaw,sideOf,configure,vacancies,refreshPlacement,open,closed}
 }
