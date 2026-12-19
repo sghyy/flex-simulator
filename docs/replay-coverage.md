@@ -13,9 +13,10 @@
 | 记录标记 | 18 |
 | 三维动作 | 20 |
 | 终点示意 | 5 |
-| 未支持 | 13 |
-| 实例状态 | 3 |
+| 仅事件，无轨迹 | 7 |
+| 实例状态 | 4 |
 | 时间或暂停 | 5 |
+| 未支持 | 5 |
 | 灯光 | 3 |
 | 硬件或部件登记 | 5 |
 | 元数据 | 2 |
@@ -33,10 +34,10 @@
 | [aspirateWhileTracking](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L421) | AspirateWhileTracking | 终点示意 |
 | [blowOutInPlace](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L428) | BlowOutInPlace | 记录标记 |
 | [blowout](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L427) | BlowOut | 三维动作 |
-| [calibration/calibrateGripper](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L511) | calibration.CalibrateGripper | 未支持 |
-| [calibration/calibrateModule](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L513) | calibration.CalibrateModule | 未支持 |
-| [calibration/calibratePipette](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L512) | calibration.CalibratePipette | 未支持 |
-| [calibration/moveToMaintenancePosition](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L514) | calibration.MoveToMaintenancePosition | 未支持 |
+| [calibration/calibrateGripper](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L511) | calibration.CalibrateGripper | 仅事件，无轨迹 |
+| [calibration/calibrateModule](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L513) | calibration.CalibrateModule | 仅事件，无轨迹 |
+| [calibration/calibratePipette](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L512) | calibration.CalibratePipette | 仅事件，无轨迹 |
+| [calibration/moveToMaintenancePosition](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L514) | calibration.MoveToMaintenancePosition | 仅事件，无轨迹 |
 | [captureImage](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L469) | CaptureImage | 记录标记 |
 | [comment](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L422) | Comment | 记录标记 |
 | [configureForVolume](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L429) | ConfigureForVolume | 记录标记 |
@@ -118,10 +119,10 @@
 | [unsafe/blowOutInPlace](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L515) | unsafe.UnsafeBlowOutInPlace | 记录标记 |
 | [unsafe/dropTipInPlace](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L516) | unsafe.UnsafeDropTipInPlace | 三维动作 |
 | [unsafe/engageAxes](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L518) | unsafe.UnsafeEngageAxes | 记录标记 |
-| [unsafe/flexStacker/closeLatch](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L522) | unsafe.UnsafeFlexStackerCloseLatch | 未支持 |
-| [unsafe/flexStacker/manualRetrieve](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L521) | unsafe.UnsafeFlexStackerManualRetrieve | 未支持 |
-| [unsafe/flexStacker/openLatch](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L523) | unsafe.UnsafeFlexStackerOpenLatch | 未支持 |
-| [unsafe/flexStacker/prepareShuttle](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L524) | unsafe.UnsafeFlexStackerPrepareShuttle | 未支持 |
+| [unsafe/flexStacker/closeLatch](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L522) | unsafe.UnsafeFlexStackerCloseLatch | 仅事件，无轨迹 |
+| [unsafe/flexStacker/manualRetrieve](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L521) | unsafe.UnsafeFlexStackerManualRetrieve | 实例状态 |
+| [unsafe/flexStacker/openLatch](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L523) | unsafe.UnsafeFlexStackerOpenLatch | 仅事件，无轨迹 |
+| [unsafe/flexStacker/prepareShuttle](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L524) | unsafe.UnsafeFlexStackerPrepareShuttle | 仅事件，无轨迹 |
 | [unsafe/placeLabware](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L520) | unsafe.UnsafePlaceLabware | 未支持 |
 | [unsafe/ungripLabware](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L519) | unsafe.UnsafeUngripLabware | 未支持 |
 | [unsafe/updatePositionEstimators](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L517) | unsafe.UpdatePositionEstimators | 记录标记 |

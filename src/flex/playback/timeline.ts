@@ -6,6 +6,7 @@ import { buildLayout, registrations } from './layout.ts'
 import { createMotionTrack } from './motion.ts'
 import { createModuleTrack } from './modules.ts'
 import { t } from '../../i18n.ts'
+import { routeOf } from './catalogue.ts'
 
 const record = (x: unknown): x is Record<string, any> =>
   !!x && typeof x === 'object' && !Array.isArray(x)
@@ -51,13 +52,27 @@ export type Cue = {
   timing?: 'estimated'|'recorded'|'state'|'endpoint'
 }
 
-const passive = new Set([
-  'comment','savePosition','configureForVolume','configureNozzleLayout','captureImage',
-  'getNextTip','getTipPresence','verifyTipPresence','prepareToAspirate','createCSV','csvWriteRow',
-  'aspirateInPlace','dispenseInPlace','blowOutInPlace','airGapInPlace','pressureDispense',
-  'unsafe/blowOutInPlace','unsafe/engageAxes','unsafe/updatePositionEstimators',
-])
-const milliseconds = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n * 1000 : 0
+function milliseconds(n:unknown) {
+  if(typeof n!=='number'||!Number.isFinite(n)||n<0||!Number.isSafeInteger(Math.round(n*1000)))
+    throw Error(t('时长不可用','Invalid duration'))
+  return n*1000
+}
+
+function blockingReason(c:AnalysisCommand) {
+  if(c.error || (c.status && c.status!=='succeeded')) return t('命令未成功','Command did not succeed')
+  const mode=routeOf(c.commandType)
+  if(mode==='otherRobot')return t('此模块不属于 Flex','This module is not for Flex')
+  if(!mode || mode==='unsupported')return t('暂不支持此动作','Unsupported action')
+}
+
+// File-level hardware is global, even with a partial replay. Only scan
+// command-local declarations up to the first known stopping point.
+function prefixLayout(commands:AnalysisCommand[], data:Record<string,any>) {
+  const stop=commands.findIndex(c=>!!blockingReason(c))
+  if(stop<0)return buildLayout(commands,data)
+  if(!stop)throw Error('#1 · '+(commands[0].commandType||'?')+' · '+blockingReason(commands[0]))
+  return buildLayout(commands.slice(0,stop),data)
+}
 
 /**
  * Off-line presentation only. The file supplies the order and outcomes. Each track
@@ -65,7 +80,7 @@ const milliseconds = (n: unknown) => typeof n === 'number' && Number.isFinite(n)
  */
 export function makeRecording(source: unknown, filename?: string) {
   const { data, commands, title } = readRecording(source, filename)
-  const layout = buildLayout(commands, data)
+  const layout = prefixLayout(commands, data)
   const motion = createMotionTrack(layout)
   const modules = createModuleTrack(layout)
   const cues: Cue[] = []
@@ -81,9 +96,9 @@ export function makeRecording(source: unknown, filename?: string) {
     const undoMotion=motion.checkpoint(),undoModule=modules.checkpoint(command)
     const pause = type === 'waitForResume' || type === 'pause'
     try {
-      if (command.error || (command.status && command.status !== 'succeeded')) {
-        throw Error(t('命令未成功', 'Command did not succeed'))
-      }
+      const reason=blockingReason(command)
+      if(reason)throw Error(reason)
+      const mode=routeOf(type)
       const issueAtLoad=layout.issues.get(command.index)
       if (issueAtLoad) throw Error(issueAtLoad)
       const move = motion.decode(command, start)
@@ -103,7 +118,7 @@ export function makeRecording(source: unknown, filename?: string) {
         duration = 0
         for (const id of params.task_ids ?? []) duration = Math.max(duration, (timers.get(id) ?? start) - start)
       } else if (type === 'waitForDuration') duration = milliseconds(params.seconds)
-      else if (passive.has(type)) duration = type === 'comment' ? timing.comment : timing.state
+      else if (mode==='annotation' || mode==='marker') duration = type === 'comment' ? timing.comment : timing.state
       else throw Error(t('暂不支持此动作', 'Unsupported action'))
       if (!Number.isFinite(duration) || !Number.isSafeInteger(Math.round(start + duration))) {
         throw Error(t('时长不可用','Invalid duration'))
@@ -116,20 +131,26 @@ export function makeRecording(source: unknown, filename?: string) {
         for(const s of action.segments)if(s.end>s.start)segments.push({...s,start:start+s.start,end:start+s.end})
         for(const e of action.events)events.push({...e,at:start+e.at})
       }
-      if(module!==undefined&&!parallel) {
+      if(module!==undefined&&module>0&&!parallel) {
         const name=caption('module',modules.summary(moduleStart) || (type==='setRailLights'?'轨道灯':'状态灯'),
           modules.summary(moduleStart,true)|| (type==='setRailLights'?'Rail lights':'Status light'))
         segments.push({...name,start:moduleStart,end:moduleStart+module})
         events.push({...name,at:moduleStart})
       }
       const wait=type==='waitForTasks'||type==='waitForDuration'
-      const endpoint=['touchTip','liquidProbe','tryLiquidProbe','aspirateWhileTracking','dispenseWhileTracking'].includes(type)
+      const endpoint=mode==='endpoint'
       origin=endpoint?'endpoint':wait?'recorded':segments.length?'estimated':'state'
       if(opening && (move || module || wait || pause)){
         events.unshift({...caption('ready','准备完成','Ready'),at:start})
         opening=false
       }
-      if(wait||pause||type==='comment'){
+      if(mode==='marker'){
+        // Results document a service event, not a trajectory. Keep the last
+        // scene frame, without changing calibration, inventory or attachment.
+        const title=caption('record','仅事件，无轨迹 · '+type,'Event only, no path · '+type)
+        events.push({...title,at:start})
+        segments.push({...title,start,end})
+      }else if(wait||pause||type==='comment'){
         const title=pause?caption('pause','等待继续','Resume required'):wait?caption('wait','等待','Wait'):caption('comment',String(params.message||'说明'),String(params.message||'Comment'))
         events.push({...title,at:start})
         segments.push({...title,start,end})

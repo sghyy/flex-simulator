@@ -34,6 +34,13 @@ export function createMotionTrack(layout:ReplayLayout) {
     else if(type==='robot/openGripperJaw'||type==='robot/closeGripperJaw')
       jaw(type==='robot/openGripperJaw'?open:closed)
     else if(type==='moveLabware')transfer(p as Parameters<typeof transfer>[0],r.offsetId)
+    else if(type==='unsafe/flexStacker/manualRetrieve'){
+      // A manual handoff is a visibility/parent change for the recorded group.
+      // Do not run the automated shuttle clip or manufacture a carrier.
+      if(!r.labwareId || !layout.wares.has(r.labwareId) || layout.moduleParts.get(p.moduleId)!=='stacker')
+        throw Error('Missing stacker handoff identity')
+      transfer({labwareId:shuttleCarrier(c),newLocation:{moduleId:p.moduleId},strategy:'manual'})
+    }
     else if(type==='flexStacker/retrieve'||type==='flexStacker/store')shuttle(shuttleCarrier(c),p.moduleId,type==='flexStacker/store',p.strategy==='manual')
     else if(type==='thermocycler/openLid'||type==='thermocycler/closeLid')park('home')
     else if(type==='absorbanceReader/openLid'||type==='absorbanceReader/closeLid')reader(p.moduleId,type.endsWith('/openLid'))

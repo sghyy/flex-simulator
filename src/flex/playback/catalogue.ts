@@ -4,7 +4,7 @@
 const routes = {
   setup: ['loadPipette','loadModule','loadLabware','loadLid','loadLidStack'],
   metadata: ['loadLiquid','loadLiquidClass'],
-  scene: ['configureNozzleLayout','setTipState','reloadLabware'],
+  scene: ['configureNozzleLayout','setTipState','reloadLabware','unsafe/flexStacker/manualRetrieve'],
   motion: [
     'home','retractAxis','moveRelative','moveToWell','moveToCoordinates','moveToAddressableArea',
     'moveToAddressableAreaForDropTip','aspirate','dispense','blowout','robot/moveTo','robot/moveAxesTo',
@@ -34,12 +34,15 @@ const routes = {
     'airGapInPlace','pressureDispense','unsafe/blowOutInPlace','unsafe/engageAxes','unsafe/updatePositionEstimators',
   ],
   clock: ['waitForDuration','createTimer','waitForTasks','pause','waitForResume'],
+  marker: [
+    'calibration/calibrateGripper','calibration/calibrateModule','calibration/calibratePipette',
+    'calibration/moveToMaintenancePosition','unsafe/flexStacker/closeLatch',
+    'unsafe/flexStacker/openLatch','unsafe/flexStacker/prepareShuttle',
+  ],
   otherRobot: ['magneticModule/engage','magneticModule/disengage'],
   unsupported: [
-    'custom','sealPipetteToTip','unsealPipetteFromTip','calibration/calibrateGripper',
-    'calibration/calibrateModule','calibration/calibratePipette','calibration/moveToMaintenancePosition',
-    'unsafe/flexStacker/closeLatch','unsafe/flexStacker/manualRetrieve','unsafe/flexStacker/openLatch',
-    'unsafe/flexStacker/prepareShuttle','unsafe/placeLabware','unsafe/ungripLabware',
+    'custom','sealPipetteToTip','unsealPipetteFromTip',
+    'unsafe/placeLabware','unsafe/ungripLabware',
   ],
 } as const
 
@@ -55,6 +58,7 @@ export const displayModes = {
   moduleState: ['模块状态或提示','Module state or label'],
   annotation: ['记录标记','Record only'],
   clock: ['时间或暂停','Timing or pause'],
+  marker: ['仅事件，无轨迹','Event only, no path'],
   otherRobot: ['非 Flex 模块','Non-Flex module'],
   unsupported: ['未支持','Unsupported'],
 } as const satisfies Record<Route,readonly [string,string]>

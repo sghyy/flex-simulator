@@ -282,7 +282,8 @@ export function buildLayout(commands:readonly AnalysisCommand[],analysis:Data):R
     if (type==='flexStacker/setStoredLabware' || type==='flexStacker/fill') {
       for (const group of sequence(r.storedLabware ?? r.addedLabware)) rememberCarrier(p.moduleId,group)
     }
-    if (type==='flexStacker/retrieve' || type==='flexStacker/store') rememberCarrier(p.moduleId,r)
+    if (type==='flexStacker/retrieve' || type==='flexStacker/store' ||
+        type==='unsafe/flexStacker/manualRetrieve') rememberCarrier(p.moduleId,r)
     if (p.strategy==='usingGripper' || p.mount==='extension' || p.axes?.includes?.('extensionJaw') ||
       /GripperJaw|^absorbanceReader\/(?:openLid|closeLid)/.test(type)) put('extension','grip')
     note(p.addressableAreaName)

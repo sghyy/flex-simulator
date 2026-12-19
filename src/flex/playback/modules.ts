@@ -46,7 +46,8 @@ export function createModuleTrack(layout: ReplayLayout, initialRails = true) {
       strip.push({ at, status: p.animation })
       return timing.light
     }
-    if (type !== 'identifyModule' && !/^(thermocycler|heaterShaker|absorbanceReader|temperatureModule|vacuumModule|flexStacker)\//.test(type)) return undefined
+    if (type !== 'identifyModule' && type!=='unsafe/flexStacker/manualRetrieve' &&
+      !/^(thermocycler|heaterShaker|absorbanceReader|temperatureModule|vacuumModule|flexStacker)\//.test(type)) return undefined
     const id: string = p.moduleId
     const seq = keys.get(id)
     const slot = layout.modules.get(id)
@@ -129,6 +130,13 @@ export function createModuleTrack(layout: ReplayLayout, initialRails = true) {
       case 'flexStacker/fill':
       case 'flexStacker/empty':
         return show(timing.inventory, { count: result.count ?? p.count }, '堆栈库存 · 仅状态', 'Stacker inventory · status only')
+      case 'unsafe/flexStacker/manualRetrieve': {
+        // The placement interval is owned by the scene track. This key
+        // coincides with the handoff at its end and adds no second wait.
+        const count=prev.count===undefined ? undefined : Math.max(0,prev.count-1)
+        seq.push({...prev,at,count,shuttle:undefined})
+        return 0
+      }
       case 'flexStacker/store':
       case 'flexStacker/retrieve': {
         const store = type.endsWith('/store')
