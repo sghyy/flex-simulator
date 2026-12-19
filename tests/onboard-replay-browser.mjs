@@ -37,7 +37,8 @@ try {
       const second = {
         ...first, id: 'b', title: 'Bravo', filename: 'bravo.json', builtin: false,
         importedAt: 100000, author: 'Test', hasParameters: true, runTimeParameters: [{ value: 'sensitive' }],
-        hardware: [{ slot: 'left', part: 'single50' }, { slot: 'A3', part: 'staging' }],
+        hardware: [{ slot: 'left', part: 'single50' }, { slot: 'A3', part: 'stagingMagnetic' },
+          {slot:'B3',part:'reader'}, {slot:'C1',part:'temperature'}, {slot:'D3',part:'chute'}],
         labware: [{ slot: 'A1', initial: true, name: 'First item' }, { slot: 'D2', initial: false, name: 'Later item' }],
         liquids: [{ name: 'Example color', color: '#4020ff' }],
       }
@@ -63,10 +64,22 @@ try {
       await oldLibrary.ensureDetails('b')
       if (updates!==2) throw Error('Missing details update')
       const {parameters}=oldLibrary.detail('b')
-      const firstWare={id:'x',slot:'A1',name:'First item',kind:'wells',cols:12,rows:8,depth:2,quantity:2,standard:true}
+      const firstWare={id:'x',slot:'A1',stack:'base',name:'First item',kind:'wells',cols:12,rows:8,
+        width:128,height:86,depth:1,quantity:2,standard:true,
+        openings:Array.from({length:96},(_,i)=>({
+          well:'ABCDEFGH'[i%8]+(1+Math.floor(i/8)), x:14+Math.floor(i/8)*9,y:11+i%8*9,
+          width:7,height:7,round:true,fill:i<32?{name:'Example color',color:'#4020ff',volume:0}:
+            i<64?{name:'Demo',color:'#e19635',volume:0}:undefined,
+        }))}
+      const more=['A4','B2','C1','D1','D2','offDeck'].map((slot,i)=>({
+        ...firstWare,id:'o'+i,stack:'o'+i,slot,name:'Display '+(i+1),
+        ...(i%2 ? {kind:'tips',openings:[]} : {}),
+      }))
       const info={
         parameters,labware:[firstWare,{...firstWare,kind:'tips',name:'Later item',quantity:1,standard:false}],
-        liquids:second.liquids,deck:{items:[firstWare],fixtures:[{slot:'A3',part:'staging'}]},
+        liquids:second.liquids,deck:{items:[
+          {...firstWare,depth:0,id:'base',name:'Support',kind:'solid',openings:[],cols:0,rows:0},
+          firstWare,...more],fixtures:second.hardware.slice(1)},
       }
       const state = { entries: [second, first], starts: [], exits: 0, cancels: 0, reads: 0, strategy:'verify' }
       const port = {
@@ -75,7 +88,8 @@ try {
         detail: id => {
           const entry = state.entries.find(e => e.id === id)
           if (!entry) return
-          const problems = id === 'b' ? [{ slot: 'left', expected: 'single50', kind: 'missing' }] : []
+          const problems = id === 'b' ? [{ slot: 'left', expected: 'single50', kind: 'missing' },
+            {slot:'A4',expected:'staging',actual:'reader',actualSlot:'A3',kind:'conflict'}] : []
           return { entry, check: { ready: !problems.length, problems },details:id==='b'?info:undefined,strategy:state.strategy }
         },
         start: async (id, ...extra) => {
@@ -150,8 +164,11 @@ try {
     await shown('Example color')
     await snap('liquids')
     await tap(875, 197)
-    await shown('First item')
+    for (const axis of ['A','B','C','D','1','2','3','4']) await shown(axis)
+    assert.ok(!(await words()).includes('First item'))
     assert.ok(!(await words()).includes('Later item'))
+    await tap(415,308)
+    await shown(t('Start setup', '开始准备'))
     await snap('deck')
     await tap(895, 82)
     await tap(934, 82)
@@ -178,11 +195,54 @@ try {
     await tap(270, 435)
     await shown(t('Deck hardware', '甲板硬件'))
     await shown('A4')
+    await shown(t('Map view','地图视图'))
+    assert.ok((await words()).some(s=>s.includes('A3 · ')))
+    await snap('fixtures-list')
+    await tap(888,528)
+    await shown(t('List view','列表视图'))
+    await shown(t('Staging','扩展板'))
+    await snap('fixtures-map')
     await tap(52, 82)
     await tap(270, 530)
-    await shown('First item')
-    await shown('Example color')
+    await shown(t('List view','列表视图'))
     await snap('placements')
+    const mapKey=await key()
+    await tap(390,228)
+    await shown('First item')
+    await shown('Support')
+    await snap('stack')
+    await tap(165,243)
+    assert.ok(!(await words()).includes(t('Tap labware to view liquid details','点按耗材查看液体详情')))
+    await tap(170,159)
+    await tap(730,306)
+    await shown('Example color')
+    await shown('A1')
+    await snap('well-colors')
+    const selected = await key()
+    await tap(810,401)
+    assert.notEqual(await key(),selected)
+    await shown('Demo')
+    await snap('well-colors-alt')
+    await tap(940,86)
+    await tap(52,62)
+    assert.equal(await key(),mapKey)
+    await tap(888,528)
+    await shown(t('Map view','地图视图'))
+    await shown('First item')
+    await snap('placements-list')
+    await read(k=>panel.lcd.tap(390,228,false,k),mapKey)
+    await shown(t('Map view','地图视图'))
+    await read(()=>panel.lcd.scroll(1000))
+    await shown(t('Off deck','甲板外'))
+    await tap(362,415)
+    await shown('Display 6')
+    await tap(52,62)
+    await shown(t('Off deck','甲板外'))
+    await tap(835,62)
+    await shown(t('Placements confirmed','已确认摆放'))
+    await tap(270,530)
+    await shown(t('List view','列表视图'))
+    await shown(t('Placements confirmed','已确认摆放'))
     await tap(52, 82)
     await shown(t('Protocol setup', '运行准备'))
     await read(() => {panel.state.strategy='simulate';panel.lcd.refreshProtocol()})
@@ -207,13 +267,12 @@ try {
     await tap(560, 536)
     await shown(t('No images', '暂无图像'))
     await tap(464, 536)
-    await read(() => {
-      panel.lcd.showReplay({ title: 'Bravo', percent: 5, action: 'Action 91', step: '91', stopped: false })
-      panel.lcd.setShowroom(true)
-      panel.lcd.tap(624, 276)
-      panel.lcd.tap(400, 276)
-      panel.lcd.setShowroom(false)
-    })
+    await read(() => panel.lcd.setShowroom(true))
+    await shown(t('Paused', '已暂停'))
+    await tap(624,276)
+    await shown(t('Running','运行中'))
+    await tap(624,276)
+    await read(() => panel.lcd.setShowroom(false))
     await shown(t('Paused', '已暂停'))
     await read(() => { panel.state.run.status = 'waiting'; panel.lcd.refreshProtocol() })
     await shown(t('Waiting for user', '等待用户操作'))
@@ -257,6 +316,7 @@ try {
     await shown(t('Action unavailable', '操作不可用'))
     assert.deepEqual(await read(() => panel.state.starts.at(-1)), { id: 'a', strategy: 'verify' })
     assert.deepEqual(errors, [])
+    await read(()=>panel.lcd.dispose())
     await page.close()
   }
   console.log('PASS bilingual onboard playback, v1 cache, parameter defaults and read-only values, setup, controls and outcomes')

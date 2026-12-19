@@ -78,7 +78,8 @@ try {
         cancel: async () => { state.cancels++; lcd.refreshProtocol(); return true },
       }
       lcd.bindPlayback(port)
-      window.panel = { lcd, state, labels, run, set }
+      window.panel = { lcd, state, labels, run, set, paints: 0 }
+      lcd.onPaint(() => panel.paints++)
     }, zh)
 
     const t = (en, cn) => zh ? cn : en
@@ -123,11 +124,32 @@ try {
     await snap('pause')
     await tap(512, 494, paused)
     assert.equal(await count(), 2)
-    await read(() => panel.set(4))
+    await read(() => { panel.set(4); panel.set(4,2000) })
     const a = await key()
     const move = t('Move Labware', '移动实验耗材')
     await shown(confirm, move, 'D2', 'A3', 'Display panel · 展示件')
     await snap('move')
+    const image = () => read(() => panel.lcd.canvas.toDataURL())
+    const start = await image()
+    const paints = await read(() => panel.paints)
+    await page.waitForFunction(n => panel.paints > n, paints, {timeout:2000})
+    await read(() => panel.set(4,3500))
+    assert.notEqual(await image(),start)
+    assert.equal(await key(),a)
+    await snap('move-mid')
+    await read(() => panel.set(4,5000))
+    assert.notEqual(await image(),start)
+    assert.equal(await key(),a)
+    await snap('move-end')
+    await read(() => panel.set(4,9000))
+    assert.equal(await image(),start)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await read(() => panel.set(4,9100))
+    const still = await image()
+    await read(() => panel.set(4,10500))
+    assert.equal(await image(),still)
+    await snap('move-reduced')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
     // A timer refresh can be later than the underlying state change.
     await read(() => panel.set(5, 0, false))
     await tap(512, 494, a)
@@ -139,12 +161,15 @@ try {
     assert.equal(await count(), 2)
     await tap(512, 494, b)
     assert.equal(await count(), 3)
-    await read(() => panel.set(6))
+    await read(() => { panel.set(6); panel.set(6,2000) })
     await shown(t('Off deck', '甲板外'))
     await snap('offdeck')
     // An old cancellation cannot close a different waiting step, even before its first paint.
     await tap(870, 94)
     await shown(t('Cancel run?', '取消运行？'))
+    const dialogPaints = await read(() => panel.paints)
+    await page.waitForTimeout(155)
+    assert.equal(await read(() => panel.paints),dialogPaints)
     await read(() => panel.set(7, 0, false))
     await tap(680, 482)
     assert.equal(await read(() => panel.state.cancels), 0)
@@ -178,6 +203,7 @@ try {
     await shown(t('Run canceled', '运行已取消'))
     assert.deepEqual(await read(() => panel.state), { count: 3, cancels: 1 })
     assert.deepEqual(errors, [])
+    await read(()=>panel.lcd.dispose())
     await page.close()
   }
   console.log('PASS bilingual LCD waits, intervention messages, consecutive moves, stale taps, stacker and cancel')

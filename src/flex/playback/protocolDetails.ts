@@ -23,9 +23,28 @@ type Thumbnail = Readonly<{
 }>
 type Supply = Thumbnail & Readonly<{ quantity: number; standard: boolean; lid?: string }>
 type Swatch = Readonly<{ name: string; color: string; description?: string; mixed?: boolean }>
+type WellLabel = Swatch & Readonly<{ id?: string; volume?: number }>
+export type WellGlyph = Readonly<{
+  well: string
+  x: number
+  y: number
+  width: number
+  height: number
+  round: boolean
+  fill?: WellLabel
+}>
+export type DeckItem = Thumbnail & Readonly<{
+  id: string
+  slot: string
+  depth: number
+  stack: string
+  width: number
+  height: number
+  openings: readonly WellGlyph[]
+}>
 export type DeckSnapshot = Readonly<{
   fixtures: readonly HardwareRow[]
-  items: readonly (Thumbnail & { id: string; slot: string; depth: number })[]
+  items: readonly DeckItem[]
 }>
 export type ProtocolDetails = Readonly<{
   parameters: readonly RecordedParameter[]
@@ -65,23 +84,40 @@ function thumbnail(d: Data, fallback?: string): Thumbnail {
 
 /** The same projection drives the setup diagram and a paused hand-off. Never
  * use the final locations at the top level of an analysis for either view. */
-export function deckSnapshot(movie: Recording, ms?: number): DeckSnapshot {
+export function deckSnapshot(movie: Recording, ms?: number,
+  declared?: ReadonlyMap<string, ReadonlyMap<string, WellLabel>>): DeckSnapshot {
   const { layout } = movie
   const fixtures = Object.entries(layout.assembly).flatMap(([slot, item]) =>
     item && hardware.includes(item.part) ? [{ slot, part: item.part }] : [])
   const objects = ms === undefined ? layout.initial : movie.motion.sample(ms).objects
+  const current = ms === undefined ? undefined : movie.liquidAt(ms).wells
   const items = [...objects].flatMap(([id, at]) => {
     const ware = layout.wares.get(id)
     if (!ware || ware.anchorOnly) return []
-    let root = at
-    while (root.parentId && objects.has(root.parentId)) root = objects.get(root.parentId)!
+    let root = at, stack = id, depth = 0
+    while (root.parentId && objects.has(root.parentId)) {
+      stack = root.parentId
+      root = objects.get(stack)!
+      depth++
+    }
     // Tower inventory is hidden at the shuttle's anchor. It does not occupy
     // the shuttle or a second off-deck storage place.
     const owner = root.parentId && layout.modules.get(root.parentId)
     const stored = owner && layout.assembly[owner]?.part.startsWith('stacker')
     const slot = root.held ? 'extension' : at.offDeck ? (stored ? owner + ':tower' : 'offDeck') : at.slot && base(at.slot)
     if (!slot) return []
-    return [{ ...thumbnail(ware.definition, ware.name), id, slot, depth: at.slot?.length ?? 0 }]
+    // Project the same validated openings used by the mesh, including irregular
+    // labware and non-zero origins. Coordinates here are local, top-left down.
+    const { min, max, profile } = ware
+    const openings = Array.from(profile?.openings ?? [], ([well, hole]): WellGlyph => {
+      const fluid = current?.get(id)?.get(well)
+      const fill = fluid && !fluid.estimated && fluid.volume > 0
+        ? { name: '', color: fluid.color, volume: fluid.volume } : declared?.get(id)?.get(well)
+      return { well, x: hole.x - min[0], y: max[1] - hole.y, width: hole.width,
+        height: hole.height, round: hole.round, fill }
+    })
+    return [{ ...thumbnail(ware.definition, ware.name), id, slot, stack, depth,
+      width: max[0] - min[0], height: max[1] - min[1], openings }]
   }).sort((a, b) => a.slot.localeCompare(b.slot) || a.depth - b.depth)
   return { fixtures, items }
 }
@@ -127,41 +163,52 @@ function supplies(movie: Recording): Supply[] {
 }
 
 const palette = ['#b925ff', '#ffd600', '#9dffd8', '#ff9900', '#50d5ff', '#ff80f5', '#7eff42', '#ff4f4f']
-function liquidLabels(movie: Recording, data: Data): Swatch[] {
+function liquidLabels(movie: Recording, data: Data) {
   const definitions = new Map<string, Swatch>(), loaded = new Set<string>()
   records(data.liquids).forEach((item, i) => {
     const name = text(item.displayName), color = text(item.displayColor)
     if (name && item.id != null) definitions.set(item.id, { name, description: text(item.description),
       color: color && /^#[a-fA-F0-9]{6}$/.test(color) ? color : palette[i % palette.length] })
   })
-  const wells = new Map<string, Set<string>>()
+  const wells = new Map<string, Map<string, Map<string, number | undefined>>>()
   for (const { command, issue } of movie.cues) {
     if (issue || command.commandType !== 'loadLiquid') continue
     const { liquidId, labwareId, volumeByWell } = command.params
     if (!definitions.has(liquidId)) continue
     loaded.add(liquidId)
-    for (const well of Object.keys(volumeByWell ?? {})) {
-      const key = JSON.stringify([labwareId, well])
-      if (!wells.has(key)) wells.set(key, new Set())
-      wells.get(key)!.add(liquidId)
+    if (!wells.has(labwareId)) wells.set(labwareId, new Map())
+    const plate = wells.get(labwareId)!
+    for (const [well, amount] of Object.entries(volumeByWell ?? {})) {
+      if (!plate.has(well)) plate.set(well, new Map())
+      plate.get(well)!.set(liquidId, number(amount))
     }
   }
   const labels = [...loaded].map(id => definitions.get(id)!)
   const mixtures = new Set<string>()
-  for (const ids of wells.values()) {
-    if (ids.size < 2) continue
-    const sorted = [...ids].sort()
-    const key = JSON.stringify(sorted)
-    if (mixtures.has(key)) continue
-    mixtures.add(key)
-    labels.push({ name: '', mixed: true, color: '#737578', description: sorted.map(id => definitions.get(id)!.name).join(', ') })
+  const fills = new Map<string, Map<string, WellLabel>>()
+  for (const [id, plate] of wells) {
+    const colors = new Map<string, WellLabel>()
+    fills.set(id, colors)
+    for (const [well, amounts] of plate) {
+      const sorted = [...amounts.keys()].sort()
+      const key = JSON.stringify(sorted)
+      const swatch = sorted.length === 1 ? definitions.get(sorted[0])! : {
+        name: '', mixed: true, color: '#737578', description: sorted.map(id => definitions.get(id)!.name).join(', '),
+      }
+      const volume = [...amounts.values()].reduce((a, b) => a === undefined || b === undefined ? undefined : a + b, 0)
+      colors.set(well, { ...swatch, id: key, volume })
+      if (sorted.length === 1 || mixtures.has(key)) continue
+      mixtures.add(key)
+      labels.push(swatch)
+    }
   }
-  return labels
+  return { labels, fills }
 }
 
 /** Compact, display-only fields. Neither a new recording nor an editable parameter set. */
 export function protocolDetails(movie: Recording, input: unknown): ProtocolDetails {
   const data = recordingData(input)
+  const { labels, fills } = liquidLabels(movie, data)
   return { parameters: recordedParameters(data), labware: supplies(movie),
-    liquids: liquidLabels(movie, data), deck: deckSnapshot(movie) }
+    liquids: labels, deck: deckSnapshot(movie, undefined, fills) }
 }

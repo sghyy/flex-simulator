@@ -57,6 +57,7 @@ test('setup inventory counts later arrivals but its initial diagram omits them a
   assert.equal(labware.length,1)
   assert.equal(labware[0].quantity,4)
   assert.deepEqual(deck.items.map(i=>[i.id,i.slot]),[['x','C3'],['y','C3'],['z','offDeck']])
+  assert.deepEqual(deck.items.map(i=>[i.stack,i.depth]),[['x',0],['x',1],['z',0]])
   assert.ok(deckSnapshot(movie,movie.duration).items.some(i=>i.id==='w'&&i.slot==='C2'))
   const demo=await library.recording('showcase')
   await library.ensureDetails('showcase')
@@ -90,4 +91,37 @@ test('display grouping keeps lid pairs distinct, ignores stack roots and counts 
   assert.equal(result.liquids[0].color,'#123456')
   assert.equal(result.liquids[2].mixed,true)
   assert.equal(result.liquids[2].description,'A, B')
+})
+
+test('LCD projects named irregular openings and declared swatches without running a recording',()=>{
+  const openings = new Map([
+    ['right',{x:72,y:34,width:15,height:11,round:false}],
+    ['left',{x:3,y:5,width:5,height:5,round:true}],
+    ['blank',{x:9,y:30,width:3,height:3,round:true}],
+  ])
+  const plate = {definition:{metadata:{displayName:'Shapes'},ordering:[['left'],['right']]},
+    min:[-5,-2,0],max:[85,35,8],profile:{openings}}
+  const initial = new Map([['a',{slot:'A4'}],['b',{slot:'D2'}],
+    ['c',{offDeck:true}],['d',{offDeck:true}],['e',{parentId:'c',offDeck:true}]])
+  const wares = new Map([...initial.keys()].map(id=>[id,plate]))
+  const load = (liquidId,volumeByWell)=>({command:{commandType:'loadLiquid',
+    params:{labwareId:'a',liquidId,volumeByWell}, result:{}}})
+  const projection = {layout:{assembly:{A3:{part:'staging'}},wares,initial},
+    cues:[load('r',{right:0,left:1}),load('b',{left:1}),{...load('r',{blank:1}),issue:'stop'}]}
+  const result = protocolDetails(projection,{commands:[],liquids:[
+    {id:'r',displayName:'Red',displayColor:'#c42100'}, {id:'b',displayName:'Blue',displayColor:'#4268ab'},
+  ]})
+  const [a,b,c,d,e] = result.deck.items
+  assert.deepEqual(result.deck.fixtures,[{slot:'A3',part:'staging'}])
+  assert.deepEqual([a.width,a.height,a.slot],[90,37,'A4'])
+  assert.deepEqual(a.openings.map(({well,x,y,width,height,round})=>[well,x,y,width,height,round]),
+    [['right',77,1,15,11,false],['left',8,30,5,5,true],['blank',14,5,3,3,true]])
+  assert.equal(a.openings[0].fill.color,'#c42100')
+  assert.equal(a.openings[0].fill.volume,0)
+  assert.equal(a.openings[1].fill.mixed,true)
+  assert.equal(a.openings[1].fill.volume,2)
+  assert.equal(a.openings[2].fill,undefined)
+  assert.equal(b.openings.some(h=>h.fill),false)
+  assert.deepEqual([c.stack,d.stack,e.stack,e.depth],['c','d','c',1])
+  assert.ok([...openings.values()].every(o=>!('fill' in o)))
 })

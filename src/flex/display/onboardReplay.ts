@@ -2,6 +2,7 @@ import { catalogue, details, setup, type DetailTab } from './onboardCatalog.ts'
 import type { OnboardPlayback, OnboardRun } from './onboardPort.ts'
 import { result, running, type RunResult } from './onboardRun.ts'
 import { painter, BLUE, WHITE } from './protocolPaint.ts'
+import type { DeckBrowse } from './protocolPlacements.ts'
 
 type Dialog = 'stop' | 'error' | 'unavailable'
 type Page = 'list' | 'detail' | 'setup'
@@ -36,6 +37,26 @@ export function createOnboardReplay(
   let summary = false
   let returning = false
   let rowIds: string[] = []
+  let view: DeckBrowse = { map: false, confirmed: false }
+  let listOffset = 0, stackOffset = 0
+  let transferTimer: ReturnType<typeof setTimeout> | undefined
+  function stopTransfer() {
+    if (transferTimer !== undefined) clearTimeout(transferTimer)
+    transferTimer = undefined
+  }
+  // Refresh only the visible move illustration. The observer time from the
+  // current intervention drives it, independently of the paused device clock.
+  function updateTransfer(live?: OnboardRun) {
+    if (live?.status !== 'waiting' || live.intervention?.kind !== 'move' || pending || dialog ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      stopTransfer()
+    } else if (transferTimer === undefined) {
+      transferTimer = setTimeout(() => {
+        transferTimer = undefined
+        refresh()
+      }, 50)
+    }
+  }
 
   function moveTo(next: Page) {
     page = next
@@ -44,6 +65,7 @@ export function createOnboardReplay(
   }
 
   function reset() {
+    view = { map: false, confirmed: false }
     id = undefined
     selection++
     hasDetails = false
@@ -52,6 +74,7 @@ export function createOnboardReplay(
   }
 
   function select(next: string) {
+    view = { map: false, confirmed: false }
     navigate('protocols')
     id = next
     const version = ++selection
@@ -158,6 +181,7 @@ export function createOnboardReplay(
       if (lastRequest !== request) offset = limit = 0
       lastRequest = request
     }
+    updateTransfer(live)
     if (!v && !pending) return
     const { p, finish } = draw(zh)
     p.box(0, 0, 1024, 600, WHITE, 0)
@@ -202,6 +226,19 @@ export function createOnboardReplay(
       hasDetails = !!info
       const strategy = selected.strategy ?? port.strategy?.() ?? 'verify'
       const nav = {
+        view,
+        change: (next: Partial<DeckBrowse>) => {
+          if ('map' in next) offset = 0
+          if ('selected' in next) {
+            if (!view.selected) { listOffset = offset; offset = 0 }
+            else if (!next.selected) offset = listOffset
+          }
+          if ('liquid' in next) {
+            if (!view.liquid) { stackOffset = offset; offset = 0 }
+            else if (!next.liquid) offset = stackOffset
+          }
+          view = { ...view, ...next }
+        },
         back: () => {
           if (page === 'setup') {
             returning = false
@@ -213,6 +250,7 @@ export function createOnboardReplay(
         setup: () => moveTo('setup'),
         tab: (next: DetailTab) => {
           if (page === 'setup') returning = true
+          view = { confirmed: view.confirmed, map: next === 'placements' }
           tab = next
           moveTo('detail')
         },
@@ -230,6 +268,7 @@ export function createOnboardReplay(
   }
 
   return {
+    dispose: stopTransfer,
     reset,
     paintCatalog,
     paintRun,
@@ -237,7 +276,8 @@ export function createOnboardReplay(
     key() {
       // Tick/step changes do not invalidate a finger already moving toward a fixed control.
       if (pending || lastStatus) return [lastId, lastStatus, lastRequest, slide, summary, dialog, pending]
-      return [id, page, tab, sort, id && port.strategy?.(), hasDetails, dialog, id ? undefined : rowIds]
+      return [id, page, tab, sort, id && port.strategy?.(), hasDetails, view.map, view.selected,
+        view.liquid, view.confirmed, dialog, id ? undefined : rowIds]
     },
     scroll(delta: number) {
       const previous = offset

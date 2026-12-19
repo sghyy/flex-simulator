@@ -11,7 +11,7 @@ export type RunIntervention = Readonly<{
   waitedMs: number
 } & (
   | { kind: 'pause' }
-  | { kind: 'move'; name: string; from: string; to: string; deck: DeckSnapshot }
+  | { kind: 'move'; name: string; labwareId: string; from: string; to: string; deck: DeckSnapshot }
   | { kind: 'fill' | 'empty'; name: string; slot: string; count?: number }
 )>
 
@@ -39,7 +39,7 @@ function describe(movie:Recording, cue:Cue):RunIntervention | undefined {
       dest.kind==='area' ? dest.name : dest.kind==='inventory' ? moduleSlot(dest.owner ?? '') : 'offDeck'
     const ware=layout.wares.get(p.labwareId)
     const name=label(ware?.definition.metadata?.displayName) ?? label(ware?.name) ?? '—'
-    return {...header,kind,name,from:slotOf(p.labwareId),to,deck:deckSnapshot(movie,cue.start)}
+    return {...header,kind,name,labwareId:p.labwareId,from:slotOf(p.labwareId),to,deck:deckSnapshot(movie,cue.start)}
   }
   // A stacker's description comes from the last declaration for that specific
   // tower. Do not pick up a later change or another tower's inventory.

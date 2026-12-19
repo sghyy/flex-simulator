@@ -2,8 +2,10 @@ import type { ProtocolEntry, Preparation } from '../playback/library.ts'
 import { fixtureLabel, instrumentLabel } from './messages.ts'
 import type { ProtocolDetails } from '../playback/protocolDetails.ts'
 import { tools, heads } from '../runtime/assembly.ts'
-import { deckPosition } from './deck.ts'
-import { labware, liquids, parameters, placementList, table } from './protocolTables.ts'
+import { hardwareRows } from '../playback/requirements.ts'
+import { drawDeck } from './protocolDeck.ts'
+import { placements, switchView, type DeckControls } from './protocolPlacements.ts'
+import { labware, liquids, parameters, table } from './protocolTables.ts'
 import {
   type Painter, AMBER, DARK_GREEN, GREEN, GREY, INK, LILAC, MUTED, PALE,
   PANEL, PURPLE, WHITE, YELLOW, stamp,
@@ -12,7 +14,7 @@ import {
 export type DetailTab = 'summary' | 'parameters' | 'hardware' | 'labware' | 'liquids' | 'deck'
   | 'values' | 'equipment' | 'fixtures' | 'placements'
 export type Strategy = 'verify' | 'simulate'
-type CatalogNav = {
+type CatalogNav = DeckControls & {
   back(): void
   tab(tab: DetailTab): void
   setup(): void
@@ -95,22 +97,33 @@ function summary(p: Painter, e: ProtocolEntry) {
   })
 }
 
-function hardwareRows(e: ProtocolEntry, check: Preparation) {
-  const state = Object.fromEntries(e.hardware.map(({ slot, part }) => [slot, { id: slot, part }]))
-  const rows: { slot: string; part?: string; problem?: Preparation['problems'][number] }[] = []
-  for (const { slot, part } of e.hardware) {
-    const problem = check.problems.find(c => c.slot === slot)
-    const pos = slot.endsWith('3') ? deckPosition(state, slot) : undefined
-    if (!pos?.outer) rows.push({ slot, part, problem })
-    else {
-      if (pos.inner) rows.push({ slot, part: pos.inner, problem })
-      rows.push({ slot: slot[0] + '4', part: pos.outer, problem })
-    }
+function actualName(p: Painter, issue: Preparation['problems'][number]) {
+  const from = issue.actualSlot && issue.actualSlot !== issue.slot ? slotName(p, issue.actualSlot) + ' · ' : ''
+  return from + partName(p, issue.actual)
+}
+
+function fixturesTable(p: Painter, e: ProtocolEntry, check: Preparation, a: CatalogNav) {
+  const hardware = hardwareRows(e, check).filter(row => !tools.includes(row.slot))
+  const { t, label, box } = p
+  if (a.view.map) {
+    const problems = new Set(hardware.filter(row => row.problem).map(row => row.slot))
+    const fixtures = e.hardware.filter(item => !tools.includes(item.slot))
+    drawDeck(p, { items: [], fixtures }, 40, 122, 944, 444, { problems })
+  } else {
+    table(p, 122, [[t('Deck hardware', '甲板硬件'), 64], [t('Location', '位置'), 404],
+      [t('Status', '状态'), 592]], hardware, (row, y) => {
+      p.multi(partName(p, row.part), 64, y, 314, 22, INK, 600)
+      box(404, y - 22, 60, 44, WHITE, 6)
+      label(row.slot, 434, y, 22, INK, 600, 58, 'center')
+      p.mark(608, y, !row.problem, 28)
+      if (row.problem) {
+        const text = row.problem.kind === 'missing' ? t('Missing', '未安装')
+          : t('On robot · ', '当前配置 · ') + actualName(p, row.problem)
+        p.multi(text, 636, y, 324, 21, AMBER, 600)
+      } else label(t('Ready', '已就绪'), 636, y, 22, DARK_GREEN)
+    }, row => !!row.problem, 84, 114)
   }
-  for (const problem of check.problems) if (!e.hardware.some(h => h.slot === problem.slot)) {
-    rows.push({ slot: problem.slot, part: problem.expected, problem })
-  }
-  return rows
+  switchView(p, a)
 }
 
 function hardwareTable(p: Painter, rows: ReturnType<typeof hardwareRows>, tab: DetailTab) {
@@ -128,7 +141,7 @@ function hardwareTable(p: Painter, rows: ReturnType<typeof hardwareRows>, tab: D
       label(location, 94, y, 22, INK, 600, 58, 'center')
     }
     p.multi(partName(p, row.part), 312, y, showActual ? 378 : 640, 22, INK, 600)
-    if (showActual && row.problem) p.multi(partName(p, row.problem.actual), 714, y, 242, 21, AMBER)
+    if (showActual && row.problem) p.multi(actualName(p, row.problem), 714, y, 242, 21, AMBER)
     else if (showActual) p.mark(730, y, true, 28)
   }, row => !!row.problem)
 }
@@ -143,13 +156,12 @@ export function details(p: Painter, e: ProtocolEntry, check: Preparation, a: Cat
   if (tab === 'values' || tab === 'equipment' || tab === 'fixtures' || tab === 'placements') {
     const titles = { values: t('Parameters', '参数'), equipment: t('Instruments', '工具'),
       fixtures: t('Deck hardware', '甲板硬件'), placements: t('Labware & liquids', '耗材和液体') }
+    if (tab === 'placements' && info) return placements(p, info.deck, a)
     p.back(titles[tab], a.back)
-    if (tab === 'fixtures' || tab === 'equipment') {
-      const rows = hardwareRows(e, check).filter(r => tools.includes(r.slot) === (tab === 'equipment'))
-      hardwareTable(p, rows, tab)
-    } else if (!info) awaitingDetails(p, 340)
+    if (tab === 'fixtures') fixturesTable(p, e, check, a)
+    else if (tab === 'equipment') hardwareTable(p, hardwareRows(e, check).filter(r => tools.includes(r.slot)), tab)
+    else if (!info) awaitingDetails(p, 340)
     else if (tab === 'values') parameters(p, info.parameters, true)
-    else placementList(p, info.deck, 132, info.liquids)
     return
   }
   p.glyph('back', 52, 82, 48)
@@ -178,7 +190,7 @@ export function details(p: Painter, e: ProtocolEntry, check: Preparation, a: Cat
   else if (tab === 'parameters') parameters(p, info.parameters, false)
   else if (tab === 'labware') labware(p, info.labware)
   else if (tab === 'liquids') liquids(p, info.liquids)
-  else placementList(p, info.deck, 240)
+  else drawDeck(p, info.deck, 40, 234, 944, 360)
 }
 
 export function setup(p: Painter, e: ProtocolEntry, check: Preparation, a: CatalogNav, strategy: Strategy,
@@ -209,7 +221,8 @@ export function setup(p: Painter, e: ProtocolEntry, check: Preparation, a: Catal
       value: warn ? t('Needs attention', '需调整') : rows.length ? String(rows.length) : t('None required', '无需配置') })
   }
   steps.push({ tab: 'placements', name: t('Labware & liquids', '耗材和液体'),
-    value: info ? t('View deck layout', '查看甲板布局') : t('Loading…', '正在加载…') })
+    value: a.view.confirmed ? t('Placements confirmed', '已确认摆放')
+      : info ? t('View deck layout', '查看甲板布局') : t('Loading…', '正在加载…') })
   const top = note ? 228 : 160
   p.list(top, 600 - top, steps.length * 89 + 12, start => {
     steps.forEach(({ tab, name, value, warn }, i) => {

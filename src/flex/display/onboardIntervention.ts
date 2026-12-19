@@ -1,4 +1,4 @@
-import { drawDeck } from './deckMap.ts'
+import { drawDeck } from './protocolDeck.ts'
 import type { RunIntervention } from './onboardPort.ts'
 import { BLUE, INK, MUTED, PALE, PANEL, WHITE, type Painter } from './protocolPaint.ts'
 
@@ -48,7 +48,9 @@ function move(p: Painter, req: Extract<RunIntervention, { kind: 'move' }>) {
     x += 56
   }
   if (req.message) notes(p, req.message, 64, 358, 410, 2)
-  drawDeck(p, req.deck, 502, 164, 458, 280, { from: req.from, to: req.to })
+  drawDeck(p, req.deck, 502, 152, 458, 304, {
+    handoff: { ...req, still: matchMedia('(prefers-reduced-motion: reduce)').matches },
+  })
 }
 
 function stacker(p: Painter, req: Extract<RunIntervention, { kind: 'fill' | 'empty' }>) {

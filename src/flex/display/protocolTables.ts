@@ -1,15 +1,15 @@
 import type { ProtocolDetails, RecordedParameter } from '../playback/protocolDetails.ts'
-import { drawDeck, drawWare } from './deckMap.ts'
-import { AMBER, BLUE, DARK_GREEN, GREEN, GREY, INK, MUTED, PALE, PANEL, WHITE, YELLOW, type Painter } from './protocolPaint.ts'
+import { drawWare } from './protocolDeck.ts'
+import { BLUE, DARK_GREEN, GREEN, GREY, INK, MUTED, PALE, PANEL, WHITE, YELLOW, type Painter } from './protocolPaint.ts'
 
 type Column = [string, number]
 
 export function table<T>(p: Painter, top: number, headers: Column[], rows: readonly T[],
-  render: (row: T, center: number) => void, highlight?: (row: T) => boolean, height = 84) {
+  render: (row: T, center: number) => void, highlight?: (row: T) => boolean, height = 84, inset = 0) {
   for (const [title, x] of headers) p.label(title, x, top + 20, 20, MUTED)
   if (!rows.length) p.label(p.t('No items', '无项目'), 512, (top + 620) / 2, 26, GREY, 600, 512, 'center')
   const start = top + 46
-  p.list(start, 600 - start, rows.length * height + 12, offset => {
+  p.list(start, 600 - start, rows.length * height + 12 + inset, offset => {
     for (let i = Math.floor((start - offset) / height); i < rows.length; i++) {
       const y = offset + i * height
       if (y >= 600) break
@@ -82,53 +82,5 @@ export function liquids(p: Painter, rows: ProtocolDetails['liquids']) {
     p.box(66, y - 18, 36, 36, item.color, 18)
     p.label(item.mixed ? p.t('Mixed', '混合液') : item.name.slice(0, 160), 124, item.description ? y - 14 : y, 22, INK, 600, 820)
     if (item.description) p.label(item.description.slice(0, 160), 124, y + 15, 20, MUTED, 400, 820)
-  })
-}
-
-export function placementList(p: Painter, deck: ProtocolDetails['deck'], top: number,
-  protocolLiquids: ProtocolDetails['liquids'] = []) {
-  const { t, box, label } = p
-  const height = 600 - top
-  const groups = new Map<string, { slot: string; name: string; quantity: number }>()
-  for (const item of deck.items) {
-    const key = JSON.stringify([item.slot, item.name])
-    const prev = groups.get(key)
-    if (prev) prev.quantity++
-    else groups.set(key, { slot: item.slot, name: item.name, quantity: 1 })
-  }
-  const rows = [...groups.values()]
-  const hh = Math.min(338, height - 12)
-  const y = top + (height - hh) / 2
-  drawDeck(p, deck, 40, y, 500, hh)
-  label(t('Initial deck layout', '初始甲板布局'), 576, top + 22, 21, MUTED)
-  const itemHeight = Math.max(rows.length, 1) * 76
-  const liquidHeight = protocolLiquids.length ? 54 + protocolLiquids.length * 64 : 0
-  p.list(top + 50, height - 50, itemHeight + liquidHeight + 10, start => {
-    if (!rows.length) label(t('No labware', '无耗材'), 576, start + 34, 22, GREY)
-    for (let i = Math.floor((top + 50 - start) / 76); i < rows.length; i++) {
-      const yy = start + i * 76
-      if (yy >= 600) break
-      const { slot, name, quantity } = rows[i]
-      const tower = slot.endsWith(':tower')
-      const pos = slot === 'offDeck' ? t('Off deck', '甲板外') : tower ? slot[0] + '4' : slot
-      box(570, yy, 414, 68, PANEL, 6)
-      const badge = pos.length > 2 ? 88 : 52
-      box(582, yy + 14, badge, 40, WHITE, 5)
-      label(pos, 582 + badge / 2, yy + 34, 18, tower ? AMBER : INK, 600, badge - 8, 'center')
-      const prefix = (tower ? t('Stacker · ', '堆栈内 · ') : '') + (quantity > 1 ? quantity + ' × ' : '')
-      p.multi(prefix + name.slice(0, 160), 596 + badge, yy + 34, 374 - badge, 19)
-    }
-    if (!protocolLiquids.length) return
-    const first = start + itemHeight
-    label(t('Protocol liquids', '协议液体'), 576, first + 26, 21, MUTED)
-    for (let i = Math.max(0, Math.floor((top - first - 4) / 64)); i < protocolLiquids.length; i++) {
-      const yy = first + 54 + i * 64
-      if (yy >= 600) break
-      const liquid = protocolLiquids[i]
-      box(570, yy, 414, 56, PANEL, 6)
-      box(594, yy + 14, 28, 28, liquid.color, 14)
-      const name = liquid.mixed ? t('Mixed', '混合液') : liquid.name
-      label(name.slice(0, 160), 644, yy + 28, 20, INK, 600, 320)
-    }
   })
 }
