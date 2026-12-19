@@ -1,0 +1,167 @@
+import { Group, InstancedMesh, Matrix4 } from 'three'
+import anchors from '../../../data/kinematics/anchors.json' with { type: 'json' }
+import registration from '../../../data/visual/registration.json' with { type: 'json' }
+import hw from '../data/hardware.ts'
+import { createGantry } from '../visual/gantry.ts'
+import { projectJoint } from '../visual/jointProjection.ts'
+import type { PlaybackMachine } from './types.ts'
+import type { ReplayLayout } from './layout.ts'
+import type { createMotionTrack } from './motion.ts'
+import type { Side, TipGroup, Vacancies } from './motionTips.ts'
+
+type Track=ReturnType<typeof createMotionTrack>
+const sides: Side[]=['left','right']
+const hidden=new Matrix4().makeScale(0,0,0)
+
+function rackProjection(source:Group) {
+  // Share the GLB geometry and materials. Preserve every original instance
+  // matrix so that a seek before a pickup restores precisely the same rack.
+  const batches=source.children.filter((m):m is InstancedMesh => m instanceof InstancedMesh && m.name.startsWith('tips.'))
+    .map(mesh=>({mesh,matrices:Array.from({length:mesh.count},(_,index)=>{
+      const matrix=new Matrix4()
+      mesh.getMatrixAt(index,matrix)
+      return matrix
+    })}))
+  let previous:ReadonlySet<number>|undefined
+  function update(empty?:ReadonlySet<number>) {
+    if(empty===previous)return
+    for(const {mesh,matrices} of batches) {
+      previous?.forEach(i=>{if(!empty?.has(i) && matrices[i])mesh.setMatrixAt(i,matrices[i])})
+      empty?.forEach(i=>{if(!previous?.has(i)&&matrices[i])mesh.setMatrixAt(i,hidden)})
+      mesh.instanceMatrix.needsUpdate=true
+    }
+    previous=empty
+  }
+  function mount(tips:TipGroup) {
+    const node=new Group()
+    node.name='replay-tips'
+    for(const {mesh,matrices} of batches) {
+      const copy=new InstancedMesh(mesh.geometry,mesh.material,tips.matches.length)
+      copy.layers.mask=mesh.layers.mask
+      copy.receiveShadow=mesh.receiveShadow
+      copy.castShadow=mesh.castShadow
+      tips.matches.forEach(({index,mouth},i)=>{
+        const [x,y,z]=hw.seatsMm[index]
+        const translation=new Matrix4().makeTranslation((mouth[0]-x)/1000,(mouth[2]-z)/1000,(y-mouth[1])/1000)
+        copy.setMatrixAt(i,translation.multiply(matrices[index]))
+      })
+      copy.computeBoundingSphere()
+      node.add(copy)
+    }
+    return node
+  }
+  return {update,mount}
+}
+
+function tipProjection(machine:PlaybackMachine,layout:ReplayLayout) {
+  const racks=new Map<string,ReturnType<typeof rackProjection>>()
+  for(const [id,ware] of layout.wares) {
+    const node=machine.installed.get(ware.instance)
+    if(node?.children.some(child=>child instanceof InstancedMesh && child.name.startsWith('tips.')))
+      racks.set(id,rackProjection(node))
+  }
+  const active=sides.map(side=>{
+    const owner=machine.installed.get(layout.assembly[side]?.id??'')
+    const ejector=owner?.children.find(child=>/^ejector(1|8|96)$/.test(child.name))
+    const rest=ejector?.position.y??0
+    let shown:Group|undefined
+    let held:TipGroup|undefined
+    function update(next?:TipGroup,height=0) {
+      if(ejector)ejector.position.y=rest+height/1000
+      if(next?.matches!==held?.matches) {
+        shown?.removeFromParent()
+        for(const child of shown?.children??[])if(child instanceof InstancedMesh)child.dispose()
+        held=next
+        shown=next?racks.get(next.rack)?.mount(next):undefined
+        if(shown&&owner)owner.add(shown)
+      }
+      if(shown && next)shown.position.y=-next.fall/1000
+    }
+    return {side,update}
+  })
+  let old:Vacancies|undefined
+  return {
+    apply(frame?:ReturnType<Track['sample']>) {
+      if(old!==frame?.missing) {
+        old=frame?.missing
+        for(const [id,rack] of racks)rack.update(old?.get(id))
+      }
+      for(const {side,update} of active)update(frame?.tips[side],frame?.ejector[side])
+    },
+  }
+}
+
+export function createMotionView(machine:PlaybackMachine,layout:ReplayLayout,track:Track) {
+  const rig=createGantry(machine)
+  const {root,installed}=machine
+  const bySlot=(slot?:string)=>slot?installed.get(layout.assembly[slot]?.id??''):undefined
+  const gripper=bySlot('extension')
+  const tips=tipProjection(machine,layout)
+  const lids=new Map<string,{node:Group['children'][number];rest:Group['position']}>()
+  for(const [id,slot] of layout.modules) {
+    const node=bySlot(slot)?.getObjectByName(registration.reader.lid)
+    if(node)lids.set(id,{node,rest:node.position.clone()})
+  }
+  const nodes=new Map<string,{node:Group;parent:Group;position:Group['position'];visible:boolean}>()
+  for(const [id,ware] of layout.wares) {
+    const node=installed.get(ware.instance)
+    if(!node?.parent)throw Error('Missing playback mesh '+ware.name)
+    nodes.set(id,{node,parent:node.parent as Group,position:node.position.clone(),visible:node.visible})
+  }
+
+  function apply(ms:number) {
+    const frame=track.sample(ms)
+    rig.apply(frame.pose)
+    if(gripper)projectJoint(gripper,'jaws',frame.jawWidthMm)
+    for(const [id,[x,y,z]] of frame.readers) {
+      lids.get(id)?.node.position.set(x/1000,z/1000,-y/1000)
+    }
+    // Rebuild each branch parent-first. A transfer can place a previously
+    // independent item onto a parent that was loaded later in the file.
+    const seen=new Set<string>()
+    function applyNode(id:string) {
+      if(seen.has(id))return
+      seen.add(id)
+      const item=nodes.get(id)
+      const place=frame.objects.get(id)
+      if(!item)return
+      const {node}=item
+      if (!place) {
+        // An earlier seek can cross this item's first load. Detach it from
+        // the future parent so it cannot inherit its movements or occupancy.
+        if (node.parent!==root) root.add(node)
+        node.visible=false
+        node.position.set(0,0,0)
+        return
+      }
+      const pid=place.parentId
+      if(pid&&nodes.has(pid))applyNode(pid)
+      const owner=place.held?gripper:pid?(nodes.get(pid)?.node??bySlot(layout.modules.get(pid))):
+        (machine.anchors.get(place.slot??'')??bySlot(place.slot?.split('+')[0]))
+      const parent=owner??root
+      if(node.parent!==parent) parent.add(node)
+      node.visible=!place.offDeck
+      const [x,y,z]=place.position
+      node.position.set(x/1000,z/1000,-y/1000)
+      if(parent!==root) {
+        root.localToWorld(node.position)
+        parent.worldToLocal(node.position)
+      }
+    }
+    for(const id of nodes.keys())applyNode(id)
+    tips.apply(frame)
+  }
+  function dispose() {
+    tips.apply()
+    rig.reset()
+    for(const {node,rest} of lids.values())node.position.copy(rest)
+    if(gripper)projectJoint(gripper,'jaws',modelRest)
+    for(const item of nodes.values()) {
+      if(item.node.parent!==item.parent)item.parent.add(item.node)
+      item.node.position.copy(item.position)
+      item.node.visible=item.visible
+    }
+  }
+  return {apply,dispose}
+}
+const [modelRest]=anchors.parts.grip.joints.jaws.rangeMm

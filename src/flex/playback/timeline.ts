@@ -1,0 +1,108 @@
+import type { AnalysisCommand } from './types.ts'
+import { buildLayout, registrations } from './layout.ts'
+import { createMotionTrack } from './motion.ts'
+import { createModuleTrack } from './modules.ts'
+import { t } from '../../i18n.ts'
+
+const record = (x: unknown): x is Record<string, any> =>
+  !!x && typeof x === 'object' && !Array.isArray(x)
+
+export function readRecording(source: unknown, filename = '') {
+  const raw = record(source) ? source : {}
+  const data = [raw, raw.data, raw.analysis].find(d => record(d) && Array.isArray(d.commands))
+  if (!data || !data.commands.length) {
+    throw Error(t('请选择包含完整 commands 的官方分析 JSON', 'Select a full analysis JSON with commands'))
+  }
+  if (!data.commands.some((c: any) => record(c) && ('result' in c || 'status' in c))) {
+    throw Error(t('需要已分析的记录，文件中只有命令请求', 'Expected analyzed steps, found only requests'))
+  }
+  if (data.robotType && !['OT-3 Standard', 'Flex', 'OT-3'].includes(data.robotType)) {
+    throw Error(t('此分析不适用于 Flex', 'This recording is not for Flex'))
+  }
+  if (data.result && data.result !== 'ok' && data.result !== 'succeeded' && data.result !== 'completed') {
+    throw Error(t('官方分析未成功，无法回放', 'The analysis did not succeed'))
+  }
+  const commands: AnalysisCommand[] = data.commands.map((c: any, index: number) => ({
+    index,
+    id: String(c?.id ?? index),
+    commandType: String(c?.commandType ?? ''),
+    status: String(c?.status ?? ''),
+    params: c?.params ?? {},
+    result: c?.result ?? {},
+    error: c?.error,
+    key: c?.key,
+  }))
+  const title = String(data.metadata?.protocolName || data.files?.[0]?.name || filename || 'Flex')
+  return { data, commands, title }
+}
+
+export type Cue = {
+  command: AnalysisCommand
+  start: number
+  end: number
+  /** Pause when crossing this cue during continuous playback, never during a seek. */
+  pause: boolean
+  issue?: string
+}
+
+const passive = new Set([
+  'comment','savePosition','configureForVolume','configureNozzleLayout','captureImage',
+  'getNextTip','getTipPresence','verifyTipPresence','prepareToAspirate','createCSV','csvWriteRow',
+  'aspirateInPlace','dispenseInPlace','blowOutInPlace','airGapInPlace','pressureDispense',
+  'unsafe/blowOutInPlace','unsafe/engageAxes','unsafe/updatePositionEstimators',
+])
+const milliseconds = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n * 1000 : 0
+
+/**
+ * Off-line presentation only. The file supplies the order and outcomes. Each track
+ * writes absolute visual keys once; neither sampling nor seeking submits a device command.
+ */
+export function makeRecording(source: unknown, filename?: string) {
+  const { data, commands, title } = readRecording(source, filename)
+  const layout = buildLayout(commands, data)
+  const motion = createMotionTrack(layout)
+  const modules = createModuleTrack(layout)
+  const cues: Cue[] = []
+  const timers = new Map<string, number>()
+  let time = 0
+  for (const command of commands) {
+    const { commandType: type, params, result } = command
+    const start = time
+    let issue: string | undefined
+    const pause = type === 'waitForResume' || type === 'pause'
+    try {
+      if (command.error || (command.status && command.status !== 'succeeded')) {
+        throw Error(t('命令未成功', 'Command did not succeed'))
+      }
+      const move = motion.decode(command, start)
+      const module = modules.decode(command, start + (move ?? 0))
+      let duration: number
+      if (move !== undefined || module !== undefined) {
+        duration = (move ?? 0) + (module ?? 0)
+      } else if (registrations.has(type)) duration = 90
+      else if (pause) duration = 300
+      else if (type === 'createTimer') {
+        timers.set(result.task_id, start + milliseconds(result.time ?? params.time))
+        duration = 40
+      } else if (type === 'waitForTasks') {
+        duration = 0
+        for (const id of params.task_ids ?? []) duration = Math.max(duration, (timers.get(id) ?? start) - start)
+      } else if (type === 'waitForDuration') duration = milliseconds(params.seconds)
+      else if (passive.has(type)) duration = type === 'comment' ? 650 : 170
+      else throw Error(t('暂不支持此动作', 'Unsupported action'))
+      if (!Number.isFinite(duration) || !Number.isSafeInteger(Math.round(start + duration))) {
+        throw Error(t('时长不可用','Invalid duration'))
+      }
+      time += Math.max(40, duration)
+    } catch (e) {
+      const detail = e instanceof Error ? e.message : String(e)
+      issue = '#' + (command.index + 1) + ' · ' + (type || '?') + ' · ' + detail
+    }
+    cues.push({ command, start, end: time, pause, issue })
+    if (issue) break
+  }
+  if (cues[0].issue) throw Error(cues[0].issue)
+  return { title, layout, motion, modules, cues, duration: time, count: commands.length }
+}
+
+export type Recording = ReturnType<typeof makeRecording>

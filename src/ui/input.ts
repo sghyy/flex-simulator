@@ -496,6 +496,11 @@ export function listen(
   work: Handwork,
 ) {
   hud.walking.bind(view.stick)
+  let scrub: {id:number; fraction:(x:number)=>number; resume:boolean} | undefined
+  function endScrub() {
+    if (scrub?.resume && s.playback?.current && !s.playback.current.clock.ended) s.playback.toggle()
+    scrub = undefined
+  }
   const spot = (e: MouseEvent) =>
     s.installation ||
     s.hidden ||
@@ -676,7 +681,19 @@ export function listen(
         capturedPress(e.button, e.pointerId)
         return
       }
-      if (s.switching) return block(e)
+      if (s.switching || s.playback?.loading || scrub) return block(e)
+      if (s.playback?.active && !press && e.button === 0) {
+        const fraction = hud.scrubAt(e.clientX,e.clientY)
+        if (fraction) {
+          block(e)
+          const resume = !!s.playback.current?.clock.playing
+          scrub = { id:e.pointerId, fraction, resume }
+          if (resume) s.playback.toggle()
+          s.playback.seek(fraction(e.clientX))
+          canvas.setPointerCapture(e.pointerId)
+          return
+        }
+      }
       if (press) {
         press.gesture?.cancel()
         press.drag = true
@@ -688,6 +705,7 @@ export function listen(
         return
       }
       const button = hud.hit(e.clientX, e.clientY)?.title
+      if (s.playback?.active && button === undefined) return
       const port = button === undefined && !view.transitioning ? portAt(e) : undefined
       const hit = button === undefined && !port && glassActive() && !work.inspecting && !objectAt(e)
         ? pick(e) : undefined
@@ -720,8 +738,18 @@ export function listen(
     'pointermove',
     (e) => {
       if (mouse.owns()) return
+      if (scrub?.id === e.pointerId) {
+        block(e)
+        s.playback?.seek(scrub.fraction(e.clientX))
+        return
+      }
       if (!press) {
         const item = hud.hit(e.clientX, e.clientY)
+        if (s.playback?.active) {
+          hud.setHover(item?.title ?? '')
+          canvas.style.cursor = hud.scrubAt(e.clientX,e.clientY) ? 'ew-resize' : item?.title ? 'pointer' : 'grab'
+          return
+        }
         hud.setHover(item?.title ?? '')
         const target = !item && objectAt(e)
         work.hover(e.pointerType !== 'touch' && target === 'prompt')
@@ -754,6 +782,12 @@ export function listen(
   canvas.addEventListener(
     'pointerup',
     (e) => {
+      if (scrub?.id === e.pointerId) {
+        block(e)
+        s.playback?.seek(scrub.fraction(e.clientX))
+        endScrub()
+        return
+      }
       if (press?.id !== e.pointerId) return
       const p = press
       press = null
@@ -769,7 +803,7 @@ export function listen(
         if (item?.title === p.button) item.act()
         return
       }
-      if (item) return
+      if (item || s.playback?.active) return
       if (p.travelling && s.environment === 'lab') return
       if (p.port) {
         if (!view.transitioning && p.port === portAt(e)) s.installation?.choose(p.port)
@@ -819,6 +853,7 @@ export function listen(
     true,
   )
   function clearPress(e: PointerEvent) {
+    if (scrub?.id === e.pointerId) endScrub()
     if (press?.id === e.pointerId) cancelPress()
   }
   canvas.addEventListener('pointercancel', clearPress, true)
@@ -849,6 +884,10 @@ export function listen(
   canvas.addEventListener(
     'wheel',
     (e) => {
+      if (s.playback?.active) {
+        if (s.environment === 'lab' || hud.hit(e.clientX,e.clientY)) block(e)
+        return
+      }
       if (mouse.owns()) {
         block(e)
         const pt = s.cursor
@@ -878,6 +917,22 @@ export function listen(
   window.addEventListener('keyup', (e) => view.walk(walkKey(e), false))
   window.addEventListener('keydown', (e) => {
     if (s.switching) return
+    const player = s.playback
+    if (player?.active) {
+      if (e.ctrlKey || e.altKey || e.metaKey || player.loading || scrub) return
+      if (e.target instanceof HTMLButtonElement && (e.key === ' ' || e.key === 'Enter')) return
+      if (e.key === 'Escape') void player.close()
+      else if (e.key === ' ') { if (!e.repeat) player.toggle() }
+      else if (e.key === 'ArrowLeft') player.step(-1)
+      else if (e.key === 'ArrowRight') player.step(1)
+      else if (e.key === 'Home') player.seek(0)
+      else if (e.key === 'End') player.seek(1)
+      else if (s.environment === 'lab' && view.walk(walkKey(e),true)) { /* free look */ }
+      else if (s.environment === 'show' && /^[1-3]$/.test(e.key)) actions.camera(Number(e.key)-1)
+      else return
+      e.preventDefault()
+      return
+    }
     if (
       !e.altKey &&
       !e.ctrlKey &&

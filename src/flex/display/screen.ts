@@ -67,6 +67,9 @@ export function createScreen(onChange: () => void) {
   if (!context) throw new Error('Canvas 2D is unavailable')
   const ctx = context
   const hits: Hit[] = []
+  // A temporary readout. The underlying device page and navigation stay intact.
+  type ReplayCard = { title: string; step: string; action: string; percent: number; stopped: boolean }
+  let replay: ReplayCard | undefined
   let showroom = false
   let view: View = NAME
   let overlay: Overlay | null = null
@@ -563,6 +566,20 @@ export function createScreen(onChange: () => void) {
       } else if (power==='restarting') p.label('Opentrons',512,300,60,WHITE,700,820,'center')
       return
     }
+    if (replay) {
+      hits.length = 0
+      const zh = language === 'zh-CN'
+      const accent = replay.stopped ? '#ffcc95' : '#a6f9d5'
+      box(0, 0, W, H, '#16212d', 0)
+      label(zh ? '分析回放' : 'Analysis replay', 52, 78, 36, accent, 650)
+      label(replay.step, W - 52, 78, 36, WHITE, 600, 'right')
+      label(replay.title.slice(0, 90), 52, 205, 48, WHITE, 600, 'left', W - 104)
+      label(replay.action.slice(0, 90), 52, 302, 34, '#dae4ec', 500, 'left', W - 104)
+      box(52, 424, W - 104, 22, '#405363')
+      if (replay.percent) box(52, 424, (W - 104) * replay.percent / 100, 22, accent)
+      label(replay.stopped ? (zh ? '已停止' : 'Stopped') : replay.percent+'%', 52, 516, 36, accent)
+      return
+    }
     paintContent()
     if (showroom) return
     if (feedback) {
@@ -606,6 +623,11 @@ export function createScreen(onChange: () => void) {
   resetSleep()
   return {
     canvas,
+    showReplay(card?: ReplayCard) {
+      if (replay?.percent === card?.percent && replay?.step === card?.step && replay?.stopped === card?.stopped) return
+      replay = card
+      refresh()
+    },
     bindDisplay(controls:DisplayControls) {
       device=controls
       device.leds(preferences.data.leds)

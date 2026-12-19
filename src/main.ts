@@ -20,6 +20,7 @@ import { benchCamera, viewController } from './world/camera'
 import { change } from './flex/runtime/assembly'
 import { buildMachine } from './flex/visual/machine'
 import { connectRuntime } from './flex/visual/connectRuntime'
+import { filePlayback } from './flex/playback/player.ts'
 import { connectInstallation } from './installation'
 import { operatorControls } from './manualSequence'
 
@@ -97,7 +98,8 @@ async function start() {
     requestAnimationFrame(frame)
   }
   let work: Handwork | undefined
-  const view = viewController(camera, canvas, invalidate, () => menu.state.B1?.part === 'cycler')
+  const view = viewController(camera, canvas, invalidate, () =>
+    (menu.playback?.current?.movie.layout.assembly ?? menu.state).B1?.part === 'cycler')
   let moved = false,
     lastMotion = 0,
     lastReadout = 0,
@@ -119,15 +121,19 @@ async function start() {
     }
     if (menu.wizard !== !!machine.screen.instrumentStep) update()
     work?.resetCamera()
-    installation.tick(t)
-    runtime.tick(t)
-    machine.screen.tickProtocol()
+    if (menu.playback?.active) {
+      menu.playback.tick(t)
+    } else {
+      installation.tick(t)
+      runtime.tick(t)
+      machine.screen.tickProtocol()
+    }
     graphics.setInstalling(!!menu.installation)
     if (view.animate(t, installation.suspendWalk)) invalidate()
-    work?.tick(t, installation.transfer)
+    if (!menu.playback?.active) work?.tick(t, installation.transfer)
     hands.tick(t, menu.environment === 'lab' && !menu.switching && menu.index < benchCamera,
       installation.suspendWalk)
-    work?.renderDriver()
+    if (!menu.playback?.active) work?.renderDriver()
     renderer.info.reset()
     const focus = camera.position.distanceTo(view.controls.target)
     // More depth precision at normal viewing distances separates coplanar
@@ -485,6 +491,29 @@ async function start() {
     },
     () => preferences.getEffectiveSettings().general.manualActions,
   )
+  menu.playback = filePlayback({
+    menu, machine, bench, canvas,
+    available: () => ready && !device.flex.engine.busy && !device.flex.engine.reserved &&
+      !machine.manual.busy && !work?.busy && !work?.carrying && !work?.inspecting,
+    prepare() {
+      view.halt()
+      mouse.release()
+      machine.highlight(undefined)
+    },
+    refresh: update,
+    resume() {
+      runtime.refresh()
+      syncReceptacle()
+    },
+    redraw() {
+      renderer.shadowMap.needsUpdate = true
+      invalidate()
+    },
+    notify: actions.announce,
+    repaint: () => hud.update(menu),
+    lights: on => studio.setRailLights(on),
+    chute: on => studio.setChute(on),
+  })
   view.controls.addEventListener('start', () => {
     if (menu.environment === 'lab' && !menu.installation && menu.index >= 0 && menu.index < benchCamera) {
       menu.index = -1
@@ -553,6 +582,7 @@ async function start() {
   status.textContent = t('正在准备画面', 'Preparing the scene')
   resize()
   ready = true
+  hud.update(menu)
   frame(performance.now())
   performance.mark('flex:submitted')
   window.addEventListener('resize', resize)
@@ -595,6 +625,7 @@ async function start() {
     Object.assign(window, {
       flexDebug: {
         flex: runtime.flex,
+        playback: menu.playback,
         work,
         hands,
         pad: hud.walking.pad,

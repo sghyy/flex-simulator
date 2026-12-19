@@ -39,8 +39,13 @@ import {
   type Part,
 } from '../flex/runtime/assembly'
 
+import { playbackEntry, playbackOverlay, type SeekRegion } from './playbackPanel.ts'
+import type { FilePlayback } from '../flex/playback/player.ts'
+
 type Button = { x: number; y: number; w: number; h: number; title: string; act: () => void }
+
 export type Menu = {
+  playback?: FilePlayback
   installation?: InstallOverlay | InstrumentOverlay
   settingsPage: 'general' | 'compare' | 'workbench' | 'camera' | 'graphics' | 'about' | null
   captured: boolean
@@ -172,6 +177,7 @@ export function makeHud(
     keys = '',
     covered: Button[] = []
   let scale = 1
+  let scrub: SeekRegion | undefined
   let current: Menu
   const a11y = document.getElementById('actions')!
   const hint = document.getElementById('hint')!
@@ -712,6 +718,12 @@ export function makeHud(
     if (open) panel(width - 406, Math.floor((height - 668) / 2), s)
     const dark = s.environment === 'show'
     toolbarBottom = 0
+    scrub = undefined
+    if (s.playback?.active) {
+      scrub = playbackOverlay(s.playback, s, actions, width, height, { box, surfaceBox, text, add })
+      publish()
+      return
+    }
     const controlsHidden = comparing || s.captured || s.wizard || !!s.installation
     if (s.installation) {
       if ('instrument' in s.installation)
@@ -783,6 +795,7 @@ export function makeHud(
       })
     }
     if (!controlsHidden && !s.hidden && !open && !drawing && !s.tray) {
+      if (s.playback?.canOpen()) playbackEntry(s.playback, width, dark, { box, surfaceBox, text, add })
       const workbench = s.index === benchCamera || s.index === frontCamera
       const labBar = !dark && !workbench
       const touchBar = labBar && matchMedia('(pointer: coarse)').matches
@@ -846,8 +859,9 @@ export function makeHud(
         })
       else if (labBar && returnToScreen)
         tools.push({ title: t('去触屏', 'Display'), active: true, action: () => actions.camera(3) })
-      const single = span >= 335 + columns * (labBar ? 82 : 100)
-      const cell = Math.min(100, Math.floor((span - (single ? 335 : 44)) / Math.max(1, columns)))
+      const reserved = s.playback?.canOpen() ? (width < 462 ? 395 : 467) : 335
+      const single = span >= reserved + columns * (labBar ? 82 : 100)
+      const cell = Math.min(100, Math.floor((span - (single ? reserved : 44)) / Math.max(1, columns)))
       const x = single ? 202 : 18
       const y = x === 18 ? 66 : 18
       if (!dark && tools.length) toolbarBottom = y + 40
@@ -937,6 +951,9 @@ export function makeHud(
       box(cx - nw / 2, top, nw, 41, 15, 'rgba(20,42,52,.94)')
       text(note, cx, top + 21, 13, 'white', 500, 'center', nw - 32)
     }
+    publish()
+  }
+  function publish() {
     map.needsUpdate = true
     const next = areas.map((a) => a.title).join('|')
     if (next !== keys) {
@@ -987,6 +1004,12 @@ export function makeHud(
     walking,
     cues,
     hit,
+    scrubAt(x:number,y:number) {
+      if (!scrub) return
+      const r = scrub, z = scale
+      if (x/z < r.x - 8 || x/z > r.x+r.width+8 || y/z < r.y || y/z > r.y+r.height) return
+      return (clientX:number) => Math.max(0, Math.min(1, (clientX/z-r.x)/r.width))
+    },
     setHover,
     wheel: (dy: number) => {
       if (!current.settingsPage) scrollPanel(dy)
@@ -995,7 +1018,7 @@ export function makeHud(
       draw()
     },
     render() {
-      if (current) cues.render(current, toolbarBottom)
+      if (current && !current.playback?.active) cues.render(current, toolbarBottom)
       pointer.visible = current?.captured ?? false
       if (pointer.visible) {
         const { clientWidth: w, clientHeight: h } = renderer.domElement
