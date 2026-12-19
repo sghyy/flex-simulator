@@ -379,9 +379,12 @@ export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
     }
     return next
   }
-  async function select(id: Environment) {
-    if (active === id) return
+  async function prepareRoom(id: Environment) {
     const next = await preload(id)
+    return () => activate(id, next)
+  }
+  function activate(id: Environment, next: Awaited<ReturnType<typeof preload>>) {
+    if (active === id) return
     if (active) scene.remove(rooms.get(active)!.group)
     scene.add(next.group)
     bind(next)
@@ -390,7 +393,11 @@ export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
     bin.position.y = benchOrigin.y - (id === 'show' ? 0.969 : 0.9)
   }
   return {
-    select,
+    async select(id: Environment) {
+      const activateRoom = await prepareRoom(id)
+      activateRoom()
+    },
+    prepareRoom,
     preload,
     configure,
     restore,

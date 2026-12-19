@@ -26,7 +26,6 @@ try {
   await page.evaluate(async (captureBusy) => {
     const { createScreen } = await import('/src/flex/display/screen.ts')
     const { loadDisplayFonts } = await import('/src/flex/display/displayFonts.ts')
-    const { instrumentName } = await import('/src/flex/visual/machine.ts')
     await loadDisplayFonts()
     const screen = createScreen(() => {})
     document.body.appendChild(screen.canvas)
@@ -44,12 +43,7 @@ try {
       visible.push(value)
       actual(value, x, y, ...rest)
     }
-    const repaint = () =>
-      screen.setInstruments(
-        instrumentName(state.left?.part),
-        instrumentName(state.right?.part),
-        state.extension ? 'Flex Gripper' : null,
-      )
+    const repaint = () => screen.syncAssembly({ ...state })
     screen.bindInstruments({
       assembly: () => state,
       async play(action, mount) {

@@ -1,0 +1,457 @@
+import { createRobotSettings } from './robotSettings.ts'
+import { createTipRemoval } from './tipRemoval.ts'
+import { createDeckEditor } from './deckEditor.ts'
+import { paintInstrumentWizard } from './instrumentWizard.ts'
+import { emptyArt, icon, type Glyph } from './art.ts'
+import { instrumentLabel, messages, type DisplayLanguage, type Message } from './messages.ts'
+import { modulePage } from './moduleControls.ts'
+import { painter } from './protocolPaint.ts'
+import {
+  isMount, mountIds, NAME, tabs, type Mount, type OnboardApp, type Overlay, type Tab, type View,
+} from './onboardApp.ts'
+
+const W = 1024
+const H = 600
+const HEADER = 124
+
+// Device colors and logical dimensions follow the reference version in baseline.json.
+const INK = '#16212d'
+const MUTED = '#4a4c4e'
+const GREY = '#737578'
+const PANEL = '#cbcccc'
+const GREEN = '#8afbab'
+const PURPLE = '#9e39a8'
+const BLUE = '#006cfa'
+const LIGHT_BLUE = '#bfdcfd'
+const WHITE = '#ffffff'
+
+type Hit = { x: number; y: number; w: number; h: number; run: () => void; hold?: () => void }
+const menu: { icon: Glyph; label: Message; dialog?: Overlay }[] = [
+  { icon: 'home', label: 'home' },
+  { icon: 'restart', label: 'restart', dialog: 'restart' },
+  { icon: 'power', label: 'shutdown', dialog: 'shutdown' },
+  { icon: 'deck', label: 'deck' },
+  { icon: 'lamp', label: 'lightsOff' },
+]
+
+/** Paint the application's pages to one native-resolution canvas, with hit targets in panel coordinates. */
+export function createOnboardRenderer(app: OnboardApp, refresh: () => void, selectLanguage: (lang: DisplayLanguage) => void) {
+  const canvas = document.createElement('canvas')
+  canvas.width = W
+  canvas.height = H
+  const context = canvas.getContext('2d', { alpha: false })
+  if (!context) throw new Error('Canvas 2D is unavailable')
+  const ctx = context
+  const hits: Hit[] = []
+  const { state, preferences } = app
+  const tipRemoval = createTipRemoval()
+  const settings = createRobotSettings(ctx, preferences, {
+    assembly: () => state.controls?.assembly(), history: () => [],
+  }, refresh, async () => {
+    if (!state.device) throw new Error('Camera unavailable')
+    return state.device.capture()
+  }, selectLanguage, on => state.device?.leds(on))
+  const editor = createDeckEditor(ctx)
+
+  function label(
+    value: string,
+    x: number,
+    y: number,
+    size = 28,
+    color = INK,
+    weight = 600,
+    align: CanvasTextAlign = 'left',
+    maxWidth = W,
+  ) {
+    ctx.font =
+      weight +
+      ' ' +
+      size +
+      'px "Segoe UI", Arial, "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", sans-serif'
+    ctx.textBaseline = 'middle'
+    ctx.textAlign = align
+    ctx.fillStyle = color
+    let text = value
+    if (ctx.measureText(value).width > maxWidth) {
+      while (text && ctx.measureText(text + '…').width > maxWidth) text = text.slice(0, -1)
+      text += '…'
+    }
+    ctx.fillText(text, x, y)
+  }
+
+  function box(x: number, y: number, w: number, h: number, fill: string, radius = 12, run?: () => void) {
+    ctx.fillStyle = fill
+    ctx.beginPath()
+    ctx.roundRect(x, y, w, h, radius)
+    ctx.fill()
+    if (run) hits.push({ x, y, w, h, run })
+  }
+
+  function show(target: View) {
+    app.onboard?.reset()
+    if (target !== 'Settings' || state.view !== 'Settings') settings.close()
+    tipRemoval.close()
+    app.show(target)
+  }
+
+  function navigation() {
+    const { view: selected } = state
+    const copy = messages[state.language]
+    let x = 40
+    for (const tab of tabs) {
+      // Use the English tab widths for both locales, retaining the same touch targets.
+      ctx.font = '600 32px "Segoe UI", Arial, sans-serif'
+      const width = ctx.measureText(tab).width
+      label(
+        tab === NAME ? preferences.data.name : copy[tab],
+        x + width / 2,
+        56,
+        32,
+        selected === tab ? INK : GREY,
+        600,
+        'center',
+        width + 8,
+      )
+      if (selected === tab) box(x + width / 2 - 20, 85, 40, 5, PURPLE, 2)
+      hits.push({ x: x - 14, y: 12, w: width + 28, h: 98, run: () => show(tab) })
+      x += width + 32
+    }
+    hits.push({
+      x: 905,
+      y: 0,
+      w: 119,
+      h: HEADER,
+      run: () => {
+        state.overlay = 'More'
+      },
+    })
+    for (const y of [44, 62, 80]) box(954, y - 5, 10, 10, MUTED, 5)
+  }
+
+  function subHeader(title: string, destination: Tab) {
+    icon(ctx, 'back', 64, 62, 48, INK)
+    label(title, 104, 62, 38, INK, 700, 'left', 875)
+    hits.push({
+      x: 0,
+      y: 0,
+      w: 104,
+      h: HEADER,
+      run: () => {
+        show(destination)
+      },
+    })
+  }
+
+  function emptyPage(protocols: boolean) {
+    const copy = messages[state.language]
+    box(40, HEADER, 944, 436, PANEL)
+    emptyArt(ctx, 370, 210)
+    label(protocols ? copy.emptyProtocols : copy.recent, 512, 413, 32, INK, 700, 'center')
+    const caption = protocols ? copy.protocolsHint : copy.recentHint
+    label(caption, 512, 460, 28, MUTED, 400, 'center')
+  }
+
+  function catalog(recent: boolean) {
+    const { onboard } = app
+    if (onboard) {
+      hits.push(...onboard.paintCatalog(state.language === 'zh-CN', recent, () => navigation(), () => emptyPage(!recent)))
+    } else {
+      navigation()
+      emptyPage(!recent)
+    }
+  }
+
+  function hasCombinedMount() {
+    return /96[- ]channel/i.test(state.instruments.Left ?? '')
+  }
+
+  function mounts() {
+    const { language, instruments, wizard, modules } = state
+    const copy = messages[language]
+    const both = hasCombinedMount()
+    const slots: Mount[] = both ? ['Left', 'Extension'] : ['Left', 'Right', 'Extension']
+    const nameX = both && language === 'zh-CN' ? 376 : 338
+    slots.forEach((slot, index) => {
+      const name = instruments[slot]
+      const y = HEADER + 104 * index
+      const open = name ? () => show(slot) : wizard ? () => app.begin(slot, 'attach') : undefined
+      box(40, y, 944, 96, name ? GREEN : PANEL, 12, open)
+      const title = both && slot === 'Left' ? copy.both : copy[slot]
+      label(title, 64, y + 48, both ? 25 : 28)
+      label(instrumentLabel(name, language), nameX, y + 48, 28, MUTED, 400, 'left', 902 - nameX)
+      icon(ctx, 'next', 936, y + 48, 42, open ? INK : GREY)
+    })
+    if (!modules || !modulePage(modules, 0, language === 'zh-CN')) return
+    box(40, 464, 944, 96, PANEL, 12, () => {
+      state.moduleIndex = 0
+      show('Modules')
+    })
+    icon(ctx, 'deck', 83, 512, 38, MUTED)
+    label(moduleTitle(), 124, 512, 28)
+    icon(ctx, 'next', 936, 512, 42, INK)
+  }
+
+  function moduleTitle() {
+    return state.language === 'zh-CN' ? '模块控制 · 模拟' : 'Module controls · Simulation'
+  }
+
+  function moduleDetail() {
+    const { modules, moduleIndex, language } = state
+    const zh = language === 'zh-CN'
+    const panel = modules && modulePage(modules, moduleIndex, zh)
+    if (!panel) {
+      show('Instruments')
+      navigation()
+      mounts()
+      return
+    }
+    state.moduleIndex = panel.page
+    subHeader(moduleTitle(), 'Instruments')
+    panel.rows.forEach(({ name, slot, state, action, run }, index) => {
+      const y = HEADER + 112 * index
+      box(40, y, 944, 100, PANEL)
+      label(slot, 72, y + 50, 31)
+      label(name, 154, y + 33, 28, INK, 600, 'left', 520)
+      label(state, 154, y + 70, 25, MUTED, 400)
+      box(710, y + 12, 258, 76, run ? BLUE : GREY, 38, run)
+      label(action, 839, y + 50, 26, WHITE, 600, 'center', 236)
+    })
+    if (panel.pages === 1) return
+    label(`${panel.page + 1} / ${panel.pages}`, 512, 522, 28, MUTED, 600, 'center')
+    for (const step of [-1, 1]) {
+      const next = panel.page + step
+      const active = next >= 0 && next < panel.pages
+      const x = step < 0 ? 40 : 728
+      const title = step < 0 ? (zh ? '上一页' : 'Previous') : (zh ? '下一页' : 'Next')
+      box(x, 484, 256, 76, active ? LIGHT_BLUE : PANEL, 38, active ? () => { state.moduleIndex = next } : undefined)
+      label(title, x + 128, 522, 26, active ? INK : GREY, 600, 'center')
+    }
+  }
+
+  function instrumentDetail(slot: Mount) {
+    const { instruments, instrumentControls, language, wizard, instrumentMenu } = state
+    const mount = mountIds[slot]
+    const id = instrumentControls?.assembly()[mount]?.id
+    const zh = language === 'zh-CN'
+    subHeader(instrumentLabel(instruments[slot], language), 'Instruments')
+    if (slot !== 'Extension') {
+      for (const x of [940, 956, 972]) box(x - 5, 57, 10, 10, MUTED, 5)
+      hits.push({
+        x: 905,
+        y: 0,
+        w: 119,
+        h: HEADER,
+        run: () => {
+          state.instrumentMenu = true
+        },
+      })
+    }
+    const rows = [
+      [zh ? '上次校准' : 'Last calibrated', zh ? '无校准数据' : 'No calibration data'],
+      [zh ? '序列号' : 'Serial number', id ? 'SIM-' + id.slice(0, 8).toUpperCase() : '—'],
+    ]
+    rows.forEach(([name, value], i) => {
+      const y = HEADER + i * 76
+      box(40, y, 944, 68, PANEL, 12)
+      label(name, 64, y + 34, 28)
+      label(value, 960, y + 34, 28, MUTED, 400, 'right', 580)
+    })
+    box(40, 484, 468, 76, LIGHT_BLUE, 38, wizard ? () => app.begin(slot, 'detach') : undefined)
+    label(zh ? '卸载' : 'Detach', 274, 522, 28, wizard ? INK : GREY, 600, 'center')
+    box(
+      516,
+      484,
+      468,
+      76,
+      wizard ? BLUE : GREY,
+      38,
+      wizard ? () => app.begin(slot, 'calibrate') : undefined,
+    )
+    label(zh ? '校准' : 'Calibrate', 750, 522, 28, WHITE, 600, 'center')
+    if (instrumentMenu) {
+      hits.length = 0
+      box(0, 0, W, H, 'rgba(11,19,34,.45)', 0, () => {
+        state.instrumentMenu = false
+      })
+      box(536, 40, 448, 112, WHITE, 16)
+      label(zh ? '退吸头' : 'Drop tips', 584, 96, 28)
+      hits.unshift({x:536,y:40,w:448,h:112,run:()=>{
+        state.instrumentMenu=false
+        tipRemoval.start()
+      }})
+    }
+  }
+
+  function popup(active: Overlay) {
+    const { command, language, controls, device, view } = state
+    const copy = messages[language]
+    // Discard underlying targets entirely, including controls behind disabled rows.
+    hits.length = 0
+    box(0, 0, W, H, 'rgba(11,19,34,.45)', 0)
+    if (active === 'More') {
+      box(515, 38, 469, 524, WHITE, 16)
+      menu.forEach((item, i) => {
+        const y = 50 + i * 100
+        const { dialog } = item
+        const opensDeck = item.label === 'deck' && controls
+        const color = command ? GREY : INK
+        const zh = language === 'zh-CN'
+        const text = item.label==='lightsOff' && device && !device.lights()
+          ? (zh?'打开灯光':'Lights on') : item.label==='home' && command==='home'
+            ? (zh?'正在归位…':'Homing…') : copy[item.label]
+        icon(ctx, item.icon, 570, y + 50, 40, color)
+        label(text, 614, y + 50, 28, color,600,'left',358)
+        if (command) return
+        if (i !== 0) box(540, y, 419, 1, '#dedede', 0)
+        if (item.label==='home'||item.label==='lightsOff')
+          hits.push({x:515,y,w:469,h:100,run:()=>void app.submit(item.label==='home'?'home':'toggle')})
+        else if (opensDeck)
+          hits.push({
+            x: 515,
+            y,
+            w: 469,
+            h: 100,
+            run: () => {
+              state.fromDeck = view as Tab
+              editor.close()
+              show('Deck')
+            },
+          })
+        else if (dialog)
+          hits.push({
+            x: 515,
+            y,
+            w: 469,
+            h: 100,
+            run: () => {
+              state.overlay = dialog
+            },
+          })
+      })
+      hits.push({
+        x: 0,
+        y: 0,
+        w: 515,
+        h: H,
+        run: () => {
+          state.overlay = null
+        },
+      })
+      hits.push({
+        x: 515,
+        y: 0,
+        w: W - 515,
+        h: 38,
+        run: () => {
+          state.overlay = null
+        },
+      })
+      hits.push({
+        x: 515,
+        y: 562,
+        w: W - 515,
+        h: H - 562,
+        run: () => {
+          state.overlay = null
+        },
+      })
+      hits.push({
+        x: 984,
+        y: 38,
+        w: W - 984,
+        h: 524,
+        run: () => {
+          state.overlay = null
+        },
+      })
+      return
+    }
+    const p=painter(ctx,language==='zh-CN',0)
+    const close=()=>{state.overlay=null}
+    p.dim(close,152,124,720,352)
+    p.label(active === 'restart' ? copy.confirmRestart : copy.confirmShutdown,188,182,34,INK,700,644)
+    p.box(152,230,720,1,PANEL,0)
+    p.multi(p.t('This only affects the simulated display. The current configuration will be kept.',
+      '此操作仅影响模拟器机载屏幕，当前硬件配置将保留。'),188,288,644,24,MUTED)
+    p.button(copy.cancel,188,370,316,68,close,LIGHT_BLUE,INK,26)
+    p.button(copy[active],520,370,316,68,()=>{
+      close()
+      show(NAME)
+      app.powerDown(active === 'restart')
+    },BLUE,WHITE,26)
+    hits.push(...p.hits)
+  }
+
+  function paintContent() {
+    hits.length = 0
+    ctx.fillStyle = WHITE
+    ctx.fillRect(0, 0, W, H)
+    const { view, wizard, language, previousInstrument, controls, fromDeck, installing, overlay } = state
+    if (wizard?.current) {
+      hits.push(
+        ...paintInstrumentWizard(ctx, wizard, language, instrumentLabel(previousInstrument, language)),
+      )
+    } else if (view === 'Deck' && controls) {
+      hits.push(...editor.paint(controls, language, () => show(fromDeck), installing))
+    } else if (view==='Settings') {
+      hits.push(...settings.paint(language,()=>navigation()))
+    } else if (view === 'Modules') {
+      moduleDetail()
+    } else if (tipRemoval.current && isMount(view)) {
+      hits.push(...tipRemoval.paint(ctx,language==='zh-CN',controls?.assembly()))
+    } else if (isMount(view)) {
+      instrumentDetail(view)
+    } else if (view === 'Protocols' || view === NAME) {
+      catalog(view === NAME)
+    } else {
+      navigation()
+      if (view === 'Instruments') mounts()
+    }
+    if (overlay) popup(overlay)
+  }
+
+  function paint() {
+    const { power, language, feedback } = state
+    if (power) {
+      hits.length=0
+      const p=painter(ctx,language==='zh-CN',0)
+      p.box(0,0,W,H,'#0a0d10',0)
+      if (power==='off') {
+        p.glyph('power',512,264,72,WHITE)
+        p.label(p.t('Tap to turn on','点按开机'),512,356,28,WHITE,600,700,'center')
+      } else if (power==='restarting') p.label('Opentrons',512,300,60,WHITE,700,820,'center')
+      return
+    }
+    const runHits = app.onboard?.paintRun(language === 'zh-CN')
+    if (runHits) {
+      hits.length = 0
+      hits.push(...runHits)
+    } else paintContent()
+    if (!runHits && feedback) {
+      hits.length=0
+      const p=painter(ctx,language==='zh-CN',0)
+      const title = feedback === 'lab' ? p.t('Switch to the lab', '请切换到实验室') :
+        feedback === 'door' ? p.t('Close the door to home', '请关闭前门后再归位') :
+        feedback === 'busy' ? p.t('Robot is busy', '设备忙') : p.t('Action unavailable', '操作不可用')
+      const hint = feedback === 'lab'
+        ? p.t('Use the lab for guided installation, calibration and hardware movement.',
+              '请在实验室中进行引导装拆、校准或机械操作。')
+        : p.t('Check the robot and try again.', '请检查设备状态后重试。')
+      p.dialog(title, hint, () => { state.feedback = undefined })
+      hits.push(...p.hits)
+    }
+    if (preferences.data.display < 6) box(0,0,W,H,'rgba(0,0,0,' + (6-preferences.data.display)*0.105 + ')',0)
+  }
+
+  function hitAt(x: number, y: number) {
+    return hits.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+  }
+
+  return {
+    canvas, ctx, paint, hitAt, editor, settings, tipRemoval, show,
+    dispose() {
+      settings.close()
+      hits.length = 0
+    },
+  }
+}

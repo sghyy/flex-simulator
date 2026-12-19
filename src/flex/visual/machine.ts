@@ -2,7 +2,7 @@ import type { InstrumentPart } from '../runtime/instruments'
 import { detachPanels, mountPreview, type PreviewContext } from './previewDeck'
 import type { InstallPart } from '../runtime/install.ts'
 import { unpack } from '../../world/assets'
-import { screenMapper } from '../../world/screenReach'
+import { createScreenSurface } from './screenSurface.ts'
 import { sharedHub } from '../../world/powerModels'
 import { hexDriver, modulePlug } from './installProps'
 import { prewarmHardware } from './prewarm'
@@ -11,7 +11,7 @@ import { glazing, loadFinishes, microFinish } from './finishes'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
-import { createScreen } from '../display/screen'
+import type { Screen } from '../display/screen.ts'
 import hw from '../data/hardware.ts'
 import geometry from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import registration from '../../../data/visual/registration.json' with { type: 'json' }
@@ -21,10 +21,8 @@ import { doorPoses } from './door'
 import { createLampProjection } from './lampProjection.ts'
 import {
   deck,
-  type Part,
   type Assembly,
   labels,
-  heads,
   hardware,
   parentOf,
   base,
@@ -66,33 +64,16 @@ export function slotName(key: string) {
 }
 const mm = ([x, y, z]: number[]) => new T.Vector3(x * 0.001, z * 0.001, -y * 0.001)
 export const positionOf = (slot: string) => mm((hw.mounts as Record<string, number[]>)[slot])
-export const instrumentName = (p?: Part) => {
-  if (!p) return null
-  const channels = heads.includes(p) ? 96 : p.startsWith('single') ? 1 : 8
-  return 'Flex ' + channels + '-Channel ' + p.match(/\d+$/)?.[0] + ' µL'
-}
 
 // These transforms belong to the split, Y-up R6.21 models. The GLB root is D1.
-export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Group) => Promise<void>) {
+export function buildMachine(
+  invalidate: () => void,
+  prepare: ((candidate: T.Group) => Promise<void>) | undefined,
+  screen: Screen,
+) {
   const root = new T.Group()
   root.name = 'Flex'
-  const screen = createScreen(() => {
-    screenTexture.needsUpdate = true
-    invalidate()
-  })
-  const screenTexture = new T.CanvasTexture(screen.canvas)
-  screenTexture.colorSpace = T.SRGBColorSpace
-  screenTexture.flipY = false
-  screenTexture.anisotropy = 4
-  const display = new T.MeshBasicMaterial({
-    map: screenTexture,
-    toneMapped: false,
-    blending: T.CustomBlending,
-    blendSrc: T.OneFactor,
-    blendDst: T.ZeroFactor,
-    blendSrcAlpha: T.ZeroFactor,
-    blendDstAlpha: T.ZeroFactor,
-  })
+  const surface = createScreenSurface(screen, invalidate)
   const glass = (opacity: number, color: number, roughness: number) =>
     new T.MeshStandardMaterial({
       transparent: true,
@@ -131,9 +112,7 @@ export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Gro
   )
   const lidMat = glass(0.25, 0xcfecf3, 0.17)
   const coverMat = glass(0.052, 0xb3c8d2, 0.06)
-  const screenMeshes: T.Mesh[] = []
   const lamps = createLampProjection(invalidate)
-  let screenPoint: ReturnType<typeof screenMapper>
   const finishControls = microFinish()
   const surfaces = loadFinishes(finishControls)
   const baked = loadOcclusion()
@@ -169,9 +148,7 @@ export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Gro
       o.castShadow = !mat.transparent
       o.receiveShadow = true
       if (name.includes('TOUCHSCREEN_DISPLAY_SLOT')) {
-        o.material = display
-        o.userData.screen = true
-        screenMeshes.push(o)
+        surface.attach(o)
       } else if (name.includes('TOUCHSCREEN_CLEAR_GLASS')) {
         o.material = coverMat
         o.renderOrder = 4
@@ -405,8 +382,7 @@ export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Gro
       tiles.set(slot, tile)
       a.add(tile)
     }
-    if (!screenMeshes.length) throw new Error('主机显示面缺失，请检查模型版本。')
-    screenPoint = screenMapper(screenMeshes[0])
+    surface.point(0, 0) // Verify the display mesh during initial loading.
     root.updateMatrixWorld(true)
   }
 
@@ -618,11 +594,6 @@ export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Gro
             .copy(mm(p?.startsWith('stacker') ? hw.fixtures.stacker.areas[0] : hw.fixtures.staging.areas[1]))
             .add(new T.Vector3(0.064, 0.006, -0.043))
         }
-      screen.setInstruments(
-        instrumentName(next.left?.part),
-        instrumentName(next.right?.part),
-        next.extension ? 'Flex Gripper' : null,
-      )
       root.updateMatrixWorld(true)
       invalidate()
     }
@@ -639,7 +610,10 @@ export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Gro
   // Invisible selection volumes only stand in for empty sockets; normal picking honors occlusion.
   const ray = new T.Raycaster()
   ray.layers.enable(1)
-  function pick(x: number, y: number, camera: T.Camera, editing: boolean) {
+  function pick(x: number, y: number, camera: T.Camera, editing: boolean):
+    | { screen: true; x: number; y: number; slot?: never }
+    | { slot: string; screen?: never }
+    | null {
     camera.updateMatrixWorld()
     ray.setFromCamera(new T.Vector2(x, y), camera)
     const real = ray
@@ -652,10 +626,7 @@ export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Gro
           !h.object.userData.target &&
           !h.object.name.endsWith('_helper'),
       )
-    if (real?.object.userData.screen && real.uv) {
-      const uv = screenTexture.transformUv(real.uv.clone())
-      return { screen: true as const, x: uv.x * 1024, y: uv.y * 600 }
-    }
+    if (real?.object.userData.screen && real.uv) return surface.hit(real.uv)
     const hit = real?.object.userData.slot as string | undefined
     if (hit) {
       if (/^[A-D]3$/.test(hit)) {
@@ -691,22 +662,13 @@ export function buildMachine(invalidate: () => void, prepare?: (candidate: T.Gro
     instrumentPreview,
     serviceClearance,
     screen,
-    screenPoint: (x: number, y: number) => screenPoint(x, y),
+    screenPoint: surface.point,
     // Called only after ordinary picking missed the visible glass.
     // Intersect the display plane even if the casing obscures it.
     blockedDisplay(x: number, y: number, camera: T.Camera) {
       camera.updateMatrixWorld()
       ray.setFromCamera(new T.Vector2(x, y), camera)
-      const a = screenPoint(0, 0)
-      const across = screenPoint(1024, 0).sub(a),
-        down = screenPoint(0, 600).sub(a)
-      const plane = new T.Plane().setFromNormalAndCoplanarPoint(across.clone().cross(down).normalize(), a)
-      const p = ray.ray.intersectPlane(plane, new T.Vector3())
-      if (!p) return false
-      p.sub(a)
-      const u = p.dot(across) / across.lengthSq(),
-        v = p.dot(down) / down.lengthSq()
-      return u >= 0 && u <= 1 && v >= 0 && v <= 1
+      return surface.behindCasing(ray.ray)
     },
     init,
     apply,

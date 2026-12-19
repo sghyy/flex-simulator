@@ -14,6 +14,7 @@ import { timelineBrowser, type Lane, type Marker } from '../timeline/navigation.
 type Host = StageHost & {
   canvas:HTMLCanvasElement
   available(): boolean
+  switching?(): boolean
   prepare(): void
   controls(show:boolean):void
   observe?(show:boolean):void
@@ -47,7 +48,6 @@ export function filePlayback(host: Host) {
   let loading = false
   let error = ''
   let repaintAt = -Infinity
-  let oldZones = false
   let tooltip:number|undefined
   const stage=replayStage(host,release)
   const presentation=replayPresentation(()=>preview,host.redraw)
@@ -87,7 +87,7 @@ export function filePlayback(host: Host) {
   }
 
   function showControls(show:boolean){
-    if(!preview||loading||show===controlsVisible)return
+    if(!preview||loading||host.switching?.()||show===controlsVisible)return
     controlsVisible=show
     if(!show){
       const {clock}=preview
@@ -95,7 +95,7 @@ export function filePlayback(host: Host) {
       if(clock.reversed)clock.setReverse(false)
       if(clock.loop)clock.setLoop()
       clock.previewEnd=undefined
-      readout(preview)
+      readout()
       presentation.publish('rate')
       toolsOpen=false
       reporting=false
@@ -125,21 +125,19 @@ export function filePlayback(host: Host) {
     preview?.dispose()
     preview = undefined
     lastStatus=''
-    machine.screen.showReplay()
     machine.screen.refreshProtocol()
   }
 
   async function restore() {
     await stage.restore()
     menu.busy = false
-    menu.zones = oldZones
     error = ''
     host.resume()
     host.redraw()
   }
 
   async function close() {
-    if (loading || (!preview&&!stage.occupied)) return false
+    if (loading || host.switching?.() || (!preview&&!stage.occupied)) return false
     loading = true
     preview?.clock.pause()
     try {
@@ -196,8 +194,6 @@ export function filePlayback(host: Host) {
     controlsVisible=!autoplay
     menu.busy = true
     menu.message = ''
-    oldZones = menu.zones
-    menu.zones = false
     host.prepare()
     if(controlsVisible)host.controls(true)
     host.refresh()
@@ -207,7 +203,7 @@ export function filePlayback(host: Host) {
       const projection=await stage.mount(movie)
       preview={id:entry.id,movie,clock,browser,intervention:interventionReader(movie),...projection,query:replayQuery(movie,()=>clock.time,browser.index)}
       if(autoplay && !clock.cue.issue && !clock.cue.pause)clock.play()
-      readout(preview)
+      readout()
       host.redraw()
       inputs.ready(movie.title)
       presentation.publish('mount')
@@ -254,30 +250,22 @@ export function filePlayback(host: Host) {
     run,toggle,cancel:close,exit:close,importFile:()=>inputs.pick(),
   }
 
-  function readout({query, clock}: Preview,force=true) {
-    if(menu.environment==='lab'){
-      const now=performance.now(),snapshot=run()!,status=snapshot.status
-      if(snapshot.intervention?.kind==='pause'){
-        if(noteTimer===undefined) noteTimer=setTimeout(()=>{
-          noteTimer=undefined
-          if(preview && !loading)readout(preview)
-        },Math.max(32,1001-snapshot.intervention.waitedMs%1000))
-      } else if(noteTimer!==undefined)stopNoteTimer()
-      if(force || lastStatus!==status || now>=screenAt){
-        machine.screen.refreshProtocol()
-        lastStatus=status
-        screenAt=now+250
-      }
-      return
+  // Both rooms project the same application, including during a timed wait.
+  function readout(force = true) {
+    const now = performance.now()
+    const snapshot = run()
+    if (!snapshot) return
+    if (snapshot.intervention?.kind === 'pause') {
+      if (noteTimer === undefined) noteTimer = setTimeout(() => {
+        noteTimer = undefined
+        if (preview && !loading) readout()
+      }, Math.max(32, 1001 - snapshot.intervention.waitedMs % 1000))
+    } else if (noteTimer !== undefined) stopNoteTimer()
+    if (force || lastStatus !== snapshot.status || now >= screenAt) {
+      machine.screen.refreshProtocol()
+      lastStatus = snapshot.status
+      screenAt = now + 250
     }
-    const action=query.getCurrentAction()
-    machine.screen.showReplay({
-      title: query.title,
-      step: action.step + ' / ' + query.totalSteps,
-      action: action.kind,
-      percent: Math.floor(clock.time / query.durationMs * 100),
-      stopped: !!(action.issue || error),
-    })
   }
 
   function paint(reason:FrameReason='refresh',fromMs?:number) {
@@ -289,7 +277,7 @@ export function filePlayback(host: Host) {
       clock.pause()
       error = '#' + (clock.index + 1) + ' · ' + explain(e)
     }
-    readout(preview,reason!=='tick'||preview.clock.index!==preview.clock.indexAt(fromMs??preview.clock.time))
+    readout(reason!=='tick'||preview.clock.index!==preview.clock.indexAt(fromMs??preview.clock.time))
     presentation.publish(error?'error':reason,fromMs)
     host.redraw()
   }
@@ -310,7 +298,7 @@ export function filePlayback(host: Host) {
   function toggle() {
     const clock = preview?.clock
     if (!clock || loading || error) return
-    if (clock.playing) {clock.pause();readout(preview!);presentation.publish('pause')}
+    if (clock.playing) {clock.pause();readout();presentation.publish('pause')}
     else { clock.play(); paint('play') }
     host.repaint()
   }
@@ -426,7 +414,7 @@ export function filePlayback(host: Host) {
     if (!preview || loading || error)return
     const {clock}=preview
     clock.setReverse(!clock.reversed)
-    readout(preview)
+    readout()
     presentation.publish('rate')
     host.repaint()
   }

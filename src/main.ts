@@ -1,3 +1,5 @@
+import { createScreen } from './flex/display/screen.ts'
+import { interaction, displayedAssembly } from './ui/interaction.ts'
 import { replayDirector } from './world/replayDirector.ts'
 import { partName } from './ui/sceneText.ts'
 import { renderDeckPreview } from './flex/visual/deckPreview'
@@ -229,9 +231,10 @@ async function start() {
     if (ready) guide.reframe()
   }
   const studio = makeStudio(scene, renderer)
+  const display = createScreen()
   const machine = buildMachine(invalidate, async (candidate) => {
     if (ready) await pass.prepare(scene, camera, candidate)
-  })
+  }, display)
   scene.add(machine.root)
   const bench = createBench(scene, renderer, machine)
   const menu: Menu = {
@@ -274,13 +277,14 @@ async function start() {
     settingsVisible = !!(menu.settingsPage || menu.tray)
   function update() {
     graphics.setLaboratory(menu.environment === 'lab')
-    menu.wizard = !!machine.screen.instrumentStep
+    display.syncAssembly(displayedAssembly(menu))
+    menu.wizard = !!display.instrumentStep
     view.lock(menu.wizard || !!menu.installation || !!menu.director?.active)
     work?.modeChanged()
     mouse.sync()
-    view.aimEnabled(!menu.director?.active && !menu.playback?.controlsVisible && !work?.busy && !menu.cursor && !menu.settingsPage && !menu.tray && !menu.switching)
+    view.aimEnabled(interaction(menu).canAim && !work?.busy)
     if (menu.settingsPage || menu.tray || menu.installation || menu.switching) view.halt()
-    if (studio.setPlan(menu.zones, locale())) invalidate()
+    if (studio.setPlan(menu.zones && !menu.playback?.active, locale())) invalidate()
     if (studio.setFocus(menu.tray?.spot ?? null)) invalidate()
     if (
       previous !== menu.index ||
@@ -368,7 +372,7 @@ async function start() {
   applyGeneral(startup)
   machine.screen.onLanguageChange((language) => preferences.setDeviceLanguage(language))
   function syncReceptacle() {
-    studio.setChute(/chute/i.test(menu.state.D3?.part ?? ''))
+    studio.setChute(/chute/i.test(displayedAssembly(menu).D3?.part ?? ''))
   }
   const hands = operatorHands(camera, machine.screenPoint, invalidate, () => ({
     visible: bodyVisible,
@@ -379,7 +383,7 @@ async function start() {
     mounted: machine.installed,
     openness: machine.manual.openness,
     machineRoot: machine.root,
-    bin: /chute/i.test(menu.state.D3?.part ?? ''),
+    bin: /chute/i.test(displayedAssembly(menu).D3?.part ?? ''),
     guided: view.locked,
     menuOpen: !!menu.settingsPage || !!menu.tray,
     allowTouch: menu.captured && !!menu.cursor && !menu.settingsPage && !menu.tray,
@@ -401,7 +405,7 @@ async function start() {
     machine,
     view,
     update,
-    studio.select,
+    studio.prepareRoom,
     () => {
       syncReceptacle()
       renderer.shadowMap.needsUpdate = true
@@ -474,6 +478,7 @@ async function start() {
   let playbackOwner: ReturnType<typeof device.scene.acquire> | undefined
   menu.playback = filePlayback({
     menu, machine, bench, canvas,
+    switching: () => menu.switching,
     general: () => preferences.getSettings().general,
     available: () => ready && !device.scene.blocked && !menu.installation &&
       !menu.selected && !menu.tray && !menu.settingsPage && !menu.wizard && !menu.switching &&
@@ -517,7 +522,7 @@ async function start() {
     lights: on => studio.setRailLights(on),
     chute: on => studio.setChute(on),
   })
-  machine.screen.bindPlayback(menu.playback.onboard)
+  display.bindPlayback(menu.playback.onboard)
   menu.director = replayDirector({
     port: menu.playback.presentation, camera, view, canvas, invalidate, changed: update,
     name: partName, toWorld: point => machine.root.localToWorld(point),
@@ -563,6 +568,7 @@ async function start() {
   status.textContent = t('正在准备工具和甲板', 'Preparing the deck and instruments')
   const readyBench = await bench.prepare(menu, menu.environment)
   await machine.apply(menu.state)
+  display.syncAssembly(menu.state)
   runtime.refresh()
   readyBench.commit()
   syncReceptacle()
