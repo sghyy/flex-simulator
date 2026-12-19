@@ -3,9 +3,8 @@ import { travel, type RigPose } from './gantry.ts'
 import { planReaderTransfer, type ReaderTransferPlan } from './readerTransfer.ts'
 import type { Device } from '../runtime/devices.ts'
 
-// Visual timing in ms. Derive parallel mesh and attachment phases from the same span.
-export const timing = Object.freeze({ lid:2050, latch:940, unchanged:120, jaw:180, light:180,
-  pulse:230, spin:350, shuttle:4042, seatHold:70, manual:300, status:250, thermalWait:1500 })
+import { timing } from './timing.ts'
+export { timing } from './timing.ts'
 export function jointValue(device:Device) {
   const s=device.state
   if(device.part==='grip') return s.jawWidthMm!

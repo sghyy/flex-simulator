@@ -1,3 +1,4 @@
+import { timing } from './timing.ts'
 import anchors from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import registration from '../../../data/visual/registration.json' with { type: 'json' }
 import { home, leg, type RigPose } from './gantry.ts'
@@ -66,7 +67,7 @@ type Transfer = {
 
 // The gantry shares its timeline with the other mounts. Speed changes
 // belong to the playback clock. Jaw easing remains a visual approximation.
-const jawMs = 180
+const jawMs = timing.jaw
 
 /** Call after the separate vertical retraction. The current XY is preserved.
  * No live scene nodes, timers or Three.js. */

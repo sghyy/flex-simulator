@@ -1,3 +1,5 @@
+import { timing } from '../motion/timing.ts'
+import { caption, type Segment, type MotionEvent } from '../timeline/clip.ts'
 import type { AnalysisCommand } from './types.ts'
 import { buildLayout, registrations } from './layout.ts'
 import { createMotionTrack } from './motion.ts'
@@ -43,8 +45,8 @@ export type Cue = {
   /** Pause when crossing this cue during continuous playback, never during a seek. */
   pause: boolean
   issue?: string
-  segments?: readonly { start:number; end:number; kind:string; label:string; en:string }[]
-  events?: readonly { at:number; kind:string; label:string; en:string }[]
+  segments?:readonly Segment[]
+  events?:readonly MotionEvent[]
   timing?: 'estimated'|'recorded'|'state'|'endpoint'
 }
 
@@ -68,40 +70,73 @@ export function makeRecording(source: unknown, filename?: string) {
   const cues: Cue[] = []
   const timers = new Map<string, number>()
   let time = 0
+  let opening=true
   for (const command of commands) {
     const { commandType: type, params, result } = command
     const start = time
     let issue: string | undefined
+    const segments:Segment[]=[],events:MotionEvent[]=[]
+    let origin:Cue['timing']='state'
+    const undoMotion=motion.checkpoint(),undoModule=modules.checkpoint(command)
     const pause = type === 'waitForResume' || type === 'pause'
     try {
       if (command.error || (command.status && command.status !== 'succeeded')) {
         throw Error(t('命令未成功', 'Command did not succeed'))
       }
       const move = motion.decode(command, start)
-      const module = modules.decode(command, start + (move ?? 0))
+      const action=motion.clip()
+      const parallel=type==='flexStacker/store'||type==='flexStacker/retrieve'
+      const moduleStart=parallel?start:start+(move??0)
+      const module=modules.decode(command,moduleStart)
       let duration: number
       if (move !== undefined || module !== undefined) {
-        duration = (move ?? 0) + (module ?? 0)
-      } else if (registrations.has(type)) duration = 90
-      else if (pause) duration = 300
+        duration = parallel?Math.max(move??0,module??0):(move??0)+(module??0)
+      } else if (registrations.has(type)) duration = timing.register
+      else if (pause) duration = timing.pause
       else if (type === 'createTimer') {
         timers.set(result.task_id, start + milliseconds(result.time ?? params.time))
-        duration = 40
+        duration = timing.minimum
       } else if (type === 'waitForTasks') {
         duration = 0
         for (const id of params.task_ids ?? []) duration = Math.max(duration, (timers.get(id) ?? start) - start)
       } else if (type === 'waitForDuration') duration = milliseconds(params.seconds)
-      else if (passive.has(type)) duration = type === 'comment' ? 650 : 170
+      else if (passive.has(type)) duration = type === 'comment' ? timing.comment : timing.state
       else throw Error(t('暂不支持此动作', 'Unsupported action'))
       if (!Number.isFinite(duration) || !Number.isSafeInteger(Math.round(start + duration))) {
         throw Error(t('时长不可用','Invalid duration'))
       }
-      time += Math.max(40, duration)
+      const end=start+Math.max(timing.minimum,duration)
+      if(action) {
+        for(const s of action.segments)if(s.end>s.start)segments.push({...s,start:start+s.start,end:start+s.end})
+        for(const e of action.events)events.push({...e,at:start+e.at})
+      }
+      if(module!==undefined&&!parallel) {
+        const name=caption('module',modules.summary(moduleStart) || (type==='setRailLights'?'轨道灯':'状态灯'),
+          modules.summary(moduleStart,true)|| (type==='setRailLights'?'Rail lights':'Status light'))
+        segments.push({...name,start:moduleStart,end:moduleStart+module})
+        events.push({...name,at:moduleStart})
+      }
+      const wait=type==='waitForTasks'||type==='waitForDuration'
+      const endpoint=['touchTip','liquidProbe','tryLiquidProbe','aspirateWhileTracking','dispenseWhileTracking'].includes(type)
+      origin=endpoint?'endpoint':wait?'recorded':segments.length?'estimated':'state'
+      if(opening && (move || module || wait || pause)){
+        events.unshift({...caption('ready','准备完成','Ready'),at:start})
+        opening=false
+      }
+      if(wait||pause||type==='comment'){
+        const title=pause?caption('pause','等待继续','Resume required'):wait?caption('wait','等待','Wait'):caption('comment',String(params.message||'说明'),String(params.message||'Comment'))
+        events.push({...title,at:start})
+        segments.push({...title,start,end})
+      }
+      time=end
     } catch (e) {
+      undoMotion()
+      undoModule()
+      events.length=segments.length=0
       const detail = e instanceof Error ? e.message : String(e)
       issue = '#' + (command.index + 1) + ' · ' + (type || '?') + ' · ' + detail
     }
-    cues.push({ command, start, end: time, pause, issue })
+    cues.push({ command, start, end: time, pause, issue, segments, events, timing:origin })
     if (issue) break
   }
   if (cues[0].issue) throw Error(cues[0].issue)
