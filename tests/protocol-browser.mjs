@@ -77,7 +77,7 @@ try {
   await capture('empty-home')
   await tap(360, 56)
   const list = await key()
-  assert.equal(await p.evaluate(() => flexDebug.machine.screen.protocolActive), true)
+  assert.equal(JSON.parse(list)[1], 'Protocols')
   assert.match((await paint()).join(' '), /没有可显示的协议|No protocols to show/i)
   await capture('empty-list')
   await tap(360, 250)
@@ -85,27 +85,20 @@ try {
   assert.equal(await p.evaluate(() => flexDebug.machine.screen.canHold(360, 250)), false)
 
   await tap(850, 540)
-  assert.notEqual(await key(), list)
-  const current = await key()
-  if (current.includes('attach')) await tap(300, 402)
-  else {
-    await tap(735, 65)
-    await tap(712, 402)
-  }
   assert.equal(await key(), list)
   await tap(640, 56)
-  assert.equal(await p.evaluate(() => flexDebug.machine.screen.protocolActive), false)
+  assert.equal(JSON.parse(await key())[1], 'Instruments')
   await tap(360, 56)
   assert.equal(await key(), list)
   assert.ok(await p.evaluate(() => {
-    const { flex } = flexDebug
+    const { device } = flexDebug
     const legacy = 'flex.on-device.flexuniversaldemo.v1'
-    return !('protocol' in flexDebug) && !flex.runSession && !flex.engine.reserved &&
+    return !('protocol' in flexDebug) && !('engine' in device) && !device.busy &&
       JSON.parse(localStorage.getItem(legacy)).history.length === 1 &&
       JSON.parse(sessionStorage.getItem(legacy)).runId === 'interrupted'
   }))
   assert.deepEqual(errors, [])
-  console.log('PASS empty dashboard, protocol list, retained quick transfer preview and isolated legacy caches')
+  console.log('PASS empty dashboard, protocol list, inactive footer and isolated legacy caches')
 } finally {
   await browser?.close()
   await server.close()

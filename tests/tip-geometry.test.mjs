@@ -4,10 +4,10 @@ import { readFile } from 'node:fs/promises'
 import { Box3, Group, InstancedMesh, Matrix4, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import hardware from '../src/flex/data/hardware.ts'
-import { change } from '../src/flex/runtime/assembly.ts'
-import { Devices } from '../src/flex/runtime/devices.ts'
-import { planTip } from '../src/flex/motion/tip.ts'
-import { tipMotion, syncTipVisuals } from '../src/flex/visual/tip.ts'
+
+import { home } from '../src/flex/motion/gantry.ts'
+import { createMotionView } from '../src/flex/playback/motionView.ts'
+import { toolGeometry, displayTips, updateVacancies } from '../src/flex/playback/motionTips.ts'
 
 // Independent contract-1 visual fixtures. Measure GLB shells and the lowest
 // metal vertex. Do not derive the expectation from the animation or its pose.
@@ -36,15 +36,12 @@ async function model(name) {
 }
 
 async function fixture(part, count, rackName) {
-  const d = new Devices()
   const mount = count === 8 ? 'right' : 'left'
-  const slot = count === 96 ? 'C2+' : 'C2'
-  const set = (slot, part) => d.reconcile(change(d.assembly, { kind: 'set', slot, part }))
-  set(mount, part)
-  if (count === 96) set('C2', 'adapter')
-  set(slot, rackName)
-  const tool = d.at(mount),
-    rack = d.at(slot).labware
+  const tool = { id: 'tool', part }
+  const rack = { id: 'rack', instance: 'rack', part: rackName }
+  const layout = {
+    assembly: { [mount]: tool }, wares: new Map([[rack.id, rack]]), modules: new Map(),
+  }
   const root = new Group()
   root.position.set(1.04, 0.82, 0.73)
   const child = (parent, xyz) => {
@@ -62,7 +59,7 @@ async function fixture(part, count, rackName) {
     ]),
   )
   const mounted = child(anchors.get(mount)),
-    source = child(root, rack.worldMm())
+    source = child(root)
   mounted.name = part
   const metal = await model(part),
     ejector = await model('ejector' + count)
@@ -89,32 +86,20 @@ async function fixture(part, count, rackName) {
       [rack.id, source],
     ]),
   }
-  const preview = (attach) => {
-    const plan = planTip(d, tool.id, slot, 'A1', 'A1', attach)
-    const clip = tipMotion(machine, plan)
-    return { plan, clip }
+  const nozzles = toolGeometry(layout, mount)
+  const {group} = displayTips(rack, mount, nozzles, count === 1 ? 'H12' : 'A1')
+  const indexes = group.matches.map(({index}) => index)
+  const idle = {
+    pose: home, readers: new Map(), objects: new Map([[rack.id, {position: [0, 0, 0]}]]),
+    tips: {}, missing: new Map(), ejector: {},
   }
-  return { d, tool, rack, machine, metal, mounted, ejector, original, batches, preview }
+  const held = {
+    ...idle, tips: {[mount]: group}, ejector: {[mount]: nozzles.rise},
+    missing: updateVacancies(idle.missing, rack.id, indexes, true),
+  }
+  const view = createMotionView(machine, layout, { sample: time => time === 1 ? held : idle })
+  return { machine, metal, mounted, ejector, batches, indexes, view }
 }
-
-test('the rendered 1-channel shell overlaps the nozzle by 10.5 mm and lifts the ejector by 3.7 mm', async () => {
-  const { machine, mounted, metal, ejector, preview } = await fixture('single50', 1, 'filter-50ul')
-  const bottom = (obj) => new Box3().setFromObject(obj, true).min.y
-  const rest = bottom(ejector) - bottom(metal)
-  const { plan, clip } = preview(true)
-  clip.sample(plan.contactMs)
-  machine.root.updateMatrixWorld(true)
-  const tip = mounted.getObjectByName('mounted-tip.A1')
-  const lip = new Box3().setFromObject(tip, true).max.y
-  const tenth = (m) => Math.round(m * 10000) / 10
-  assert.deepEqual(
-    {
-      overlapMm: tenth(lip - bottom(metal)),
-      ejectorRiseMm: tenth(bottom(ejector) - bottom(metal) - rest),
-    },
-    { overlapMm: 10.5, ejectorRiseMm: 3.7 },
-  )
-})
 
 // All per-frame measurements below are in the current three-dimensional
 // scene. Three.js is Y-up in metres. Imported shells and filters share the
@@ -172,11 +157,7 @@ function closestMetal(scene) {
 }
 
 async function verifyArray(part, count, variant) {
-  const { machine, d, tool, rack, metal, ejector, mounted, batches, preview } = await fixture(
-    part,
-    count,
-    variant,
-  )
+  const { machine, metal, ejector, mounted, batches, indexes, view } = await fixture(part, count, variant)
   const rest = count === 96 ? 10.9 : 6.8
   const nozzles = closestMetal(metal)
   assert.equal(nozzles.length, count)
@@ -185,121 +166,53 @@ async function verifyArray(part, count, variant) {
   const floor = metal.localToWorld(nozzles[0].clone()).y
   near((plateBottom - floor) * 1000, rest, 0.01)
   const shell = batches.map((b) => Array.from(b.instanceMatrix.array))
-  const seats = Array.from({ length: 96 }, (_, i) => tipBounds(batches, i))
-  const shape = seats[0]
-  assert.equal(shape.passes.length, variant.startsWith('filter') ? 3 : 2)
-  const original = rack.wells().map((w) => w.tip)
-  let covered = 0
-  for (const attach of [true, false]) {
-    const { plan, clip } = preview(attach)
-    const at = (ms) => {
-      clip.sample(ms)
-      machine.root.updateMatrixWorld(true)
-      const group = mounted.getObjectByName(count === 1 ? 'mounted-tip.A1' : 'mounted-tips')
-      const visible = !!group?.parent && group.visible
-      const metalBottom = metal.localToWorld(nozzles[0].clone()).y
-      const black = new Box3().setFromObject(ejector, true).min.y
-      const rise = (black - metalBottom - plateBottom + floor) * 1000
-      const before = ms < plan.contactMs
-      assert.equal(visible, before ? !attach : attach)
-      if (visible) {
-        assert.equal(group.children.length, batches.length)
-        if (count > 1)
-          for (const mesh of group.children) {
-            assert.ok(mesh.isInstancedMesh)
-            assert.equal(mesh.count, count)
-          }
-      }
-      const corners = []
-      // The selected A1 rack pattern contains the first N seats in column-major
-      // order. Match each mesh to its closest metal profile, regardless of how
-      // the animation enumerates the contacts.
-      const sampleAll = ms === plan.duration || Math.abs(ms - plan.contactMs) < 0.01
-      const nodes = visible ? group.children : batches
-      const probes = sampleAll
-        ? Array.from({ length: count }, (_, i) => i)
-        : count === 1
-          ? [0]
-          : [0, count - 1]
-      const matches = new Set()
-      for (const k of probes) {
-        const tip = tipBounds(nodes, k)
-        assert.equal(tip.passes.length, shape.passes.length)
-        near((tip.length - shape.length) * 1000, 0)
-        // Filter and both shell surfaces must remain rigid relative to the lip.
-        for (const [i, box] of tip.passes.entries()) {
-          const expected = shape.passes[i]
-          near(box.min.clone().sub(tip.lip).distanceTo(expected.min.clone().sub(shape.lip)) * 1000, 0)
-          near(box.max.clone().sub(tip.lip).distanceTo(expected.max.clone().sub(shape.lip)) * 1000, 0)
-        }
-        corners.push(tip.lip)
-        if (visible) {
-          const p = metal.worldToLocal(tip.lip.clone())
-          const idx = nozzles.findIndex((n) => Math.hypot(n.x - p.x, n.z - p.z) < 0.0001)
-          assert.notEqual(idx, -1)
-          assert.ok(!matches.has(idx))
-          matches.add(idx)
-          near((p.y - nozzles[idx].y) * 1000, 10.5, 0.01)
-          near((tip.lip.y - black) * 1000, count === 96 ? -0.4 : 0, 0.01)
-          near((metalBottom - tip.lip.y + tip.length) * 1000, shape.length * 1000 - 10.5, 0.01)
-        } else near(tip.lip.distanceTo(seats[k].lip) * 1000, 0)
-      }
-      const overlap = (corners[0].y - metalBottom) * 1000
-      near(rise, Math.max(0, overlap - rest), 0.012)
-      if (rise > 0.05 && rise < 3.6) covered++
-      if (sampleAll) {
-        for (let i = 0; i < 96; i++)
-          for (const batch of batches) {
-            const m = new Matrix4()
-            batch.getMatrixAt(i, m)
-            assert.equal(!m.determinant(), visible && i < count)
-          }
-      }
-      return corners
-    }
-    // Authoritative state is unchanged while scrubbing or cancelling either direction.
-    at(plan.contactMs)
-    clip.reset()
+  const original = tipBounds(batches, 0)
+  assert.equal(original.passes.length, variant.startsWith('filter') ? 3 : 2)
+  assert.equal(indexes.length, count)
+  assert.equal(new Set(indexes).size, count)
+  if (count === 1) assert.equal(indexes[0], 95)
+  const vacant = new Set(indexes)
+  for (const time of [0, 1, 2, 1, 0, 1]) {
+    view.apply(time)
     machine.root.updateMatrixWorld(true)
-    near(
-      (new Box3().setFromObject(ejector, true).min.y - plateBottom) * 1000,
-      attach ? 0 : Math.max(0, 10.5 - rest),
-    )
-    assert.equal(original[0].parent, attach ? original[0].origin : tool)
-    const times = [plan.contactMs - 1e-5, plan.contactMs, plan.duration]
-    for (let t = 0; t < plan.duration; t += 1000 / 60) times.push(t)
-    let last
-    for (const t of times.sort((a, b) => a - b)) {
-      const points = at(t)
-      if (t === plan.contactMs - 1e-5) last = points
-      if (t === plan.contactMs) {
-        const sorted = (arr) =>
-          arr.slice().sort((a, b) => (Math.abs(a.x - b.x) < 1e-6 ? a.z - b.z : a.x - b.x))
-        const earlier = sorted(last)
-        for (const [i, p] of sorted(points).entries()) near(earlier[i].distanceTo(p) * 1000, 0)
-      }
-    }
-    clip.commit()
-    plan.commit()
-    syncTipVisuals(machine, d)
-    machine.root.updateMatrixWorld(true)
+    const group = mounted.getObjectByName('replay-tips')
+    const attached = time === 1
+    assert.equal(!!group, attached)
+    const height = new Box3().setFromObject(ejector, true).min.y
+    near((height - plateBottom) * 1000, attached && count !== 96 ? 3.7 : 0)
     for (let i = 0; i < 96; i++) {
-      const tip = original[i]
-      assert.equal(tip.parent, attach && i < count ? tool : tip.origin)
-      const location = machine.root.localToWorld(mm(tip.worldMm()))
-      if (attach && i < count) {
-        const p = metal.worldToLocal(location)
-        assert.ok(nozzles.some((n) => Math.hypot(n.x - p.x, n.z - p.z) < 0.0001))
-        near((p.y - nozzles[0].y) * 1000, 10.5, 0.01)
-      } else near(location.distanceTo(seats[i].lip) * 1000, 0)
+      for (const mesh of batches) {
+        const matrix = new Matrix4()
+        mesh.getMatrixAt(i, matrix)
+        assert.equal(!matrix.determinant(), attached && vacant.has(i))
+      }
     }
+    if (!attached) {
+      batches.forEach((b, i) => assert.deepEqual(Array.from(b.instanceMatrix.array), shell[i]))
+      continue
+    }
+    assert.equal(group.children.length, batches.length)
+    const remaining = new Set(nozzles)
+    for (let i = 0; i < count; i++) {
+      const {lip, length, passes} = tipBounds(group.children, i)
+      for (const [j, box] of passes.entries()) {
+        const expected = original.passes[j]
+        near(box.min.clone().sub(lip).distanceTo(expected.min.clone().sub(original.lip)) * 1000, 0)
+        near(box.max.clone().sub(lip).distanceTo(expected.max.clone().sub(original.lip)) * 1000, 0)
+      }
+      near((lip.y - height) * 1000, count === 96 ? -0.4 : 0, 0.01)
+      near((length - original.length) * 1000, 0)
+      const local = metal.worldToLocal(lip.clone())
+      const nozzle = [...remaining].find(p => Math.hypot(p.x - local.x, p.z - local.z) < 0.0001)
+      assert.ok(nozzle, 'GLB shell does not align with the model nozzle')
+      near((local.y - nozzle.y) * 1000, 10.5, 0.01)
+      remaining.delete(nozzle)
+    }
+    assert.equal(remaining.size, 0)
   }
-  assert.deepEqual(
-    batches.map((b) => Array.from(b.instanceMatrix.array)),
-    shell,
-  )
-  near((new Box3().setFromObject(ejector, true).min.y - plateBottom) * 1000, 0)
-  if (count !== 96) assert.ok(covered > 0, 'No intermediate frame of passive travel')
+  view.dispose()
+  assert.equal(mounted.getObjectByName('replay-tips'), undefined)
+  batches.forEach((b, i) => assert.deepEqual(Array.from(b.instanceMatrix.array), shell[i]))
 }
 for (const [part, count, sizes] of variants) {
   test(

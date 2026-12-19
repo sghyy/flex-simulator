@@ -23,16 +23,12 @@ with patch.object(sys, "path", [str(TOOLS), *sys.path]), patch.dict(sys.modules)
 
 
 VERSION = "10.1.0"
-SOURCE = "api/src/opentrons/protocol_api/device.py"
+SOURCE = "shared-data/python/opentrons_shared_data/pipette/types.py"
 ARTIFACTS = (
     "upstream.lock.json",
     "definitions/hardware.json",
     "assembly/fixtures.json",
     "kinematics/anchors.json",
-    "compatibility/api/index.json",
-    "compatibility/commands/index.json",
-    "compatibility/commands/constraints.json",
-    "compatibility/mappings/index.json",
 )
 
 
@@ -124,7 +120,7 @@ class SourceTest(Sandbox):
         with self.assertRaises(ValueError):
             fetch.verify(VERSION)
 
-    def test_untracked_python_source_cannot_enter_the_ast_index(self):
+    def test_untracked_python_source_cannot_enter_the_snapshot(self):
         self.pack(self.inputs)
         fetch.fetch(VERSION)
         put((self.root / SOURCE).with_name("unlisted.py"), b"class Surprise: pass")
@@ -195,7 +191,7 @@ class PromotionTest(Sandbox):
         self.assertEqual(writes, [])
         self.assertEqual(snapshot(self.data), before)
 
-    def test_missing_index_or_constraints_cannot_fall_back_to_live_files(self):
+    def test_missing_hardware_cannot_fall_back_to_live_files(self):
         before = snapshot(self.data)
         for name in ARTIFACTS:
             with self.subTest(file=name):
@@ -210,12 +206,11 @@ class PromotionTest(Sandbox):
                     put(path, raw)
                 self.assertEqual(snapshot(self.data), before)
 
-    def test_unexpected_compatibility_artifact_is_not_promoted(self):
-        before = snapshot(self.data)
-        put(self.out / "compatibility/api/stale.json", b"{}")
-        with self.assertRaises(ValueError):
-            cli.promote(self.out, cli.digest(self.out))
-        self.assertEqual(snapshot(self.data), before)
+    def test_unrelated_artifacts_are_not_promoted(self):
+        put(self.out / "other/extra.json", b"{}")
+        self.invoke("build", "--accept", cli.digest(self.out))
+        self.assertFalse((self.data / "other/extra.json").exists())
+        self.assertEqual((self.data / "schemas/private.json").read_bytes(), b"untouched")
 
     def test_validation_failure_before_or_after_write_preserves_old_and_absent_files(self):
         (self.data / ARTIFACTS[1]).unlink()

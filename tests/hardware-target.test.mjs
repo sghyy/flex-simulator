@@ -1,12 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Flex } from '../src/flex/api/flex.ts'
-import { hardwareTarget } from '../src/flex/api/hardwareTarget.ts'
+import { planHardware } from '../src/flex/runtime/runSetup.ts'
+import { hardwareTarget } from '../src/flex/runtime/hardwareTarget.ts'
 import { fixtures, hardware, options, tools } from '../src/flex/runtime/assembly.ts'
 import { definitionFor } from '../src/flex/runtime/devices.ts'
 
-test('官方硬件型号用于仿真核对和模拟替换，协议仍按原来的型号与独立地址绑定', async () => {
-  const flex = new Flex()
+test('官方型号生成的硬件配置保留复合安装位与 USB', () => {
   const target = hardwareTarget(
     {
       left: 'flex_1channel_50',
@@ -20,15 +19,10 @@ test('官方硬件型号用于仿真核对和模拟替换，协议仍按原来�
     positions: { left: 'single50', B1: 'cycler', C3: 'stackerMagnetic' },
     usbPorts: { C3: 6 },
   })
-  assert.equal((await flex.prepareRun(target)).ready, false)
-  assert.deepEqual(flex.assembly, {})
-  const { context } = await flex.prepareRun(target, 'simulate')
-  assert.equal(context.load_instrument('flex_1channel_50', 'left'), flex.pipettes.left)
-  assert.equal(context.load_module('thermocyclerModuleV2'), flex.deck.B1.module)
-  assert.equal(context.load_module('magneticBlockV1', 'C3'), flex.deck.C3.module)
-  assert.equal(context.load_module('flexStackerModuleV1', 'C4'), flex.deck.C4.module)
-  assert.equal(flex.assembly.C3.usbPort, 6)
-  assert.equal((await flex.prepareRun(target)).ready, true)
+  const plan = planHardware({}, target)
+  assert.equal(plan.ready, false)
+  assert.equal(plan.next.C3.usbPort, 6)
+  assert.equal(planHardware(plan.next, target).ready, true)
 })
 
 test('所有已绑定工具和固定件可以按官方型号或明确的装配键查找，真空附件不能猜测', () => {

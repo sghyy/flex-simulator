@@ -17,9 +17,9 @@ try{
   p.on('console',e=>{if(e.type()==='error'||/GL_INVALID/.test(e.text()))errors.push(e.text().slice(0,160))})
   await p.goto(server.resolvedUrls.local[0])
   await p.locator('#load').waitFor({state:'hidden',timeout:120000})
-  const idle=async()=>p.waitForFunction(()=>!flexDebug.menu.busy&&!flexDebug.menu.switching&&!flexDebug.view.transitioning&&!flexDebug.flex.engine.busy,undefined,{timeout:90000}).catch(async error=>{
+  const idle=async()=>p.waitForFunction(()=>!flexDebug.menu.busy&&!flexDebug.menu.switching&&!flexDebug.view.transitioning&&!flexDebug.device.busy,undefined,{timeout:90000}).catch(async error=>{
     console.error(errors,await p.evaluate(()=>[flexDebug.menu.switching,flexDebug.menu.busy,flexDebug.view.transitioning,
-      flexDebug.flex.engine.busy,flexDebug.machine.screen.pressKey,flexDebug.flex.engine.history.slice(-1)]))
+      flexDebug.device.busy,flexDebug.machine.screen.pressKey,flexDebug.device.revision]))
     throw error
   })
   await idle()
@@ -31,8 +31,8 @@ try{
     if(out) writeFileSync(resolve(out,name+'.png'),Buffer.from(data.split(',')[1],'base64'))
   }
   const before=await send(()=>{
-    const {flex,machine:{screen:s}}=flexDebug
-    window.snapshot=()=>JSON.stringify({assembly:flex.assembly,history:flex.engine.history.length})
+    const {device,machine:{screen:s}}=flexDebug
+    window.snapshot=()=>JSON.stringify({assembly:device.assembly,pose:device.pose})
     s.setLanguage('zh-CN')
     s.tap(720,60)
     s.scroll(930)
@@ -64,13 +64,11 @@ try{
     s.tap(953,56);s.tap(741,493)
   })
   await idle()
-  assert.equal(await send(()=>flexDebug.flex.engine.railLights),false)
+  assert.equal(await send(()=>flexDebug.device.railLights),false)
   await send(()=>{const s=flexDebug.machine.screen;s.tap(954,66);s.tap(758,495)})
   await idle()
-  assert.equal(await send(()=>flexDebug.flex.engine.railLights),true)
-  assert.deepEqual(await send(()=>flexDebug.flex.engine.history.slice(-2).map(x=>x.commandType)),['setRailLights','setRailLights'])
-  assert.deepEqual(await send(()=>JSON.parse(window.snapshot()).assembly),JSON.parse(before).assembly)
-  assert.equal(await send(()=>JSON.parse(window.snapshot()).history),JSON.parse(before).history+2)
+  assert.equal(await send(()=>flexDebug.device.railLights),true)
+  assert.deepEqual(await send(()=>window.snapshot()),before)
   assert.deepEqual(errors,[])
   console.log('3D preview and two light operations passed',colors,'sampled colors')
 }finally{

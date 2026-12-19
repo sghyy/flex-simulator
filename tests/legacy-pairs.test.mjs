@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { change, options, localMm } from '../src/flex/runtime/assembly.ts'
-import groups from './reference/legacy-pairs.json' with { type: 'json' }
+import groups from './fixtures/legacy-pairs.json' with { type: 'json' }
 
 // Frozen independently from SGHY-IVD/lab-twin-studio@8b5ae874f5c72e0be2207954cb5175b6154c7fa9
 // device-data/mount-rules/flex.labware.mount-rules.json

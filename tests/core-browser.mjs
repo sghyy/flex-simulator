@@ -36,7 +36,7 @@ try {
         !flexDebug.menu.switching &&
         !flexDebug.menu.busy &&
         !flexDebug.view.transitioning &&
-        !flexDebug.flex.engine.busy,
+        !flexDebug.device.busy,
       undefined,
       { timeout: 90000 },
     )
@@ -54,26 +54,20 @@ try {
     await idle()
     assert.equal(await read(() => flexDebug.menu.environment), name)
   }
-  const history = () => read(() => flexDebug.flex.engine.history)
   const tap = async (x, y) => {
     await screenTap(p, x, y)
     await idle()
   }
   const command = async (y, name) => {
-    const n = (await history()).length
     const before = await lcd()
     await tap(840, y)
-    const log = await history()
-    assert.equal(log.length, n + 1, name + ' must dispatch once')
-    assert.equal(log.at(-1).commandType, name)
-    assert.equal(log.at(-1).status, 'succeeded')
     assert.notEqual(await lcd(), before, name + ' must repaint the LCD')
   }
 
   // Inspect mounted model nodes independently of runtime state and joint projection.
   await read(() => {
     window.coreSample = () => {
-      const { machine, state, flex } = flexDebug
+      const { machine, state, device } = flexDebug
       const group = (slot) => machine.installed.get(state[slot].id)
       function trackErrors(root, asset, name) {
         const model = root.getObjectByName(asset)
@@ -99,10 +93,10 @@ try {
           .distanceTo(reader.getObjectByName(name).getWorldPosition(lid.position.clone()))
       return {
         root: machine.root.uuid,
-        devices: ['B1', 'B3', 'C3'].map((slot) => flex.deck[slot].module.id),
-        cycler: flex.deck.B1.module.lid_position,
-        reader: flex.deck.B3.module.is_lid_on(),
-        shaker: flex.deck.C3.module.state.labware_latch_status,
+        devices: ['B1', 'B3', 'C3'].map((slot) => device.devices.at(slot).id),
+        cycler: device.devices.at('B1').state.lid_position,
+        reader: device.devices.at('B3').state.is_lid_on,
+        shaker: device.devices.at('C3').state.labware_latch_status,
         lid: trackErrors(group('B1'), 'mod-cycler', 'R10_TC_Lid_Open'),
         latch: trackErrors(group('C3'), 'mod-shaker', 'R10_HS_Latch_Open'),
         cover: [distance('READER_LID_SEATED_ORIGIN_ANCHOR'), distance('LID_DOCK_ORIGIN_ANCHOR')],
@@ -144,74 +138,12 @@ try {
   await read(() => flexDebug.machine.screen.tap(512, 512))
   assert.equal(await lcd(), inactive)
   await shot('04-closed')
-  const capture = await read(async () => {
-    const api = flexDebug.flex.createProtocolContext()
-    await api.capture_image({filename:'inspection.png',resolution:[360,240]})
-    const data = api.captured_images['inspection.png']
-    const bitmap = await createImageBitmap(new Blob([data], {type:'image/png'}))
-    const temp = document.createElement('canvas')
-    temp.width = bitmap.width
-    temp.height = bitmap.height
-    const ctx = temp.getContext('2d')
-    ctx.drawImage(bitmap,0,0)
-    const palette = new Set(ctx.getImageData(0,0,temp.width,temp.height).data)
-    return [bitmap.width,bitmap.height,palette.size > 16]
-  })
-  assert.deepEqual(capture,[360,240,true])
-  const recorded = await read(async () => {
-    const {session} = await flexDebug.flex.prepareRun({positions:{},scope:'dependencies'})
-    await session.run(async()=>session.submit({
-      commandType:'captureImage',params:{fileName:'frame',resolution:[420,300]},
-    }))
-    const image=await createImageBitmap(new Blob([session.capturedImages.frame],{type:'image/png'}))
-    const dims=[image.width,image.height]
-    image.close()
-    return [session.status,dims,session.history[0].receipt.resolution]
-  })
-  assert.deepEqual(recorded,['completed',[420,300],[420,300]])
-
-  const pauseMidway = async () => {
-    await read(() => {
-      window.coreResult = flexDebug.flex.deck.B1.module.open_lid().catch((e) => e.name)
-    })
-    await p.waitForFunction(() => {
-      const { engine } = flexDebug.flex
-      if (engine.busy && Math.min(...window.coreSample().lid) > 0.01) engine.pause()
-      return engine.paused
-    })
-    const paused = await sample()
-    assert.equal(paused.cycler, 'in_between')
-    assert.equal(await read(() => flexDebug.flex.deck.B1.module.state.lid_position), 'closed')
-    await p.waitForTimeout(180)
-    assert.deepEqual(await sample(), paused)
-  }
-  await pauseMidway()
-  await shot('05-paused')
-  await read(() => flexDebug.flex.engine.cancel())
-  assert.equal(await read(() => window.coreResult), 'Cancelled')
-  await idle()
-  assert.equal((await history()).at(-1).status, 'cancelled')
-  assert.deepEqual(await sample(), stable)
-  await pauseMidway()
-  await read(() => flexDebug.flex.engine.resume())
-  assert.equal(await read(() => window.coreResult), 'open')
-  await idle()
-  matches(await sample(), 'open', true, 'open')
-  await shot('06-open')
-  await read(async () => {
-    const pending = flexDebug.flex.deck.B1.module.close_lid()
-    flexDebug.flex.engine.skip()
-    await pending
-  })
-  await idle()
-  assert.deepEqual(await sample(), stable)
-
   await read(() => {
-    window.oldModule = flexDebug.flex.deck.B1.module
+    window.oldModule = flexDebug.device.devices.at('B1')
     flexDebug.actions.preset('empty')
   })
   await idle()
-  assert.equal(await read(() => flexDebug.flex.modules.length), 0)
+  assert.equal(await read(() => flexDebug.device.devices.modules.length), 0)
   assert.equal(await read(() => window.oldModule.valid), false)
   await read(() => flexDebug.actions.history('undo'))
   await idle()
@@ -223,7 +155,7 @@ try {
   await mode('lab')
   matches(await sample(), 'open', false, 'unknown')
   assert.deepEqual(errors, [])
-  console.log(JSON.stringify({ initial, stable, restored, history: await history(), errors }, null, 2))
+  console.log(JSON.stringify({ initial, stable, restored, errors }, null, 2))
 } finally {
   await browser?.close()
   await server?.close()

@@ -35,51 +35,15 @@ assert.deepEqual(fixtures, previous.fixtures)
 assert.equal(Object.keys(byId).length, 21)
 assert.equal(Object.keys(legacy).length, 22)
 for (const [name, part] of Object.entries(parts)) assert.ok(definitions[part.id], name)
-const api = candidate('compatibility/api/index')
-const { commands, aliases, version } = candidate('compatibility/commands/index')
-const { methods } = candidate('compatibility/mappings/index')
-const { $defs } = candidate('compatibility/commands/constraints')
-for (const [name, info] of Object.entries(commands)) {
-  assert.ok(Object.hasOwn($defs, info.request), name)
-  const type = $defs[info.request].properties.commandType
-  for (const alias of type.enum ?? [type.const]) assert.equal(aliases[alias], name, alias)
-  for (const path of [info.source, info.execute, ...info.stateReferences]) {
-    assert.ok(Object.hasOwn(lock.inputs, path.split('#')[0]), path)
-  }
-  assert.ok(['indexed', 'internal', 'excluded'].includes(info.status), name)
+for (const path of [
+  'api/src/opentrons/cli/analyze.py', 'robot-server/robot_server/protocols/analysis_models.py',
+  'api/src/opentrons/protocol_engine/commands/command_unions.py', 'shared-data/command/schemas/18.json',
+  'api/src/opentrons/config/defaults_ot3.py', 'LICENSE', 'NOTICE',
+]) assert.ok(Object.hasOwn(lock.inputs, path), path)
+const spatial = read('src/flex/data/spatial.json')
+assert.equal(spatial.sourceCommit, lock.commit)
+for (const { model, version } of Object.values(spatial.definitions)) {
+  const path = 'shared-data/labware/definitions/2/' + model + '/' + version + '.json'
+  assert.ok(Object.hasOwn(lock.inputs, path), path)
 }
-function checkReferences(node) {
-  if (!node || typeof node !== 'object') return
-  if (node.$ref) {
-    assert.ok(node.$ref.startsWith('#/$defs/'), node.$ref)
-    assert.ok(Object.hasOwn($defs, node.$ref.slice(8)), node.$ref)
-  }
-  for (const child of Object.values(node)) checkReferences(child)
-}
-checkReferences($defs)
-assert.deepEqual([api.minFlex, api.max, version], ['2.15', '2.31', 18])
-assert.equal(Object.keys(commands).length, 112)
-assert.equal(Object.keys(aliases).length, 113)
-for (const name of Object.values(aliases)) assert.ok(Object.hasOwn(commands, name), name)
-const members = new Set()
-for (const [name, cl] of Object.entries(api.classes)) {
-  for (const [key, signature] of Object.entries(cl.members)) {
-    const member = name + '.' + key
-    members.add(member)
-    assert.ok(Object.hasOwn(lock.inputs, signature.source.split('#')[0]), signature.source)
-    assert.ok(['direct', 'query', 'review'].includes(methods[member]?.status), member)
-    for (const command of methods[member].commands) assert.ok(Object.hasOwn(aliases, command), command)
-  }
-}
-assert.deepEqual(new Set(Object.keys(methods)), members)
-for (const [member, command] of Object.entries({
-  'ThermocyclerContext.open_lid': 'thermocycler/openLid',
-  'AbsorbanceReaderContext.open_lid': 'absorbanceReader/openLid',
-  'HeaterShakerContext.open_labware_latch': 'heaterShaker/openLabwareLatch',
-}))
-  assert.ok(methods[member]?.commands.includes(command), member)
-console.log(
-  'Verified baseline, hardware, anchors, slots, API and commands',
-  Object.keys(definitions).length,
-  Object.keys(methods).length,
-)
+console.log('Verified hardware, anchors, slots and replay sources', Object.keys(definitions).length)

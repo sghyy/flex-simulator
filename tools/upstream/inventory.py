@@ -20,31 +20,25 @@ def emit(path, value):
 
 
 def layer(name):
-    if name.endswith(('LICENSE', 'NOTICE', 'pyproject.toml', 'uv.lock')):
+    """Lock only definition inputs and reference formats relevant to display."""
+    if name in ('LICENSE', 'NOTICE', 'shared-data/LICENSE'):
         return 'dependency'
+    if name in ('api/src/opentrons/cli/analyze.py',
+                'robot-server/robot_server/protocols/analysis_models.py',
+                'api/src/opentrons/protocol_engine/commands/command_unions.py'):
+        return 'analysis'
+    if name == 'shared-data/python/opentrons_shared_data/pipette/types.py':
+        return 'sharedPython'
     if name.startswith('shared-data/'):
         category = name.split('/')[1]
-        if category in ('liquid', 'liquid-class', 'labware'):
-            return 'deferred'
         if category in ('robot', 'deck', 'module', 'pipette', 'gripper', 'peripheral'):
             return 'hardware'
+        if category == 'labware':
+            return 'labware'
         if category in ('command', 'commandAnnotation', 'protocol', 'errors'):
             return 'contracts'
-        if name.startswith('shared-data/python/'):
-            return 'sharedPython'
-    if name.startswith('api/src/opentrons/'):
-        path = name[len('api/src/opentrons/'):]
-        for prefix, kind in [
-            ('protocol_api/core/', 'core'), ('protocol_api/', 'api'),
-            ('protocol_engine/commands/', 'commands'), ('protocol_engine/state/', 'state'),
-            ('protocol_engine/', 'execution'), ('protocols/', 'protocols'),
-            ('hardware_control/', 'mechanics'), ('config/', 'mechanics'),
-            ('simulate.py', 'reference'), ('execute.py', 'reference'), ('types.py', 'api')
-        ]:
-            if path.startswith(prefix):
-                return kind
-    if name.startswith('robot-server/robot_server/') and re.search('/(modules|instruments|deck_configuration|commands|maintenance_runs)/', name):
-        return 'server'
+    if name == 'api/src/opentrons/config/defaults_ot3.py':
+        return 'mechanics'
     if name.startswith(('app/src/pages/ODD/', 'app/src/organisms/', 'app/src/assets/localization/')) and re.search(
         'DeckConfiguration|InstrumentDetail|InstrumentsDashboard|RobotSettingsDashboard|ModuleCard|ModuleWizardFlows|PipetteWizardFlows|GripperWizardFlows|deck_configuration|instrument_wizard|pipette_wizard|gripper_wizard', name):
         return 'display'

@@ -13,7 +13,6 @@ from inventory import changes, emit, inventory
 
 HERE = Path(__file__).parent.resolve()
 DATA = REPO / 'data'
-index = runpy.run_path(str(HERE / 'extract/index.py'))
 
 
 def candidate(version):
@@ -27,7 +26,6 @@ def read(file):
 def extract(version):
     out = candidate(version)
     lock = inventory(version, out)
-    print('API', index['extract'](CACHE / version, out))
     if version == DEFAULT:
         runpy.run_path(str(HERE / 'transform/hardware.py'))['transform'](CACHE / version, out)
     return lock
@@ -46,9 +44,7 @@ def hardware_impact(before, after, delta):
                     if isinstance(old, dict) and isinstance(new, dict) else ['*'])
             if not keys:
                 continue
-            if '/liquid/' in name:
-                review = ['deferred']
-            elif '/deck/' in name:
+            if '/deck/' in name:
                 review = ['assembly', 'slots', 'motion']
             elif '/general/' in name:
                 review = ['hardwareRevision']
@@ -59,23 +55,13 @@ def hardware_impact(before, after, delta):
 
 
 def diff(before, after):
-    locks = [extract(v) for v in (before, after)]
-    result = index['diff'](candidate(before), candidate(after))
-    result.update(versions=[before, after], commits=[v['commit'] for v in locks],
+    locks = [inventory(v, candidate(v)) for v in (before, after)]
+    result = dict(versions=[before, after], commits=[v['commit'] for v in locks],
                   sources=changes(*locks))
     result['hardware'] = hardware_impact(before, after, result['sources'].get('hardware', {}))
-    result['review'] = {
-        'newApiNeedsImplementation': result['api']['members']['added'],
-        'newCommandsNeedImplementation': result['commands']['requests']['added'],
-        'unchangedSignaturesReview': result['api']['implementationOnly'],
-        'unchangedRequestsReview': result['commands']['implementationOnly'],
-        'behavior': ['api', 'core', 'commands', 'state', 'execution', 'mechanics'],
-        'geometry': ['hardware', 'sharedPython'], 'navigation': ['display', 'server'],
-        'pending': 'No new API or command is enabled by extraction.'}
     dest = CACHE / 'reports' / f'{before}-to-{after}.json'
     emit(dest, result)
-    print('API levels:', result['api']['max'], 'new objects:', result['api']['classes']['added'])
-    print('New commands:', result['commands']['requests']['added'])
+    print('Hardware definition changes:', len(result['hardware']))
     print('Review:', dest)
 
 
@@ -88,13 +74,7 @@ def validate(path):
 def files(path):
     base = ['upstream.lock.json', 'definitions/hardware.json', 'assembly/fixtures.json',
             'kinematics/anchors.json']
-    indexes = ['api/index.json', 'commands/constraints.json', 'commands/index.json',
-               'mappings/index.json']
-    generated = path / 'compatibility'
-    actual = {f.relative_to(generated).as_posix() for f in generated.rglob('*.json')}
-    if actual != set(indexes):
-        raise ValueError(f'Unexpected or missing indexes: {actual ^ set(indexes)}')
-    expected = [Path(name) for name in base] + [Path('compatibility', name) for name in indexes]
+    expected = [Path(name) for name in base]
     for rel in expected:
         file = path / rel
         if not file.is_file() or file.resolve() != path.resolve() / rel:

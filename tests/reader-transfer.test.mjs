@@ -244,48 +244,47 @@ test('D3 · 从维护位直接取盖，取消恢复原姿态，松爪后停留�
     },
   }
   machine.manual = { openness: 0 }
-  machine.screen = { refreshModules: noop, bindDisplay: noop, setModuleControls: noop }
+  machine.screen = { refreshRunSetup: noop, refreshModules: noop, bindDisplay: noop, setModuleControls: noop }
   const old = globalThis.matchMedia
   globalThis.matchMedia = () => ({ matches: false })
   t.after(() => {
     if (old === undefined) delete globalThis.matchMedia
     else globalThis.matchMedia = old
   })
-  const { flex, refresh } = connectRuntime(createDevice(menu.state), machine, menu, noop, noop, noop, noop)
-  refresh()
-  const { engine, robot } = flex
-  const reader = flex.deck.D3.module
+  const app = createDevice(menu.state)
+  const { scene, operator, refresh } = connectRuntime(app, machine, menu, noop, noop, noop, noop)
+  operator.begin()
+  operator.plan('front', false).commit()
+  operator.end()
+  const reader = scene.devices.at('D3')
+  const grip = scene.devices.at('extension')
+  scene.devices.commit(grip, { jawWidthMm: 92 })
   const width = () => world(front).distanceTo(world(back)) * 1000
-  const complete = async (action) => {
-    engine.skip()
-    await action
-  }
-  await complete(robot.maintenance('front'))
-  await complete(robot.open_gripper_jaw())
+  refresh()
   near(width(), 92)
   const moving = [lid, front, back, carriage, gantry]
   const initial = moving.map(world)
   for (const carrying of [false, true]) {
-    const pending = reader.close_lid()
+    const pending = app.toggle(reader.id)
     if (carrying) {
-      for (let n = 0; n < 1500 && world(lid).y <= initial[0].y + 0.01; n++) engine.tick(16)
+      for (let n = 0; n < 1500 && world(lid).y <= initial[0].y + 0.01; n++) scene.tick(16)
       assert.ok(world(lid).y > initial[0].y + 0.01)
-    } else engine.tick(100)
-    engine.cancel()
+    } else scene.tick(100)
+    scene.cancel()
     await assert.rejects(pending, { name: 'Cancelled' })
     moving.forEach((obj, i) => near(world(obj).distanceTo(initial[i]), 0))
-    assert.equal(reader.is_lid_on(), false)
-    near(flex.gripper.state.jawWidthMm, width())
+    assert.equal(reader.state.is_lid_on, false)
+    near(grip.state.jawWidthMm, width())
   }
-  const from = robot.position
-  const closing = reader.close_lid()
-  assert.equal(engine.progress.phase, 'preclose')
-  near(engine.progress.pose.x, from.x)
-  near(engine.progress.pose.y, from.y)
+  const from = scene.pose
+  const closing = app.toggle(reader.id)
+  scene.tick(1)
+  near(scene.pose.x, from.x)
+  near(scene.pose.y, from.y)
   let pos = world(lid)
   let aperture = width()
-  for (let n = 0; n < 1500 && engine.busy; n++) {
-    engine.tick(16)
+  for (let n = 0; n < 1500 && scene.busy; n++) {
+    scene.tick(16)
     const next = world(lid)
     const nextWidth = width()
     // 400 mm/s XY at 2x visual speed. Jaw dwell uses a 180 ms smoothstep.
@@ -294,19 +293,15 @@ test('D3 · 从维护位直接取盖，取消恢复原姿态，松爪后停留�
     pos = next
     aperture = nextWidth
   }
-  assert.equal(engine.busy, false)
+  assert.equal(scene.busy, false)
   await closing
-  assert.equal(reader.is_lid_on(), true)
+  assert.equal(reader.state.is_lid_on, true)
   near(width(), 60)
   const end = planReaderTransfer('D3', false, 92, false).end
-  near(robot.position.x, end.x)
-  near(robot.position.y, end.y)
+  near(scene.pose.x, end.x)
+  near(scene.pose.y, end.y)
   near(carriage.position.x, (hw.mounts.carriage[0] + end.x) / 1000)
   near(gantry.position.z, -(hw.mounts.gantry[1] + end.y) / 1000)
-  await complete(robot.open_gripper_jaw())
-  await complete(reader.close_lid())
-  near(width(), 92)
-  near(width(), flex.gripper.state.jawWidthMm)
-  near(robot.position.x, end.x)
-  near(robot.position.y, end.y)
+  near(width(), grip.state.jawWidthMm)
+  assert.equal(scene.busy, false)
 })

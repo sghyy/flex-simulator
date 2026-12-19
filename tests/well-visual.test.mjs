@@ -3,11 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { Box3, Ray, Triangle, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { Devices } from '../src/flex/runtime/devices.ts'
 import { wares } from '../src/flex/runtime/assembly.ts'
-import { stageLayout } from '../src/flex/runtime/protocolCatalog.ts'
-import { surfacePreview } from '../src/flex/motion/preview.ts'
-import { ejectorRiseMm } from '../src/flex/data/tipFit.ts'
 import spatial from '../src/flex/data/spatial.json' with { type: 'json' }
 import art from '../data/visual/well-openings.json' with { type: 'json' }
 
@@ -97,67 +93,4 @@ test('all 204 artwork markers have an open rim, solid bottom and unobstructed ti
     }
   }
   assert.equal(verified, 204)
-})
-
-// Prove a blocked view using triangle-edge intersections on the *empty*
-// neighbouring rack, independent of the runtime clearance bands.
-function pierces(tool, translation, rack) {
-  const edge = new Ray()
-  const point = new Vector3()
-  const bounds = tool.box.clone().translate(translation)
-  const rackFaces = rack.faces.filter((f) => bounds.intersectsTriangle(f))
-  for (const f of tool.faces) {
-    const moved = f.clone()
-    for (const v of [moved.a, moved.b, moved.c]) v.add(translation)
-    if (!rack.box.intersectsTriangle(moved)) continue
-    for (const [a, b] of [
-      [moved.a, moved.b],
-      [moved.b, moved.c],
-      [moved.c, moved.a],
-    ]) {
-      edge.origin.copy(a)
-      edge.direction.subVectors(b, a).normalize()
-      if (
-        rackFaces.some(
-          (t) =>
-            edge.intersectTriangle(t.a, t.b, t.c, false, point) &&
-            point.distanceToSquared(a) < a.distanceToSquared(b),
-        )
-      )
-        return true
-    }
-  }
-  return false
-}
-
-test('static shell and neighbour GLBs independently verify an obstructed surface', async () => {
-  const [body, ejector, rack] = await Promise.all(['eight1000', 'ejector8', 'rack'].map(model))
-  const devices = new Devices()
-  const layout = { left: 'eight1000', B2: art.trough, B3: art.shell }
-  devices.reconcile(stageLayout(layout, {}))
-  const tool = devices.at('left')
-  const ware = devices.at('B2').labware
-  const tip = devices.at('B3').labware.wells_by_name().H1.tip
-  devices.spatial.attachTip(tip, tool, 'A1')
-  const preview = () => surfacePreview(devices, tool, ware, 'A1', 'A1', devices.pose)
-
-  // Probe two static poses without scheduling a motion or replaying a run.
-  const open = preview()
-  assert.equal(open.contact, 'mesh-mouth')
-  const local = xyz(tip.worldMm(open.target)).sub(xyz(ware.worldMm()))
-  const rim = displays.get(art.trough).box.max.y
-  assert.ok(Math.abs(local.y + inset.max.y - rim) < 1e-8)
-  assert.ok(local.y + shell.box.min.y < rim)
-  const marker = xyz(ware.wells_by_name().A1.localMm)
-  assert.ok(Math.abs(local.x - marker.x) < 1e-8 && Math.abs(local.z - marker.z) < 1e-8)
-
-  devices.reconcile(stageLayout({ ...layout, C2: art.shell }, devices.assembly))
-  const blocked = preview()
-  assert.equal(blocked.contact, 'hover:obstructed')
-  const offset = xyz(devices.spatial.worldMm(tool, open.target)).sub(xyz(devices.at('C2').labware.worldMm()))
-  assert.ok(pierces(body, offset, rack))
-  offset.y += ejectorRiseMm(tool) * 0.001
-  assert.ok(pierces(ejector, offset, rack))
-  const clear = xyz(tip.worldMm(blocked.target)).sub(xyz(ware.worldMm()))
-  assert.ok(clear.y + shell.box.min.y > rim)
 })

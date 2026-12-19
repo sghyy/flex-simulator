@@ -10,7 +10,6 @@ import { buildModule } from '../src/flex/visual/modules.ts'
 import hardware from '../src/flex/data/hardware.ts'
 
 const noop = () => {}
-const offset = { x: -67, y: -43, left: -12, right: -22, extension: 0 }
 const origin = { x: 0, y: 0, left: 0, right: 0, extension: 0 }
 function scene(t, app) {
   const match = globalThis.matchMedia
@@ -34,7 +33,7 @@ function scene(t, app) {
     screen: { refreshRunSetup: noop, refreshModules: noop, bindDisplay: noop, setModuleControls: noop },
     syncLamps(on, _run, state) { lamps.strip = state; lamps.cabin = on },
   }
-  const menu = { state: app.flex.assembly, open: false }
+  const menu = { state: app.scene.assembly, open: false }
   const runtime = connectRuntime(app, machine, menu, noop, noop, noop, noop, on => { lamps.rails = on })
   const check = pose => {
     const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + ' != ' + b)
@@ -46,91 +45,56 @@ function scene(t, app) {
   return { runtime, machine, menu, lamps, check, x, left }
 }
 
-test('late display attachment restores committed axes, front window and lamps without replaying commands', async t => {
+function prime(app) {
+  app.operator.begin()
+  const move = app.operator.plan('front', false)
+  move.commit()
+  app.operator.end()
+  return move.path.end
+}
+
+test('late display attachment restores committed axes, window and lamps', async t => {
   const app = createDevice({})
-  const { engine } = app.flex
-  engine.observe(1, offset)
-  await engine.submit({ commandType: 'setRailLights', params: { on: false } })
-  await engine.submit({ commandType: 'setStatusBar', params: { animation: 'updating' } })
-  const before = engine.snapshot()
+  const offset = prime(app)
+  app.operator.door(true, done => done())
+  await app.scene.setLights(false)
+  const before = app.scene.motion
   const { runtime, machine, menu, lamps, check } = scene(t, app)
   runtime.refresh()
   check(offset)
   assert.equal(machine.manual.openness, 1)
   assert.equal(menu.open, true)
-  assert.deepEqual(lamps, { strip: 'updating', cabin: false, rails: false })
-  assert.deepEqual(engine.snapshot(), before)
-  assert.equal(engine.history.length, 2)
+  assert.deepEqual(lamps, { strip: undefined, cabin: false, rails: false })
+  assert.deepEqual(app.scene.motion, before)
 })
 
-test('skipped and idle home can repair stale meshes with no invented axis travel', async t => {
+test('active axes survive refresh, cancel restores the pose and idle home repairs a stale mesh', async t => {
   const app = createDevice({})
-  const { engine } = app.flex
-  const { runtime, check, x, left } = scene(t, app)
+  const offset = prime(app)
+  const { runtime, check, x } = scene(t, app)
   runtime.refresh()
-  engine.observe(0, offset)
-  await engine.submit({ commandType: 'home', params: { skipIfMountPositionOk: 'left' } })
-  assert.equal(engine.history.at(-1).motion, undefined)
-  assert.equal(engine.now, 0)
   check(offset)
-  const move = engine.submit({ commandType: 'home', params: {} })
-  engine.tick(90)
-  check(engine.devices.pose)
-  engine.pause()
+  const move = app.scene.home()
+  app.scene.tick(90)
+  const midway = x.position.x
   runtime.refresh()
-  check(engine.devices.pose)
-  for (const step of [120, 180, 260, 110]) {
-    engine.step(step)
-    assert.equal(engine.paused, true)
-    check(engine.devices.pose)
-    assert.deepEqual(engine.pose, offset)
-  }
-  engine.cancel()
-  await assert.rejects(move, { name: 'Cancelled' })
+  assert.equal(x.position.x, midway)
+  assert.deepEqual(app.scene.pose, offset)
+  app.scene.cancel()
+  await assert.rejects(move, {name:'Cancelled'})
   check(offset)
-  const finish = app.flex.robot.home()
-  engine.skip()
+  const finish = app.scene.home()
+  app.scene.tick(Infinity)
   await finish
   check(origin)
-  x.position.x = 0
-  left.position.y = -0.05
-  const now = engine.now
-  await engine.submit({ commandType: 'home', params: {} })
+  x.position.x = 1
+  runtime.refresh()
   check(origin)
-  assert.equal(engine.now, now)
-  assert.equal(engine.displayError, undefined)
 })
 
-test('paused front window projection survives refresh, rolls back on cancel and settles on skip', async t => {
-  const app = createDevice({})
-  const { engine, robot } = app.flex
-  const { runtime, machine, menu } = scene(t, app)
-  runtime.refresh()
-  const open = robot.open_door()
-  engine.tick(530)
-  engine.pause()
-  const midway = machine.manual.openness
-  assert.ok(midway > 0 && midway < 1)
-  runtime.refresh()
-  assert.equal(machine.manual.openness, midway)
-  assert.equal(engine.motion.door, 0)
-  engine.step(80)
-  assert.ok(machine.manual.openness > midway)
-  engine.cancel()
-  await assert.rejects(open, { name: 'Cancelled' })
-  assert.equal(machine.manual.openness, 0)
-  assert.equal(menu.open, false)
-  const next = engine.submit({ commandType: 'simulator/openDoor', params: {} })
-  engine.skip()
-  await next
-  assert.equal(machine.manual.openness, 1)
-  assert.equal(menu.open, true)
-  assert.equal(engine.motion.door, 1)
-})
-
-test('refresh leaves a paused GLB lid at its sampled phase, cancellation restores the committed end', async t => {
+test('refresh leaves an active GLB lid at its sampled phase, cancellation restores the committed end', async t => {
   const app = createDevice({ B1: { id: 'cycler', part: 'cycler' } })
-  const { engine } = app.flex
+  const controller = app.scene
   const { runtime, machine } = scene(t, app)
   const loader = new GLTFLoader().register(() => ({ name: 'NO_IMAGES', loadTexture: () => Promise.resolve(null) }))
   const asset = await readFile(new URL('../public/models/local/mod-cycler.glb', import.meta.url))
@@ -145,17 +109,16 @@ test('refresh leaves a paused GLB lid at its sampled phase, cancellation restore
   const point = () => face.getWorldPosition(new Vector3())
   const open = point()
   const moving = app.toggle('cycler')
-  engine.tick(950)
-  engine.pause()
+  controller.tick(950)
   const midway = point()
   assert.ok(midway.distanceTo(open) > 0.001)
   runtime.refresh()
   assert.ok(midway.distanceTo(point()) < 1e-8)
-  engine.cancel()
+  controller.cancel()
   await assert.rejects(moving, { name: 'Cancelled' })
   assert.ok(open.distanceTo(point()) < 1e-8)
   const finish = app.toggle('cycler')
-  engine.skip()
+  controller.tick(Infinity)
   await finish
   const closed = point()
   assert.ok(closed.distanceTo(open) > 0.001)
