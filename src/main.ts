@@ -468,7 +468,8 @@ async function start() {
   menu.playback = filePlayback({
     menu, machine, bench, canvas,
     general: () => preferences.getSettings().general,
-    available: () => ready && !device.scene.blocked &&
+    available: () => ready && !device.scene.blocked && !menu.installation &&
+      !menu.selected && !menu.tray && !menu.settingsPage && !menu.captured && !menu.wizard && !menu.switching &&
       !machine.manual.busy && !work?.busy && !work?.carrying && !work?.inspecting,
     prepare() {
       playbackOwner=device.scene.acquire('playback')
