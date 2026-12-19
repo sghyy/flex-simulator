@@ -639,6 +639,13 @@ async function start() {
   if(import.meta.env.DEV) void import('./dev/motionInspector.ts').then(({motionInspector})=>{
     motionInspector((window as any).flexDebug)
   })
+  if(import.meta.env.DEV){
+    if(new URLSearchParams(location.search).get('replayDemo')==='1'){
+      const {replayDemo}=await import('./dev/replayDemo.ts')
+      const port=menu.playback.presentation
+      Object.assign((window as any).flexDebug,{replayDemo:replayDemo(port,scene,view,()=>menu.environment==='show',invalidate)})
+    }
+  }
   requestAnimationFrame(() => {
     loading.classList.add('done')
     setTimeout(() => {

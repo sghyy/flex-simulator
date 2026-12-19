@@ -1,8 +1,9 @@
+import { replayPresentation,type FrameReason } from './observers.ts'
 import { replayQuery, type ReplayQuery } from './query.ts'
 import { t } from '../../i18n.ts'
 import { makeRecording, type Recording } from './timeline.ts'
 import { fileControls, readJSON, saveReport } from './fileControls.ts'
-import { replayStage, type StageHost } from './stage.ts'
+import { replayStage, type StageHost, type Projection } from './stage.ts'
 import { PlaybackClock } from './clock.ts'
 import { replayReport, type ReplayReport } from './report.ts'
 import { timelineBrowser, type Lane, type Marker } from '../timeline/navigation.ts'
@@ -24,9 +25,7 @@ type Preview = {
   query:ReplayQuery
   clock: PlaybackClock
   browser: ReturnType<typeof timelineBrowser>
-  apply(ms: number): void
-  dispose(): void
-}
+} & Projection
 
 export function filePlayback(host: Host) {
   const { menu, machine, canvas } = host
@@ -38,6 +37,7 @@ export function filePlayback(host: Host) {
   let oldZones = false
   let tooltip:number|undefined
   const stage=replayStage(host,release)
+  const presentation=replayPresentation(()=>preview,host.redraw)
   const inputs=fileControls(canvas,{
     open,notify:message=>host.notify(message),
     hidden(){if(preview?.clock.playing)toggle()},
@@ -58,6 +58,7 @@ export function filePlayback(host: Host) {
     reporting=false
     inputs.blur()
     tooltip = undefined
+    presentation.publish('exit')
     preview?.dispose()
     machine.screen.showReplay()
     preview = undefined
@@ -109,6 +110,7 @@ export function filePlayback(host: Host) {
       readout(preview)
       host.redraw()
       inputs.ready(movie.title)
+      presentation.publish('mount')
     } catch (e) {
       try {
         await restore()
@@ -133,7 +135,7 @@ export function filePlayback(host: Host) {
     })
   }
 
-  function paint() {
+  function paint(reason:FrameReason='refresh',fromMs?:number) {
     if (!preview || loading) return
     const {clock} = preview
     try {
@@ -143,6 +145,7 @@ export function filePlayback(host: Host) {
       error = '#' + (clock.index + 1) + ' · ' + explain(e)
     }
     readout(preview)
+    presentation.publish(error?'error':reason,fromMs)
     host.redraw()
   }
 
@@ -150,8 +153,9 @@ export function filePlayback(host: Host) {
     const clock = preview?.clock
     if (!clock?.playing || loading) return
     const i = clock.index
+    const fromMs=clock.time
     clock.tick(now)
-    paint()
+    paint('tick',fromMs)
     if (!clock.playing || i !== clock.index || now >= repaintAt) {
       host.repaint()
       repaintAt = now + 65
@@ -160,8 +164,8 @@ export function filePlayback(host: Host) {
   function toggle() {
     const clock = preview?.clock
     if (!clock || loading || error) return
-    if (clock.playing) clock.pause()
-    else { clock.play(); paint() }
+    if (clock.playing) {clock.pause();presentation.publish('pause')}
+    else { clock.play(); paint('play') }
     host.repaint()
   }
   function seek(fraction: number, showTime = false) {
@@ -169,13 +173,13 @@ export function filePlayback(host: Host) {
     const {clock} = preview
     clock.seek(fraction * clock.duration)
     tooltip=showTime?clock.time:undefined
-    paint()
+    paint('seek')
     host.repaint()
   }
   function step(d: -1|1) {
     if (!preview || loading || error) return
     preview.clock.step(d)
-    paint()
+    paint('seek')
     host.repaint()
   }
   function browse(lane?: Lane, group?: Marker) {
@@ -240,7 +244,7 @@ export function filePlayback(host: Host) {
     tooltip=undefined
     inputs.blur()
     if (dismiss) browser.close()
-    paint()
+    paint('seek')
     host.repaint()
   }
   function adjacent(lane:Lane,d:-1|1) {
@@ -259,12 +263,14 @@ export function filePlayback(host: Host) {
     if (!preview || loading) return
     const rates = [0.25,0.5,1,2,4,8]
     preview.clock.setSpeed(rates[(rates.indexOf(preview.clock.speed)+1)%rates.length])
+    presentation.publish('rate')
     host.repaint()
   }
   return {
     get active() { return !!preview || loading || stage.occupied },
     get loading() { return loading },
     get error() { return error },
+    presentation:presentation.port,
     get query(){return preview?.query},
     get current() { return preview },
     get report() {return reporting?preview?.report:undefined},
