@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, Matrix4 } from 'three'
+import { Group, InstancedMesh, Matrix4, MeshBasicMaterial } from 'three'
 import anchors from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import registration from '../../../data/visual/registration.json' with { type: 'json' }
 import hw from '../data/hardware.ts'
@@ -32,21 +32,30 @@ function rackProjection(source:Group) {
     }
     previous=empty
   }
-  function mount(tips:TipGroup) {
+  function mount(tips:TipGroup,red:MeshBasicMaterial,yellow:MeshBasicMaterial) {
     const node=new Group()
     node.name='replay-tips'
-    for(const {mesh,matrices} of batches) {
-      const copy=new InstancedMesh(mesh.geometry,mesh.material,tips.matches.length)
-      copy.layers.mask=mesh.layers.mask
-      copy.receiveShadow=mesh.receiveShadow
-      copy.castShadow=mesh.castShadow
-      tips.matches.forEach(({index,mouth},i)=>{
-        const [x,y,z]=hw.seatsMm[index]
-        const translation=new Matrix4().makeTranslation((mouth[0]-x)/1000,(mouth[2]-z)/1000,(y-mouth[1])/1000)
-        copy.setMatrixAt(i,translation.multiply(matrices[index]))
-      })
-      copy.computeBoundingSphere()
-      node.add(copy)
+    for(const appearance of ['normal','ghost','extra','conflict'] as const) {
+      const items=tips.matches.filter(m=>m.appearance===appearance)
+      if(!items.length)continue
+      for(const {mesh,matrices} of batches) {
+        const material=appearance==='normal'?mesh.material:appearance==='extra'?yellow:red
+        const copy=new InstancedMesh(mesh.geometry,material,items.length)
+        copy.name='replay-tip-'+appearance
+        copy.layers.mask=mesh.layers.mask
+        copy.receiveShadow=mesh.receiveShadow
+        copy.castShadow=mesh.castShadow && appearance!=='ghost' && appearance!=='conflict'
+        items.forEach(({index,mouth},i)=>{
+          // An out-of-rack preview reuses a template transform only. It
+          // never borrows a live tip or writes into that template's seat.
+          const template=index<0 ? 0 : index
+          const [x,y,z]=hw.seatsMm[template]
+          const translation=new Matrix4().makeTranslation((mouth[0]-x)/1000,(mouth[2]-z)/1000,(y-mouth[1])/1000)
+          copy.setMatrixAt(i,translation.multiply(matrices[template]))
+        })
+        copy.computeBoundingSphere()
+        node.add(copy)
+      }
     }
     return node
   }
@@ -54,6 +63,8 @@ function rackProjection(source:Group) {
 }
 
 function tipProjection(machine:PlaybackMachine,layout:ReplayLayout) {
+  const red=new MeshBasicMaterial({color:0xff3944,transparent:true,opacity:0.56,depthWrite:false,toneMapped:false})
+  const yellow=new MeshBasicMaterial({color:0xffb51b,toneMapped:false})
   const racks=new Map<string,ReturnType<typeof rackProjection>>()
   for(const [id,ware] of layout.wares) {
     const node=machine.installed.get(ware.instance)
@@ -72,7 +83,7 @@ function tipProjection(machine:PlaybackMachine,layout:ReplayLayout) {
         shown?.removeFromParent()
         for(const child of shown?.children??[])if(child instanceof InstancedMesh)child.dispose()
         held=next
-        shown=next?racks.get(next.rack)?.mount(next):undefined
+        shown=next?racks.get(next.rack)?.mount(next,red,yellow):undefined
         if(shown&&owner)owner.add(shown)
       }
       if(shown && next)shown.position.y=-next.fall/1000
@@ -87,6 +98,7 @@ function tipProjection(machine:PlaybackMachine,layout:ReplayLayout) {
         for(const [id,rack] of racks)rack.update(old?.get(id))
       }
       for(const {side,update} of active)update(frame?.tips[side],frame?.ejector[side])
+      if(!frame){red.dispose();yellow.dispose()}
     },
   }
 }

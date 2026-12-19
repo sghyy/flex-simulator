@@ -8,8 +8,8 @@ import { InstanceTree } from '../runtime/instances.ts'
 import model from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import { t } from '../../i18n.ts'
 import { addressOrigin, placementFor, type Placement, type ReplayLayout } from '../playback/layout.ts'
-import { displayTips, stageOrigin, toolGeometry, type Side, type TipGroup } from './tips.ts'
-import { addRacks, rackWell, setRackState, type Inventory, type RackState } from './tipInventory.ts'
+import { displayTips, returnTips, stageOrigin, toolGeometry, type Side, type TipGroup } from './tips.ts'
+import { addRacks, setRackState, type Inventory, type RackState } from './tipInventory.ts'
 export type Target = { speed?:number; labwareId?:string; wellName?:string; forceDirect?:boolean; minimumZHeight?:number }
 type RecordedLocation = { x:number; y:number; z:number }
 type Pick = Target & {labwareId:string;wellName:string;pipetteId:string}
@@ -25,6 +25,8 @@ export type ScenePose = Inventory & {
   objects: ReadonlyMap<string,Place>
   readers: ReadonlyMap<string,Point>
   tips: Partial<Record<Side,TipGroup>>
+  /** The recorded tool reference is independent of the scene inventory. */
+  tipReference: Partial<Record<Side,number>>
   ejector: Record<Side,number>
 }
 type Part = {start: number; origin:number; offset:number; action:MotionClip<ScenePose>}
@@ -56,7 +58,7 @@ export function createActions(layout: ReplayLayout) {
     [...ids].filter(id => layout.wares.get(id)?.definition.parameters?.isTiprack)
   const first:ScenePose = {
     pose:home, jawWidthMm:closed, objects:new Map(layout.initial), readers,
-    tips:{},ejector:{left:0,right:0},
+    tips:{},tipReference:{},ejector:{left:0,right:0},
     ...addRacks({inventory:new Map(),missing:new Map()},rackIds(layout.initial.keys())),
   }
   const keys:Part[]=[]
@@ -77,12 +79,14 @@ export function createActions(layout: ReplayLayout) {
     push(phases?{...action,...phases}:action)
   }
   function set(change:Partial<ScenePose>,event?:Caption) {append(0,()=>change,event,event)}
-  function move(pose:Partial<RigPose>, speed?:number) {
+  function move(pose:Partial<RigPose>, speed?:number, preview?:ScenePose['tips']) {
     const target={...frame.pose,...pose}
     if(linked)target.right=target.left
     if(!Object.values(target).every(Number.isFinite))throw Error(t('缺少移动位置','Missing movement coordinates'))
     const path=leg(frame.pose,target,linked,speed)
-    if(path)append(path.duration,(_,ms)=>({pose:path.at(ms)}),axisLabel(frame.pose,target))
+    if(path)append(path.duration,(base,ms)=>({
+      pose:path.at(ms),tips:preview && path.duration-ms<=180 ? preview : base.tips,
+    }),axisLabel(frame.pose,target))
   }
   function park(name:'home'|'retract'|'front'|'front96', selection?:string[]) {
     const selected=selection?.filter(visibleAxis)
@@ -144,9 +148,9 @@ export function createActions(layout: ReplayLayout) {
   }
   function reference(side:Tool):Point {
     if (side==='extension') return jawCenterMm(home)
-    return minus(nozzles[side].primary,[0,0,frame.tips[side]?.length??0])
+    return minus(nozzles[side].primary,[0,0,frame.tipReference[side]??0])
   }
-  function target(c:Target,side:Tool,point:Point,direct=false) {
+  function target(c:Target,side:Tool,point:Point,direct=false,preview?:ScenePose['tips']) {
     select(side)
     const {labwareId,wellName,forceDirect,minimumZHeight}=c
     const marker=reference(side)
@@ -154,7 +158,7 @@ export function createActions(layout: ReplayLayout) {
     const same=!!labwareId && !!wellName && current?.side===side && current.ware===labwareId
     const speed=speedOf(c)
     if (direct || forceDirect || (same && current?.well===wellName)) {
-      move({x,y,[side]:z},speed)
+      move({x,y,[side]:z},speed,preview)
     } else {
       // Display reconstruction from Opentrons 10.1.0 _move_types and waypoints.
       // Never synthesize a full home between two targets.
@@ -162,7 +166,7 @@ export function createActions(layout: ReplayLayout) {
       const via=Math.min(0,Math.max(frame.pose[side],z,minZ+(same?5:10)-marker[2]))
       move({[side]:via},speed)
       move({x,y},speed)
-      move({[side]:z},speed)
+      move({[side]:z},speed,preview)
     }
     current={side,ware:labwareId,well:wellName}
   }
@@ -264,7 +268,7 @@ export function createActions(layout: ReplayLayout) {
     const side=sideOf(p)
     const n=nozzles[side]
     const rack=wareOf(p.labwareId)
-    const {group,seat}=displayTips(rack,side,n,p.wellName!)
+    const {group,seat,stock,differences}=displayTips(rack,side,n,p.wellName!,frame)
     const center=plus(frame.objects.get(rack.id)!.position,seat)
     target(p,side,center)
     const seatPose={...frame.pose}
@@ -276,7 +280,8 @@ export function createActions(layout: ReplayLayout) {
       return {pose,ejector:{...base.ejector,[side]:Math.max(0,n.rise+fitted[side]-pose[side])}}
     },caption('fit','压入','Seat'))
     append(timing.seatHold,()=>({}),caption('hold','短暂停留','Hold'))
-    set({tips:{...frame.tips,[side]:group},...setRackState(frame,rack.id,group.matches.map(m=>rackWell(m.index)),'empty',origin)},caption('attach','枪头转挂','Tips attached'))
+    set({...stock,tips:{...frame.tips,[side]:group},tipReference:{...frame.tipReference,[side]:group.length}},
+      {...caption('attach','枪头转挂','Tips attached'),differences})
     move({[side]:0})
     current=undefined
   }
@@ -284,15 +289,18 @@ export function createActions(layout: ReplayLayout) {
   function drop(p:Target & {pipetteId:string},inPlace:boolean,point?:RecordedLocation) {
     const side=sideOf(p)
     const n=nozzles[side],group=frame.tips[side]
-    const rack=p.labwareId&&layout.wares.get(p.labwareId)
+    const rack=p.labwareId&&wareOf(p.labwareId)
     if(!group)throw Error(t('缺少已挂载的吸头','Missing mounted tip geometry'))
+    const tipless={...frame.tips},referenceAfter={...frame.tipReference}
+    delete tipless[side]
+    delete referenceAfter[side]
     if(rack && rack.definition.parameters?.isTiprack) {
-      const {group:returned,seat}=displayTips(rack,side,n,p.wellName!)
+      const {stock,differences,seat,preview}=returnTips(frame,rack,side,n,p.wellName!,group)
       const center=plus(frame.objects.get(rack.id)!.position,seat)
-      target(p,side,minus(center,[0,0,group.length+n.overlap]))
-      const tipless={...frame.tips}
-      delete tipless[side]
-      set({tips:tipless,...setRackState(frame,rack.id,returned.matches.map(m=>rackWell(m.index)),'used',origin)},caption('release','枪头归位','Tips returned'))
+      target(p,side,minus(center,[0,0,group.length+n.overlap]),false,
+        differences.length ? {...frame.tips,[side]:{...group,matches:preview}} : undefined)
+      set({...stock,tips:tipless,tipReference:referenceAfter},
+        {...caption('release','枪头归位','Tips returned'),differences})
       const path=leg(frame.pose,{...frame.pose,[side]:frame.pose[side]+n.overlap,
         ...(linked?{right:frame.pose[side]+n.overlap}:{})},linked)!
       append(path.duration,(base,ms)=>{
@@ -307,9 +315,7 @@ export function createActions(layout: ReplayLayout) {
         const fall=depth*(ms/duration)**2
         return {tips:{...base.tips,[side]:{...group,fall}},ejector:{...base.ejector,[side]:Math.max(0,n.rise-fall)}}
       },caption('fall','脱落','Release'))
-      const tipless={...frame.tips}
-      delete tipless[side]
-      set({tips:tipless},caption('detach','枪头脱离','Tips detached'))
+      set({tips:tipless,tipReference:referenceAfter},caption('detach','枪头脱离','Tips detached'))
     }
     // The homeAfter flag refers to the hidden plunger. Keep the current mount
     // in view until the next segment requests a lift or switches tools.
