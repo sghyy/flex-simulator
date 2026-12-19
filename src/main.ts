@@ -633,6 +633,9 @@ async function start() {
         },
       },
     })
+  if(import.meta.env.DEV) void import('./dev/motionInspector.ts').then(({motionInspector})=>{
+    motionInspector((window as any).flexDebug)
+  })
   requestAnimationFrame(() => {
     loading.classList.add('done')
     setTimeout(() => {

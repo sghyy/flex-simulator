@@ -133,13 +133,21 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const { command,issue,pause }=clock.cue
   const warning=player.error||issue
   const english=locale()==='en-US'
+  const ext=movie.layout.approximated.length
+  const badge=ext?t('简模 × ','Approx. × ')+ext:''
+  const badgeWidth=badge?(english?82:68):0
   const railWidth=Math.min(w-24,746)
   const x=(w-railWidth)/2, y=h-(h<450?110:127)
-  const titleW=Math.min(w-126,Math.max(178,Math.min(360,movie.title.length*10+118)),s.environment==='show'?w-(small?206:342):w)
+  const titleW=Math.min(w-126,Math.max(178,Math.min(380,movie.title.length*10+118+badgeWidth)),s.environment==='show'?w-(small?206:342):w)
   surfaceBox(14,14,titleW,42,14,true)
   text(t('回放','REPLAY'),29,35,11,aqua,700,'left')
   const tx=english?87:68
-  text(movie.title,tx,35,13,white,600,'left',titleW-tx+1)
+  const titleWidth=titleW-tx+1-badgeWidth
+  text(cut(movie.title,titleWidth,13),tx,35,13,white,600,'left',titleWidth)
+  if (badge) {
+    box(titleW+5-badgeWidth,23,badgeWidth,24,8,'#294359')
+    text(badge,titleW+5-badgeWidth/2,35,11,dim,600,'center',badgeWidth-10)
+  }
   if(s.environment==='show'&&small) {
     surfaceBox(w-188,14,70,42,14,true)
     btn(t('切换机位','Cycle view'),t('机位 ↻','View ↻'),w-185,17,64,()=>actions.camera((s.index+1)%3))
@@ -171,6 +179,7 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const fill=sw*clock.time/clock.duration
   if(fill>0)box(sx,sy-2,fill,4,2,aqua)
   for (const tick of overview.ticks) box(sx+tick-.75,sy-3,1.5,6,1,'#132238b8')
+  let hover:Marker|undefined
   for(const group of overview.markers) {
     const px=sx+group.fraction*sw
     const first=group.entries[0], n=group.entries.length
@@ -179,6 +188,7 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
       t('定位事件','Go to event')+' · '+(english?first.en:first.label)
     const hot=add(title+' · #'+(first.source+1)+' · '+precise(first.at),px-16,sy-43,32,30,
       ()=>multi?player.browse('events',group):player.jump(first.at))
+    if(hot)hover=group
     const color=tint(group.priority)
     const selected=hot || browser.group===group
     const caption=multi?(n>999?'999+':String(n)):group.priority==='pause'?'Ⅱ':group.priority==='error'?'!':''
@@ -194,13 +204,12 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const playTitle=clock.playing?t('暂停回放','Pause replay'):end?t('重新播放','Replay'):t('播放','Play')
   btn(playTitle,clock.playing?'Ⅱ':end?'↻':'▶',position+bw+5,at,bw+6,player.toggle,true)
   btn(t('下一步','Next step'),'▶|',position+2*bw+16,at,bw,()=>player.step(1))
-  const ext=movie.layout.approximated.length
   const part=browser.index.active(clock.time)
   const timing=clock.cue.timing
   const info=timing==='endpoint'||endpointOnly.has(type) ? t('按终点示意','Endpoint only') :
     command.params.skipIfMountPositionOk ? t('条件归位 · 保留姿态','Conditional · pose held') :
     movie.modules.summary(clock.time,english) || (part?(english?part.en:part.label):
-      ext?t('简化几何 × ','Approx. geometry × ')+ext:timing==='recorded'?t('记录时长','Recorded'):
+      timing==='recorded'?t('记录时长','Recorded'):
       timing==='state'?t('状态变化','State only'):t('视觉时长','Visual timing'))
   const actionWidth=small?62:86
   const infoWidth=railWidth-3*bw-actionWidth-120
@@ -213,8 +222,10 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     text(warning,x+railWidth/2,top-28,13,'#ffcb9b',600,'center',railWidth-24)
   }
   const list=browser.open ? navigator(player,w,top-(warning?54:10),p) : undefined
-  if (player.tooltip!==undefined) {
-    const ms=player.tooltip, i=clock.indexAt(ms)
+  const mark=browser.open?undefined:hover?.entries[0]
+  const tooltip=player.tooltip??mark?.at
+  if (tooltip!==undefined && !warning) {
+    const ms=tooltip, i=mark?.source??clock.indexAt(ms)
     const here=browser.index.commands[i], phase=browser.index.active(ms)
     const width=Math.min(292,railWidth-8)
     const left=Math.max(x+4,Math.min(x+railWidth-width-4,sx+sw*ms/clock.duration-width/2))
@@ -222,7 +233,9 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     box(left,up,width,58,12,'#0c1c2cf7','#6e98aa')
     text('#'+(i+1)+'   '+cut(english?here.en:here.label,width-156,12),left+13,up+17,12.5,white,650,'left',width-108)
     text(precise(ms),left+width-13,up+17,12,aqua,600,'right',82)
-    const caption=phase?(english?phase.en:phase.label):precise(here.at)+' – '+precise(here.end)
+    const caption=mark&&hover?(hover.entries.length>1?
+      t('展开 ','View ')+hover.entries.length+t(' 个事件',' events')+' · #'+(mark.source+1)+'–#'+(hover.entries.at(-1)!.source+1):
+      (english?mark.en:mark.label)):phase?(english?phase.en:phase.label):precise(here.at)+' – '+precise(here.end)
     text(cut(caption,width-26,12),left+13,up+39,12,dim,500,'left',width-26)
   }
   return {x:sx,y:sy-12,width:sw,height:24,list}
