@@ -6,7 +6,7 @@ import type { PlaybackMachine } from './viewTypes.ts'
 /** Add loose/unknown meshes without inserting foreign parts into the user's assembly. */
 export async function createLayoutView(machine:PlaybackMachine,layout:ReplayLayout) {
   const added=new Map<ReplayWare,Group>()
-  const pool=createShapePool()
+  const pool=createShapePool(machine.polymerDetail)
   const dispose=()=>{
     for (const [ware,group] of [...added].reverse()) {
       if (machine.installed.get(ware.instance)===group) machine.installed.delete(ware.instance)

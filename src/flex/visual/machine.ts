@@ -252,7 +252,7 @@ export function buildMachine(
             })
             ;(await extra)(key, file)
           }
-          if (/^(?:ware-|tip-|lid$)/.test(key)) applyPolymers(file.scene, key)
+          if (/^(?:ware-|tip-|lid$)/.test(key)) applyPolymers(file.scene, key, finishControls.polymer)
           if (key === 'rack') await prepareRack(file)
           file.scene.animations = file.animations
           file.scene.name = key
@@ -652,6 +652,7 @@ export function buildMachine(
   return {
     root,
     configureFinish: finishControls.configure,
+    polymerDetail: finishControls.polymer,
     setStatusLights: lamps.setStatusLights,
     syncLamps: lamps.sync,
     prewarm,

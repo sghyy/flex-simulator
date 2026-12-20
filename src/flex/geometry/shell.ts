@@ -1,7 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial,
   ShapeUtils, Vector2 } from 'three'
 import type { Opening, ShapeProfile } from './shape.ts'
-import { coatPlastic } from './polymer.ts'
+import { coatPlastic, type PolymerDetail } from './polymerFinish.ts'
 
 function perimeter(left: number, front: number, right: number, back: number, r: number) {
   const points: Vector2[] = []
@@ -118,7 +118,7 @@ export function shellGeometry({ min, max, holes }: ShapeProfile) {
 
 /** One pool per recording. Instance transforms stay on distinct groups.
  * Neither externally owned GLBs nor shared Three.js resources enter this pool. */
-export function createShapePool() {
+export function createShapePool(detail?: PolymerDetail) {
   const cache = new Map<string, BufferGeometry>()
   let material: MeshStandardMaterial | undefined
   function create(profile: ShapeProfile) {
@@ -127,7 +127,7 @@ export function createShapePool() {
       geometry = shellGeometry(profile)
       cache.set(profile.key, geometry)
     }
-    material ??= coatPlastic(new MeshStandardMaterial({ vertexColors: true }), 'formed')
+    material ??= coatPlastic(new MeshStandardMaterial({ vertexColors: true }), 'formed', detail)
     const shell = new Mesh(geometry, material)
     shell.layers.set(1)
     const group = new Group()

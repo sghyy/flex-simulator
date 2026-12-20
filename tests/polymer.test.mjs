@@ -4,7 +4,8 @@ import test from 'node:test'
 import { FrontSide, Group, Mesh, MeshStandardMaterial, ShaderLib, Texture } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import wares from '../src/flex/data/wares.json' with { type: 'json' }
-import { applyPolymers, coatPlastic, polymerRole } from '../src/flex/geometry/polymer.ts'
+import { applyPolymers, polymerRole } from '../src/flex/geometry/polymer.ts'
+import { coatPlastic, finishRole } from '../src/flex/geometry/polymerFinish.ts'
 import { shapeProfile } from '../src/flex/geometry/shape.ts'
 import { createShapePool } from '../src/flex/geometry/shell.ts'
 import { createSurfaceLayers } from '../src/flex/visual/surfaceLayers.ts'
@@ -92,14 +93,51 @@ test('template coating retains baked AO, reuses shared finishes locally and keep
 })
 
 function variant(material) {
-  const shader = { fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {} }
+  const shader = { vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader, uniforms: {} }
   material.onBeforeCompile(shader)
   return shader
 }
 
+test('classify deep and reservoir walls without recoloring their rims and lids', () => {
+  for (const [key, role] of [['ware-nest-96-wellplate-2ml-deep', 'deep'], ['ware-nest-12-reservoir-15ml', 'trough']]) {
+    for (const region of ['well', 'formed', 'tray']) assert.equal(finishRole(region, key), role)
+    for (const region of ['lip', 'lid', 'rim']) assert.equal(finishRole(region, key), region)
+    const mesh = new Mesh(undefined, new MeshStandardMaterial({ name:'FLEX_PP_CAVITY' }))
+    applyPolymers(mesh, key)
+    assert.equal(mesh.material.opacity, coatPlastic(new MeshStandardMaterial(), role).opacity)
+  }
+  assert.equal(finishRole('well', 'ware-nest-96-wellplate-200ul-flat'), 'well')
+})
+
+test('inspection reuses material-space detail, active grain setting and collar aperture shader', () => {
+  const depth = createSurfaceLayers()
+  const detail = { map:new Texture(), strength:{ value:1 } }
+  const base = coatPlastic(new MeshStandardMaterial(), 'collar', detail)
+  const tube = coatPlastic(new MeshStandardMaterial(), 'tip', detail)
+  const plain = coatPlastic(new MeshStandardMaterial(), 'tip')
+  assert.notEqual(base.customProgramCacheKey(), tube.customProgramCacheKey())
+  assert.notEqual(plain.customProgramCacheKey(), tube.customProgramCacheKey())
+  assert.doesNotMatch(variant(plain).fragmentShader, /ppNoise/)
+  assert.doesNotMatch(variant(coatPlastic(new MeshStandardMaterial(), 'lid', detail)).fragmentShader, /ppNoise/)
+  const mesh = new Mesh(undefined, base)
+  depth.inspect([mesh])
+  assert.notEqual(base, mesh.material)
+  const shader = variant(mesh.material)
+  assert.equal(shader.uniforms.ppNoise.value, detail.map)
+  assert.match(shader.vertexShader, /vBore/)
+  assert.match(shader.vertexShader, /position \* vec3\(length\(ppBasis/)
+  assert.match(shader.fragmentShader, /fwidth\(vResin\)/)
+  detail.strength.value = 0
+  assert.equal(shader.uniforms.ppStrength.value, 0)
+  depth.inspect([])
+  assert.equal(base, mesh.material)
+  depth.dispose()
+  detail.map.dispose()
+})
+
 test('shell inspection and handoff preserve the shader and cannot leave a rim at zero opacity', () => {
   const layers = createSurfaceLayers()
-  for (const role of ['tip', 'collar', 'lid', 'lip', 'formed', 'well', 'rim', 'tray']) {
+  for (const role of ['tip', 'collar', 'lid', 'lip', 'formed', 'well', 'rim', 'tray', 'deep', 'trough']) {
     const base = coatPlastic(new MeshStandardMaterial(), role)
     const owner = new Group(), mesh = new Mesh(undefined, base)
     owner.add(mesh)

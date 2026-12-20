@@ -113,6 +113,7 @@ export function microFinish() {
   let filter = 4
   return {
     strength,
+    polymer: { strength, map: undefined as T.Texture | undefined },
     track(t: T.Texture) {
       textures.add(t)
       t.anisotropy = filter
@@ -275,6 +276,7 @@ function recipe(m: T.MeshStandardMaterial, key: string): Surface | undefined {
 export async function loadFinishes(control = microFinish()): Promise<(mesh: T.Mesh, key: string) => void> {
   const [powder, satin] = await Promise.all([texture('finish-powder.png'), texture('finish-satin.png')])
   const maps = { powder, satin }
+  control.polymer.map = powder
   for (const data of Object.values(maps)) {
     data.wrapS = data.wrapT = T.RepeatWrapping
     data.colorSpace = T.NoColorSpace
