@@ -1,6 +1,6 @@
 {
   "name": "flex-simulator",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -21,7 +21,8 @@
     "audit:equivalence": "node --experimental-strip-types scripts/audit-equivalence.mjs",
     "audit:release": "node scripts/audit-release.mjs",
     "test:library": "node tests/library-browser.mjs",
-    "test:experience": "npm run test:library && node tests/onboard-replay-browser.mjs && node tests/protocol-browser.mjs && node tests/onboard-interventions-browser.mjs && node tests/director-browser.mjs && node tests/experience-browser.mjs",
+    "test:room-touch": "node tests/room-touch-browser.mjs",
+    "test:experience": "npm run test:library && node tests/onboard-replay-browser.mjs && node tests/protocol-browser.mjs && node tests/onboard-interventions-browser.mjs && node tests/director-browser.mjs && node tests/experience-browser.mjs && node tests/replay-rooms-browser.mjs",
     "test:presentation": "node tests/replay-presentation-browser.mjs",
     "audit:tips": "node --experimental-strip-types --test tests/playback-inventory.test.mjs tests/playback-tips-audit.test.mjs tests/tip-geometry.test.mjs tests/tip-clearance.test.mjs",
     "audit:carry": "node --experimental-strip-types --test tests/playback-carry-audit.test.mjs tests/carry-motion.test.mjs tests/playback-layout.test.mjs",
@@ -38,7 +39,7 @@
     "test:playback": "node --experimental-strip-types --test tests/playback*.test.mjs && node tests/playback-browser.mjs",
     "test:timeline": "node tests/timeline-browser.mjs",
     "test:inspector": "node tests/inspector-browser.mjs",
-    "test:panel": "node tests/panel-browser.mjs && node tests/connected-pages-browser.mjs && node tests/first-setup-browser.mjs && node tests/onboard-replay-browser.mjs && node tests/protocol-browser.mjs && node tests/onboard-interventions-browser.mjs",
+    "test:panel": "node tests/shared-screen-browser.mjs && node tests/panel-browser.mjs && node tests/connected-pages-browser.mjs && node tests/first-setup-browser.mjs && node tests/onboard-replay-browser.mjs && node tests/protocol-browser.mjs && node tests/onboard-interventions-browser.mjs",
     "test:deck-camera": "node tests/deck-preview-browser.mjs",
     "test:core": "node tests/core-browser.mjs",
     "test:setup": "node tests/run-setup-browser.mjs",
