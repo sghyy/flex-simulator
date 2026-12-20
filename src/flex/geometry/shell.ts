@@ -1,6 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial,
   ShapeUtils, Vector2 } from 'three'
 import type { Opening, ShapeProfile } from './shape.ts'
+import { coatPlastic } from './polymer.ts'
 
 function perimeter(left: number, front: number, right: number, back: number, r: number) {
   const points: Vector2[] = []
@@ -126,9 +127,8 @@ export function createShapePool() {
       geometry = shellGeometry(profile)
       cache.set(profile.key, geometry)
     }
-    material ??= new MeshStandardMaterial({ vertexColors: true, roughness: .42 })
+    material ??= coatPlastic(new MeshStandardMaterial({ vertexColors: true }), 'formed')
     const shell = new Mesh(geometry, material)
-    shell.castShadow = shell.receiveShadow = true
     shell.layers.set(1)
     const group = new Group()
     group.userData.geometryNotes = profile.notes

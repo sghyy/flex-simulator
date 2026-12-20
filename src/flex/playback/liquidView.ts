@@ -71,7 +71,7 @@ function drawWells(batch:Batch,ware:ReplayWare,state:ReadonlyMap<string,Mixture>
     if(!hole || !level)continue
     const sides=hole.round?(hole.width>12?48:24):4
     const top=Math.min(hole.rim,hole.bottom+level.height)
-    batch.paint(hole.x,hole.y,contour(hole),sides,hole.bottom,top,mix.color,mix.estimated ? .48 : .87)
+    batch.paint(hole.x,hole.y,contour(hole),sides,hole.bottom,top,mix.color,0,mix.estimated)
   }
   batch.finish()
 }
@@ -89,9 +89,9 @@ function drawTips(batch:Batch,group:TipGroup,bore:TipBore,fluids:LiquidSample['t
       total+=layer.volume
       const hi=bore.heightAt(total)
       if(layer.kind==='liquid')
-        batch.paint(x,y,bore.rings,16,lo,hi,layer.color,layer.estimated ? .55 : .92,z)
+        batch.paint(x,y,bore.rings,16,lo,hi,layer.color,z,layer.estimated)
       else if(layer.kind==='shortage' && diagnostics)
-        batch.paint(x,y,bore.rings,16,lo,hi,amber,.46,z)
+        batch.paint(x,y,bore.rings,16,lo,hi,amber,z)
       lo=hi
     }
     const warning=warnings.get(name)
@@ -99,7 +99,7 @@ function drawTips(batch:Batch,group:TipGroup,bore:TipBore,fluids:LiquidSample['t
       // Pair of rings on the outside of the body; distinct even for red liquid.
       const low=bore.rings[0][2]+1.4
       for(const h of [low,low+1.1])
-        batch.paint(x,y,[[2.5,2.5,h],[2.5,2.5,h+.55]],16,h,h+.55,warning,1,z)
+        batch.paint(x,y,[[2.5,2.5,h],[2.5,2.5,h+.55]],16,h,h+.55,warning,z)
     }
   }
   batch.finish()

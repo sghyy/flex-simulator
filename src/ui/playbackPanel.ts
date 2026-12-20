@@ -245,7 +245,7 @@ function quickOptions(p:Tools, prefs:Preferences, w:number, bottom:number) {
   const base=step*4/cols+8
   const legend=bottom>=y+base+24
   p.surfaceBox(x,y,width,base+(legend?24:0),14,true)
-  if(legend)p.text(t('半透明液体表示推算量，≈ 表示时长估算', 'Faint fill = inferred volume · ≈ estimated time'),
+  if(legend)p.text(t('斜纹表示推算液量，≈ 表示时长估算', 'Stripes = inferred volume · ≈ estimated time'),
     x+width/2,y+base+8,11.5,dim,500,'center',width-24)
   replayOptions(g).forEach(({key,label,enabled,value},i)=>{
     const left=x+7+i%cols*bw, top=y+6+Math.floor(i/cols)*step

@@ -8,6 +8,7 @@ import { hexDriver, modulePlug } from './installProps'
 import { prewarmHardware } from './prewarm'
 import { accessoryOcclusion, loadOcclusion } from './occlusion'
 import { glazing, loadFinishes, microFinish } from './finishes'
+import { applyPolymers } from '../geometry/polymer.ts'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
@@ -110,7 +111,6 @@ export function buildMachine(
     doorPoint,
     invalidate,
   )
-  const lidMat = glass(0.25, 0xcfecf3, 0.17)
   const coverMat = glass(0.052, 0xb3c8d2, 0.06)
   const lamps = createLampProjection(invalidate)
   const finishControls = microFinish()
@@ -130,7 +130,7 @@ export function buildMachine(
         !/^mod-(?:tower|side|hepa|front)/.test(key)
       )
         o.layers.set(1)
-      // Thin mouldings do not merit a full second opaque-scene render per view.
+      // Fallback for other transmissive parts without a polymer recipe.
       if (
         mat instanceof T.MeshPhysicalMaterial &&
         mat.transmission > 0 &&
@@ -163,8 +163,6 @@ export function buildMachine(
       } else if (name === 'R125_DECK_CLIP_BLUE' || name === 'R125_DECK_CLIP_CLEAR') {
         // Small clear clips do not warrant a second render of all opaque geometry.
         o.material = name.endsWith('BLUE') ? spring : stop
-      } else if (/Lid.Clear/.test(name)) {
-        o.material = lidMat
       } else if (!lamps.bind(mat)) {
         assign(o, key)
       }
@@ -254,6 +252,7 @@ export function buildMachine(
             })
             ;(await extra)(key, file)
           }
+          if (/^(?:ware-|tip-|lid$)/.test(key)) applyPolymers(file.scene, key)
           if (key === 'rack') await prepareRack(file)
           file.scene.animations = file.animations
           file.scene.name = key

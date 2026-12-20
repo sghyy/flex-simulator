@@ -132,6 +132,27 @@ test('tip liquid uses the nozzle mount, respects air order and hides only diagno
   view.dispose()
 })
 
+test('the inferred stripe follows the liquid on both surfaces across inspection and seek',()=>{
+  const {tool,plate,shell,layout,frame,base,view}=fixture()
+  const [a]=toolGeometry(layout,'left').mouths
+  frame.tips={left:{rack:'rack',matches:[{...a,index:0,appearance:'normal',entity:{id:'a'}}],fall:0}}
+  for(const estimated of [true,false,true]){
+    const row={...mix,estimated}
+    base.liquid={...empty,wells:new Map([['plate',new Map([['A1',row]])]]),
+      tips:{left:new Map([['A1',[{kind:'liquid',...row,volume:5}]]])},active}
+    view.apply(0,true,estimated)
+    assert.equal(shell.material.transparent,estimated)
+    for(const mesh of [plate.getObjectByName('replay-well-liquid'),tool.getObjectByName('replay-tip-liquid')]){
+      assert.ok(mesh.visible && mesh.material.depthWrite && !mesh.material.transparent)
+      const g=mesh.geometry
+      assert.ok(g.drawRange.count>0)
+      for(const i of g.index.array.subarray(0,g.drawRange.count))
+        assert.equal(g.attributes.color.getW(i)===1,estimated)
+    }
+  }
+  view.dispose()
+})
+
 test('carry diagnostics do not duplicate well batches or hide the plate when disabled',()=>{
   const {root,plate,shell,frame,base,view}=fixture()
   base.liquid={...empty,wells:new Map([['plate',new Map([['A1',mix]])]])}

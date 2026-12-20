@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { Group, InstancedMesh, Matrix4, Vector3 } from 'three'
+import { Color, Group, InstancedMesh, Matrix4, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import hw from '../src/flex/data/hardware.ts'
 import { shapeProfile } from '../src/flex/geometry/shape.ts'
@@ -58,7 +58,7 @@ test('height integration includes conical, stepped cuboidal and spherical sectio
 
 test('batched liquid follows a variable wall, reuses storage and draws nothing when empty',()=>{
   const batch=createLiquidBatch('test')
-  const paint=()=>batch.paint(7,5,[[0,0,3],[6,6,15]],24,3,9,'#418899',.6)
+  const paint=()=>batch.paint(7,5,[[0,0,3],[6,6,15]],24,3,9,'#418899')
   for(let i=0;i<96;i++)paint()
   batch.finish()
   const g=batch.mesh.geometry,position=g.attributes.position
@@ -78,6 +78,30 @@ test('batched liquid follows a variable wall, reuses storage and draws nothing w
   batch.finish()
   assert.equal(batch.mesh.visible,false)
   assert.equal(g.drawRange.count,0)
+  batch.dispose()
+})
+
+test('known and estimated fills keep the same solid color and use one depth-writing batch',()=>{
+  const batch=createLiquidBatch('color')
+  const {mesh}=batch
+  const mat=mesh.material, hue=new Color('#418899')
+  assert.ok(mat.isMeshBasicMaterial && mat.vertexColors && mat.depthTest && mat.depthWrite)
+  assert.ok(!mat.transparent && !mat.toneMapped && !mat.fog)
+  for(let i=0;i<96;i++)batch.paint(i*9,0,[[6,6,0],[6,6,12]],24,1,9,'#418899',0,i%2===1)
+  batch.finish()
+  const g=mesh.geometry
+  assert.equal(g.groups.length,0)
+  assert.deepEqual(Object.keys(g.attributes).sort(),['color','position'])
+  const {color,position}=g.attributes
+  const used=new Set(g.index.array.slice(0,g.drawRange.count))
+  for(const i of used) {
+    const well=Math.round(position.getX(i)*1000/9)
+    assert.equal(color.getW(i),well%2===1?1:0)
+    near(color.getX(i),hue.r)
+    near(color.getY(i),hue.g)
+    near(color.getZ(i),hue.b)
+  }
+  assert.equal(used.size,96*24*4)
   batch.dispose()
 })
 

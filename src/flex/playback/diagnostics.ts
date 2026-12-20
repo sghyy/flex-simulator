@@ -59,7 +59,7 @@ export function annotateLiquids(cues:Cue[],track:LiquidTrack,layout:ReplayLayout
     if(!estimates.has(id)&&change.wells.some(name=>start.get(name)?.estimated)){
       estimates.add(id)
       extra.push(mark(stroke.start,[{code:'liquid-estimate',severity:'info',subject:id,evidence:'inferred',
-        detail:'未声明起始量，半透明液体为推算',detailEn:'Initial volume not recorded · translucent estimate'}]))
+        detail:'未声明起始量，斜纹表示推算液量',detailEn:'Initial volume not recorded · striped fill is estimated'}]))
     }
     const air=commandType==='airGapInPlace'
     if(air||commandType.startsWith('aspirate')){
