@@ -139,7 +139,7 @@ export function interactionCueLayer(
     return reach.readable || view.distanceTo(reach.eye) <= 1.35
   }
   function resolve(s: Menu): InteractionCue | undefined {
-    if (s.stereo || s.environment !== 'lab' || s.switching || s.index >= benchCamera || s.settingsPage || s.tray) return
+    if (s.environment !== 'lab' || s.switching || s.index >= benchCamera || s.settingsPage || s.tray) return
     // The HUD takes over input only while expanded. Still paint the cue layer
     // every frame to retire a previous caption and keep glass feedback in lab.
     if (s.playback?.controlsVisible || s.playback?.loading) return

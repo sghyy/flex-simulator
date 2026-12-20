@@ -393,7 +393,7 @@ export function makeSettingsPanel(
       w,
     )
   }
-  let cameraGroup: 'show' | 'lab' | 'presence' | 'actions' | 'stereo' | undefined
+  let cameraGroup: 'show' | 'lab' | 'presence' | 'actions' | undefined
   function cameras(ui: Controls, y: number, menu: Menu) {
     const { left, right, w, chip, fg, muted, accent, fill, line } = ui
     const g = p.getSettings().general
@@ -405,13 +405,13 @@ export function makeSettingsPanel(
       ['lab', t('实验室漫游', 'Walk'), 73],
       ['presence', t('身体与提示', 'Body & cues'), 80],
       ['actions', t('操作与声音', 'Actions & sound'), 99],
-      ['stereo', 'VR', 36],
+      [undefined, t('VR · 预留', 'VR · Later'), 36],
     ] as const
     let x = left + 3
     tabs.forEach(([section, label, width]) => {
       chip(
         label,
-        label,
+        section === undefined ? 'VR' : label,
         x,
         y + 114,
         width,
@@ -420,21 +420,10 @@ export function makeSettingsPanel(
         () => {
           cameraGroup = section
         },
+        section !== undefined,
       )
       x += width
     })
-    if (group === 'stereo') {
-      text(t('手机 VR · 原地环顾', 'Phone VR · Look around'), left, y + 187, 16, fg, 650, 'left')
-      const lines = [
-        t('手机用 HTTPS 打开，收起播放器后点「手机 VR」。', 'Open via HTTPS. Hide the player, then tap Phone VR.'),
-        t('允许方向访问。转动手机环顾，点「重新居中」回正。', 'Allow motion access. Turn to look around or recenter.'),
-        t('横放手机，进入双眼模式后戴好眼镜并看向正前方。', 'Hold sideways. Enter stereo, then face forward.'),
-        t('轻点画面返回单屏。镜片校正使用通用估算值。', 'Tap to return. Lens correction is approximate.'),
-        t('电脑按 J 切换固定双屏预览。', 'Press J on desktop for a fixed stereo preview.'),
-      ]
-      lines.forEach((line,i) => text(line, left, y + 229 + 37*i, 13, muted, 500, 'left', w))
-      return
-    }
     if (group === 'presence' || group === 'actions') return presence(ui, y, reduced, group)
     type Speed = 'orbitRotation' | 'orbitZoom' | 'walkSpeed' | 'lookSpeed' | 'eyeHeight'
     function adjust(key: Speed, title: string, top: number) {

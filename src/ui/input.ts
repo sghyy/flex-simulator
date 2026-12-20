@@ -305,24 +305,6 @@ export function commands(
     s.message = ''
     update()
   }
-  function preview(phone: boolean) {
-    if (!s.stereo) {
-      if (!interaction(s).canPreview) return
-      const work = handwork()
-      if (view.transitioning || machine.manual.busy || work?.busy || work?.carrying || work?.inspecting) {
-        announce(t('请先结束当前操作', 'Finish the current action first'))
-        return
-      }
-    }
-    view.halt()
-    s.stereo = !s.stereo
-    if (!s.stereo) s.phoneVR.stop()
-    else if (phone) void s.phoneVR.start()
-    hint.textContent = !s.stereo ? '' : phone ? t('手机 VR', 'Phone VR') :
-      t('双目预览，点击画面退出', 'Stereo preview. Tap to exit.')
-    update()
-    shadow()
-  }
   const zones = { show: false, lab: false }
   return {
     get protocolActive() {
@@ -336,8 +318,6 @@ export function commands(
     comparison: setup.controls,
     canUndoSetup,
     undoSetup,
-    stereo: () => preview(false),
-    phone: () => preview(true),
     capture: mouse.capture,
     immersive: () => void mouse.immersive(captureOnImmersion()),
     commitInstallation: async (command) => (await apply(command, true)) === true,
@@ -743,7 +723,7 @@ export function listen(
         return
       }
       const button = hud.hit(e.clientX, e.clientY)?.title
-      if ((s.stereo || s.playback?.controlsVisible) && button === undefined) return block(e)
+      if (s.playback?.controlsVisible && button === undefined) return block(e)
       if ((s.playback?.catalog||s.playback?.toolsOpen) && button === undefined)return block(e)
       const port = button === undefined && !view.transitioning ? portAt(e) : undefined
       const hit = button === undefined && !port && glassActive() && !work.inspecting && !objectAt(e)
@@ -936,7 +916,7 @@ export function listen(
   canvas.addEventListener(
     'wheel',
     (e) => {
-      if(s.stereo||s.switching||s.playback?.catalog||s.playback?.toolsOpen)return block(e)
+      if(s.switching||s.playback?.catalog||s.playback?.toolsOpen)return block(e)
       if (s.playback?.active && s.playback.controlsVisible) {
         const height=hud.timelineRowAt(e.clientX,e.clientY)
         if (height && e.deltaY) {
@@ -974,15 +954,6 @@ export function listen(
   window.addEventListener('keyup', (e) => view.walk(walkKey(e), false))
   window.addEventListener('keydown', (e) => {
     if (s.switching) return
-    const previewKey = e.key.toLowerCase() === 'j' && !e.ctrlKey && !e.altKey && !e.metaKey
-    if (s.stereo || (previewKey && interaction(s).canPreview)) {
-      if (!e.repeat && (previewKey || e.key === 'Escape')) {
-        cancelPress()
-        actions.stereo()
-      }
-      if (!e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault()
-      return
-    }
     const player = s.playback
     if(player?.catalog){
       if(e.key==='Escape')player.showLibrary(false)

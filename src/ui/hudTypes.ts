@@ -9,8 +9,6 @@ import type { InstallOverlay } from './installOverlay'
 import type { InstrumentOverlay } from './instrumentOverlay'
 
 export type Menu = {
-  stereo: boolean
-  phoneVR: import('./phoneVR.ts').PhoneVR
   playback?: FilePlayback
   director?: import('../world/replayDirector.ts').ReplayDirector
   installation?: InstallOverlay | InstrumentOverlay
@@ -46,8 +44,6 @@ export type Command = BenchControls & {
   setRunTarget: (target: RunRequirements) => void
   commitInstallation: (command: Change) => Promise<boolean>
   announce: (message: string) => void
-  stereo: () => void
-  phone: () => void
   capture: () => void
   immersive: () => void
   settings: (page?: 'general' | 'graphics' | 'workbench' | 'camera') => void

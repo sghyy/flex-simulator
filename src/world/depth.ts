@@ -1,7 +1,6 @@
 import * as T from 'three'
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
-import { lensShader, type CardboardLens } from './cardboard.ts'
 
 type Quality = { msaa: number; fxaa: boolean; ao: boolean; dof: boolean; renderScale?: number }
 
@@ -178,8 +177,7 @@ export function depthPass(renderer: T.WebGLRenderer) {
   const frustum = new T.Vector4()
   const target = new T.WebGLRenderTarget(1, 1, {
     samples: samplesFor(quality.msaa),
-    // A headset needs a sampleable eye texture even without floating-point attachments.
-    type: caps.hdr ? T.HalfFloatType : T.UnsignedByteType,
+    type: T.HalfFloatType,
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
     minFilter: T.LinearFilter,
     magFilter: T.LinearFilter,
@@ -222,7 +220,6 @@ export function depthPass(renderer: T.WebGLRenderer) {
   // Keep geometry MSAA and apply a second, contrast-aware filter to thin
   // reflected edges and markings. Native HUD draws happen afterwards.
   const display = new T.WebGLRenderTarget(1, 1, { depthBuffer: false })
-  const lensPanel = new T.Vector4(0, 0, 0, 0), lensImage = new T.Vector4()
   const smooth = new T.ShaderMaterial({
     ...options,
     toneMapped: false,
@@ -230,8 +227,6 @@ export function depthPass(renderer: T.WebGLRenderer) {
       tDiffuse: { value: display.texture },
       resolution: { value: pixel },
       enableFXAA: { value: quality.fxaa },
-      lensPanel: { value: lensPanel },
-      lensImage: { value: lensImage },
     },
     // Use the r187 FXAA edge search. A single output path gives the LCD an
     // explicit bypass, even on ANGLE with strict branch initialization.
@@ -240,20 +235,9 @@ export function depthPass(renderer: T.WebGLRenderer) {
         .split('vec4 ApplyFXAA')[0]
         .replace('texture( tex2D, uv )', 'textureLod( tex2D, uv, 0. )') +
       /* glsl */ `
-      ${lensShader}
       uniform bool enableFXAA;
       void main() {
         vec2 at = vUv;
-        float mask = 1.;
-        if (lensPanel.x > 0.) {
-          vec3 sampleUV = throughLens(vUv);
-          if (sampleUV.z == 0.) {
-            gl_FragColor = vec4(0., 0., 0., 1.);
-            return;
-          }
-          at = sampleUV.xy;
-          mask = sampleUV.z;
-        }
         vec4 centre = textureLod(tDiffuse, at, 0.);
         if (enableFXAA && centre.a > .1) {
           LuminanceData l = SampleLuminanceNeighborhood(tDiffuse, resolution, at);
@@ -265,21 +249,12 @@ export function depthPass(renderer: T.WebGLRenderer) {
             at += edge.isHorizontal ? vec2(0., shift) : vec2(shift, 0.);
           }
         }
-        gl_FragColor = vec4(textureLod(tDiffuse, at, 0.).rgb * mask, 1.);
+        gl_FragColor = vec4(textureLod(tDiffuse, at, 0.).rgb, 1.);
       }
     `,
   })
   const quad = new FullScreenQuad(estimate)
-  function present(lens?: CardboardLens) {
-    if (lens) {
-      lensPanel.copy(lens.panel)
-      lensImage.copy(lens.image)
-    } else lensPanel.x = 0
-    quad.material = smooth
-    quad.render(renderer)
-  }
   function configure(q: Quality) {
-    if (!caps.hdr) q = { ...q, ao: false, dof: false }
     const samples = samplesFor(q.msaa)
     if (samples !== target.samples) {
       // setSize alone does not reallocate when only the sample count changes.
@@ -310,7 +285,6 @@ export function depthPass(renderer: T.WebGLRenderer) {
   }
   function restore() {
     probe()
-    target.texture.type = caps.hdr ? T.HalfFloatType : T.UnsignedByteType
     configure(quality)
     pixel.set(0, 0)
   }
@@ -369,16 +343,15 @@ export function depthPass(renderer: T.WebGLRenderer) {
     configure,
     prepare,
     warm,
-    render(scene: T.Scene, camera: T.PerspectiveCamera, redraw = true, focus = 0, width?: number, height?: number, lens?: CardboardLens) {
-      if (!caps.hdr && !lens) {
-        // Ordinary views on LDR hardware can still go straight to the canvas.
+    render(scene: T.Scene, camera: T.PerspectiveCamera, redraw = true, focus = 0) {
+      if (!caps.hdr) {
+        // Use native canvas antialiasing and tone mapping without float targets.
         renderer.setRenderTarget(null)
         renderer.clear()
         renderer.render(scene, camera)
         return
       }
-      if (width !== undefined && height !== undefined) size.set(width, height)
-      else renderer.getDrawingBufferSize(size)
+      renderer.getDrawingBufferSize(size)
       if (!size.x || !size.y) return
       // Scale only scene data. The final copy and HUD use the full canvas.
       size
@@ -414,7 +387,8 @@ export function depthPass(renderer: T.WebGLRenderer) {
       }
       renderer.setRenderTarget(null)
       renderer.clear()
-      present(lens)
+      quad.material = smooth
+      quad.render(renderer)
     },
     dispose() {
       renderer.domElement.removeEventListener('webglcontextlost', release)

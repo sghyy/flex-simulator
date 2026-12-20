@@ -1,5 +1,3 @@
-import { createPhoneVR } from './ui/phoneVR.ts'
-import { stereoPreview, stereoPosition } from './world/stereoPreview.ts'
 import { createScreen } from './flex/display/screen.ts'
 import { interaction, displayedAssembly } from './ui/interaction.ts'
 import { replayDirector } from './world/replayDirector.ts'
@@ -89,9 +87,6 @@ async function start() {
   camera.layers.enable(1)
   const scene = new T.Scene()
   const pass = depthPass(renderer)
-  const renderStereo = stereoPreview(renderer, pass)
-  const phoneCamera = new T.PerspectiveCamera(72, 1, 0.04, 18)
-  phoneCamera.position.copy(stereoPosition)
   renderer.info.autoReset = false
   let ready = false,
     scheduled = false,
@@ -139,7 +134,7 @@ async function start() {
     if (view.animate(t, installation.suspendWalk)) invalidate()
     menu.director?.tick(t)
     if (!menu.playback?.active) work?.tick(t, installation.transfer)
-    hands.tick(t, !menu.stereo && !menu.director?.active && menu.environment === 'lab' && !menu.switching && menu.index < benchCamera,
+    hands.tick(t, !menu.director?.active && menu.environment === 'lab' && !menu.switching && menu.index < benchCamera,
       installation.suspendWalk)
     if (!menu.playback?.active) work?.renderDriver()
     renderer.info.reset()
@@ -151,21 +146,8 @@ async function start() {
       camera.near = near
       camera.updateProjectionMatrix()
     }
-    const phone = menu.phoneVR
-    if (menu.stereo && phone.mode === 'dual') renderStereo(scene, camera.layers.mask, phone.orientation)
-    else if (menu.stereo && phone.mode === 'off') renderStereo(scene, camera.layers.mask)
-    else if (phone.mode === 'mono') {
-      phoneCamera.layers.mask = camera.layers.mask
-      phoneCamera.quaternion.copy(phone.orientation)
-      if (phoneCamera.aspect !== camera.aspect) {
-        phoneCamera.aspect = camera.aspect
-        phoneCamera.updateProjectionMatrix()
-      }
-      pass.render(scene, phoneCamera, dirty, 1.2)
-    } else {
-      pass.render(scene, camera, dirty, focus)
-      menu.director?.render(renderer)
-    }
+    pass.render(scene, camera, dirty, focus)
+    menu.director?.render(renderer)
     dirty = false
     if (moved && !menu.busy && !menu.switching) {
       const gap = t - lastMotion
@@ -198,7 +180,7 @@ async function start() {
       hud.update(menu)
     }
     moved = false
-    if (!menu.stereo || (phone.mode !== 'off' && (phone.mode !== 'dual' || phone.countdown))) hud.render()
+    hud.render()
     frames++
   }
   function viewport() {
@@ -246,7 +228,7 @@ async function start() {
     if (!canvas.clientWidth || !canvas.clientHeight) return
     frameView()
     graphics.resize(viewport())
-    if (ready && !menu.stereo) guide.reframe()
+    if (ready) guide.reframe()
   }
   const studio = makeStudio(scene, renderer)
   const display = createScreen()
@@ -256,8 +238,6 @@ async function start() {
   scene.add(machine.root)
   const bench = createBench(scene, renderer, machine)
   const menu: Menu = {
-    stereo: false,
-    phoneVR: createPhoneVR(invalidate, () => { hud.update(menu); invalidate() }),
     settingsPage: null,
     captured: false,
     wizard: false,
@@ -299,12 +279,12 @@ async function start() {
     graphics.setLaboratory(menu.environment === 'lab')
     display.syncAssembly(displayedAssembly(menu))
     menu.wizard = !!display.instrumentStep
-    view.lock(menu.stereo || menu.wizard || !!menu.installation || !!menu.director?.active)
+    view.lock(menu.wizard || !!menu.installation || !!menu.director?.active)
     work?.modeChanged()
     mouse.sync()
     view.aimEnabled(interaction(menu).canAim && !work?.busy)
     if (menu.settingsPage || menu.tray || menu.installation || menu.switching) view.halt()
-    if (studio.setPlan(menu.zones && !menu.stereo && !menu.playback?.active, locale())) invalidate()
+    if (studio.setPlan(menu.zones && !menu.playback?.active, locale())) invalidate()
     if (studio.setFocus(menu.tray?.spot ?? null)) invalidate()
     if (
       previous !== menu.index ||
@@ -498,9 +478,9 @@ async function start() {
   let playbackOwner: ReturnType<typeof device.scene.acquire> | undefined
   menu.playback = filePlayback({
     menu, machine, bench, canvas,
-    switching: () => menu.switching || menu.stereo,
+    switching: () => menu.switching,
     general: () => preferences.getSettings().general,
-    available: () => ready && !menu.stereo && !device.scene.blocked && !menu.installation &&
+    available: () => ready && !device.scene.blocked && !menu.installation &&
       !menu.selected && !menu.tray && !menu.settingsPage && !menu.wizard && !menu.switching &&
       !machine.manual.busy && !work?.busy && !work?.carrying && !work?.inspecting,
     prepare() {

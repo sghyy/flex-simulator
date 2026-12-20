@@ -37,7 +37,7 @@ export function walkPadLayer(
     coarse.matches &&
     menu?.environment === 'lab' &&
     menu.index < benchCamera &&
-    !menu.stereo && !menu.captured && !menu.director?.active && !menu.playback?.controlsVisible && !menu.playback?.loading &&
+    !menu.captured && !menu.director?.active && !menu.playback?.controlsVisible && !menu.playback?.loading &&
     !menu.settingsPage &&
     !menu.tray &&
     !menu.installation &&
