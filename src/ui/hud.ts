@@ -663,6 +663,12 @@ export function makeHud(
     const dark = s.environment === 'show'
     toolbarBottom = 0
     scrub = undefined
+    if (s.stereo) {
+      // One accessible exit action, no flat overlay across the optical centre.
+      add(t('退出双目预览', 'Exit stereo preview'), 0, 0, width, height, actions.stereo)
+      publish()
+      return
+    }
     if (s.playback?.catalog) {
       protocolLibrary(s.playback,width,height,{box,surfaceBox,text,add})
       publish()
@@ -782,6 +788,8 @@ export function makeHud(
           active: s.zones,
           action: actions.zones,
         })
+      if (access.canPreview && !workbench)
+        tools.push({ title: t('VR 双目预览', 'VR stereo preview'), active: false, action: actions.stereo })
       const full = document.fullscreenElement === document.documentElement
       if (full || (!workbench && document.fullscreenEnabled)) {
         tools.push({
@@ -832,7 +840,8 @@ export function makeHud(
           )
         const overflow =
           title === t('台面清单', 'Inventory') ? project(s.stock, s.environment).hidden.length : 0
-        const caption = title === t('显示播放控制','Show controls') ? t('播放器','Player') : overflow ? t('另有 ' + overflow + ' 件', '+' + overflow + ' more') : title
+        const caption = title === t('VR 双目预览', 'VR stereo preview') ? t('VR 双屏', 'VR stereo')
+          : title === t('显示播放控制','Show controls') ? t('播放器','Player') : overflow ? t('另有 ' + overflow + ' 件', '+' + overflow + ' more') : title
         text(
           caption,
           bx + cell / 2 - 1,

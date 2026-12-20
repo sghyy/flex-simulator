@@ -343,7 +343,7 @@ export function depthPass(renderer: T.WebGLRenderer) {
     configure,
     prepare,
     warm,
-    render(scene: T.Scene, camera: T.PerspectiveCamera, redraw = true, focus = 0) {
+    render(scene: T.Scene, camera: T.PerspectiveCamera, redraw = true, focus = 0, width?: number, height?: number) {
       if (!caps.hdr) {
         // Use native canvas antialiasing and tone mapping without float targets.
         renderer.setRenderTarget(null)
@@ -351,7 +351,8 @@ export function depthPass(renderer: T.WebGLRenderer) {
         renderer.render(scene, camera)
         return
       }
-      renderer.getDrawingBufferSize(size)
+      if (width !== undefined && height !== undefined) size.set(width, height)
+      else renderer.getDrawingBufferSize(size)
       if (!size.x || !size.y) return
       // Scale only scene data. The final copy and HUD use the full canvas.
       size

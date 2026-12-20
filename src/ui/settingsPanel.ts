@@ -393,7 +393,7 @@ export function makeSettingsPanel(
       w,
     )
   }
-  let cameraGroup: 'show' | 'lab' | 'presence' | 'actions' | undefined
+  let cameraGroup: 'show' | 'lab' | 'presence' | 'actions' | 'stereo' | undefined
   function cameras(ui: Controls, y: number, menu: Menu) {
     const { left, right, w, chip, fg, muted, accent, fill, line } = ui
     const g = p.getSettings().general
@@ -405,13 +405,13 @@ export function makeSettingsPanel(
       ['lab', t('实验室漫游', 'Walk'), 73],
       ['presence', t('身体与提示', 'Body & cues'), 80],
       ['actions', t('操作与声音', 'Actions & sound'), 99],
-      [undefined, t('VR · 预留', 'VR · Later'), 36],
+      ['stereo', 'VR', 36],
     ] as const
     let x = left + 3
     tabs.forEach(([section, label, width]) => {
       chip(
         label,
-        section === undefined ? 'VR' : label,
+        label,
         x,
         y + 114,
         width,
@@ -420,10 +420,21 @@ export function makeSettingsPanel(
         () => {
           cameraGroup = section
         },
-        section !== undefined,
       )
       x += width
     })
+    if (group === 'stereo') {
+      text(t('固定机位 · 双目预览', 'Fixed stereo view'), left, y + 187, 16, fg, 650, 'left')
+      const lines = [
+        t('横放手机，建议先进入全屏。', 'Turn your phone sideways. Full screen works best.'),
+        t('收起播放器，在场景工具栏点「VR 双屏」。', 'Hide the player and choose VR stereo in the toolbar.'),
+        t('轻点画面退出，电脑也可按 J 切换。', 'Tap to exit, or press J to toggle on desktop.'),
+        t('回放照常计时，退出预览后可操作机载屏。', 'Playback continues. Exit to use the touchscreen.'),
+        t('固定视角，暂未接入头部追踪和镜片校正。', 'Fixed view without head tracking or lens correction.'),
+      ]
+      lines.forEach((line,i) => text(line, left, y + 229 + 37*i, 13, muted, 500, 'left', w))
+      return
+    }
     if (group === 'presence' || group === 'actions') return presence(ui, y, reduced, group)
     type Speed = 'orbitRotation' | 'orbitZoom' | 'walkSpeed' | 'lookSpeed' | 'eyeHeight'
     function adjust(key: Speed, title: string, top: number) {

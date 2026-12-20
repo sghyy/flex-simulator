@@ -1,6 +1,6 @@
 {
   "name": "flex-simulator",
-  "version": "0.19.0",
+  "version": "0.20.0-preview.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -53,6 +53,7 @@
     "test:presence-settings": "node tests/presence-settings-browser.mjs",
     "test:mobile": "node tests/mobile-browser.mjs",
     "test:roaming": "node tests/roaming-browser.mjs",
+    "test:stereo": "node tests/stereo-browser.mjs",
     "test:modes": "node tests/modes-browser.mjs",
     "test:wiring": "node tests/wiring-browser.mjs",
     "test:bench": "node tests/bench-browser.mjs",
