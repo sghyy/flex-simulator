@@ -1,4 +1,5 @@
-import { stereoPreview } from './world/stereoPreview.ts'
+import { createPhoneVR } from './ui/phoneVR.ts'
+import { stereoPreview, stereoPosition } from './world/stereoPreview.ts'
 import { createScreen } from './flex/display/screen.ts'
 import { interaction, displayedAssembly } from './ui/interaction.ts'
 import { replayDirector } from './world/replayDirector.ts'
@@ -89,6 +90,8 @@ async function start() {
   const scene = new T.Scene()
   const pass = depthPass(renderer)
   const renderStereo = stereoPreview(renderer, pass)
+  const phoneCamera = new T.PerspectiveCamera(72, 1, 0.04, 18)
+  phoneCamera.position.copy(stereoPosition)
   renderer.info.autoReset = false
   let ready = false,
     scheduled = false,
@@ -148,8 +151,18 @@ async function start() {
       camera.near = near
       camera.updateProjectionMatrix()
     }
-    if (menu.stereo) renderStereo(scene, camera.layers.mask)
-    else {
+    const phone = menu.phoneVR
+    if (menu.stereo && phone.mode === 'dual') renderStereo(scene, camera.layers.mask, phone.orientation)
+    else if (menu.stereo && phone.mode === 'off') renderStereo(scene, camera.layers.mask)
+    else if (phone.mode === 'mono') {
+      phoneCamera.layers.mask = camera.layers.mask
+      phoneCamera.quaternion.copy(phone.orientation)
+      if (phoneCamera.aspect !== camera.aspect) {
+        phoneCamera.aspect = camera.aspect
+        phoneCamera.updateProjectionMatrix()
+      }
+      pass.render(scene, phoneCamera, dirty, 1.2)
+    } else {
       pass.render(scene, camera, dirty, focus)
       menu.director?.render(renderer)
     }
@@ -185,7 +198,7 @@ async function start() {
       hud.update(menu)
     }
     moved = false
-    if (!menu.stereo) hud.render()
+    if (!menu.stereo || (phone.mode !== 'off' && (phone.mode !== 'dual' || phone.countdown))) hud.render()
     frames++
   }
   function viewport() {
@@ -233,7 +246,7 @@ async function start() {
     if (!canvas.clientWidth || !canvas.clientHeight) return
     frameView()
     graphics.resize(viewport())
-    if (ready) guide.reframe()
+    if (ready && !menu.stereo) guide.reframe()
   }
   const studio = makeStudio(scene, renderer)
   const display = createScreen()
@@ -244,6 +257,7 @@ async function start() {
   const bench = createBench(scene, renderer, machine)
   const menu: Menu = {
     stereo: false,
+    phoneVR: createPhoneVR(invalidate, () => { hud.update(menu); invalidate() }),
     settingsPage: null,
     captured: false,
     wizard: false,

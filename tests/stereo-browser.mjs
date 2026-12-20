@@ -59,6 +59,10 @@ try {
     const errors = []
     page.on('pageerror', e => errors.push(e.message))
     page.on('console', e => { if (/GL_INVALID|WebGL: INVALID/.test(e.text())) errors.push(e.text()) })
+    // Phones reach the original fixed preview via the fallback when permission is denied.
+    if (touch) await page.addInitScript(() => {
+      Object.defineProperty(DeviceOrientationEvent, 'requestPermission', { value: async () => 'denied' })
+    })
     await page.goto(server.resolvedUrls.local[0])
     await page.locator('#load').waitFor({state:'hidden',timeout:150000})
     const settle = async () => {
@@ -95,7 +99,10 @@ try {
     const before = await state()
     assert.equal(before.room, touch ? 'lab' : 'show')
     await shot(name+'-before')
-    await click(title)
+    if (touch) {
+      await click('手机 VR')
+      await click('双目预览')
+    } else await click(title)
     assert.equal((await state()).stereo,true)
     assert.ok(!(await keys()).includes('设置'))
     for (const key of ['e','c','v','3']) await page.keyboard.press(key)
@@ -106,7 +113,7 @@ try {
     else await page.keyboard.press('Escape')
     await settle()
     assert.deepEqual(await state(),before)
-    assert.ok((await keys()).includes(title))
+    assert.ok((await keys()).includes(touch ? '手机 VR' : title))
     await shot(name+'-restored')
     results.push({name,...metrics})
 
@@ -128,6 +135,12 @@ try {
       await page.keyboard.press('j')
       await settle()
       assert.deepEqual(await state(),paused)
+      // Do not race the early manual confirmation at the start of this recording.
+      await page.evaluate(() => flexDebug.playback.toggle())
+      await page.waitForFunction(() => {
+        const { clock } = flexDebug.playback.current
+        return !clock.playing && clock.cue.pause
+      })
       await page.evaluate(() => {
         flexDebug.playback.current.clock.setSpeed(0.25)
         flexDebug.playback.toggle()

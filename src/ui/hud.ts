@@ -1,3 +1,4 @@
+import { drawPhoneVR } from './phoneVRPanel.ts'
 import { interaction } from './interaction.ts'
 import { protocolLibrary } from './protocolLibrary.ts'
 import { destinations, project } from '../bench/stock'
@@ -665,7 +666,9 @@ export function makeHud(
     scrub = undefined
     if (s.stereo) {
       // One accessible exit action, no flat overlay across the optical centre.
-      add(t('退出双目预览', 'Exit stereo preview'), 0, 0, width, height, actions.stereo)
+      if (s.phoneVR.mode === 'off')
+        add(t('退出双目预览', 'Exit stereo preview'), 0, 0, width, height, actions.stereo)
+      else drawPhoneVR(s.phoneVR, width, height, { box, text, add, icon }, actions.stereo, () => update(s))
       publish()
       return
     }
@@ -789,7 +792,9 @@ export function makeHud(
           action: actions.zones,
         })
       if (access.canPreview && !workbench)
-        tools.push({ title: t('VR 双目预览', 'VR stereo preview'), active: false, action: actions.stereo })
+        tools.push(matchMedia('(pointer: coarse)').matches
+          ? { title: t('手机 VR', 'Phone VR'), active: false, action: actions.phone }
+          : { title: t('VR 双目预览', 'VR stereo preview'), active: false, action: actions.stereo })
       const full = document.fullscreenElement === document.documentElement
       if (full || (!workbench && document.fullscreenEnabled)) {
         tools.push({
