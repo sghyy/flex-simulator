@@ -172,7 +172,7 @@ export function operatorHands(
     contactError = undefined
     invalidate()
   }
-  function tick(now: number, active: boolean, paused = false) {
+  function tick(now: number, active: boolean, paused = false, glance = 0) {
     if (!pair || !coat) return
     const opt = options()
     if (!active || !opt.visible) {
@@ -194,13 +194,13 @@ export function operatorHands(
     )
     clearShoulders(body, opt)
     const targets = ([-1, 1] as const).map((side) => restArm(body, side, opt))
-    if (inspection !== undefined) {
-      const ms = now - inspection
+    if (inspection !== undefined || glance > 0) {
+      const ms = inspection === undefined ? 0 : now - inspection
       const down = inspectionEnd === undefined ? ms - 2580 : now - inspectionEnd
       if (down >= 420) {
         inspection = inspectionEnd = undefined
       } else {
-        const lift = reduced.matches ? 1 : ease(ms / 380) * (1 - ease(down / 420))
+        const lift = glance > 0 ? .88 * glance : reduced.matches ? 1 : ease(ms / 380) * (1 - ease(down / 420))
         targets.forEach((t) => {
           const goal = new T.Vector3(t.side * 0.105, -0.093, -0.32)
             .applyQuaternion(camera.quaternion)

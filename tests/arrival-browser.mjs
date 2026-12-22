@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright-core'
+import { createServer } from 'vite'
+
+const server = await createServer({server:{host:'127.0.0.1',port:0,watch:null,hmr:false,open:false}})
+const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL ?? 'chrome'})
+try {
+  await server.listen()
+  const p = await browser.newPage({viewport:{width:1180,height:720},locale:'zh-CN',reducedMotion:'no-preference'})
+  const errors = []
+  p.on('pageerror',e=>errors.push(e.message))
+  await p.goto(server.resolvedUrls.local[0])
+  const wait = fn => p.waitForFunction(fn,null,{timeout:120000})
+  await wait(()=>document.querySelector('#load').hidden)
+  const bookmark = () => p.evaluate(()=>{
+    const { camera:c,view:v,menu:m,entry } = flexDebug
+    return {room:m.environment,p:c.position.toArray(),q:c.quaternion.toArray(),
+      zoom:c.zoom,eye:v.eyeHeight,fov:c.fov,blocked:!!m.switching||entry.active}
+  })
+  const near = (a,b) => {
+    for (const key of ['p','q']) assert.ok(a[key].every((v,i)=>Math.abs(v-b[key][i])<1e-6),key)
+    for (const key of ['room','zoom','eye','fov']) assert.equal(a[key],b[key],key)
+    assert.equal(b.blocked,false)
+  }
+  const start = async () => {
+    await p.keyboard.press('e')
+    await wait(()=>flexDebug.entry.active)
+  }
+  const settle = () => wait(()=>!flexDebug.entry.active && !flexDebug.menu.switching)
+  const showroom = await bookmark()
+  assert.equal(showroom.room,'show')
+  await start()
+  const landing = await bookmark()
+  await p.keyboard.press('w')
+  await p.keyboard.press('e')
+  await p.mouse.click(48,35)
+  await settle()
+  const lab = await bookmark()
+  assert.equal(lab.room,'lab')
+  near(landing,lab)
+  await start()
+  await p.keyboard.press('Escape')
+  await settle()
+  near(showroom,await bookmark())
+  await start()
+  await p.evaluate(()=>window.dispatchEvent(new Event('blur')))
+  await settle()
+  near(lab,await bookmark())
+  await start()
+  await p.setViewportSize({width:720,height:1180})
+  await settle()
+  assert.equal((await bookmark()).blocked,false)
+  await p.emulateMedia({reducedMotion:'reduce'})
+  await p.evaluate(()=>flexDebug.actions.environment('lab'))
+  assert.equal((await bookmark()).blocked,false)
+  assert.deepEqual(errors,[])
+  console.log('PASS arrival, suppressed input, exact bookmarks, Escape, blur, rotation, reduced motion')
+} finally {
+  await browser.close()
+  await server.close()
+}

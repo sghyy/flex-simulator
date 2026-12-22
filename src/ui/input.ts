@@ -51,6 +51,7 @@ export function commands(
   captureOnImmersion: () => boolean,
   handwork: () => Handwork | undefined,
   runtime: ReturnType<typeof import('../flex/visual/connectRuntime').connectRuntime>,
+  enterRoom: () => Promise<void>,
 ): Command {
   const hint = document.getElementById('hint')!
   let timer: number
@@ -379,6 +380,10 @@ export function commands(
           if (!view.transitioning && guide.approach() === 'far') announce(outOfReach)
         }
         shadow()
+        if (!focusScreen) {
+          update()
+          await enterRoom()
+        }
         if (id === 'lab' && s.index < 3 && !s.hidden)
           announce(
             matchMedia('(pointer: coarse)').matches

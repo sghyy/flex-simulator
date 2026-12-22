@@ -21,6 +21,7 @@ import { commands, listen } from './ui/input'
 import * as T from 'three'
 import { handwork, type Handwork } from './world/handwork'
 import { makeStudio } from './world/studio'
+import { roomArrival } from './world/arrival'
 import { benchCamera, viewController } from './world/camera'
 import { change } from './flex/runtime/assembly'
 import { buildMachine } from './flex/visual/machine'
@@ -117,6 +118,17 @@ async function start() {
     scheduled = true
     requestAnimationFrame(frame)
   }
+  const entry = roomArrival(camera, invalidate)
+  function waitingForUser() {
+    return menu.playback?.onboard.run()?.status === 'waiting'
+  }
+  async function enterRoom() {
+    if (!ready || menu.index >= 3 || menu.director?.active || waitingForUser()) return
+    clearObservationInputs()
+    await entry.start(menu.environment, !!menu.playback?.active)
+    view.halt()
+    invalidate()
+  }
   let displayZoom: ReturnType<typeof createDisplayZoom> | undefined
   let work: Handwork | undefined
   const view = viewController(camera, canvas, invalidate, () =>
@@ -152,21 +164,28 @@ async function start() {
     menu.director?.tick(t)
     displayZoom?.sync()
     if (!menu.playback?.active) work?.tick(t, installation.transfer)
-    hands.tick(t, !menu.director?.active && menu.environment === 'lab' && !menu.switching && menu.index < benchCamera,
-      installation.suspendWalk)
-    if (!menu.playback?.active) work?.renderDriver()
-    renderer.info.reset()
-    const focus = camera.position.distanceTo(view.controls.target)
-    // More depth precision at normal viewing distances separates coplanar
-    // transfers from their carriers. Retain the close limit inside the case.
-    const near = T.MathUtils.clamp((focus - 0.97) * 0.16, 0.007, 0.16)
-    if (near !== camera.near) {
-      camera.near = near
-      camera.updateProjectionMatrix()
+    const arriving = entry.active
+    if (arriving && waitingForUser()) entry.finish()
+    const glance = entry.apply(t, view.controls.target, bodyVisible)
+    try {
+      hands.tick(t, !menu.director?.active && menu.environment === 'lab' && (!menu.switching || arriving) && menu.index < benchCamera,
+        installation.suspendWalk, glance)
+      if (!menu.playback?.active) work?.renderDriver()
+      renderer.info.reset()
+      const focus = camera.position.distanceTo(view.controls.target)
+      // More depth precision at normal viewing distances separates coplanar
+      // transfers from their carriers. Retain the close limit inside the case.
+      const near = T.MathUtils.clamp((focus - 0.97) * 0.16, 0.007, 0.16)
+      if (near !== camera.near) {
+        camera.near = near
+        camera.updateProjectionMatrix()
+      }
+      machine.projectLabware(scene, renderer)
+      pass.render(scene, camera, dirty, focus)
+      menu.director?.render(renderer)
+    } finally {
+      entry.restore()
     }
-    machine.projectLabware(scene, renderer)
-    pass.render(scene, camera, dirty, focus)
-    menu.director?.render(renderer)
     dirty = false
     if (moved && !menu.busy && !menu.switching) {
       const gap = t - lastMotion
@@ -199,7 +218,9 @@ async function start() {
       hud.update(menu)
     }
     moved = false
-    hud.render()
+    if (!arriving) {
+      hud.render()
+    }
     frames++
   }
   function viewport() {
@@ -247,7 +268,7 @@ async function start() {
     if (!canvas.clientWidth || !canvas.clientHeight) return
     frameView()
     graphics.resize(viewport())
-    if (ready && !displayZoom?.open) guide.reframe()
+    if (ready && !displayZoom?.open && !entry.active) guide.reframe()
   }
   const studio = makeStudio(scene, renderer)
   const display = createScreen()
@@ -437,6 +458,7 @@ async function start() {
     () => preferences.getEffectiveSettings().general.mouseLook === 'capture',
     () => work,
     runtime,
+    enterRoom,
   )
   const thumbnail = createShowroomThumbnails(renderer, machine.showroomPiece, bench.thumbnail)
   const hud = makeHud(
@@ -641,6 +663,7 @@ async function start() {
     )?.screen,
   })
   canvas.addEventListener('webglcontextlost', (e) => {
+    entry.finish()
     displayZoom?.close()
     e.preventDefault()
     ready = false
@@ -662,6 +685,7 @@ async function start() {
   if (import.meta.env.DEV)
     Object.assign(window, {
       flexDebug: {
+        entry,
         device: runtime.scene.inspection(),
         invalidate,
         playback: menu.playback,
@@ -703,11 +727,13 @@ async function start() {
       Object.assign((window as any).flexDebug,{replayDemo:replayDemo(port,scene,view,()=>menu.environment==='show',invalidate)})
     }
   }
-  requestAnimationFrame(() => {
+  requestAnimationFrame(async () => {
+    if (!ready) return
     loading.classList.add('done')
-    setTimeout(() => {
-      loading.hidden = true
-    }, 350)
+    await enterRoom()
+    if (!ready) return
+    loading.hidden = true
+    displayZoom?.sync()
     canvas.focus({ preventScroll: true })
     performance.mark('flex:interactive')
   })
