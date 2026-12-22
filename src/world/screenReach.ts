@@ -1,4 +1,5 @@
 import { Vector2, Vector3, type Mesh, type PerspectiveCamera } from 'three'
+import { sceneInsets } from '../ui/safeFrame.ts'
 
 type ScreenPoint = (x: number, y: number) => Vector3
 
@@ -64,9 +65,13 @@ export function screenReach(
   const fy = (lens[5] * height) / 2
   const cx = ((1 - lens[8]) * width) / 2
   const cy = ((1 + lens[9]) * height) / 2
-  const right = Math.min(width, 2 * cx)
-  const top = Math.min(62, height * 0.2)
-  const bottom = height - Math.min(86, height * 0.24)
+  // HUD dimensions and the glass use the same CSS-pixel viewport. An open
+  // desktop panel may additionally shift the camera's projection centre.
+  const safe = sceneInsets()
+  const left = safe.left
+  const right = Math.min(width - safe.right, 2 * cx)
+  const top = Math.min(safe.top, height * 0.35)
+  const bottom = height - Math.min(safe.bottom, height * 0.35)
   const cameraCopy = camera.clone()
   const facing = new Vector3()
   const projected = corners.map(() => new Vector2())
@@ -80,7 +85,7 @@ export function screenReach(
       const y = cy + (fy * p.y) / p.z
       if (
         p.z >= -camera.near ||
-        x < 4 + inset || x > right - 4 - inset ||
+        x < left + 4 + inset || x > right - 4 - inset ||
         y < top + inset || y > bottom - inset
       ) visible = false
       projected[i].set(x, y)
@@ -93,6 +98,12 @@ export function screenReach(
     return { width: w, height: h, size: visible ? Math.min(w, h * ratio) : 0 }
   }
   const current = measure()
+  // Camera copies below overwrite the scratch corner array, so keep the
+  // actual display bounds before evaluating any prospective reading stance.
+  const bounds = {
+    left: Math.min(...projected.map(p => p.x)), right: Math.max(...projected.map(p => p.x)),
+    top: Math.min(...projected.map(p => p.y)), bottom: Math.max(...projected.map(p => p.y)),
+  }
   const eye = camera.position.clone().setY(eyeY)
   const target = camera.getWorldDirection(new Vector3()).add(eye)
   function centredAt(p: Vector3) {
@@ -120,12 +131,12 @@ export function screenReach(
     }
     best = centredAt(end.setZ(far))
   }
-  const room = Math.min(right - 16, 2 * Math.min(cy - top, bottom - cy) * ratio)
+  const room = Math.min(2 * Math.min(cx - left, right - cx) - 16, 2 * Math.min(cy - top, bottom - cy) * ratio)
   const desired = Math.max(1, Math.min(510, best * 0.96, room * 0.9))
   // Allow small movements after a guided approach without repeatedly
   // taking over the user's view.
   const readable = current.size >= desired * 0.84
-  const result = { readable, eye, target, width: current.width, height: current.height }
+  const result = { readable, eye, target, width: current.width, height: current.height, bounds }
   if (readable) return result
 
   target.copy(centre)

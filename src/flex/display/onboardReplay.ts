@@ -26,7 +26,7 @@ export function createOnboardReplay(
   let sort = 1
   let selection = 0
   let hasDetails = false
-  let offset = 0, limit = 0
+  let offset = 0, limit = 0, dialogOffset = 0
   let slide = 0
   let dialog: Dialog | undefined
   let pending: 'start' | 'cancel' | 'exit' | undefined
@@ -132,10 +132,13 @@ export function createOnboardReplay(
   }
 
   function draw(zh: boolean) {
-    const p = painter(ctx, zh, offset)
+    // A dismissible prompt owns the touch surface but keeps the page beneath it in place.
+    const content = painter(ctx, zh, offset)
+    if (!dialog) dialogOffset = 0
+    const p = dialog ? painter(ctx, zh, dialogOffset) : content
     const { t } = p
     function finish(v?: RunResult) {
-      const close = () => { dialog = undefined; offset = 0 }
+      const close = () => { dialog = undefined }
       if (pending) {
         p.hits.length = 0
         p.box(0, 0, 1024, 600, WHITE, 0)
@@ -158,10 +161,11 @@ export function createOnboardReplay(
           t('Check the current protocol and hardware, then try again.', '请检查当前协议和硬件配置后重试。'), close)
       }
       limit = p.limit
-      offset = Math.min(offset, limit)
+      if (dialog) dialogOffset = Math.min(dialogOffset, limit)
+      else offset = Math.min(offset, limit)
       return p.hits
     }
-    return { p, finish }
+    return { p: content, finish }
   }
 
   function paintRun(zh: boolean) {
@@ -202,7 +206,6 @@ export function createOnboardReplay(
           // An active run pauses before opening the confirmation. Dismissal leaves it paused.
           if (live.status === 'running') port.toggle()
           lastStatus = port.run()?.status
-          offset = 0
           dialog = 'stop'
         },
       }, slide)
@@ -280,9 +283,11 @@ export function createOnboardReplay(
         view.liquid, view.confirmed, dialog, id ? undefined : rowIds]
     },
     scroll(delta: number) {
-      const previous = offset
-      offset = Math.max(0, Math.min(limit, offset + delta))
-      return previous !== offset
+      const previous = dialog ? dialogOffset : offset
+      const next = Math.max(0, Math.min(limit, previous + delta))
+      if (dialog) dialogOffset = next
+      else offset = next
+      return previous !== next
     },
     swipe(dx: number) {
       if (pending || dialog || lastRequest || !Number.isFinite(dx) || !dx ||
