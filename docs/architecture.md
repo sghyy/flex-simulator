@@ -36,6 +36,16 @@
 
 切换环境时，[场景](../src/world/studio.ts)和[台面](../src/world/bench.ts)先准备资源，继续绘制原环境。目标台面根据当前显示的装配和用户的库存布置。准备完成后在同一帧切换，保留同一时钟、机身与屏幕。准备失败保留原环境。退出回放时在当前环境恢复用户装配。
 
+[手机放大](../src/ui/displayZoom.ts)只在机载屏可读、可见且允许使用时出现。弹窗挂接原画布，关闭时解除挂接。机载应用继续处理按键、列表和对话框。手势变换由[触控映射](../src/ui/zoomGlass.ts)换回屏幕逻辑坐标。旋屏和失焦撤销未提交的手势。
+
+[入场镜头](../src/world/arrival.ts)在绘制前对视点叠加短时偏移，随后恢复位置和姿态。普通入场限制单帧时间增量，避免冷启动卡顿跳过动作。回放换景按实际经过时间交接，遇到人工等待立即结束。用户书签、走位、视场角和回放时钟都不写入这段偏移。
+
+## 设备灯光和金属表面
+
+- [人工干预解析](../src/flex/playback/interventions.ts)提供需要提示的模块身份。播放器区分操作者暂停与拖动中临时停帧，[灯光时钟](../src/flex/visual/indicatorClock.ts)只驱动正在变化的发光面，灯效结束后取消连续刷新。
+- [示意温度](../src/flex/playback/thermalDisplay.ts)按模块和回放时刻查询。暂停冻结读数，重新定位从同一条轨迹取样。没有记录支持的温度程序不生成额外动作。
+- [加工铝表面](../src/flex/visual/machinedAlloy.ts)限定在热循环仪座和列明的热控适配器。保留原法线与粗糙度贴图，复用甲板投影的遮挡数据。适配器的独立钢件和非热控附件保留原有分区。
+
 ## 协议库与机载呈现
 
 [本地库](../src/flex/playback/library.ts)保留原件和轻量列表摘要。打开详情时按文件身份读取展示数据，旧条目从原件恢复。列表不保存参数值。详情用参数定义、默认值和范围，准备页只读显示本次分析采用的值。[配置核对](../src/flex/playback/requirements.ts)只核对协议用到的工具和区域，计入后续目的地及跨位占用。独立的完整布局比较仍检查双方差异。设置中的临时配置只在当前会话生效，协议库的单次选择不改全局偏好。
@@ -113,6 +123,7 @@ function attach(port: ReplayPresentation, caption: (text: string) => void) {
 运行 `npm run dev` 后在地址后附加 `?replayDemo=1`。在展厅导入已有回放，定位到有目标的步骤，可观察当前目标的跟随、标签和选中效果。[示例](../src/dev/replayDemo.ts)可以通过控制台的 `flexDebug.replayDemo.configure({follow:false, label:true, highlight:false})` 独立调整三项效果。`flexDebug.replayDemo.enable(false)` 关闭示例并恢复视角。示例使用立即定位来检验坐标，正式网页与离线包不含该工具。
 
 - `npm test` 先检查导入方向、循环和越层访问，再运行无画布测试。单独检查可用 `npm run audit:architecture -- --out graph.json`。检查器对静态源码生效，不能证明所有动态语义都正确。
+- `npm run test:release-ui` 覆盖入场、横竖屏控件、机载屏放大、手势与灯效。
 - `npm run test:experience` 覆盖正式库、双端控制、摄像机和触控。
 - `npm run test:presentation` 在 Chrome 中检查跟随、反向跳转、单独开关、事件和退出恢复。`npm run test:playback`、`npm run test:timeline`、`npm run test:inspector` 覆盖文件操作、索引和开发面板。
 - 对本地保留的同一批记录，先用 `npm run audit:equivalence -- --manifest list.json --out baseline.json` 保存旧版签名。修改后指定另一输出文件并加 `--against baseline.json`。签名包括命令、片段、事件、报告及各取样时刻的挂载和设备状态，排除导入时随机产生的模型 ID。
