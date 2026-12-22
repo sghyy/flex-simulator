@@ -1,9 +1,10 @@
-// Package the Vite review build with the same asset IDs used by the scene loaders.
+// The regular offline bundle uses the same production entry as the website.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { deflateSync } from 'node:zlib'
 
 const dist = resolve(import.meta.dirname, '../dist')
+const review = process.argv.includes('--review')
 const { robotSoftwareVersion } = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/flex/baseline.json'), 'utf8'))
 const local = resolve(dist, 'models/local')
 const text = (file) => readFileSync(resolve(dist, file), 'utf8')
@@ -66,7 +67,7 @@ const policy = [
 ].join('; ')
 html = html
   .replace(entry, '')
-  .replace('<html lang="zh-CN"', '<html data-review="first-person" lang="zh-CN"')
+  .replace('<html lang="zh-CN"', review ? '<html data-review="first-person" lang="zh-CN"' : '<html lang="zh-CN"')
   .replace(
     '<meta charset="UTF-8" />',
     (tag) => tag + `\n    <meta http-equiv="Content-Security-Policy" content="${policy}">`,
@@ -90,7 +91,9 @@ const layouts = {
   occupied: { left: 'eight1000', extension: 'grip', D3: 'chuteCovered' },
   dual: { left: 'head200', extension: 'grip', D3: 'stackerChuteCovered' },
 }
-const presets = Object.entries(layouts).map(([key, positions]) => {
+if (!review && /review-layout-|data-review=|\bflexDebug\b/.test(html + js))
+  throw new Error('Review or debugging entry found in production bundle')
+const presets = Object.entries(review ? layouts : {}).map(([key, positions]) => {
   const layout = JSON.stringify({ format: 'flex-static/1', software: robotSoftwareVersion, positions })
   return `<script id="review-layout-${key}" type="application/json">${layout}</script>`
 })
@@ -106,6 +109,6 @@ const result = [
   '<script type="module">' + js + '</script>',
   '</body></html>',
 ]
-const output = resolve(dist, 'Flex-Simulator.html')
+const output = resolve(dist, review ? 'Flex-Review.html' : 'Flex-Simulator.html')
 writeFileSync(output, result.join('\n'))
 console.log('Offline HTML:', output, '(' + models.length + ' GLBs)')

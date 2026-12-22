@@ -4,7 +4,7 @@ import test from 'node:test'
 import { FrontSide, Group, Mesh, MeshStandardMaterial, ShaderLib, Texture } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import library from '../src/flex/data/labwareLibrary.json' with { type: 'json' }
-import { applyPolymers, polymerRole } from '../src/flex/geometry/polymer.ts'
+import { applyPolymers, polymerRole } from './fixtures/legacy-polymer.ts'
 import { coatPlastic, finishRole } from '../src/flex/geometry/polymerFinish.ts'
 import { shapeProfile } from '../src/flex/geometry/shape.ts'
 import { createShapePool } from '../src/flex/geometry/shell.ts'

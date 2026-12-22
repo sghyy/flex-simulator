@@ -1,6 +1,7 @@
+// Frozen classifier for compatibility assertions against retired asset names.
 import { Mesh, MeshStandardMaterial, type Object3D } from 'three'
-import { coatPlastic, finishRole, type Polymer, type PolymerDetail } from './polymerFinish.ts'
-import { tipExterior } from './tipExterior.ts'
+import { coatPlastic, finishRole, type Polymer, type PolymerDetail } from '../../src/flex/geometry/polymerFinish.ts'
+import { tipExterior } from '../../src/flex/geometry/tipExterior.ts'
 
 // Visual roles only. Keep the source geometry, texture ownership, transforms and
 // instance indices intact. Unknown finishes (especially metals and prints) pass through.
