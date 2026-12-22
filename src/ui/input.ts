@@ -507,7 +507,7 @@ export function listen(
   let scrub: {id:number; fraction:(x:number)=>number; resume:boolean} | undefined
   function endScrub() {
     s.playback?.hint()
-    if (scrub?.resume && !document.hidden && s.playback?.current && !s.playback.current.clock.atLimit) s.playback.toggle()
+    if (scrub?.resume) s.playback?.finishScrub(!document.hidden)
     scrub = undefined
   }
   const spot = (e: MouseEvent) =>
@@ -706,7 +706,7 @@ export function listen(
           block(e)
           const resume = !!s.playback.current?.clock.playing
           scrub = { id:e.pointerId, fraction, resume }
-          if (resume) s.playback.toggle()
+          if (resume) s.playback.suspendForScrub()
           s.playback.seek(fraction(e.clientX),true)
           canvas.setPointerCapture(e.pointerId)
           return
@@ -1135,6 +1135,7 @@ export function listen(
   return () => {
     const id=scrub?.id??press?.id
     cancelPress()
+    if (scrub?.resume) s.playback?.finishScrub(false)
     scrub=undefined
     if(id!==undefined && canvas.hasPointerCapture(id))canvas.releasePointerCapture(id)
     hud.walking.reset()

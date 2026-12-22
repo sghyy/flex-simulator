@@ -1,3 +1,4 @@
+import { createDisplayZoom } from './ui/displayZoom'
 import { createScreen } from './flex/display/screen.ts'
 import { interaction, displayedAssembly } from './ui/interaction.ts'
 import { replayDirector } from './world/replayDirector.ts'
@@ -102,6 +103,7 @@ async function start() {
     scheduled = true
     requestAnimationFrame(frame)
   }
+  let displayZoom: ReturnType<typeof createDisplayZoom> | undefined
   let work: Handwork | undefined
   const view = viewController(camera, canvas, invalidate, () =>
     (menu.playback?.query ? menu.playback.query.getHardwarePart('B1') : menu.state.B1?.part) === 'cycler')
@@ -134,6 +136,7 @@ async function start() {
     graphics.setInstalling(!!menu.installation)
     if (view.animate(t, installation.suspendWalk)) invalidate()
     menu.director?.tick(t)
+    displayZoom?.sync()
     if (!menu.playback?.active) work?.tick(t, installation.transfer)
     hands.tick(t, !menu.director?.active && menu.environment === 'lab' && !menu.switching && menu.index < benchCamera,
       installation.suspendWalk)
@@ -230,7 +233,7 @@ async function start() {
     if (!canvas.clientWidth || !canvas.clientHeight) return
     frameView()
     graphics.resize(viewport())
-    if (ready) guide.reframe()
+    if (ready && !displayZoom?.open) guide.reframe()
   }
   const studio = makeStudio(scene, renderer)
   const display = createScreen()
@@ -623,7 +626,16 @@ async function start() {
     hands,
     work,
   )
+  displayZoom = createDisplayZoom({
+    screen: machine.screen, canvas, menu, guide, view, work, update,
+    clearInputs: () => clearObservationInputs(),
+    transitioning: () => !loading.hidden || !!menu.switching,
+    visible: (x, y) => !!machine.pick(
+      2 * x / canvas.clientWidth - 1, 1 - 2 * y / canvas.clientHeight, camera, menu.environment === 'show',
+    )?.screen,
+  })
   canvas.addEventListener('webglcontextlost', (e) => {
+    displayZoom?.close()
     e.preventDefault()
     ready = false
     fail(new Error(t('图形环境暂时不可用，正在等待恢复。', 'Graphics interrupted. Waiting for recovery.')))
