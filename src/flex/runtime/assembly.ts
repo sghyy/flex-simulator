@@ -88,6 +88,11 @@ export function category(key: string) {
   if (tips.includes(key) || ['rack', 'covered', 'lid', 'adapter'].includes(key)) return '枪头盒'
   return wares.get(key)?.group ?? '工具'
 }
+// The factory layout is independent of the optional showroom demonstration.
+export function openingAssembly(): Assembly {
+  return change({}, { kind: 'set', slot: 'A3', part: 'trash' })
+}
+
 export const presets = {
   showcase: '展示配置',
   full: '满配展示',

@@ -68,6 +68,9 @@ try {
     assert.equal(await page.evaluate(() => window.flexDebug.renderer.getContext().getError()), 0)
   }
   const original = await page.evaluate(() => window.flexDebug.machine.root.uuid)
+  assert.deepEqual(Object.keys(await getState()), ['A3'])
+  await page.evaluate(() => flexDebug.actions.preset('showcase'))
+  await settle()
   const initial = await getState()
   await checkMainTools()
   await page.mouse.move(400, 320)

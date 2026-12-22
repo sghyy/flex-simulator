@@ -23,7 +23,7 @@ import { handwork, type Handwork } from './world/handwork'
 import { makeStudio } from './world/studio'
 import { roomArrival } from './world/arrival'
 import { benchCamera, viewController } from './world/camera'
-import { change } from './flex/runtime/assembly'
+import { change, openingAssembly } from './flex/runtime/assembly'
 import { buildMachine } from './flex/visual/machine'
 import { connectRuntime } from './flex/visual/connectRuntime'
 import { filePlayback } from './flex/playback/player.ts'
@@ -38,7 +38,7 @@ const stage = document.getElementById('phase')!
 const amount = document.getElementById('amount')!
 // Values are local to a measurable task. The byte total never estimates GPU work.
 function phase(index: number, label: string, done?: number, total?: number, detail = '') {
-  stage.textContent = '0' + index + '/05'
+  stage.textContent = '0' + index + '/04'
   if (status.textContent !== label) status.textContent = label
   amount.textContent = detail
   if (done !== undefined && total && total >= done) {
@@ -286,7 +286,7 @@ async function start() {
     canRedo: false,
     stock: [],
     tray: null,
-    state: change({}, { kind: 'preset', name: 'showcase' }),
+    state: openingAssembly(),
     index: 0,
     environment: 'show',
     switching: false,
@@ -428,6 +428,12 @@ async function start() {
     menuOpen: !!menu.settingsPage || !!menu.tray,
     allowTouch: menu.captured && !!menu.cursor && !menu.settingsPage && !menu.tray,
   }))
+  // Only the lab needs a body. Keep it detached until its own warm-up is done.
+  let preparingHands: Promise<void> | undefined
+  function prepareHands() {
+    return preparingHands ??= hands.prepare((candidate) => pass.warm(scene, camera, candidate))
+      .then(() => { scene.add(hands.root) })
+  }
   const guide = operatorGuide(camera, canvas, machine, view, menu, update, hands)
   const mouse = mouseLook(canvas, menu, update, (message) => actions.announce(message))
   const device = createDevice(menu.state, () =>
@@ -445,7 +451,10 @@ async function start() {
     machine,
     view,
     update,
-    studio.prepareRoom,
+    async (room) => {
+      const [activate] = await Promise.all([studio.prepareRoom(room), room === 'lab' && prepareHands()])
+      return activate
+    },
     () => {
       syncReceptacle()
       renderer.shadowMap.needsUpdate = true
@@ -612,25 +621,9 @@ async function start() {
   performance.mark('flex:assembled')
   phase(3, t('准备场景', 'Preparing the scene'))
   await pass.prepare(scene, camera)
-  await hands.prepare((candidate) => pass.warm(scene, camera, candidate))
-  scene.add(hands.root)
-  const limited = !!graphics.getCapabilities().limited
-  // Share the room promise with the first switch. A slow or unavailable
-  // alternate room must not hold up the selected mode or block a retry.
-  if (!limited) {
-    void studio
-      .preload(menu.environment === 'lab' ? 'show' : 'lab')
-      .catch((error) => console.warn('Alternate room deferred', error))
-  }
-  phase(4, t('预热硬件模型', 'Preparing hardware'))
-  const warmup = await machine.prewarm(
-    (candidate) => pass.warm(scene, camera, candidate),
-    (done, total) => {
-      phase(4, t('预热硬件模型', 'Preparing hardware'), done, total, done + '/' + total)
-    },
-    limited,
-  )
-  phase(5, t('呈现首帧', 'Drawing first frame'))
+  if (menu.environment === 'lab') await prepareHands()
+  performance.mark('flex:prepared')
+  phase(4, t('呈现首帧', 'Drawing first frame'))
   resize()
   ready = true
   hud.update(menu)
@@ -694,7 +687,6 @@ async function start() {
         hands,
         pad: hud.walking.pad,
         padLayout: hud.walking.layout,
-        warmup,
         guide,
         machine,
         installation,

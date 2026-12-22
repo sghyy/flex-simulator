@@ -84,6 +84,10 @@ try {
     return snapshot
   }
   await mode('show')
+  // This scenario exercises replacing a populated setup and retaining C2.
+  assert.equal(await read(() => flexDebug.menu.canUndo), false)
+  await read(() => flexDebug.actions.preset('showcase'))
+  await idle()
   const initial = await state()
   assert.equal(initial.state.C1, undefined)
   const profiles = () => read(() => flexDebug.actions.comparison.read().profiles.map((r) => r.id))
@@ -108,7 +112,7 @@ try {
   await tap(850, 554)
   assert.notEqual(await status(), before, 'Check must give feedback')
   assert.deepEqual(await state(), initial)
-  assert.equal(await read(() => flexDebug.menu.canUndo), false)
+  assert.equal(await read(() => flexDebug.menu.canUndo), true)
   await tap(882, 156)
   await capture('02-preview')
   assert.deepEqual(await state(), initial)

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  openingAssembly,
   slots,
   options,
   change,
@@ -192,4 +193,14 @@ test('更换固定件时保留仍兼容的第四列与盒盖，失去支撑时�
   assert.equal(c.D4, a.D4)
   assert.deepEqual(localMm(c, 'D4'), [161, 0, 31])
   assert.deepEqual(Object.keys(set(c, 'D3', 'trash')), ['D3'])
+})
+
+test('fresh starts use a single removable A3 bin, independently of showcase and saved layouts', () => {
+  const start = openingAssembly()
+  assert.deepEqual(Object.keys(start), ['A3'])
+  assert.equal(start.A3.part, 'trash')
+  assert.notEqual(openingAssembly().A3.id, start.A3.id)
+  assert.deepEqual(change(start, {kind:'set',slot:'A3',part:null}), {})
+  assert.ok(showcase().B1)
+  assert.equal(change({}, {kind:'restore',value:serialize(start)}).A3.part, 'trash')
 })

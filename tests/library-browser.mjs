@@ -54,6 +54,9 @@ try {
   const url = server.resolvedUrls.local[0]
   await page.goto(url)
   await wait()
+  // 'Use current setup' needs the showcase gripper.
+  await page.evaluate(() => flexDebug.actions.preset('showcase'))
+  await page.waitForFunction(() => !flexDebug.menu.busy && !!flexDebug.state.extension)
   await click('协议库')
   assert.equal((await state()).persistent, true)
   await click('我的导入')

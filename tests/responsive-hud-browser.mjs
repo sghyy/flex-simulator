@@ -59,7 +59,7 @@ try {
   await tap('Library')
   await tap('Flex · Motion Showcase')
   await resize({ width: 320, height: 568 })
-  await tap('Use current setup')
+  await tap('Simulate setup')
   await page.waitForFunction(() => flexDebug.playback.current && !flexDebug.playback.loading)
   await tap('Timeline')
   await resize(landscape)
