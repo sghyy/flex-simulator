@@ -730,6 +730,11 @@ async function start() {
     displayZoom?.sync()
     canvas.focus({ preventScroll: true })
     performance.mark('flex:interactive')
+    if (!capabilities().limited) {
+      machine.scheduleIdle(() => ready && menu.environment === 'show' &&
+        !menu.busy && !menu.selected && !menu.switching && !menu.playback?.active &&
+        !menu.tray && !menu.settingsPage && !machine.manual.busy)
+    }
   })
 }
 start().catch(fail)

@@ -54,3 +54,24 @@ test('content URLs change per file, and delivery preserves the exact model for e
   assert.equal((await request('br','index.html')).headers['cache-control'],'no-cache')
   assert.equal((await request('br',second[other])).body.toString(),'new')
 })
+
+test('large atlas fragments reconstruct exactly and only edited fragments change URL', t => {
+  const root = mkdtempSync(join(tmpdir(),'flex-atlas-'))
+  t.after(()=>rmSync(root,{recursive:true,force:true}))
+  mkdirSync(join(root,'models/local'),{recursive:true})
+  const key = 'models/local/occlusion.bin'
+  const bytes = Buffer.alloc(7397189,42)
+  writeFileSync(join(root,key),bytes)
+  const before = inventory(root)[key]
+  bytes[1] = 9
+  writeFileSync(join(root,key),bytes)
+  const files = inventory(root)
+  const after = files[key]
+  assert.equal(after.length,4)
+  assert.notEqual(before[0],after[0])
+  assert.deepEqual(before.slice(1),after.slice(1))
+  publish(root,files)
+  const fragments = after.map(path => readFileSync(join(root,path)))
+  assert.ok(fragments.every(b=>b.length <= 2 * 1024 * 1024))
+  assert.ok(Buffer.concat(fragments).equals(bytes))
+})

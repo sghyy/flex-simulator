@@ -1,8 +1,17 @@
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { createReadStream, existsSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { pipeline } from 'node:stream'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
+
+// Large opaque responses can exceed a private browser cache's per-entry
+// limit. Keep each deflated atlas fragment below 2 MiB, in original order.
+const fragmentSize = 2 * 1024 * 1024
+function hashed(key, bytes) {
+  const ext = extname(key)
+  const id = createHash('sha256').update(bytes).digest('hex').slice(0, 20)
+  return key.slice(0, -ext.length) + '.' + id + ext
+}
 
 // The app still asks for logical names. Fingerprint only published copies so
 // loaders, offline element IDs and the editable source library stay aligned.
@@ -12,10 +21,13 @@ export function inventory(root) {
     if (!existsSync(join(root, dir))) continue
     for (const file of readdirSync(join(root, dir)).sort()) {
       const key = dir + '/' + file
-      const ext = extname(file)
       const bytes = readFileSync(join(root, key))
-      const id = createHash('sha256').update(bytes).digest('hex').slice(0, 20)
-      files[key] = key.slice(0, -ext.length) + '.' + id + ext
+      if (file === 'occlusion.bin' && bytes.length > fragmentSize) {
+        files[key] = []
+        for (let offset = 0; offset < bytes.length; offset += fragmentSize) {
+          files[key].push(hashed(key, bytes.subarray(offset, offset + fragmentSize)))
+        }
+      } else files[key] = hashed(key, bytes)
     }
   }
   return files
@@ -33,7 +45,15 @@ export function rewriteCover(root, files) {
 
 export function publish(root, files) {
   if (existsSync(join(root, 'index.html'))) rewriteCover(root, files)
-  for (const [key, name] of Object.entries(files)) renameSync(join(root, key), join(root, name))
+  for (const [key, name] of Object.entries(files)) {
+    const source = join(root, key)
+    if (Array.isArray(name)) {
+      const data = readFileSync(source)
+      name.forEach((part, i) => writeFileSync(join(root, part),
+        data.subarray(i * fragmentSize, (i + 1) * fragmentSize)))
+      unlinkSync(source)
+    } else renameSync(source, join(root, name))
+  }
   writeFileSync(join(root, 'asset-map.json'), JSON.stringify(files))
 }
 
@@ -42,7 +62,7 @@ const types = { '.glb':'model/gltf-binary', '.png':'image/png', '.webp':'image/w
 
 function paths(root) {
   const map = JSON.parse(readFileSync(join(root, 'asset-map.json'), 'utf8'))
-  return [...Object.values(map), ...readdirSync(join(root, 'assets')).filter(n=>n.endsWith('.js')).map(n=>'assets/'+n)]
+  return [...new Set(Object.values(map).flat()), ...readdirSync(join(root, 'assets')).filter(n=>n.endsWith('.js')).map(n=>'assets/'+n)]
 }
 
 // Static hosts can send the identity file unchanged, or negotiate prebuilt

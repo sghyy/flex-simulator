@@ -26,11 +26,14 @@ try {
       return {
         transfer: sum('transferSize'), encoded: sum('encodedBodySize'), raw: sum('decodedBodySize'),
         cached: resources.filter(r => r.transferSize === 0 && r.decodedBodySize > 0).length,
+        downloaded: resources.filter(r => r.transferSize > 0).map(r => new URL(r.name).pathname),
         urls: resources.map(r => new URL(r.name).pathname),
       }
     })
-    const {urls,...sizes} = result
+    const {urls,downloaded,...sizes} = result
     console.log(visit,sizes)
+    if (visit === 'warm') console.log('Re-fetched resources',downloaded)
+    assert.equal(urls.filter(u=>u.includes('/occlusion.')).length,4)
     assert.deepEqual(errors,[])
     assert.equal(urls.filter(u => u.endsWith('.glb')).length,10)
     assert.ok(urls.some(u=>u.includes('/mod-trash.')))

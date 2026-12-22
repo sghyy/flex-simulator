@@ -1,4 +1,4 @@
-import { assetURL } from './assetURL.ts'
+import { assetURLs } from './assetURL.ts'
 import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 
@@ -17,10 +17,14 @@ export async function unpack(element: HTMLElement) {
 export async function bytes(name: string): Promise<ArrayBuffer> {
   const embedded = document.getElementById('asset-' + name)
   if (embedded) return unpack(embedded)
-  const response = await fetch(assetURL('models/local/' + name))
-  if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
-    throw new Error('无法加载场景文件 ' + name)
-  return response.arrayBuffer()
+  const urls = assetURLs('models/local/' + name)
+  const parts = await Promise.all(urls.map(async url => {
+    const response = await fetch(url)
+    if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
+      throw new Error('无法加载场景文件 ' + name)
+    return response.arrayBuffer()
+  }))
+  return parts.length === 1 ? parts[0] : new Blob(parts).arrayBuffer()
 }
 
 // Studio and machine materials request the same powder image concurrently.

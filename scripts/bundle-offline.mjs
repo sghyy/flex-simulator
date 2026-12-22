@@ -7,7 +7,11 @@ const dist = resolve(import.meta.dirname, '../dist')
 const review = process.argv.includes('--review')
 const { robotSoftwareVersion } = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/flex/baseline.json'), 'utf8'))
 const files = JSON.parse(readFileSync(resolve(dist, 'asset-map.json'), 'utf8'))
-const model = (name) => resolve(dist, files['models/local/' + name])
+function model(name) {
+  const entry = files['models/local/' + name]
+  const read = path => readFileSync(resolve(dist, path))
+  return Array.isArray(entry) ? Buffer.concat(entry.map(read)) : read(entry)
+}
 const text = (file) => readFileSync(resolve(dist, file), 'utf8')
 const models = Object.keys(files).filter(key => key.startsWith('models/local/')).map(key => key.split('/').pop())
   .filter((name) => name.endsWith('.glb'))
@@ -28,7 +32,7 @@ const scene = [
 ]
 
 function asset(file) {
-  const bytes = readFileSync(model(file))
+  const bytes = model(file)
   if (!bytes.length) throw new Error('Empty asset: ' + file)
   const id = file.replace(/\.glb$/, '')
   if (!/^[\w.-]+$/.test(id)) throw new Error('Invalid asset ID: ' + file)
@@ -57,7 +61,7 @@ if (!match || readdirSync(resolve(dist, 'assets')).some((name) => !/\.(gz|br)$/.
   throw new Error('Expected one self-contained JS bundle in dist/assets')
 }
 const js = text(match[1]).replace(/<\/script/gi, (tag) => '<\\/' + tag.slice(2))
-const cover = readFileSync(model('gallery-cover.webp')).toString('base64')
+const cover = model('gallery-cover.webp').toString('base64')
 const policy = [
   "default-src 'none'",
   "script-src 'unsafe-inline'",

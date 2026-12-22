@@ -77,6 +77,7 @@ export function commands(
       machine.cancel()
     }
     s.tray = null
+    if (s.pending) machine.hint()
     s.pending = undefined
     s.group = undefined
     s.page = 0
@@ -344,6 +345,7 @@ export function commands(
     browse(group, page) {
       s.group = group
       s.page = page
+      if (s.pending) machine.hint()
       s.pending = undefined
       s.message = ''
       update()
@@ -465,6 +467,9 @@ export function commands(
     stage(part) {
       if (!s.selected || s.busy || s.playback?.active) return
       s.pending = part === s.state[s.selected]?.part ? undefined : part
+      const slot = s.selected
+      machine.hint(s.pending, slot, () => !s.busy && !s.switching &&
+        s.selected === slot && s.pending === part && !s.playback?.active)
       s.message = ''
       update()
     },

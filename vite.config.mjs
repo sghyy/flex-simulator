@@ -1,10 +1,17 @@
+import { readdirSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { inventory, publish, serveAssets } from './scripts/web-assets.mjs'
 
 export default ({command}) => {
+  const dir = resolve('public/models/local')
+  const sizes = Object.fromEntries(readdirSync(dir).filter(n => n.endsWith('.glb'))
+    .map(n => [n.slice(0, -4), statSync(resolve(dir, n)).size]))
   const files = command === 'build' ? inventory(resolve('public')) : {}
   return {
-    define: { __FLEX_FILES__: JSON.stringify(files) },
+    define: {
+      __FLEX_FILES__: JSON.stringify(files),
+      __FLEX_MODEL_SIZES__: JSON.stringify(sizes),
+    },
     plugins: [{
       name: 'flex-content-addressed-assets',
       apply: 'build',

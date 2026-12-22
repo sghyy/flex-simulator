@@ -909,7 +909,9 @@ export function makeHud(
     const note = s.switching
       ? t('正在切换模式…', 'Switching modes…')
       : s.busy && !actions.deviceBusy
-        ? t('正在加载部件…', 'Loading parts…')
+        ? s.pending
+          ? t('正在加载 ', 'Loading ') + partName(s.pending) + '…'
+          : t('正在加载部件…', 'Loading parts…')
         : sceneMessage(s.message)
     if (!controlsHidden && note && !cues.handles(s) && (!drawing || span > 360)) {
       const available = span < 368 ? width : span

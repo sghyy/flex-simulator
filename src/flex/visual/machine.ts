@@ -1,6 +1,7 @@
 import type { InstrumentPart } from '../runtime/instruments'
 import { detachPanels, mountPreview, type PreviewContext } from './previewDeck'
 import type { InstallPart } from '../runtime/install.ts'
+import { canPrefetch, idleLimit, idleModels, modelPrefetch, selectionLimit } from '../../world/modelPrefetch.ts'
 import { assetURL } from '../../world/assetURL.ts'
 import { bytes, unpack } from '../../world/assets'
 import { createDeckLight } from './mouldProjection.ts'
@@ -37,6 +38,7 @@ import {
   tips,
   wares,
 } from '../runtime/assembly'
+declare const __FLEX_MODEL_SIZES__: Record<string, number>
 export { labels }
 const parts: Record<string, string[]> = {
   single50: ['single50', 'ejector1'],
@@ -252,13 +254,61 @@ export function buildMachine(
       group.add(batch)
     })
   }
+  const modelURL = (key: string) => assetURL('models/local/' + key + '.glb')
+  const queue = modelPrefetch(__FLEX_MODEL_SIZES__, async (key, signal) => {
+    const response = await fetch(modelURL(key), { signal, priority: 'low' })
+    if (!response.ok) throw Error('Preview download failed')
+    const data = await response.arrayBuffer()
+    const header = new DataView(data)
+    if (data.byteLength < 12 || header.getUint32(0, true) !== 0x46546c67 ||
+        header.getUint32(8, true) !== data.byteLength)
+      throw Error('Invalid GLB')
+    return data
+  }, key => pool.has(key))
+  function online() {
+    const { connection } = navigator as Navigator & { connection?: Parameters<typeof canPrefetch>[0] }
+    return !document.hidden && navigator.onLine && canPrefetch(connection) &&
+      !document.getElementById('asset-device')
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let interacted = false
+  function scheduleIdle(quiet: () => boolean) {
+    const allowed = () => !interacted && online() && quiet()
+    if (!allowed()) return
+    const run = () => {
+      if (allowed()) void queue.start(idleModels, idleLimit, allowed)
+    }
+    setTimeout(() => {
+      if ('requestIdleCallback' in window) window.requestIdleCallback(run)
+      else run()
+    }, 4000)
+  }
+  function hint(part?: string | null, slot?: string, current?: () => boolean) {
+    interacted = true
+    clearTimeout(timer)
+    if (!part || !slot || !online()) {
+      queue.cancel()
+      return
+    }
+    const keys = filesFor(part, slot)
+    queue.retain(keys)
+    timer = setTimeout(() => {
+      const allowed = () => online() && !!current?.()
+      if (allowed()) void queue.start(keys, selectionLimit, allowed)
+    }, 180)
+  }
+  function download(key: string, progress?: (e: ProgressEvent) => void) {
+    const demand = () => loader.loadAsync(modelURL(key), progress)
+    const pending = queue.take(key)
+    return pending ? pending.then(data => data ? loader.parseAsync(data, '') : demand()) : demand()
+  }
   function load(key: string, progress?: (e: ProgressEvent) => void) {
     let entry = pool.get(key)
     if (!entry) {
       const embedded = document.getElementById('asset-' + key)
       const source = embedded
         ? unpack(embedded).then((data) => loader.parseAsync(data, ''))
-        : loader.loadAsync(assetURL('models/local/' + key + '.glb'), progress)
+        : download(key, progress)
       entry = source
         .then(async (file) => {
           const asset = labwareAsset(key)
@@ -699,6 +749,8 @@ export function buildMachine(
     lampBrightness: lamps.brightness,
     get cabinLights() { return lamps.rails },
     prewarm,
+    hint,
+    scheduleIdle,
     showroomPiece,
     piece,
     installPreview,

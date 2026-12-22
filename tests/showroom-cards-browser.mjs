@@ -20,6 +20,8 @@ try {
     reducedMotion: 'reduce',
   })
   await networkOnly(page)
+  // Save-data mode must never prefetch a model while browsing.
+  await page.addInitScript(() => Object.defineProperty(navigator,'connection',{value:{saveData:true}}))
   const errors = [], models = []
   page.on('request', req => {
     if (req.url().endsWith('.glb')) models.push(req.url())
@@ -80,6 +82,8 @@ try {
   await click('恢复空载')
   await click('选择左安装位')
   await click('单通道 50 µL')
+  await page.waitForTimeout(350) // Pass the selection debounce in save-data mode.
+  assert.ok(!models.some(url => /\/(single50|ejector1)\.glb$/.test(url)))
   await click('确认变更')
   await click('八通道 1000 µL')
   await ready(6, 'replace')
