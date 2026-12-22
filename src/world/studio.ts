@@ -270,11 +270,14 @@ export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
     group.add(fill, strip)
     // Two elongated diffusers under the roof spread light across the tools.
     // A point source here creates a hard hotspot reflected in the front panel.
+    const rails = new T.Group()
+    rails.name = 'Flex cabin lighting'
+    group.add(rails)
     for (const x of [-0.393, 0.393]) {
       const led = new T.RectAreaLight(0xe6f6ff, p.interior, 0.456, 0.016)
       led.position.set(x, 0.779, -0.009)
       led.lookAt(0, 0.15, -0.009)
-      group.add(led)
+      rails.add(led)
     }
     const chamber = new T.SpotLight(0xf4fbff, show ? 0.37 : 0.32, 0, 0.78, 0.72, 2)
     chamber.position.set(-0.23, 0.678, 0.18)
@@ -284,8 +287,8 @@ export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
     chamber.shadow.camera.far = 1.3
     chamber.shadow.bias = -0.00016
     chamber.shadow.normalBias = 0.00125
-    group.add(chamber, chamber.target)
-    return { group, key, rim, map, reflection, mirror, sky, p, fill, strip, chamber, drawer }
+    rails.add(chamber, chamber.target)
+    return { group, key, rim, map, reflection, mirror, sky, p, fill, strip, chamber, rails, drawer }
   }
 
   function tune(room: Awaited<ReturnType<typeof prepare>>) {
@@ -319,12 +322,14 @@ export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
   let railLights = true
   function setRailLights(on:boolean){
     railLights=on
-    for(const room of rooms.values())room.chamber.visible=on
+    // The two physical ceiling diffusers and the pooled spot represent the
+    // same switch. Leave room lighting, reflection and the status bar alone.
+    for(const room of rooms.values())room.rails.visible=on
     renderer.shadowMap.needsUpdate=true
   }
 
   function bind(room: Awaited<ReturnType<typeof prepare>>) {
-    room.chamber.visible=railLights
+    room.rails.visible=railLights
     renderer.toneMappingExposure = room.p.exposure * (quality.exposure / 100)
     scene.environment = room.reflection.texture
     scene.environmentRotation.set(0, Math.PI / 2, 0)

@@ -694,6 +694,8 @@ export function buildMachine(
     polymerDetail: finishControls.polymer,
     setStatusLights: lamps.setStatusLights,
     syncLamps: lamps.sync,
+    lampBrightness: lamps.brightness,
+    get cabinLights() { return lamps.rails },
     prewarm,
     showroomPiece,
     piece,
