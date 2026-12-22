@@ -33,6 +33,19 @@ const canvas = document.querySelector<HTMLCanvasElement>('#scene')!
 const loading = document.querySelector<HTMLDivElement>('#load')!
 const status = document.querySelector<HTMLDivElement>('#status')!
 const bar = document.querySelector('progress')!
+const stage = document.getElementById('phase')!
+const amount = document.getElementById('amount')!
+// Values are local to a measurable task. The byte total never estimates GPU work.
+function phase(index: number, label: string, done?: number, total?: number, detail = '') {
+  stage.textContent = '0' + index + '/05'
+  if (status.textContent !== label) status.textContent = label
+  amount.textContent = detail
+  if (done !== undefined && total && total >= done) {
+    bar.max = total
+    bar.value = done
+    if (!detail) amount.textContent = Math.floor(100 * done / total) + '%'
+  } else bar.removeAttribute('value')
+}
 function localizePage(language: Locale, enabled: boolean) {
   setLocale(language)
   document.documentElement.lang = language
@@ -65,6 +78,7 @@ function fail(error: unknown) {
   loading.hidden = false
   loading.classList.remove('done')
   bar.hidden = true
+  stage.hidden = amount.hidden = true
   document.querySelector<HTMLButtonElement>('#retry')!.hidden = false
 }
 
@@ -543,7 +557,7 @@ async function start() {
     }
   })
   performance.mark('flex:load')
-  status.textContent = t('正在加载 Flex 机身和环境光照', 'Loading Flex and lighting')
+  phase(1, t('加载机身与环境', 'Loading Flex and lighting'))
   await Promise.all([
     studio.select(menu.environment).catch(async (error) => {
       if (menu.environment === 'show') throw error
@@ -553,15 +567,11 @@ async function start() {
       preferences.report('startupFallback')
     }),
     machine.init((e) => {
-      if (!bar.hidden && e.lengthComputable && e.total > 0 && e.loaded <= e.total) {
-        bar.max = e.total
-        bar.value = e.loaded
-      }
       if (bar.hidden) return
-      status.textContent =
-        e.total > 0 && e.loaded === e.total
-          ? t('正在准备材质与光照', 'Preparing materials and lights')
-          : t('正在加载机身 · ', 'Loading Flex · ') + (e.loaded / 1e6).toFixed(1) + ' MB'
+      if (e.lengthComputable && e.total && e.loaded === e.total)
+        phase(1, t('准备材质与光照', 'Preparing surfaces and lights'))
+      else phase(1, t('加载机身', 'Loading Flex'), e.loaded, e.lengthComputable ? e.total : undefined,
+        e.lengthComputable && e.total ? '' : (e.loaded / 1e6).toFixed(1) + ' MB')
     }),
   ])
   graphics.setLaboratory(menu.environment === 'lab')
@@ -569,8 +579,7 @@ async function start() {
   menu.index = view.enter(menu.environment, menu.index, menu.index)
   resize()
   if (menu.environment === 'lab' && menu.index === 3) guide.approach(true)
-  bar.removeAttribute('value')
-  status.textContent = t('正在准备工具和甲板', 'Preparing the deck and instruments')
+  phase(2, t('装配工具与甲板', 'Preparing deck and tools'))
   const readyBench = await bench.prepare(menu, menu.environment)
   await machine.apply(menu.state)
   display.syncAssembly(menu.state)
@@ -579,7 +588,7 @@ async function start() {
   syncReceptacle()
   studio.setPlan(menu.zones, locale())
   performance.mark('flex:assembled')
-  status.textContent = t('正在准备画面', 'Preparing the scene')
+  phase(3, t('准备场景', 'Preparing the scene'))
   await pass.prepare(scene, camera)
   await hands.prepare((candidate) => pass.warm(scene, camera, candidate))
   scene.add(hands.root)
@@ -591,18 +600,15 @@ async function start() {
       .preload(menu.environment === 'lab' ? 'show' : 'lab')
       .catch((error) => console.warn('Alternate room deferred', error))
   }
+  phase(4, t('预热硬件模型', 'Preparing hardware'))
   const warmup = await machine.prewarm(
     (candidate) => pass.warm(scene, camera, candidate),
     (done, total) => {
-      bar.max = total
-      bar.value = done
-      status.textContent =
-        t('正在预热可配置硬件', 'Preparing configurable hardware') + ' · ' + done + ' / ' + total
+      phase(4, t('预热硬件模型', 'Preparing hardware'), done, total, done + '/' + total)
     },
     limited,
   )
-  bar.removeAttribute('value')
-  status.textContent = t('正在准备画面', 'Preparing the scene')
+  phase(5, t('呈现首帧', 'Drawing first frame'))
   resize()
   ready = true
   hud.update(menu)

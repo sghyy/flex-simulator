@@ -8,7 +8,7 @@
     />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#08111e" />
-    <title>Flex Simulator · 三维静态配置</title>
+    <title>Flex Simulator · 三维模拟器</title>
     <style>
       * {
         box-sizing: border-box;
@@ -32,99 +32,102 @@
       #load {
         position: fixed;
         inset: 0;
-        display: grid;
-        place-content: center;
-        justify-items: center;
-        gap: 15px;
-
-        transition: opacity 0.32s ease;
-        z-index: 1;
-        background-color: #08111e;
-        background-image: url(/models/local/gallery-cover.webp);
-        background-position: center;
-        background-repeat: no-repeat;
-        background-size: auto 100%;
-        align-content: end;
-        padding: 0 15px 3vh;
-        gap: 7px;
+        z-index: 10;
         isolation: isolate;
+        overflow: hidden;
+        background: radial-gradient(ellipse at 54% 50%, #162d41, #071322 72%);
+        transition: opacity .29s ease;
       }
-      #load:before {
+      #load::before {
         content: '';
         position: absolute;
-        inset: 0;
-        background: linear-gradient(#08111e55, transparent 22%, transparent 78%, #08111efc 98%);
         z-index: -1;
+        top: 50%;
+        left: 69%;
+        transform: translate(-50%, -50%);
+        width: min(125vw, 192vh);
+        aspect-ratio: 1.6;
+        background: url(/models/local/gallery-cover.webp) center / cover;
+        mask-image: linear-gradient(90deg, transparent 6%, black 34%, black 84%, transparent),
+          linear-gradient(transparent, black 13%, black 90%, transparent);
+        mask-composite: intersect;
       }
-      @media (max-aspect-ratio: 24/25) {
-        #load {
-          background-size: 166.32% auto;
-          background-blend-mode: normal;
-        }
-        #load:before {
-          background: linear-gradient(
-            #08111e calc(50% - 51vw),
-            transparent calc(50% - 39vw),
-            transparent calc(50% + 39vw),
-            #08111e calc(50% + 51vw)
-          );
-        }
-      }
-      #load[hidden],
-      button[hidden] {
-        display: none;
-      }
-      #load.done {
-        opacity: 0;
-        pointer-events: none;
-      }
-      #load h1 {
+      #load[hidden], button[hidden], progress[hidden] { display: none }
+      #load.done { opacity: 0; pointer-events: none }
+      .identity, .preparation {
         position: absolute;
-        left: 3vw;
-        top: 3vh;
-        font-size: clamp(19px, 2.4vw, 32px);
-        letter-spacing: -0.055em;
-        font-weight: 350;
-        margin: 0;
+        left: max(env(safe-area-inset-left), 8vw);
       }
-      #load b {
-        font-weight: 650;
+      .identity { bottom: 46% }
+      #load h1 {
+        margin: .27em 0 0;
+        font-size: clamp(36px, min(6.8vw, 13vh), 126px);
+        line-height: .98;
+        font-weight: 300;
+        letter-spacing: -.056em;
       }
-      progress {
-        width: min(66vw, 285px);
-        height: 3px;
+      #load h1 b { display: block; font-weight: 670 }
+      .signature, #amount, #phase {
+        font: 500 clamp(11px, 1vw, 16px)/1.35 Consolas, monospace;
+        letter-spacing: .06em;
+        color: #79e6d3;
+      }
+      .signature { display: flex; align-items: center; gap: 12px }
+      .signature svg { height: 1.8em }
+      .preparation {
+        width: min(32vw, 510px);
+        bottom: max(env(safe-area-inset-bottom), 16vh);
+      }
+      .readout { display: flex; align-items: baseline; gap: 12px }
+      #status {
+        flex: 1;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+        font-size: clamp(13px, 1.12vw, 20px);
+        color: #e0ebf3;
+      }
+      #phase { color: #94acbf }
+      #amount { margin-left: auto; white-space: nowrap }
+      #load progress {
+        display: block;
+        width: 100%;
+        height: 4px;
+        margin-top: 16px;
         appearance: none;
         border: 0;
-        background: #3e5463;
         border-radius: 3px;
+        background: #395060;
         overflow: hidden;
+        accent-color: #73e6d0;
       }
-      progress::-webkit-progress-bar {
-        background: #3e5463;
+      #load progress[hidden] { display: none }
+      progress::-webkit-progress-bar { background: transparent }
+      progress::-webkit-progress-value { background: #73e6d0; transition: width .15s }
+      progress::-moz-progress-bar { background: #73e6d0 }
+      #load progress:indeterminate {
+        background: linear-gradient(105deg, #395060 32%, #73e6d0 49%, #395060 66%);
+        background-size: 350% 100%;
+        animation: prepare 1.6s infinite ease-in-out;
       }
-      progress::-webkit-progress-value {
-        background: #98e5e8;
-        transition: width 0.18s;
-      }
-      #retry:not([hidden]) {
-        box-shadow: 0 0 0 8px #e8edee88;
-      }
-      #status {
-        font-size: 13px;
-        letter-spacing: 0.045em;
-        color: #e4f1f4;
-        max-width: min(90vw, 525px);
-        line-height: 1.7;
-        text-align: center;
-      }
+      @keyframes prepare { from { background-position: 100% } to { background-position: 0% } }
       #retry {
-        background: #204953;
-        color: white;
-        font: inherit;
-        border: 0;
-        border-radius: 22px;
-        padding: 10px 24px;
-        cursor: pointer;
+        background: #73e6d0; color: #102235; font: 600 15px system-ui, sans-serif;
+        cursor: pointer; border-radius: 12px; border: 0; padding: 12px 22px; margin-top: 16px;
+      }
+      @media (max-aspect-ratio: 1/1) {
+        #load::before { left: 50%; top: 51%; width: min(213vw, 124vh) }
+        .identity { top: max(calc(env(safe-area-inset-top) + 10px), 6vh); bottom: auto }
+        #load h1 { font-size: min(10vw, 6.6vh) }
+        #load h1 b { display: inline }
+        .preparation { width: 84%; bottom: max(calc(env(safe-area-inset-bottom) + 15px), 9vh) }
+      }
+      @media (max-height: 480px) and (orientation: landscape) {
+        .identity { bottom: 43% }
+        .preparation { bottom: max(10vh, env(safe-area-inset-bottom)); width: 38vw }
+        .readout { gap: 7px }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #load progress:indeterminate { animation: none; background-position: center }
       }
       .accessible {
         position: absolute;
@@ -150,11 +153,25 @@
       aria-describedby="hint"
     ></canvas>
     <div id="load">
-      <h1><b>Flex</b> Simulator</h1>
-      <progress aria-label="场景准备进度"></progress>
-      <div id="status" role="status">正在准备场景…</div>
-      <button id="retry" type="button" hidden onclick="location.reload()">重新加载</button>
-      <noscript>请启用 JavaScript 后重新打开。</noscript>
+      <div class="identity">
+        <div class="signature">
+          <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round">
+            <path d="M2 9 16 2l14 7-14 7zM2 16l14 7 14-7M2 23l14 7 14-7"/>
+          </svg>
+          v0.20.0
+        </div>
+        <h1><b>Flex</b> Simulator</h1>
+      </div>
+      <div class="preparation">
+        <div class="readout">
+          <span id="phase">01/05</span>
+          <span id="status" role="status">正在准备场景…</span>
+          <span id="amount"></span>
+        </div>
+        <progress aria-label="场景准备进度"></progress>
+        <button id="retry" type="button" hidden onclick="location.reload()">重新加载</button>
+        <noscript>请启用 JavaScript 后重新打开。</noscript>
+      </div>
     </div>
     <div id="hint" class="accessible" role="status"></div>
     <div id="actions" class="accessible" aria-label="场景操作"></div>
