@@ -31,7 +31,7 @@ try {
       time: playback.presentation.query?.getCurrentState().timeMs }
   })
   const stable = async name => {
-    await page.evaluate(async () => {
+    await page.evaluate(async shot => {
       let last = -1, unchanged = 0
       for (let i = 0; i < 110; i++) {
         await new Promise(requestAnimationFrame)
@@ -40,8 +40,8 @@ try {
         if (unchanged >= 6) return
         last = flexDebug.frames
       }
-      throw Error('Paused view did not settle')
-    })
+      throw Error('Paused view did not settle at ' + shot)
+    }, name)
     const snapshot = await state()
     log.push({ name, ...snapshot })
     if (out) await page.screenshot({ path: join(out, name + '.png') })
@@ -156,7 +156,19 @@ try {
   for (const [key, ms] of [['parked', 0], ['start', labTimes.start], ['middle', labTimes.middle],
     ['end', labTimes.end], ['last', labTimes.last], ['rewound', 0]]) {
     if (key !== 'parked') await page.evaluate(ms => flexDebug.playback.jump(ms), ms)
+    // Completion has a breathing green strip even with the clock stopped.
+    // Check that feedback, then turn it off for the idle-frame assertion.
+    if (key === 'last') {
+      await page.waitForFunction(() => {
+        const { machine, playback } = flexDebug
+        const strip = machine.root.getObjectByName('R128_STATUS_LUMINOUS_CORE').material
+        return playback.onboard.run()?.status === 'completed' &&
+          strip.emissive.getHexString() === '23f153' && strip.emissiveIntensity < .35
+      }, undefined, {timeout: 10000})
+      await page.evaluate(() => flexDebug.machine.setStatusLights(false))
+    }
     const shot = await stable('12-shot-' + key)
+    if (key === 'last') await page.evaluate(() => flexDebug.machine.setStatusLights(true))
     assert.equal(shot.time, ms)
     assert.equal(shot.mode, 'gripper')
     const blocked = await page.evaluate(() => {
