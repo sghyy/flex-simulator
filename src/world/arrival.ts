@@ -29,7 +29,7 @@ export function arrivalPose(room: Room, playback: boolean, body: boolean, ms: nu
 export function roomArrival(camera: PerspectiveCamera, invalidate: () => void) {
   const position = camera.position.clone(), rotation = camera.quaternion.clone(), direction = new Vector3()
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  let shot: { room: Room; playback: boolean; start: number; resolve(): void } | undefined
+  let shot: { room: Room; playback: boolean; start: number; last?: number; elapsed: number; resolve(): void } | undefined
   let borrowed = false
   function restore() {
     if (!borrowed) return
@@ -64,13 +64,19 @@ export function roomArrival(camera: PerspectiveCamera, invalidate: () => void) {
       finish()
       if (document.hidden || reduced.matches) return Promise.resolve()
       return new Promise<void>(resolve => {
-        shot = { room, playback, start: performance.now(), resolve }
+        shot = { room, playback, start: performance.now(), elapsed: 0, resolve }
         invalidate()
       })
     },
     apply(t: number, target: Vector3, body: boolean) {
       if (!shot) return 0
-      const pose = arrivalPose(shot.room, shot.playback, body, t - shot.start)
+      // Cold shader compilation can block the very first draw for longer
+      // than the shot itself. Advance only on presented frames for normal
+      // entry. During replay always hand back on wall time.
+      const dt = shot.last === undefined ? 0 : Math.max(0, t - shot.last)
+      shot.elapsed = shot.playback ? t - shot.start : shot.elapsed + Math.min(90, dt)
+      shot.last = t
+      const pose = arrivalPose(shot.room, shot.playback, body, shot.elapsed)
       if (pose.done) { finish(); return 0 }
       position.copy(camera.position)
       rotation.copy(camera.quaternion)

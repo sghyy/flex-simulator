@@ -29,6 +29,30 @@ try {
   const settle = () => wait(()=>!flexDebug.entry.active && !flexDebug.menu.switching)
   const showroom = await bookmark()
   assert.equal(showroom.room,'show')
+  // Test the shot clock independently of actual GPU speed. A cold first
+  // paint must not consume the entire hand gesture. Replays stay on time.
+  const lag = await p.evaluate(async () => {
+    const { entry, view, camera } = flexDebug
+    const pose = () => [...camera.position.toArray(),...camera.quaternion.toArray()]
+    const initial = pose()
+    const normal = entry.start('lab',false)
+    let peak = 0
+    const t = performance.now()
+    for(const offset of [0,1800,...Array.from({length:20},(_,n)=>1890+n*90)]) {
+      peak = Math.max(peak,entry.apply(t+offset,view.controls.target,true))
+      entry.restore()
+    }
+    entry.finish()
+    await normal
+    const short = entry.start('lab',true)
+    entry.apply(performance.now()+410,view.controls.target,true)
+    const expired = !entry.active
+    entry.finish()
+    await short
+    return {peak,expired,initial,final:pose()}
+  })
+  assert.ok(lag.peak>.98 && lag.expired)
+  assert.deepEqual(lag.initial,lag.final)
   await start()
   const landing = await bookmark()
   await p.keyboard.press('w')
