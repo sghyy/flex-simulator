@@ -1,3 +1,4 @@
+import { assetURL } from './assetURL.ts'
 import * as T from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 
@@ -16,20 +17,29 @@ export async function unpack(element: HTMLElement) {
 export async function bytes(name: string): Promise<ArrayBuffer> {
   const embedded = document.getElementById('asset-' + name)
   if (embedded) return unpack(embedded)
-  const response = await fetch(import.meta.env.BASE_URL + 'models/local/' + name)
+  const response = await fetch(assetURL('models/local/' + name))
   if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
     throw new Error('无法加载场景文件 ' + name)
   return response.arrayBuffer()
 }
 
+// Studio and machine materials request the same powder image concurrently.
+// Share download and decode while keeping their sampler settings independent.
+const decoding = new Map<string, Promise<ImageBitmap>>()
+async function bitmap(name: string) {
+  return createImageBitmap(new Blob([await bytes(name)]), {
+    colorSpaceConversion: 'none',
+    premultiplyAlpha: 'none',
+    imageOrientation: 'flipY',
+  })
+}
 export async function texture(name: string): Promise<T.Texture> {
-  const t = new T.Texture(
-    await createImageBitmap(new Blob([await bytes(name)]), {
-      colorSpaceConversion: 'none',
-      premultiplyAlpha: 'none',
-      imageOrientation: 'flipY',
-    }),
-  )
+  let image = decoding.get(name)
+  if (!image) {
+    image = bitmap(name).finally(() => decoding.delete(name))
+    decoding.set(name, image)
+  }
+  const t = new T.Texture(await image)
   t.flipY = false
   t.name = name
   t.needsUpdate = true

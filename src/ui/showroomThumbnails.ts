@@ -1,8 +1,37 @@
 import { Box3, type Group, Vector3, type WebGLRenderer } from 'three'
+import { assetURL } from '../world/assetURL.ts'
 import { catalogue } from '../bench/stock'
 import { fixtures } from '../flex/runtime/assembly'
 import { detachPanels } from '../flex/visual/previewDeck'
 import { photograph } from '../world/benchItems'
+
+// On the web, browsing the catalogue must never instantiate the full model.
+// Both panels reuse the decoded canvas. Single-file builds render locally.
+export function webThumbnails() {
+  const icons = new Map<string, Promise<HTMLCanvasElement>>()
+  async function decode(part: string) {
+    const img = new Image()
+    img.src = assetURL('cards/' + part + '.webp')
+    await img.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = img.naturalWidth
+    canvas.height = img.naturalHeight
+    canvas.getContext('2d')!.drawImage(img, 0, 0)
+    return canvas
+  }
+  function get(part: string) {
+    let icon = icons.get(part)
+    if (!icon) {
+      icon = decode(part).catch(error => {
+        icons.delete(part)
+        throw error
+      })
+      icons.set(part, icon)
+    }
+    return icon
+  }
+  return Object.assign(get, { parallel: true })
+}
 
 // Capture detached meshes from the current model pack. No second renderer,
 // permanent preview scene, or additional model bundle is needed.
@@ -43,10 +72,10 @@ export function createShowroomThumbnails(
   }
 }
 
-// Let the HUD draw immediately. Generate one missing image at a time, taking
-// the next request from the latest page rather than draining stale pages.
+// A web page fetches its visible cards together. Offline photographs share
+// one renderer and must run one at a time.
 export function showroomPreviews(
-  thumbnail: (part: string) => Promise<HTMLCanvasElement>,
+  thumbnail: ((part: string) => Promise<HTMLCanvasElement>) & { parallel?: boolean },
   redraw: () => void,
 ) {
   const ready = new Map<string, HTMLCanvasElement | null>()
@@ -59,16 +88,18 @@ export function showroomPreviews(
     if (!loading && keys.some(missing)) {
       loading = true
       requestAnimationFrame(async () => {
-        const next = visible.find(missing)
-        try {
-          if (next) ready.set(next, await thumbnail(next))
-        } catch {
-          // The label remains usable. Revisit this page to retry a failed photograph.
-          if (next && visible.includes(next)) ready.set(next, null)
-        } finally {
-          loading = false
-          redraw()
-        }
+        const page = visible.filter(missing)
+        if (!thumbnail.parallel) page.splice(1)
+        await Promise.all(page.map(async key => {
+          try {
+            ready.set(key, await thumbnail(key))
+          } catch {
+            // Revisit this page to retry. Labels and selection stay usable.
+            if (visible.includes(key)) ready.set(key, null)
+          }
+        }))
+        loading = false
+        redraw()
       })
     }
     return ready

@@ -1,6 +1,7 @@
 import type { InstrumentPart } from '../runtime/instruments'
 import { detachPanels, mountPreview, type PreviewContext } from './previewDeck'
 import type { InstallPart } from '../runtime/install.ts'
+import { assetURL } from '../../world/assetURL.ts'
 import { bytes, unpack } from '../../world/assets'
 import { createDeckLight } from './mouldProjection.ts'
 import { mouldSurfaces } from './mouldSurfaces.ts'
@@ -257,7 +258,7 @@ export function buildMachine(
       const embedded = document.getElementById('asset-' + key)
       const source = embedded
         ? unpack(embedded).then((data) => loader.parseAsync(data, ''))
-        : loader.loadAsync(import.meta.env.BASE_URL + 'models/local/' + key + '.glb', progress)
+        : loader.loadAsync(assetURL('models/local/' + key + '.glb'), progress)
       entry = source
         .then(async (file) => {
           const asset = labwareAsset(key)

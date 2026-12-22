@@ -12,7 +12,7 @@ import { browserLocale, locale, setLocale, t, type Locale } from './i18n'
 import { frameGate } from './graphics/timing'
 import type { Effective, Profile } from './graphics/settings'
 import { depthPass } from './world/depth'
-import { createShowroomThumbnails } from './ui/showroomThumbnails'
+import { createShowroomThumbnails, webThumbnails } from './ui/showroomThumbnails'
 import { makeHud, type Menu } from './ui/hud'
 import { operatorGuide } from './world/installationCamera'
 import { operatorHands } from './world/operatorHands'
@@ -469,7 +469,9 @@ async function start() {
     runtime,
     enterRoom,
   )
-  const thumbnail = createShowroomThumbnails(renderer, machine.showroomPiece, bench.thumbnail)
+  const thumbnail = document.getElementById('asset-device')
+    ? createShowroomThumbnails(renderer, machine.showroomPiece, bench.thumbnail)
+    : webThumbnails()
   const hud = makeHud(
     renderer,
     actions,

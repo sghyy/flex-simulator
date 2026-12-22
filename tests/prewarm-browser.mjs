@@ -1,3 +1,4 @@
+import { networkOnly } from './support/network-only.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
@@ -10,6 +11,7 @@ try {
   await server.listen()
   browser = await chromium.launch({channel:process.env.CHROME_CHANNEL ?? 'chrome'})
   const page = await browser.newPage({viewport:{width:960,height:640}, reducedMotion:'reduce'})
+  await networkOnly(page)
   const errors = [], requests = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', msg => {

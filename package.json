@@ -12,9 +12,11 @@
     "upstream:diff": "python -B tools/upstream/cli.py diff",
     "upstream:validate": "python -B tools/upstream/cli.py validate",
     "upstream:build": "python -B tools/upstream/cli.py build",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run build:base && node scripts/compress-web.mjs",
+    "build:base": "tsc --noEmit && vite build",
+    "assets:cards": "node scripts/render-cards.mjs",
     "build:review": "tsc --noEmit && vite build --mode review",
-    "build:offline": "npm run build && node scripts/bundle-offline.mjs",
+    "build:offline": "npm run build:base && node scripts/bundle-offline.mjs",
     "build:offline:review": "npm run build:review && node scripts/bundle-offline.mjs --review",
     "preview": "vite preview --host 127.0.0.1",
     "test": "npm run audit:architecture && node --experimental-strip-types --test tests/*.test.mjs tests/definitions/*.test.mjs",
@@ -67,7 +69,8 @@
     "test:instruments": "node tests/instrument-display-browser.mjs && node tests/instruments-browser.mjs",
     "test:display": "node tests/deck-editor-browser.mjs",
     "test:browser": "node tests/browser.mjs",
-    "test:graphics": "node tests/graphics-browser.mjs"
+    "test:graphics": "node tests/graphics-browser.mjs",
+    "test:delivery": "node tests/web-delivery-browser.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

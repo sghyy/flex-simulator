@@ -6,9 +6,10 @@ import { deflateSync } from 'node:zlib'
 const dist = resolve(import.meta.dirname, '../dist')
 const review = process.argv.includes('--review')
 const { robotSoftwareVersion } = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/flex/baseline.json'), 'utf8'))
-const local = resolve(dist, 'models/local')
+const files = JSON.parse(readFileSync(resolve(dist, 'asset-map.json'), 'utf8'))
+const model = (name) => resolve(dist, files['models/local/' + name])
 const text = (file) => readFileSync(resolve(dist, file), 'utf8')
-const models = readdirSync(local)
+const models = Object.keys(files).filter(key => key.startsWith('models/local/')).map(key => key.split('/').pop())
   .filter((name) => name.endsWith('.glb'))
   .sort()
 const scene = [
@@ -27,7 +28,7 @@ const scene = [
 ]
 
 function asset(file) {
-  const bytes = readFileSync(resolve(local, file))
+  const bytes = readFileSync(model(file))
   if (!bytes.length) throw new Error('Empty asset: ' + file)
   const id = file.replace(/\.glb$/, '')
   if (!/^[\w.-]+$/.test(id)) throw new Error('Invalid asset ID: ' + file)
@@ -52,11 +53,11 @@ function asset(file) {
 let html = text('index.html')
 const entry = /<script\b[^>]*\bsrc="\/?(assets\/[\w.-]+\.js)"[^>]*>\s*<\/script>/
 const match = entry.exec(html)
-if (!match || readdirSync(resolve(dist, 'assets')).some((name) => 'assets/' + name !== match[1])) {
+if (!match || readdirSync(resolve(dist, 'assets')).some((name) => !/\.(gz|br)$/.test(name) && 'assets/' + name !== match[1])) {
   throw new Error('Expected one self-contained JS bundle in dist/assets')
 }
 const js = text(match[1]).replace(/<\/script/gi, (tag) => '<\\/' + tag.slice(2))
-const cover = readFileSync(resolve(local, 'gallery-cover.webp')).toString('base64')
+const cover = readFileSync(model('gallery-cover.webp')).toString('base64')
 const policy = [
   "default-src 'none'",
   "script-src 'unsafe-inline'",
@@ -72,7 +73,7 @@ html = html
     '<meta charset="UTF-8" />',
     (tag) => tag + `\n    <meta http-equiv="Content-Security-Policy" content="${policy}">`,
   )
-  .replace('/models/local/gallery-cover.webp', 'data:image/webp;base64,' + cover)
+  .replace('/' + files['models/local/gallery-cover.webp'], 'data:image/webp;base64,' + cover)
   .replace(/<link\s+rel="icon"\s+href="data:[^"]+"\s*\/?>/, '')
 if (
   !html.includes(policy) ||

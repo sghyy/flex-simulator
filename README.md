@@ -209,7 +209,7 @@ npm run dev
 
 | 命令 | 结果 |
 | --- | --- |
-| `npm run build` | 类型检查并生成普通网页版，输出到 `dist/` |
+| `npm run build` | 类型检查并生成网页版和预压缩资源，输出到 `dist/` |
 | `npm run build:review` | 生成开放高级画面设置的预览版 |
 | `npm run build:offline` | 将正式网页及资源内嵌到 `dist/Flex-Simulator.html`，可将这个文件单独复制到另一台电脑打开 |
 | `npm run build:offline:review` | 独立构建带审阅布局的 `dist/Flex-Review.html`，仅供开发检查 |
@@ -217,7 +217,19 @@ npm run dev
 
 构建时会刷新 `dist/`。如需保留离线文件，请在下一次构建前将它复制到其他目录。离线版和网页默认进入展厅，启动时需要解压资源。
 
+### 网页资源与缓存
+
+`npm run build` 为模型、场景和配置预览图生成按内容命名的 URL。`dist/asset-map.json` 记录逻辑名称与构建文件的对应关系。预览图随仓库提供，模型外观更新后用 `npm run assets:cards` 从本地模型重新生成。
+
+`npm run preview` 在本机演示以下部署设置。发布到站点根目录时，静态服务器或 CDN 也需配置这些规则。
+
+- 对带内容指纹的资源和 Vite 入口脚本发送 `Cache-Control: public, max-age=31536000, immutable`。HTML 和资源清单使用 `Cache-Control: no-cache`，允许浏览器每次校验。发布新版本时先上传资源，再更新入口，保留旧标签页仍在使用的资源。
+- 根据 `Accept-Encoding` 协商同名的 `.br`、`.gz` 或原文件，返回对应的 `Content-Encoding` 和 `Vary: Accept-Encoding`，保持原文件的 MIME 类型。GLB 使用 `model/gltf-binary`。没有压缩副本或服务器不支持协商时可以直接发送原文件。
+- 浏览器可能清理磁盘缓存。强制刷新、更换浏览器或清理站点数据后可能重新下载。保存的配置与模型缓存分开管理。
+
 ### 验证
+
+完成网页构建后运行 `npm run test:delivery`，用同一浏览器会话先后打开两次构建入口，核对冷启动资源、传输体积和二次访问的缓存命中。
 
 `npm test` 运行装配、机构、设置、画质和操作逻辑测试。浏览器回归使用本机安装的 Chrome。
 

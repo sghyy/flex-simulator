@@ -1,3 +1,4 @@
+import { networkOnly } from './support/network-only.mjs'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -18,7 +19,11 @@ try {
     locale: 'zh-CN',
     reducedMotion: 'reduce',
   })
-  const errors = []
+  await networkOnly(page)
+  const errors = [], models = []
+  page.on('request', req => {
+    if (req.url().endsWith('.glb')) models.push(req.url())
+  })
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (entry) => {
     if (entry.type() === 'error' || /GL_INVALID/.test(entry.text())) errors.push(entry.text())
@@ -69,7 +74,9 @@ try {
     await page.waitForFunction(() => !flexDebug.menu.busy)
     assert.equal(await page.evaluate(() => !!flexDebug.menu.installation), false)
   }
+  const initial = models.slice()
   await ready(6, 'pipettes')
+  assert.deepEqual(models, initial)
   await click('恢复空载')
   await click('选择左安装位')
   await click('单通道 50 µL')
@@ -86,7 +93,7 @@ try {
   await ready(8, 'hepa')
   await click('选择右安装位')
   await ready(8, 'right')
-  assert.equal(await page.evaluate(() => cards.reads), 8)
+  assert.equal(await page.evaluate(() => cards.reads), 0)
   await click('选择B1')
   await ready(14, 'racks')
   await click('分类 模块')
@@ -117,7 +124,7 @@ try {
   // Two of the eight workbench thumbnails have already been drawn on B1.
   await page.evaluate(() => flexDebug.actions.tray({ mode: 'library', spot: 'p1' }))
   await ready(37, 'library')
-  assert.deepEqual(await page.evaluate(() => [cards.images.size, cards.reads]), [37, 37])
+  assert.deepEqual(await page.evaluate(() => [cards.images.size, cards.reads]), [37, 0])
   assert.equal(await page.evaluate(() => flexDebug.renderer.getContext().getError()), 0)
   assert.deepEqual(errors, [])
 } finally {
