@@ -6,6 +6,7 @@ import { Group, Mesh, MeshStandardMaterial, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { buildModule, moduleFiles } from '../src/flex/visual/modules.ts'
 import { createModuleTrack } from '../src/flex/playback/modules.ts'
+import { createLampProjection } from '../src/flex/visual/lampProjection.ts'
 
 const ref = JSON.parse(await readFile(new URL('fixtures/analyses.json', import.meta.url)))
 const loader = new GLTFLoader().register(() => ({
@@ -33,7 +34,9 @@ async function fixture(parts) {
   }
   const layout = { assembly, modules, wares }
   const track = createModuleTrack(layout)
-  const machine = { root, installed, syncLamps: (...args) => lights.push(args) }
+  const lamps = createLampProjection(() => {})
+  const machine = { root, installed, lamps, lampBrightness: lamps.brightness,
+    syncLamps(...args) { lights.push(args); lamps.sync(...args) } }
   return {
     track, lights, machine, layout,
     at: slot => installed.get(assembly[slot].id),
@@ -128,6 +131,7 @@ test('堆栈滑台复用 GLB，手动库存变更不触发滑台，识别灯和�
   const mat=lamp.material, rest=carriage.position.clone()
   const robot=new MeshStandardMaterial()
   robot.userData.flexVisualLamp={kind:'robot',channel:'status',states:{success:['#ff0000']}}
+  machine.lamps.bind(robot)
   machine.root.add(new Mesh(undefined,robot))
   track.decode(command('setRailLights','',{on:false}),110)
   track.decode(command('setStatusBar','',{animation:'confirm'}),300)

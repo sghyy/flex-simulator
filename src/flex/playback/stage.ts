@@ -59,7 +59,7 @@ export function replayStage(host:StageHost,release:()=>void){
       try {
         const motion = createMotionView(machine, layout, movie.motion,movie.liquidAt)
         clean.unshift(() => motion.dispose())
-        const mods = createModuleView(machine, layout, movie.modules, host.lights)
+        const mods = createModuleView(machine, layout, movie.modules, host.lights, movie.cues)
         clean.unshift(() => mods.dispose())
         let projected:number|undefined, space:SpatialSnapshot|undefined, disposed=false
         const view = {
@@ -71,6 +71,7 @@ export function replayStage(host:StageHost,release:()=>void){
             mods.apply(ms)
             projected=ms
           },
+          setIndicatorMode: mods.setIndicatorMode,
           highlight:motion.highlight,
           /** Current world metres (Y up). The well point is the opening centre.
            * Derive only the local offset from the recording. Keep the live pose,

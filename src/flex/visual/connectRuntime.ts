@@ -22,6 +22,7 @@ export function connectRuntime(
   const { scene, operator } = app
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   let last: number | undefined
+  let tools: string | undefined
   const rig=createGantry(machine)
   let reader:ReturnType<typeof readerTransfer>|undefined
   function refresh() {
@@ -33,7 +34,13 @@ export function connectRuntime(
     if(open!==menu.open||machine.manual.openness!==Number(open))machine.setDoor(open)
     menu.open=open
     setRailLights(scene.railLights)
-    machine.syncLamps?.(scene.railLights)
+    // Only an actual instrument change acknowledges a fitting/removal.
+    // Repainting a panel, undoing a preview and switching rooms are silent.
+    const nextTools = (['left', 'right', 'extension'] as const)
+      .map(mount => scene.assembly[mount]?.id ?? '').join('/')
+    const changed = tools !== undefined && tools !== nextTools
+    tools = nextTools
+    machine.syncLamps?.(scene.railLights, undefined, changed ? 'confirm' : undefined, scene.revision)
     for(const item of scene.devices.all) {
       const group=machine.installed.get(item.id)
       if(!group)continue

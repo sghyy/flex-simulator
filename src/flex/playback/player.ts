@@ -46,6 +46,9 @@ export function filePlayback(host: Host) {
   let pointA:number|undefined
   let magnification=1,startMs=0
   let loading = false
+  // Dragging suspends the clock, but isn't an instruction to pause the Flex.
+  let scrubbing = false
+  let operatorPause = false
   let error = ''
   let repaintAt = -Infinity
   let tooltip:number|undefined
@@ -65,7 +68,10 @@ export function filePlayback(host: Host) {
   })
   const inputs=fileControls(canvas,{
     open,notify:message=>host.notify(message),
-    hidden(){if(preview?.clock.playing)toggle()},
+    hidden(){
+      if (scrubbing) finishScrub(false)
+      else if (preview?.clock.playing) toggle()
+    },
     filter(text){
       if(!preview?.browser.open)return
       preview.browser.filter(text)
@@ -112,6 +118,7 @@ export function filePlayback(host: Host) {
 
   function release() {
     stopNoteTimer()
+    scrubbing = operatorPause = false
     toolsOpen=compact=false
     pointA=undefined
     magnification=1
@@ -140,12 +147,14 @@ export function filePlayback(host: Host) {
     if (loading || host.switching?.() || (!preview&&!stage.occupied)) return false
     loading = true
     preview?.clock.pause()
+    preview?.setIndicatorMode('busy')
     try {
       await restore()
       return true
     } catch {
       controlsVisible=true
       error = t('装配恢复失败，请重试退出', 'Restore failed. Close again to retry.')
+      preview?.setIndicatorMode(undefined)
       return false
     } finally {
       loading = false
@@ -195,6 +204,7 @@ export function filePlayback(host: Host) {
     menu.busy = true
     menu.message = ''
     host.prepare()
+    machine.syncLamps(machine.cabinLights, 'busy')
     if(controlsVisible)host.controls(true)
     host.refresh()
     try {
@@ -228,7 +238,7 @@ export function filePlayback(host: Host) {
     if(!preview)return
     const {id,query,clock}=preview, action=query.getCurrentAction()
     const issue=error || action.issue
-    const status=issue?'failed':clock.playing?'running':
+    const status=issue?'failed':clock.playing || (scrubbing && !clock.atLimit)?'running':
       clock.ended&&!clock.reversed?'completed':
       action.pause&&clock.time===action.startMs&&!clock.reversed?'waiting':'paused'
     const intervention=preview.intervention(status==='waiting'?clock.cue:undefined,performance.now())
@@ -255,6 +265,12 @@ export function filePlayback(host: Host) {
     const now = performance.now()
     const snapshot = run()
     if (!snapshot) return
+    // A preview parked at the start or an inspection seek is not an operator
+    // pause. A bad file is not a hardware fault. Keep any recorded indication.
+    const status = snapshot.status
+    const mode = status === 'failed' ? undefined :
+      status === 'paused' && !operatorPause ? (snapshot.elapsedMs > 0 ? 'running' : undefined) : status
+    preview?.setIndicatorMode(mode, status === 'waiting' ? preview.clock.cue.command.params.moduleId : undefined)
     if (snapshot.intervention?.kind === 'pause') {
       if (noteTimer === undefined) noteTimer = setTimeout(() => {
         noteTimer = undefined
@@ -298,9 +314,28 @@ export function filePlayback(host: Host) {
   function toggle() {
     const clock = preview?.clock
     if (!clock || loading || error) return
+    scrubbing = false
+    operatorPause = clock.playing
     if (clock.playing) {clock.pause();readout();presentation.publish('pause')}
     else { clock.play(); paint('play') }
     host.repaint()
+  }
+  function suspendForScrub() {
+    if (!preview?.clock.playing || loading || error) return
+    scrubbing = true
+    preview.clock.pause()
+    presentation.publish('pause')
+  }
+  function finishScrub(resume: boolean) {
+    if (!scrubbing) return
+    scrubbing = false
+    if (!preview || loading || error) return
+    if (resume && !preview.clock.atLimit) toggle()
+    else {
+      operatorPause = !resume
+      readout()
+      host.repaint()
+    }
   }
   function skipWait(step:number) {
     if(!preview || !controlsVisible || loading || error || preview.clock.index!==step)return
@@ -456,7 +491,7 @@ export function filePlayback(host: Host) {
   }
   return {
     library, onboard, showLibrary, previewEntry, repaint:host.repaint,
-    skipWait, mark, reverse, zoom, windowMs, showTools,
+    skipWait, mark, reverse, zoom, windowMs, showTools, suspendForScrub, finishScrub,
     get magnification(){return magnification},
     get pointA(){return pointA??preview?.clock.loop?.start},
     get toolsOpen(){return toolsOpen},

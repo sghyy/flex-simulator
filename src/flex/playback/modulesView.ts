@@ -1,4 +1,8 @@
-import { AnimationClip, InterpolateLinear, Mesh, MeshStandardMaterial, Vector3, type Group } from 'three'
+import { AnimationClip, InterpolateLinear, Vector3, type Group } from 'three'
+import { moduleIndicators } from './moduleIndicators.ts'
+import { thermalDisplay } from './thermalDisplay.ts'
+import type { Cue } from './cue.ts'
+import type { LampMode } from '../visual/lampProjection.ts'
 import geometry from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import { projectJoint } from '../visual/jointProjection.ts'
 import type { ReplayLayout } from './layout.ts'
@@ -87,20 +91,8 @@ function tower(group: Group, installed: PlaybackMachine['installed']) {
   const pickup = lift.times[peak] / clip.duration
   const payload = carriedOffset(group)
   const delta = new Vector3()
-  const node = model!.getObjectByName('STATUS_LIGHT_MESH')
-  const lens = node instanceof Mesh && node.material instanceof MeshStandardMaterial ? node : undefined
-  const source: MeshStandardMaterial | undefined = lens?.material
-  let pulse: MeshStandardMaterial | undefined
-  function unbind() {
-    if (lens && pulse && source) {
-      if (lens.material === pulse) lens.material = source
-      pulse.dispose()
-      pulse = undefined
-    }
-  }
-  const colors = new Map([['red','error'],['green','running'],['blue','attention'],['white','idle']])
   return {
-    apply({ shuttle, identify, carrier }: ModulePose, ms: number) {
+    apply({ shuttle, carrier }: ModulePose) {
       for (const project of tracks) project(shuttle)
       if (carrier) {
         const node = installed.get(carrier)
@@ -112,58 +104,30 @@ function tower(group: Group, installed: PlaybackMachine['installed']) {
         if (shuttle < pickup && delta.y < contact.y) delta.copy(contact)
         payload.apply(node, delta.sub(home))
       } else payload.release()
-      if (!identify || !source || !lens) return unbind()
-      if (!pulse) lens.material = pulse = source.clone()
-      const swatch = colors.get(identify.color) ?? 'idle'
-      pulse.emissive.set(identify.color === 'yellow' ? 'yellow'
-        : source.userData.flexVisualLamp?.states?.[swatch]?.[0] ?? 'white')
-      pulse.emissiveIntensity = 0.25 * (1 + Math.cos(2 * Math.PI * (ms - identify.at) / 1500))
     },
-    dispose() { payload.release(); unbind(); for (const project of tracks) project(0) },
-  }
-}
-
-// syncLamps handles the cabin and steady status bar. Do not start its real-time
-// confirm/disco timers during file playback. Tint the strip on the movie clock.
-function lightView(machine: PlaybackMachine, setRailLights: (on: boolean) => void) {
-  const strip = new Set<MeshStandardMaterial>()
-  machine.root.traverse(node => {
-    if (!(node instanceof Mesh)) return
-    for (const mat of Array.isArray(node.material) ? node.material : [node.material]) {
-      const lamp = mat.userData.flexVisualLamp
-      if (lamp?.channel === 'status' && lamp.kind === 'robot') strip.add(mat)
-    }
-  })
-  let last: boolean | undefined
-  const restore = new Map<MeshStandardMaterial, MeshStandardMaterial['emissive']>()
-  function dispose() {
-    for (const [mat, color] of restore) mat.emissive.copy(color)
-    restore.clear()
-  }
-  return {
-    apply({ railLights, statusBar }: ReturnType<ModuleTrack['sample']>) {
-      if (last !== railLights) setRailLights(railLights)
-      last = railLights
-      dispose()
-      const transient = statusBar === 'success' || statusBar === 'paused' || statusBar === 'recovery'
-      machine.syncLamps(railLights, undefined, transient ? 'idle' : statusBar, -1)
-      if (transient) for (const mat of strip) {
-        const color = mat.userData.flexVisualLamp.states?.[statusBar]?.[0]
-        if (color !== undefined) {
-          restore.set(mat, mat.emissive.clone())
-          mat.emissive.set(color)
-        }
-      }
-    },
-    dispose,
+    dispose() { payload.release(); for (const project of tracks) project(0) },
   }
 }
 
 /** The motion track owns the gripper and reader lid. Only project independent joints here. */
-export function createModuleView(machine: PlaybackMachine, layout: ReplayLayout, track: ModuleTrack, setRailLights: (on: boolean) => void) {
+export function createModuleView(machine: PlaybackMachine, layout: ReplayLayout, track: ModuleTrack,
+  setRailLights: (on: boolean) => void, cues: readonly Cue[] = []) {
   type View = { apply(state: ModulePose, ms: number): void; dispose?(): void }
   const views = new Map<string, View>()
-  const lights = lightView(machine, setRailLights)
+  const indicators = new Map<string, { lights: ReturnType<typeof moduleIndicators>, read: ReturnType<typeof thermalDisplay> }>()
+  const initialRails = machine.cabinLights ?? true
+  let rails: boolean | undefined
+  let run: LampMode | undefined, waiting: string | undefined
+  let state: ReturnType<ModuleTrack['sample']> | undefined
+  let time = 0
+  function projectLights() {
+    if (!state) return
+    if (rails !== state.railLights) setRailLights(state.railLights)
+    rails = state.railLights
+    machine.syncLamps(rails, run, state.statusBar, -1)
+    for (const [id, { lights, read }] of indicators)
+      lights.apply(state.modules.get(id)!, read(time), run, id === waiting)
+  }
   const wares = new Set<Group>()
   for (const w of layout.wares.values()) {
     const g = machine.installed.get(w.instance)
@@ -173,6 +137,12 @@ export function createModuleView(machine: PlaybackMachine, layout: ReplayLayout,
     const item = layout.assembly[slot]
     const group = item && machine.installed.get(item.id)
     if (!group) throw Error('Missing installed module at ' + slot)
+    if (['temperature', 'shaker', 'cycler'].includes(group.name) || group.name.startsWith('stacker')) {
+      indicators.set(id, {
+        lights: moduleIndicators(group, machine.lampBrightness),
+        read: thermalDisplay(id, track.history(id), cues),
+      })
+    }
     if (group.name === 'shaker') views.set(id, shaker(group, wares))
     if (group.name.startsWith('stacker')) views.set(id, tower(group, machine.installed))
     if (group.name === 'cycler')
@@ -180,12 +150,22 @@ export function createModuleView(machine: PlaybackMachine, layout: ReplayLayout,
   }
   return {
     apply(ms: number) {
-      const state = track.sample(ms)
-      lights.apply(state)
+      time = ms
+      state = track.sample(ms, initialRails)
+      projectLights()
       for (const [id, view] of views) view.apply(state.modules.get(id)!, ms)
     },
+    setIndicatorMode(mode: LampMode | undefined, attention?: string) {
+      if (mode === run && attention === waiting) return
+      run = mode
+      waiting = attention
+      projectLights()
+    },
     dispose() {
-      lights.dispose()
+      state = undefined
+      if (rails !== initialRails) setRailLights(initialRails)
+      machine.syncLamps(initialRails)
+      for (const { lights } of indicators.values()) lights.dispose()
       for (const view of views.values()) view.dispose?.()
     },
   }

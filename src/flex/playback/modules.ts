@@ -96,7 +96,9 @@ export function createModuleTrack(layout: ReplayLayout, initialRails = true) {
         const target = result.targetBlockTemperature ?? result.targetLidTemperature ?? result.targetTemperature ?? p.celsius
         if (!Number.isFinite(target)) throw Error(t('缺少目标温度', 'Missing temperature target'))
         const value = target + ' °C'
-        return show(timing.status, lid ? { lidTarget: target } : { targetTemperature: target }, '目标 ' + value, 'Target ' + value)
+        const lcd = type.startsWith('temperatureModule/')
+        return show(timing.status, lid ? { lidTarget: target } : { targetTemperature: target },
+          '目标 ' + value + (lcd ? ' · 模拟读数' : ''), 'Target ' + value + (lcd ? ' · Simulated display' : ''))
       }
       case 'temperatureModule/deactivate':
       case 'heaterShaker/deactivateHeater':
@@ -158,11 +160,11 @@ export function createModuleTrack(layout: ReplayLayout, initialRails = true) {
     return undefined
   }
 
-  function sample(ms: number) {
+  function sample(ms: number, fallbackRails = initialRails) {
     const modules = new Map<string, ModulePose>()
     for (const [id, seq] of keys) modules.set(id, pose(latest(seq, ms) ?? seq[0], ms))
     return {
-      railLights: latest(lights, ms)?.on ?? initialRails,
+      railLights: latest(lights, ms)?.on ?? fallbackRails,
       statusBar: latest(strip, ms)?.status ?? 'idle',
       modules,
     }
@@ -192,7 +194,9 @@ export function createModuleTrack(layout: ReplayLayout, initialRails = true) {
       if(previous)strip.splice(k,strip.length-k,...previous)
     }
   }
-  return { decode, sample, summary,checkpoint }
+  // Read-only visual history for deterministic numerical display interpolation.
+  function history(id: string): readonly ModuleKey[] { return keys.get(id) ?? [] }
+  return { decode, sample, summary, checkpoint, history }
 }
 
 export type ModuleTrack = ReturnType<typeof createModuleTrack>

@@ -32,7 +32,8 @@ export function createLampProjection(invalidate: () => void) {
   function paintStrip(mat: MeshStandardMaterial) {
     // device.glb supplies the sRGB palette. Do not recolor the unlit plastic.
     const [swatch, wave] = mat.userData.flexVisualLamp?.states?.[state] ?? []
-    if (swatch) mat.emissive.set(swatch)
+    if (state === 'off') mat.emissive.set(0)
+    else if (swatch) mat.emissive.set(swatch)
     const emitting = enabled && state !== 'off'
     brightness(mat, emitting ? 1.65 : 0, emitting && wave === 'pulse')
   }
