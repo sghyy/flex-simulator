@@ -12,7 +12,7 @@ export type RunIntervention = Readonly<{
 } & (
   | { kind: 'pause' }
   | { kind: 'move'; name: string; labwareId: string; from: string; to: string; deck: DeckSnapshot }
-  | { kind: 'fill' | 'empty'; name: string; slot: string; count?: number }
+  | { kind: 'fill' | 'empty'; name: string; slot: string; count?: number; moduleId?: string }
 )>
 
 const label = (s:unknown) => typeof s === 'string' && s.trim() ? s.trim() : undefined
@@ -58,7 +58,7 @@ function describe(movie:Recording, cue:Cue):RunIntervention | undefined {
   const after=c.result.count
   const count=Array.isArray(changed) ? changed.length :
     before!==undefined && Number.isSafeInteger(after) ? (kind==='fill' ? after-before : before-after) : undefined
-  return {...header,kind,name,slot:moduleSlot(p.moduleId),count:count!==undefined && count>=0 ? count : undefined}
+  return {...header,kind,name,moduleId:label(p.moduleId),slot:moduleSlot(p.moduleId),count:count!==undefined && count>=0 ? count : undefined}
 }
 
 /** Only one active prompt is held. The wait duration belongs to the observer,

@@ -1,4 +1,10 @@
-import type { PlaybackTools } from './hudTypes'
+export type PlaybackTools = {
+  glyph?(key:SymbolName,x:number,y:number,size:number,color:string):void
+  box(x:number,y:number,w:number,h:number,r:number,fill:string,stroke?:string):void
+  surfaceBox(x:number,y:number,w:number,h:number,r:number,dark?:boolean):void
+  text(value:string,x:number,y:number,size?:number,color?:string,weight?:number,align?:CanvasTextAlign,width?:number):void
+  add(label:string,x:number,y:number,w:number,h:number,action:()=>void):boolean
+}
 
 /** Shared instrument palette. Controls remain in sRGB, outside room lighting. */
 export const night = {

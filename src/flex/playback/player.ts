@@ -270,7 +270,9 @@ export function filePlayback(host: Host) {
     const status = snapshot.status
     const mode = status === 'failed' ? undefined :
       status === 'paused' && !operatorPause ? (snapshot.elapsedMs > 0 ? 'running' : undefined) : status
-    preview?.setIndicatorMode(mode, status === 'waiting' ? preview.clock.cue.command.params.moduleId : undefined)
+    const request = snapshot.intervention
+    const attention = request?.kind === 'fill' || request?.kind === 'empty' ? request.moduleId : undefined
+    preview?.setIndicatorMode(mode, attention)
     if (snapshot.intervention?.kind === 'pause') {
       if (noteTimer === undefined) noteTimer = setTimeout(() => {
         noteTimer = undefined

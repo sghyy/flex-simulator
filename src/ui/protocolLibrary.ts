@@ -1,4 +1,4 @@
-import { night } from './consoleTheme'
+import { night } from './consoleTheme.ts'
 import { locale, t } from '../i18n.ts'
 import type { ProtocolEntry, Preparation } from '../flex/playback/library.ts'
 import type { FilePlayback } from '../flex/playback/player.ts'

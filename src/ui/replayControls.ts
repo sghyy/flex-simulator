@@ -1,4 +1,4 @@
-import { night } from './consoleTheme'
+import { night } from './consoleTheme.ts'
 import type { FilePlayback } from '../flex/playback/player.ts'
 import type { DirectorMode } from '../world/replayDirector.ts'
 import { t } from '../i18n.ts'

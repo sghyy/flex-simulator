@@ -1,4 +1,4 @@
-import { night, segment, type SymbolName } from './consoleTheme'
+import { night, segment, type SymbolName } from './consoleTheme.ts'
 import { replayControls } from './replayControls.ts'
 import { locale, t } from '../i18n.ts'
 import type { FilePlayback } from '../flex/playback/player.ts'
