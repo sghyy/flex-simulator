@@ -1,3 +1,4 @@
+import { day } from './consoleTheme'
 import { partCaption, partName } from './sceneText'
 import { showroomPreviews } from './showroomThumbnails'
 import type { benchPanel } from './benchPanel'
@@ -56,15 +57,15 @@ export function showroomCards(
       const fitted = part === installed
       const selected = pending === undefined ? fitted : part === pending
       const removing = pending === null && fitted
-      const accent = removing ? '#a34130' : '#007973'
+      const accent = removing ? '#a34130' : day.accent
       box(
         left,
         top,
         w,
         h,
         10,
-        removing ? '#fff1ec' : selected ? '#d9efed' : hot ? '#e1efef' : '#ecf1f3',
-        hot || selected || removing ? accent : '#dfe7eb',
+        removing ? '#fff1ec' : selected ? '#daf3ed' : hot ? day.hot : '#ffffff',
+        hot || selected || removing ? accent : day.outline,
       )
 
       const side = cols === 2 && rows === 2
@@ -89,7 +90,7 @@ export function showroomCards(
           labelX,
           labelY + (n - (lines.length - 1) / 2) * 14,
           12,
-          selected || removing ? accent : '#182e38',
+          selected || removing ? accent : day.ink,
           600,
           'center',
           labelWidth,

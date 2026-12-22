@@ -1,3 +1,4 @@
+import { palette, glyph } from './consoleTheme'
 import { t } from '../i18n'
 import { spots } from '../bench/layout'
 import { catalogue, destinations, project, removable } from '../bench/stock'
@@ -33,15 +34,10 @@ export function benchPanel(
 ) {
   const images = new Map<string, HTMLCanvasElement | null>()
   const failed = new Set<string>()
-  return function draw(s: Menu, tab: Tray, x: number, y: number, dark: boolean) {
+  return function draw(s: Menu, tab: Tray, x: number, y: number, dark: boolean, wide = false) {
     const { ctx, box, text, surfaceBox, add } = ui
-    const fg = dark ? '#f4fbff' : '#162e37',
-      sub = dark ? '#abbfcf' : '#4e6771'
-    const sea = dark ? '#8fe9d7' : '#00695f',
-      tile = dark ? '#243646' : '#e9eff1',
-      tint = dark ? '#194e51' : '#d8efea'
-    const btn = dark ? '#9aefe0' : '#036d68',
-      onBtn = dark ? '#102b33' : '#ffffff'
+    const { ink: fg, muted: sub, accent: sea, tile, hot: tint, contrast: onBtn, outline } = palette(dark)
+    const btn = sea
     const pad = 18
     function label(
       str: string,
@@ -128,8 +124,9 @@ export function benchPanel(
     const spot = tab.spot
     const item = s.stock.find((p) => p.item.id === tab.id)
     const goList = () => actions.tray({ mode: 'list' })
-    surfaceBox(x, y, 392, trayHeight, 21, dark)
-    box(x + 1, y + 1, 390, trayHeight - 2, 20, dark ? 'rgba(13,25,38,.94)' : 'rgba(252,253,253,.97)')
+    surfaceBox(x, y, wide ? 784 : 392, wide ? 362 : trayHeight, 19, dark)
+    if (wide) box(x + 392, y + 16, 1, 330, 0, outline)
+    glyph(ctx, 'inventory', x + 29, y + 34, 21, sea)
     const title = {
       library: t('部件库', 'Parts library'),
       item: t('从台面装入', 'Move to deck'),
@@ -137,7 +134,7 @@ export function benchPanel(
       list: t('工作台清单', 'Workbench'),
       sample: t('满台示例', 'Full workbench'),
     }[tab.mode]
-    label(title, pad, 34, 20, fg, 700, 278)
+    label(title, pad + 32, 34, 18, fg, 650, 278)
     button(t('关闭工作台清单', 'Close workbench'), 338, 16, 36, () => actions.tray(null), false, '×')
     if (tab.mode === 'list') {
       const places = spots(s.environment)
@@ -167,6 +164,7 @@ export function benchPanel(
         else label('+', l + 34, 120, 23, sea, 500, 50, 'center')
         label(placeName(p.id), l + 34, 155, 11.5, fg, 600, 62, 'center')
       }
+      if (wide) { x += 392; y -= 166 }
       label(t('未展示物件', 'Not on display'), 18, 200, 14, fg, 650)
       label(t('按交接顺序', 'Hand-off order'), 373, 200, 12, sub, 500, 170, 'right')
       if (!hidden.length) {
@@ -221,6 +219,7 @@ export function benchPanel(
             33,
           )
       })
+      if (wide) { x -= 392; y -= 80 }
       label(
         t('固定件保留原位，交接位按顺序补入。', 'Pinned parts stay in place. Hand-offs refill in order.'),
         18,
@@ -271,6 +270,7 @@ export function benchPanel(
         sub,
       )
       ;[catalogue[1], catalogue[3], catalogue[7]].forEach((p, i) => picture(p, 74 + i * 122, 167, 119))
+      if (wide) { x += 392; y -= 218 }
       ;[
         [
           t('设备装配', 'Device'),
@@ -311,7 +311,9 @@ export function benchPanel(
       const choices = pull
         ? removable(s.state).map((slot) => ({ slot, part: s.state[slot]!.part }))
         : catalogue.map((part) => ({ slot: '', part }))
+      if (wide) { x += 392; y -= 228 }
       const start = page(choices.length, 8, 483)
+      if (wide) { x -= 392; y += 228 }
       label(
         pull
           ? t('选择要取回的物件', 'Select a part to retrieve')
@@ -333,8 +335,9 @@ export function benchPanel(
           'center',
         )
       choices.slice(start, start + 8).forEach(({ part, slot }, i) => {
-        const l = 18 + (i % 2) * 181,
-          v = 116 + Math.floor(i / 2) * 91
+        const across = wide && i >= 4
+        const l = 18 + (i % 2) * 181 + (across ? 392 : 0),
+          v = across ? 37 + Math.floor((i - 4) / 2) * 91 : 116 + Math.floor(i / 2) * 91
         const name = slot ? t('取回 ', 'Retrieve ') + slot : partName(part)
         const hot = add(name, x + l, y + v, 175, 85, () =>
           actions.stockChange(slot ? { kind: 'retrieve', slot, spot } : { kind: 'supply', part, spot }),
@@ -345,6 +348,7 @@ export function benchPanel(
         if (approx) label(t('近似', 'Approx.'), l + 8, v + 12, 10, sub, 500, 42)
         label((slot ? slot + ' · ' : '') + partCaption(part), l + 87, v + 71, 12, fg, 600, 159, 'center')
       })
+      if (wide) { x += 392; y -= 228 }
       button(t('返回清单', 'All items'), 18, 531, 118, goList)
       const target = pull ? 'library' : 'pull'
       button(
@@ -369,6 +373,7 @@ export function benchPanel(
       12,
       sub,
     )
+    if (wide) { x += 392; y -= 236 }
     const targets = destinations(s.state, item.item.part)
     label(
       targets.length

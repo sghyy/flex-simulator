@@ -1,3 +1,4 @@
+import { night } from './consoleTheme'
 import { locale, t } from '../i18n.ts'
 import type { ProtocolEntry, Preparation } from '../flex/playback/library.ts'
 import type { FilePlayback } from '../flex/playback/player.ts'
@@ -6,7 +7,7 @@ import { heads } from '../flex/runtime/assembly.ts'
 import type { PlaybackTools as Tools } from './hudTypes.ts'
 import { partName, slotTitle } from './sceneText.ts'
 
-const white = '#f3fbff', dim = '#b8cedb', aqua = '#90efdb', amber = '#ffbe78'
+const { ink: white, muted: dim, accent: aqua, warning: amber } = night
 const shortTime = (ms: number) => {
   if (ms > 0 && ms < 1000) return Math.round(ms) + ' ms'
   const seconds = Math.floor(ms / 1000)
@@ -71,14 +72,19 @@ export function protocolLibrary(player: FilePlayback, w: number, h: number, p: T
   const { library } = player
   const short = h < 440, narrow = w < 520
   const margin = short ? 8 : 14
-  const width = Math.min(w - 2 * margin, 646)
-  const height = Math.min(h - 2 * margin, 514)
+  const width = Math.min(w - 2 * margin, 654)
+  const detail = c.id && player.onboard.detail(c.id)
+  const items = library.entries.filter(e => c.tab === 'all' || (c.tab === 'recent' ? e.lastUsed :
+    c.tab === 'builtin' ? e.builtin : !e.builtin))
+  const metadata = detail ? information(detail.entry, detail.check) : []
+  const natural = c.remove ? 280 : detail ? 208 + Math.max(4, metadata.length) * 36
+    : 173 + Math.max(2, items.length) * 72
+  const height = Math.min(h - 2 * margin, 565, natural)
   const pad = narrow ? 14 : 21
   const left = (w - width) / 2, top = (h - height) / 2
   const x = left + pad, y = top + (short ? 9 : 16)
   const right = left + width - pad, inner = right - x
   const bottom = top + height - (short ? 9 : 16)
-  const detail = c.id && player.onboard.detail(c.id)
   const change = (update: Partial<typeof c>) => {
     if (!c.busy) {
       Object.assign(c, { message: undefined }, update)
@@ -87,14 +93,16 @@ export function protocolLibrary(player: FilePlayback, w: number, h: number, p: T
   }
   const back = () => change({ id: undefined, page: 0, remove: false })
   const button = (label: string, bx: number, by: number, bw: number, click: () => void,
-    style: 'plain' | 'accent' | 'selected' | 'danger' | 'disabled' = 'plain', caption = label, bh = 38) => {
+    style: 'plain' | 'accent' | 'danger' | 'disabled' = 'plain', caption = label, bh = 38) => {
     const enabled = !c.busy && style !== 'disabled'
     const hot = enabled && add(label, bx, by, bw, bh, click)
     const [bg, ink] = !enabled ? ['#1c3042', '#879cac']
       : style === 'danger' ? [hot ? '#74434a' : '#4a303d', '#ffb5a9']
       : style === 'accent' ? [hot ? '#b9f8e8' : aqua, '#103435']
-      : style === 'selected' ? ['#205654', aqua] : [hot ? '#375067' : '#21364b', white]
+      : [hot ? night.hot : night.tile, white]
     box(bx, by, bw, bh, 10, bg)
+    if ((caption === '×' || (caption === '‹' && label === t('返回列表', 'Back to protocols'))) && p.glyph)
+      return p.glyph(caption === '×' ? 'close' : 'back', bx + bw / 2, by + bh / 2, 18, ink)
     text(caption, bx + bw / 2, by + bh / 2, caption.length === 1 ? 20 : 13, ink, 650, 'center', bw - 9)
   }
   function pages(length: number, start: number, end: number, row: number) {
@@ -112,11 +120,12 @@ export function protocolLibrary(player: FilePlayback, w: number, h: number, p: T
   }
   box(0, 0, w, h, 0, '#06101e73')
   surfaceBox(left, top, width, height, 20, true)
-  box(left, top, width, height, 20, '#0d1c2cef', '#355064')
+  box(left, top, width, height, 20, '#102235f5', night.outline)
   const busy = t('处理中…', 'Working…')
   const storage = library.persistent ? t('保存在本机浏览器', 'Stored in this browser') : t('本次会话可用', 'Session only')
   if (!detail) {
-    text(t('协议库', 'Protocols'), x, y + 19, 21, white, 650, 'left', inner - 167)
+    p.glyph?.('files', x + 12, y + 19, 23, aqua)
+    text(t('协议库', 'Protocols'), x + 35, y + 19, 20, white, 650, 'left', inner - 202)
     button(t('导入分析 JSON', 'Import analysis JSON'), right - 161, y, 115, () => player.pick(), 'accent',
       t('＋ 导入 JSON', '＋ Import JSON'))
     button(t('关闭协议库', 'Close library'), right - 38, y, 38, () => player.showLibrary(false), 'plain', '×')
@@ -124,14 +133,19 @@ export function protocolLibrary(player: FilePlayback, w: number, h: number, p: T
       ['all', t('全部', 'All')], ['recent', t('最近使用', 'Recent')],
       ['builtin', t('内置', 'Built-in')], ['mine', t('我的导入', 'Imported')],
     ] as const
-    const tw = (inner + 5) / tabs.length
-    const ty = y + (short ? 44 : 54)
-    tabs.forEach(([tab, label], i) => button(label, x + tw * i, ty, tw - 5,
-      () => change({ tab, page: 0 }), c.tab === tab ? 'selected' : 'plain', label, 35))
-    const rows = library.entries.filter(e => c.tab === 'all' || (c.tab === 'recent' ? e.lastUsed :
-      c.tab === 'builtin' ? e.builtin : !e.builtin))
-    const start = ty + (short ? 43 : 49), end = bottom - 38
-    const row = short ? 54 : 66
+    const tw = Math.min(110, inner / tabs.length)
+    const ty = y + (short ? 38 : 45)
+    box(x, ty + 40, inner, 1, 0, night.outline)
+    tabs.forEach(([tab, label], i) => {
+      const tx = x + tw * i
+      const hot = !c.busy && add(label, tx, ty, tw, 41, () => change({ tab, page: 0 }))
+      if (hot) box(tx, ty + 4, tw, 32, 8, night.tile)
+      if (tab === c.tab) box(tx + 10, ty + 39, tw - 20, 3, 1.5, aqua)
+      text(label, tx + tw / 2, ty + 20, 13, c.tab === tab ? aqua : hot ? white : dim, 600)
+    })
+    const rows = items
+    const start = ty + (short ? 46 : 56), end = bottom - 38
+    const row = short ? 54 : 72
     const { first, count, available } = pages(rows.length, start, end, row)
     if (!rows.length) {
       const center = (start + end) / 2
@@ -147,13 +161,18 @@ export function protocolLibrary(player: FilePlayback, w: number, h: number, p: T
       const duplicate = titles.get(entry.title)! > 1
       const title = duplicate ? '#' + (first + i + 1) + '  ' + entry.title : entry.title
       const hot = !c.busy && add(title, x, cy, inner, rh, () => change({ id: entry.id, page: 0 }))
-      box(x, cy, inner, rh, 11, hot ? '#29455a' : '#182d42')
+      box(x, cy, inner, rh, 11, hot ? night.hot : night.tile)
+      const icon = p.glyph ? 46 : 0
+      if (p.glyph) {
+        box(x + 11, cy + rh / 2 - 18, 36, 36, 9, '#132b40')
+        p.glyph('file', x + 29, cy + rh / 2, 20, entry.stop ? amber : aqua)
+      }
       const label = entry.builtin ? t('内置', 'Built-in') : t('已导入', 'Imported')
-      const titleWidth = inner - (narrow ? 61 : 176)
-      text(fit(title, titleWidth, 15), x + 15, cy + rh / 2 - 10, 15, white, 650, 'left', titleWidth)
+      const titleWidth = inner - icon - (narrow ? 56 : 176)
+      text(fit(title, titleWidth, 15), x + 12 + icon, cy + rh / 2 - 10, 15, white, 650, 'left', titleWidth)
       const source = duplicate && !entry.builtin ? fit(entry.filename, narrow ? 108 : 180, 12) : label
-      text(fit([source, summary(entry)].join('  ·  '), inner - 61, 12), x + 15, cy + rh / 2 + 11,
-        12, entry.stop ? amber : dim, 500, 'left', inner - 61)
+      text(fit([source, summary(entry)].join(narrow ? ' · ' : '  ·  '), titleWidth, 11), x + 12 + icon, cy + rh / 2 + 11,
+        12, entry.stop ? amber : dim, 500, 'left', titleWidth)
       if (!narrow) text(entry.lastUsed ? date(entry.lastUsed) : t('未使用', 'Not played'),
         right - 41, cy + rh / 2, 13, dim, 500, 'right', 105)
       text('›', right - 20, cy + rh / 2, 22, hot ? aqua : dim)
@@ -191,9 +210,11 @@ export function protocolLibrary(player: FilePlayback, w: number, h: number, p: T
   const match = check.ready ? t('配置匹配', 'Hardware matched')
     : check.problems.length + t(' 处配置差异', check.problems.length === 1 ? ' hardware difference' : ' hardware differences')
   const line = match + '  ·  ' + summary(entry)
-  text(fit(line, inner, 13), x, y + (short ? 54 : 62), 13, check.ready ? aqua : amber, 600, 'left', inner)
+  const my = y + (short ? 54 : 62)
+  box(x, my - 4, 8, 8, 4, check.ready ? aqua : amber)
+  text(fit(line, inner - 16, 13), x + 16, my, 13, check.ready ? aqua : amber, 600, 'left', inner - 16)
   const start = y + (short ? 71 : 85), end = bottom - 88, row = short ? 30 : 36
-  const rows = information(entry, check)
+  const rows = metadata
   const { first, count, available } = pages(rows.length, start, end, row)
   rows.slice(first, first + count).forEach((info, i) => {
     const cy = start + i * row, labelWidth = Math.min(148, inner * .33)

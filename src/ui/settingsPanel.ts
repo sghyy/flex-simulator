@@ -1,3 +1,4 @@
+import { palette, night, day } from './consoleTheme'
 import { version } from '../../package.json'
 import baseline from '../flex/baseline.json' with { type: 'json' }
 import { t, type Locale } from '../i18n'
@@ -40,18 +41,33 @@ function status(code: Notice) {
 }
 const name = (id: Locale) => (id === 'zh-CN' ? '简体中文' : 'English')
 const height = 642
+const wideHeight = 362
+
 function colors(dark: boolean): SettingsTheme {
+  const theme = palette(dark)
   return {
-    dark,
-    fg: dark ? '#f4f8fc' : '#172e3b',
-    muted: dark ? '#abbecd' : '#516978',
-    accent: dark ? '#82e6dc' : '#006963',
-    ink: dark ? '#0c2831' : '#ffffff',
-    fill: dark ? '#233444' : '#eaf0f2',
-    line: dark ? '#314454' : '#dae3e6',
-    bright: dark ? '#82e6dc' : '#007973',
-    hotFill: dark ? '#365161' : '#d5e4e6',
-    disabled: dark ? '#778894' : '#91a2a8',
+    dark, fg: theme.ink, muted: theme.muted, accent: theme.accent,
+    ink: theme.contrast, fill: theme.tile, line: theme.outline,
+    bright: theme.accent, hotFill: theme.hot, disabled: dark ? '#8599ac' : '#718890',
+  }
+}
+
+/** Reflow whole groups together. Paint and hits always use the same transform. */
+function columns(p: SettingsPaint, y: number, split: number, graphics: boolean): SettingsPaint {
+  function point(x: number, top: number, h = 0): [number, number] {
+    const center = top + h / 2 - y
+    // The graphics summary belongs under the preset selector in landscape.
+    if (graphics && center >= 468 && center < 555) return [x, top - 215]
+    if (center < split) return [x, top]
+    const offset = graphics && center < 468 ? split - 23 : height - wideHeight
+    return [x + 392, top - offset]
+  }
+  return {
+    ...p,
+    box: (x, by, w, h, ...rest) => p.box(...point(x, by, h), w, h, ...rest),
+    add: (label, x, by, w, h, fn) => p.add(label, ...point(x, by, h), w, h, fn),
+    text: (label, x, by, ...rest) => p.text(label, ...point(x, by), ...rest),
+    icon: (id, x, by, ...rest) => p.icon(id, ...point(x, by), ...rest),
   }
 }
 
@@ -62,7 +78,8 @@ export function makeSettingsPanel(
   redraw: () => void,
   openBench: () => void,
 ) {
-  const { box, text, surfaceBox, add, icon } = paint
+  const { surfaceBox } = paint
+  let { box, text, add, icon } = paint
   const drawGraphics = makeGraphicsPanel(p.graphics)
   function feedback() {
     document.getElementById('hint')!.textContent = status(p.status)
@@ -624,26 +641,36 @@ export function makeSettingsPanel(
     )
   }
   return {
-    height,
-    trigger(x: number, y: number, dark: boolean) {
+    height, wideHeight,
+    trigger(x: number, y: number, dark: boolean, compact = false) {
       const title = t('设置', 'Settings')
-      const hot = add(title, x, y, 90, 40, toggle)
-      surfaceBox(x, y, 90, 40, 15, dark)
-      const color = dark ? (hot ? '#aefff4' : '#e4ecf3') : hot ? '#007973' : '#182e38'
-      icon(8, x + 20, y + 20, 18, color)
-      text(title, x + 56, y + 20, 13, color, 600)
+      const width = compact ? 44 : 100
+      const hot = paint.add(title, x, y, width, 44, toggle)
+      surfaceBox(x, y, width, 44, 13, dark)
+      const color = hot ? palette(dark).accent : palette(dark).ink
+      paint.icon(8, x + 22, y + 22, 20, color)
+      if (!compact) paint.text(title, x + 63, y + 22, 13, color, 600)
     },
-    panel(x: number, y: number, dark: boolean, menu: Menu) {
+    panel(x: number, y: number, dark: boolean, menu: Menu, wide = false) {
       if (!menu.settingsPage) return
+      const graphics = menu.settingsPage === 'graphics'
+      const cuts = { show: 352, lab: 312, presence: 313, actions: 340 }
+      const split = graphics ? (p.graphics.platform.advanced ? 236 : 245)
+        : menu.settingsPage === 'camera' ? cuts[cameraGroup ?? menu.environment]
+          : menu.settingsPage === 'workbench' ? (menu.environment === 'show' ? 360 : 312)
+            : menu.settingsPage === 'replay' ? 340 : 320
+      const layout = wide ? columns(paint, y, split, graphics) : paint
+      ;({ box, text, add, icon } = layout)
       const theme = colors(dark)
       const { fg, muted, ink, fill, bright, hotFill, accent, disabled, line } = theme
       const left = x + 18,
         right = x + 374,
         w = 356
-      surfaceBox(x, y, 392, height, 20, dark)
-      box(x + 1, y + 1, 390, height - 2, 19, dark ? 'rgba(14,26,39,.86)' : 'rgba(253,254,254,.91)')
-      icon(8, left + 10, y + 30, 21, accent)
-      text(t('模拟器设置', 'Settings'), left + 30, y + 30, 18, fg, 650, 'left')
+      surfaceBox(x, y, wide ? 784 : 392, wide ? wideHeight : height, 19, dark)
+      if (wide) paint.box(x + 392, y + 15, 1, wideHeight - 30, 0, line)
+      box(left, y + 14, 32, 32, 9, dark ? night.tile : day.tile)
+      icon(8, left + 16, y + 30, 19, accent)
+      text(t('模拟器设置', 'Settings'), left + 43, y + 30, 18, fg, 650, 'left')
       const platform = p.graphics.platform.profile
       text(
         platform === 'developer'
@@ -661,7 +688,8 @@ export function makeSettingsPanel(
       const close = add(t('关闭设置', 'Close settings'), right - 28, y + 9, 40, 42, toggle)
       icon(5, right - 7, y + 30, 18, close ? accent : muted)
       const chip: Controls['chip'] = (title, caption, bx, by, bw, h, on, action, enable = true) => {
-        const hot = enable && add(title, bx, by, bw, h, () => run(action))
+        const padding = Math.max(0, Math.min(3, (40 - h) / 2))
+        const hot = enable && add(title, bx, by - padding, bw, h + 2 * padding, () => run(action))
         if (on || hot) box(bx, by, bw, h, 8, on ? (enable ? bright : disabled) : hotFill)
         text(
           caption,
@@ -674,7 +702,7 @@ export function makeSettingsPanel(
           bw - 6,
         )
       }
-      const ui = { ...paint, ...theme, w, left, right, chip, run }
+      const ui = { ...layout, ...theme, w, left, right, chip, run }
       const labels = {
         general: t('常规', 'General'),
         camera: t('相机', 'Camera'),
@@ -686,17 +714,18 @@ export function makeSettingsPanel(
       const pages = ['general', 'camera', 'graphics', 'workbench', 'replay', 'about'] as const
       // Give the longer Workbench label breathing room in English.
       const tabs = [57, 55, 63, 76, 53, 46]
-      box(left, y + 56, w, 40, 12, fill)
+      box(left, y + 95, w, 1, 0, line)
       let bx = left + 3
       pages.forEach((key, i) => {
         const width = tabs[i]
-        const hot = add(labels[key], bx, y + 59, width, 34, () => {
+        const hot = add(labels[key], bx, y + 54, width, 43, () => {
           if (key === 'camera') cameraGroup = menu.environment
           menu.settingsPage = key
           redraw()
         })
         const on = menu.settingsPage === key
-        if (on || hot) box(bx, y + 59, width, 34, 9, on ? (dark ? '#365365' : '#ffffff') : hotFill)
+        if (hot) box(bx, y + 59, width, 34, 9, hotFill)
+        if (on) box(bx + 6, y + 94, width - 12, 3, 1.5, accent)
         text(labels[key], bx + width / 2, y + 76, 13, on ? accent : muted, 650, 'center', width - 5)
         bx += width
       })

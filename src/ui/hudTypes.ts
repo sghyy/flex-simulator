@@ -116,6 +116,7 @@ export type SettingsControls = SettingsPaint &
   }
 
 export type PlaybackTools = {
+  glyph?(key:import('./consoleTheme').SymbolName,x:number,y:number,size:number,color:string):void
   box(x:number,y:number,w:number,h:number,r:number,fill:string,stroke?:string):void
   surfaceBox(x:number,y:number,w:number,h:number,r:number,dark?:boolean):void
   text(value:string,x:number,y:number,size?:number,color?:string,weight?:number,align?:CanvasTextAlign,width?:number):void

@@ -1,10 +1,11 @@
+import { night } from './consoleTheme'
 import type { FilePlayback } from '../flex/playback/player.ts'
 import type { DirectorMode } from '../world/replayDirector.ts'
 import { t } from '../i18n.ts'
 import type { Menu } from './hudTypes.ts'
 import type { PlaybackTools as Tools } from './hudTypes.ts'
 
-const white='#f4fbff',muted='#b6cdd9',green='#91f0dd'
+const { ink: white, muted, accent: green } = night
 const stamp=(ms?:number)=>ms===undefined?'—':(ms/1000).toFixed(2)+'s'
 
 /** The drawer is modal only for the HUD. It never pauses or advances the recording. */
@@ -12,8 +13,8 @@ export function replayControls(player:FilePlayback,s:Menu,w:number,h:number,p:To
   const {box,surfaceBox,text,add}=p
   const {clock}=player.current!
   const d=s.director
-  const width=Math.min(w-24,476),height=Math.min(h-16,390)
-  const x=w-width-12,y=Math.min(66,(h-height)/2)
+  const width=Math.min(w-24,476),height=Math.min(h-16,426)
+  const x=w-width-12,y=w<560?(h-height)/2:Math.min(66,(h-height)/2)
   const left=x+14,span=width-28,unit=(height-52)/8
   const at=(row:number)=>y+44+row*unit
   function label(title:string,row:number){
@@ -22,14 +23,16 @@ export function replayControls(player:FilePlayback,s:Menu,w:number,h:number,p:To
   function button(name:string,caption:string,row:number,i:number,n:number,action:()=>void,on=false,enabled=true){
     const cell=(span+6)/n,bx=left+i*cell,by=at(row)+2,bw=cell-6,bh=unit-4
     const hot=enabled&&add(name,bx,by,bw,bh,action)
-    box(bx,by,bw,bh,9,on?green:hot?'#395974':enabled?'#253e52':'#1b2c39')
-    text(caption,bx+bw/2,by+bh/2,12.5,on?'#123638':enabled?white:'#8195a1',600,'center',bw-9)
+    box(bx,by,bw,bh,9,on?green:hot?night.hot:enabled?night.tile:'#1b2c39')
+    text(caption,bx+bw/2,by+bh/2,12.5,on?night.contrast:enabled?white:'#8195a1',600,'center',bw-9)
   }
   surfaceBox(x,y,width,height,18,true)
-  text(t('播放控制台','Playback controls'),left,y+23,16,white,650,'left')
+  p.glyph?.('adjust',left+10,y+24,19,green)
+  text(t('播放控制台','Playback controls'),left+28,y+24,17,white,650,'left')
   const close=t('关闭控制台','Close controls')
   const hot=add(close,x+width-54,y+4,46,38,()=>player.showTools(false))
-  text('×',x+width-31,y+23,23,hot?green:white)
+  if (p.glyph) p.glyph('close',x+width-31,y+23,19,hot?green:white)
+  else text('×',x+width-31,y+23,23,hot?green:white)
   label(t('观察机位','Camera')+(d?.fallback?t('   ·   当前无目标，暂用甲板视角','   ·   No target, using deck view'):''),0)
   const modes:[DirectorMode,string][]=[
     ['auto',t('自动导演','Auto')],['robot',t('整机','Wide')],['deck',t('甲板','Deck')],['target',t('目标','Target')],

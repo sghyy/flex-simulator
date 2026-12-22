@@ -1,3 +1,4 @@
+import { night, segment, type SymbolName } from './consoleTheme'
 import { replayControls } from './replayControls.ts'
 import { locale, t } from '../i18n.ts'
 import type { FilePlayback } from '../flex/playback/player.ts'
@@ -9,7 +10,7 @@ import type { Menu, Command } from './hudTypes.ts'
 import type { PlaybackTools as Tools } from './hudTypes.ts'
 type Region = { x:number; y:number; width:number; height:number }
 export type SeekRegion = Region & { list?:Region; from?:number; to?:number }
-const white = '#f3fbff', dim = '#b8cedb', aqua = '#90efdb', amber = '#ffab59'
+const { ink: white, muted: dim, accent: aqua, warning: amber } = night
 const time = (ms:number, fine:boolean) => {
   const sec = Math.floor(ms/1000)
   return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+(fine?'.'+Math.floor(ms%1000/100):'')
@@ -222,18 +223,23 @@ function reportPanel(player: FilePlayback,w:number,bottom:number,short:boolean,p
     x+15,last+16,12,dim,500,'left',width-30)
 }
 
-export function playbackEntry(player: FilePlayback, width: number, dark: boolean, p: Tools) {
-  const wide=width>=535, dual=width>=450
-  const link=(title:string,caption:string,x:number,size:number,act:()=>void)=>{
-    p.surfaceBox(x,18,size,40,14,dark)
-    if(p.add(title,x,18,size,40,act))p.box(x+3,21,size-6,34,11,dark?'#2e4758':'#d7edeb')
-    p.text(caption,x+size/2,38,size<60?11:13,dark?aqua:'#105a60',650,'center',size-9)
+export function playbackEntry(player: FilePlayback, width: number, dark: boolean, p: Tools, right: number, top: number, blocked: () => void) {
+  const locked = !player.canOpen()
+  const dual = width >= 540
+  const library = t('协议库', 'Library')
+  const first = dual ? 97 : 84, second = dual ? (width >= 820 ? 132 : 50) : 0
+  const x = right - first - second
+  p.surfaceBox(x, top, first + second, 44, 13, dark)
+  const hot = p.add(library, x, top, first - 1, 44, locked ? blocked : () => player.showLibrary(true))
+  segment(p, x + 4, top, first - 8, library, false, hot, dark, 'files')
+  if (dual) {
+    const title = t('导入分析 JSON', 'Open analysis JSON')
+    const hover = p.add(title, x + first, top, second, 44, locked ? blocked : player.pick)
+    p.box(x + first, top + 12, 1, 20, 0, dark ? night.outline : '#ccdce2')
+    segment(p, x + first + 4, top, second - 8, second > 50 ? t('导入回放','Open replay') : '', false, hover, dark, 'upload')
   }
-  const right=width-118, lib=t('协议库','Library')
-  const w=wide?122:50
-  if(dual)link(t('导入分析 JSON','Open analysis JSON'),wide?t('▷  导入回放','▷  Open replay'):'JSON',right-w,w,player.pick)
-  const end=dual?right-w-7:right, size=Math.min(84,end-200)
-  link(lib,lib,end-size,size,()=>player.showLibrary(true))
+  if (locked) p.box(x, top, first + second, 44, 13, dark ? '#10223570' : '#ffffff80')
+  return x
 }
 
 function quickOptions(p:Tools, prefs:Preferences, w:number, bottom:number) {
@@ -260,13 +266,19 @@ function quickOptions(p:Tools, prefs:Preferences, w:number, bottom:number) {
   })
 }
 
+const transport = new Map<string, SymbolName>([
+  ['|◀','previous'], ['▶|','next'], ['Ⅱ','pause'], ['◀','reverse'], ['▶','play'], ['↻','restart'], ['···','more'],
+])
 export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:number,h:number, p:Tools, prefs?:Preferences):SeekRegion|undefined {
   const {box,text,surfaceBox,add}=p
   const small=w<620
   const btn = (title:string, caption:string, x:number, y:number, dw:number, act:()=>void, active=false) => {
     const hot=add(title,x,y,dw,36,act)
-    box(x,y,dw,36,11,active?aqua:hot?'#405668':'#263d4e')
-    text(caption,x+dw/2,y+18,caption.length<3?16:12.5,active?'#0d3339':white,650,'center',dw-7)
+    box(x,y,dw,36,9,active?aqua:hot?night.hot:night.tile)
+    const symbol = transport.get(caption)
+    const ink = active ? night.contrast : white
+    if (symbol && p.glyph) p.glyph(symbol,x+dw/2,y+18,20,ink)
+    else text(caption,x+dw/2,y+18,caption.length<3?13:12.5,ink,650,'center',dw-7)
   }
   const active=player.current
   if (player.loading || !active) {
@@ -307,18 +319,18 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     if(warning)text(warning,w/2,cy-18,12,amber,650,'center',len)
     return {x:cx+68,y:cy+23,width:span,height:24}
   }
-  const railWidth=Math.min(w-24,746)
+  const railWidth=Math.min(w-24,808)
   const x=(w-railWidth)/2, y=h-(h<450?110:127)
   // On a short touchscreen the open list occupies the upper toolbar area.
   // Remove its underlying hit targets as well as its paint while browsing.
   const shortReport=!!player.report && h<450
   const fullList=shortReport || (browser.open&&h<(warning?430:380))
   if (!fullList) {
-    const tiny=w<380
-    const size=w<416?40:65
+    const tiny=w<416
+    const size=tiny?44:65
     const at=controls?135:77
     const tx=at+size+8
-    const titleW=Math.min(w-132,Math.max(tx+95,Math.min(438,query.title.length*10+tx+35+badgeWidth)),w-(tiny?142:206))
+    const titleW=w<490 ? at+size-11 : Math.min(w-212,Math.max(tx+95,Math.min(520,query.title.length*10+tx+35+badgeWidth)))
     surfaceBox(14,14,titleW,42,14,true)
     btn(t('回放报告','Replay report'),t('报告','Report'),17,17,56,()=>player.showReport(!player.report),!!player.report)
     if(controls)btn(t('回放与观察','Replay options'),t('观察','View'),77,17,54,()=>{
@@ -329,7 +341,7 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
         player.refreshDisplay()
       }
     },browser.optionsOpen)
-    btn(t('播放控制台','Playback controls'),w<416?'···':t('控制台','Controls'),at,17,size,()=>player.showTools(true),!!s.director?.active)
+    btn(t('播放控制台','Playback controls'),tiny?'···':t('控制台','Controls'),at,17,size,()=>player.showTools(true),!!s.director?.active)
     const showBadge=badge && titleW>badgeWidth+tx+35
     const titleWidth=titleW-tx+1-(showBadge?badgeWidth:0)
     if(titleWidth>18)text(cut(query.title,titleWidth,13),tx,35,13,white,600,'left',titleWidth)
@@ -356,7 +368,8 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const label=range+(clock.loop?'A ↔ B  ':player.pointA!==undefined?'A ···  ':'')+(english?(handoff??row).en:(handoff??row).label)
   const count=(clock.index+1)+' / '+query.totalSteps
   const tWidth=small?91:124
-  text(status,x+15,top+21,12,warning?'#ffb986':aqua,650,'left',57)
+  box(x+10,top+9,62,24,7,warning?'#4a3435':'#193f46')
+  text(status,x+41,top+21,12,warning?amber:aqua,650,'center',55)
   text(cut(count+'   '+label,railWidth-96-tWidth,13),x+79,top+21,13,white,600,'left',railWidth-96-tWidth)
   const fine=query.durationMs<10000
   text(time(clock.time,fine)+' / '+time(query.durationMs,fine),x+railWidth-16,top+21,12,dim,550,'right',tWidth)
@@ -395,7 +408,8 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     box(px-mw/2,sy-(caption?38:33),mw,caption?20:10,6,selected?color:caption?'#213c4f':color,caption?color+'95':undefined)
     if(caption) text(caption,px,sy-28,11.5,selected?'#0d3339':color,650)
   }
-  box(sx+fill-6,sy-6,12,12,6,white)
+  box(sx+fill-7,sy-7,14,14,7,white,night.surface)
+  box(sx+fill-3,sy-3,6,6,3,night.hot)
   const at=y+58, bw=small?40:46
   const position=x+10
   btn(t('上一步','Previous step'),'|◀' ,position,at,bw,()=>player.step(-1))

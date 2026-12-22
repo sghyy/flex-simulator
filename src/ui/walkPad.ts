@@ -1,9 +1,12 @@
+import { safeArea } from './safeFrame.ts'
+
 // Hit testing and drawing use the same CSS pixels, regardless of render scale.
 export function walkPadLayout(width: number, height: number) {
+  const area = safeArea()
   const radius = Math.round(Math.min(48, width * 0.135, height * 0.15))
   return {
-    x: radius + Math.round(Math.min(27, width / 15)),
-    y: height - radius - Math.round(Math.min(51, height * 0.085)),
+    x: area.left + radius + Math.round(Math.min(27, width / 15)),
+    y: height - area.bottom - radius - Math.round(Math.min(51, height * 0.085)),
     radius,
   }
 }
@@ -75,10 +78,10 @@ export function drawWalkPad(
   ctx.scale(radius / 48, radius / 48)
   ctx.beginPath()
   ctx.arc(0, 0, 48, 0, 2 * Math.PI)
-  ctx.fillStyle = held ? 'rgba(9,45,52,.40)' : 'rgba(12,33,46,.26)'
+  ctx.fillStyle = held ? 'rgba(9,45,52,.40)' : 'rgba(16,34,53,.48)'
   ctx.fill()
   ctx.lineWidth = 1.25
-  ctx.strokeStyle = held ? 'rgba(170,255,239,.88)' : 'rgba(245,253,255,.58)'
+  ctx.strokeStyle = held ? 'rgba(115,230,208,.96)' : 'rgba(245,253,255,.58)'
   ctx.stroke()
 
   ctx.lineCap = ctx.lineJoin = 'round'
@@ -91,6 +94,10 @@ export function drawWalkPad(
     ctx.rotate(Math.PI / 2)
   }
 
+  ctx.beginPath()
+  ctx.arc(0, 0, 29, 0, Math.PI * 2)
+  ctx.strokeStyle = 'rgba(236,250,255,.21)'
+  ctx.stroke()
   ctx.translate(thumb.x * 28, thumb.y * 28)
   const cap = ctx.createLinearGradient(0, -18, 0, 18)
   cap.addColorStop(0, held ? 'rgba(220,255,249,.96)' : 'rgba(255,255,255,.78)')

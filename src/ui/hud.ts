@@ -1,7 +1,9 @@
+import { glyph, night, day, palette, segment, type SymbolName } from './consoleTheme'
+import { safeArea, setSceneInsets } from './safeFrame'
 import { interaction } from './interaction.ts'
 import { protocolLibrary } from './protocolLibrary.ts'
 import { destinations, project } from '../bench/stock'
-import type { Menu, Command } from './hudTypes'
+import type { Menu, Command, PlaybackTools } from './hudTypes'
 import { benchPanel, trayHeight } from './benchPanel'
 import { showroomCards } from './showroomCards'
 import { locale, t } from '../i18n'
@@ -56,11 +58,7 @@ const drawings = [
   'M19 12H4M10 6L4 12L10 18',
   'M2 12Q12 -2 22 12Q12 26 2 12ZM15.5 12A3.5 3.5 0 1 0 8.5 12A3.5 3.5 0 1 0 15.5 12Z',
 ].map((d) => new Path2D(d))
-const ink = '#182e38',
-  gray = '#536873',
-  muted = '#788b92',
-  accent = '#007973',
-  light = '#d9efed'
+const ink = day.ink, gray = day.muted, muted = '#627882', accent = day.accent, light = '#cfefea'
 
 // Painted only on interaction. Controls are a second pass in the same WebGL canvas.
 export function makeHud(
@@ -120,7 +118,8 @@ export function makeHud(
   let hover = '',
     keys = '',
     covered: Button[] = []
-  let scale = 1
+  let scale = 1, originX = 0, originY = 0
+  let focus = ''
   let scrub: SeekRegion | undefined
   let current: Menu
   const a11y = document.getElementById('actions')!
@@ -146,10 +145,10 @@ export function makeHud(
     }
   }
   function surfaceBox(x: number, y: number, w: number, h: number, r: number, dark = false) {
-    ctx.shadowColor = 'rgba(15,39,54,.23)'
+    ctx.shadowColor = 'rgba(3,18,32,.28)'
     ctx.shadowBlur = 22
     ctx.shadowOffsetY = 5
-    box(x, y, w, h, r, dark ? 'rgba(13,23,36,.88)' : 'rgba(250,252,252,.97)')
+    box(x, y, w, h, r, palette(dark).surface)
     ctx.shadowColor = 'transparent'
     ctx.shadowOffsetY = 0
     box(x, y, w, h, r, 'transparent', dark ? 'rgba(209,236,255,.19)' : '#ffffff')
@@ -237,15 +236,16 @@ export function makeHud(
     },
     actions.stage,
   )
-  function panel(x: number, y: number, s: Menu) {
+  function panel(x: number, y: number, s: Menu, wide: boolean) {
     const slot = s.selected!,
       column = base(slot),
       part = s.state[slot]?.part
-    const X = x + 16,
-      W = 360
-    surfaceBox(x, y, 392, 668, 20)
-    text(t('快速配置', 'Quick setup'), X + 2, y + 28, 17, ink, 650, 'left')
-    text('FLEX', X + (locale() === 'zh-CN' ? 82 : 109), y + 29, 11, accent, 650, 'left')
+    let X = x + 16
+    const W = 360
+    surfaceBox(x, y, wide ? 784 : 392, wide ? 376 : 668, 19)
+    box(X, y + 14, 29, 29, 8, light)
+    icon(4, X + 14.5, y + 28.5, 17, accent)
+    text(t('快速配置', 'Quick setup'), X + 38, y + 28, 17, ink, 650, 'left', 106)
     button(
       t('定位选中位置', 'Focus on selection'),
       X + 154,
@@ -289,7 +289,7 @@ export function makeHud(
         87,
         h,
         7,
-        here ? ink : hot ? '#dfe9eb' : target ? light : locked ? '#f2f4f4' : '#eaf0f2',
+        here ? ink : hot ? day.hot : target ? light : locked ? '#f2f4f4' : item ? light : day.tile,
         target ? '#64bcb4' : undefined,
       )
       const color = here ? '#ffffff' : locked ? '#9caab1' : ink
@@ -328,7 +328,14 @@ export function makeHud(
     text(t('甲板位置', 'Deck positions'), X + 2, y + 147, 12, gray, 600, 'left')
     text(t('后侧 ↑', 'Rear ↑'), X + 353, y + 147, 11.5, muted, 500, 'right')
     deck.forEach((id, i) => cell(id, y + 161 + Math.floor(i / 4) * 35, i % 4))
-    box(X, y + 306, W, 1, 0, '#dce5e7')
+    if (wide) {
+      box(x + 392, y + 16, 1, 344, 0, day.outline)
+      box(X, y + 315, W, 42, 9, day.tile)
+      text(t('当前选择', 'Selected'), X + 12, y + 336, 13, gray, 550, 'left')
+      text(slotTitle(column), X + W - 12, y + 336, 14, accent, 650, 'right', W - 120)
+      X += 392
+      y -= 296
+    } else box(X, y + 306, W, 1, 0, day.outline)
     scrollPanel = () => {}
     if (s.moving) {
       text(slotTitle(slot) + '   /   ' + partCaption(part!), X + 1, y + 369, 14, ink, 650, 'left', W)
@@ -617,6 +624,9 @@ export function makeHud(
   const drawTray = benchPanel({ ctx, add, box, text, surfaceBox }, actions, thumbnail, () => {
     if (current?.tray) update(current)
   })
+  const paintUI: PlaybackTools = {
+    box, surfaceBox, text, add, glyph: (...args) => glyph(ctx, ...args),
+  }
   function update(s: Menu) {
     current = s
     walking.sync(s)
@@ -628,11 +638,14 @@ export function makeHud(
         hint.textContent = sceneMessage(lastAnnouncement)
       lastLocale = locale()
     }
-    const w = renderer.domElement.clientWidth,
-      h = renderer.domElement.clientHeight
-    const dpr = Math.min(2, renderer.getPixelRatio())
-    const pixels = Math.round(w * dpr),
-      lines = Math.round(h * dpr)
+    const area = safeArea()
+    originX = area.left
+    originY = area.top
+    const fullW = renderer.domElement.clientWidth, fullH = renderer.domElement.clientHeight
+    const w = fullW - area.left - area.right, h = fullH - area.top - area.bottom
+    const dpr = Math.min(2, Math.max(1, renderer.getPixelRatio()))
+    const pixels = Math.round(fullW * dpr),
+      lines = Math.round(fullH * dpr)
     if (surface.width !== pixels || surface.height !== lines) {
       map.dispose()
       surface.width = pixels
@@ -642,35 +655,40 @@ export function makeHud(
     const open = !!s.selected && !drawing
     const comparing = drawing && s.settingsPage === 'compare'
     if (!comparing) comparison.close()
+    const wide = (open || drawing || !!s.tray) && !comparing
+      && w >= 540 && h < 614 && w / h >= 1.4
+    const panelHeight = wide ? (open ? 376 : preferences.wideHeight)
+      : drawing ? preferences.height : s.tray ? trayHeight : 668
+    const panelWidth = wide ? 784 : 392
     scale = comparing
       ? Math.min(.85, (w - 20) / 1024, (h - 20) / 600)
-      : s.tray
-      ? Math.min(1, (h - 22) / trayHeight, (w - 20) / 392)
-      : drawing
-        ? Math.min(1, (h - 22) / preferences.height, (w - 20) / 392)
-        : open
-          ? Math.min(1, (h - 24) / 668, (w - 24) / 392)
-          : Math.min(1, (w - 20) / 368)
+      : drawing || open || s.tray
+        ? Math.min(1, (h - 16) / panelHeight, (w - 16) / panelWidth)
+        : Math.min(1, w / 368)
     if (!comparing) scale = Math.max(0.35, scale)
     const width = w / scale,
       height = h / scale
-    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0)
-    ctx.clearRect(0, 0, width + 2, height + 2)
+    ctx.resetTransform()
+    ctx.clearRect(0, 0, pixels, lines)
+    ctx.setTransform(dpr * scale, 0, 0, dpr * scale, originX * dpr, originY * dpr)
     areas = []
     covered = []
-    const span = drawing || open || s.tray ? width - 416 : width
-    if (open) panel(width - 406, Math.floor((height - 668) / 2), s)
+    const centered = wide || width < 636
+    const panelX = centered ? (width - panelWidth) / 2 : width - panelWidth - 16
+    const panelY = (height - panelHeight) / 2
+    const span = drawing || open || s.tray ? centered ? 0 : panelX - 12 : width
+    if (open) panel(panelX, panelY, s, wide)
     const dark = s.environment === 'show'
     toolbarBottom = 0
     scrub = undefined
     if (s.playback?.catalog) {
-      protocolLibrary(s.playback,width,height,{box,surfaceBox,text,add})
+      protocolLibrary(s.playback,width,height,paintUI)
       publish()
       return
     }
     const access = interaction(s)
     if (s.playback?.active && !access.scene) {
-      scrub = playbackOverlay(s.playback, s, actions, width, height, { box, surfaceBox, text, add }, prefs)
+      scrub = playbackOverlay(s.playback, s, actions, width, height, paintUI, prefs)
       publish()
       return
     }
@@ -682,7 +700,7 @@ export function makeHud(
     } else if (s.wizard || (s.captured && !drawing)) {
       // The on-device wizard owns all controls until it completes or exits.
     } else if (s.tray) {
-      drawTray(s, s.tray, width - 402, (height - trayHeight) / 2, dark)
+      drawTray(s, s.tray, panelX, panelY, dark, wide)
       const tab = s.tray
       const picked = tab.mode === 'item' && s.stock.find((e) => e.item.id === tab.id)
       // Draw only the eligible seats in the existing canvas, keeping them in sync
@@ -690,7 +708,7 @@ export function makeHud(
       if (picked && span > 330) {
         const pins = destinations(s.state, picked.item.part).map((slot) => {
           const point = projectSlot(slot)
-          return { slot, x: ((1 + point.x) * width) / 2, y: ((1 - point.y) * height) / 2, depth: point.z }
+          return { slot, x: ((1 + point.x) * fullW / 2 - originX) / scale, y: ((1 - point.y) * fullH / 2 - originY) / scale, depth: point.z }
         })
         const separated = pins.every((p) =>
           pins.every((q) => p === q || Math.hypot(p.x - q.x, p.y - q.y) > 23),
@@ -718,69 +736,81 @@ export function makeHud(
       }
     } else if (comparing) compare(width, height)
     else if (drawing)
-      preferences.panel(width - 402, Math.min(18, Math.floor((height - preferences.height) / 2)), dark, s)
-    else if (prefs.graphics.platform.panel && !open && !s.hidden) preferences.trigger(width - 108, 18, dark)
-    if (!controlsHidden && !s.hidden && span > 228) {
-      const x = 18,
-        y = 18
-      surfaceBox(x, y, 174, 40, 15, dark)
+      preferences.panel(panelX, centered ? panelY : Math.min(16, panelY), dark, s, wide)
+    const pad = width >= 840 && height >= 500 ? 20 : 10
+    const theme = palette(dark)
+    const roomy = span >= 540
+    const branded = span >= 1080 && height >= 480
+    const brandWidth = branded ? 86 : 0
+    const switchWidth = (roomy ? 198 : width < 380 ? 144 : 150) + brandWidth
+    if (!controlsHidden && !s.hidden && span > switchWidth + 2 * pad) {
+      surfaceBox(pad, pad, switchWidth, 44, 13, dark)
+      if (branded) {
+        // A small, solid counterpart to the loading-page wordmark.
+        text('FLEX', pad + 43, pad + 22, 19, theme.ink, 750)
+        box(pad + 84, pad + 12, 1, 20, 0, theme.outline)
+      }
       const choices = [
-        ['show', t('展厅', 'Showroom')],
-        ['lab', t('实验室', 'Lab')],
+        ['show', t('展厅', 'Showroom'), 'studio'],
+        ['lab', t('实验室', 'Lab'), 'lab'],
       ] as const
-      choices.forEach(([id, title], i) => {
-        const bx = x + 4 + 84 * i
-        const active = s.environment === id
-        const hot = add(title, bx, y + 4, 82, 32, () => actions.environment(id))
-        if (active || hot)
-          box(bx, y + 4, 82, 32, 11, dark ? (active ? '#294757' : '#233040') : active ? ink : '#dee8e9')
-        text(
-          title,
-          bx + 41,
-          y + 20,
-          13,
-          dark ? (active ? '#a6f9fa' : '#d4dce3') : active ? '#ffffff' : ink,
-          600,
-        )
+      choices.forEach(([id, title, symbol], i) => {
+        const cell = (switchWidth - brandWidth - 8) / 2
+        const bx = pad + brandWidth + 4 + i * cell
+        const hot = add(title, bx, pad, cell - 1, 44, () => actions.environment(id))
+        segment(paintUI, bx, pad, cell - 1, title, s.environment === id, hot, dark, roomy ? symbol : undefined)
       })
     }
+    let bottom = 0
     if (!controlsHidden && !s.hidden && !open && !drawing && !s.tray) {
-      if (s.playback?.canOpen()) playbackEntry(s.playback, width, dark, { box, surfaceBox, text, add })
+      let right = width - pad
+      if (prefs.graphics.platform.panel) {
+        const compact = width < 820
+        right -= compact ? 44 : 100
+        preferences.trigger(right, pad, dark, compact)
+        right -= 8
+      }
+      // A held tool temporarily blocks replay. Keep the controls and their hit
+      // targets stable, and explain the lock when the user tries to enter.
+      if (s.playback && !s.playback.active) {
+        right = playbackEntry(s.playback, width, dark, paintUI, right, pad, () =>
+          actions.announce(t('请先结束当前操作', 'Finish the current action first'))) - 8
+      }
       const workbench = s.index === benchCamera || s.index === frontCamera
       const labBar = !dark && !workbench
       const touchBar = labBar && matchMedia('(pointer: coarse)').matches
-      const tools: { title: string; active: boolean; action: () => void }[] = []
+      const tools: { title: string; active: boolean; symbol: SymbolName; action: () => void }[] = []
       if (s.playback?.active)
-        tools.push({ title: t('显示播放控制','Show controls'), active: false, action: () => s.playback?.showControls(true) })
+        tools.push({ title: t('显示播放控制','Show controls'), active: false, symbol: 'play', action: () => s.playback?.showControls(true) })
       if (labBar && openTools && !actions.protocolActive)
-        tools.push({ title: t('工具', 'Tools'), active: false, action: () => openTools?.() })
+        tools.push({ title: t('工具', 'Tools'), active: false, symbol: 'tools', action: () => openTools?.() })
       if (!dark && !workbench && !actions.protocolActive)
         tools.push({
           title: s.open ? t('关前窗', 'Close window') : t('开前窗', 'Open window'),
           active: s.open,
-          action: actions.door,
+          symbol: 'door', action: actions.door,
         })
       if (!dark && workbench)
-        tools.push({ title: t('结束查看', 'Done'), active: false, action: () => actions.camera(0) })
+        tools.push({ title: t('结束查看', 'Done'), active: false, symbol: 'done', action: () => actions.camera(0) })
       if (!actions.protocolActive && s.index === frontCamera)
         tools.push({
           title: t('俯视台面', 'Top view'),
           active: false,
-          action: () => actions.camera(benchCamera),
+          symbol: 'zones', action: () => actions.camera(benchCamera),
         })
       if (labBar && !touchBar)
-        tools.push({ title: t('鼠标漫游', 'Mouse look'), active: false, action: actions.capture })
+        tools.push({ title: t('鼠标漫游', 'Mouse look'), active: false, symbol: 'mouse', action: actions.capture })
       if (!actions.protocolActive && workbench)
         tools.push({
           title: t('台前', 'Front view'),
           active: s.index === frontCamera,
-          action: () => actions.camera(frontCamera),
+          symbol: 'front', action: () => actions.camera(frontCamera),
         })
       if (!actions.protocolActive && (workbench || s.zones))
         tools.push({
           title: s.zones ? t('隐藏分区', 'Hide zones') : t('显示分区', 'Show zones'),
           active: s.zones,
-          action: actions.zones,
+          symbol: 'zones', action: actions.zones,
         })
       const full = document.fullscreenElement === document.documentElement
       if (full || (!workbench && document.fullscreenEnabled)) {
@@ -791,14 +821,14 @@ export function makeHud(
               ? t('全屏', 'Full screen')
               : t('进入沉浸', 'Immersive'),
           active: full,
-          action: actions.immersive,
+          symbol: full ? 'leave' : 'enter', action: actions.immersive,
         })
       }
       if (!actions.protocolActive && s.index === benchCamera)
         tools.push({
           title: t('台面清单', 'Inventory'),
           active: false,
-          action: () => actions.tray({ mode: 'list' }),
+          symbol: 'inventory', action: () => actions.tray({ mode: 'list' }),
         })
       // Reserve room for Inspect when sizing, but draw its cell only while
       // holding a tool. A new action never shifts a button under the pointer.
@@ -807,79 +837,74 @@ export function makeHud(
         tools.push({
           title: raised ? t('放低', 'Lower') : t('观察', 'Inspect'),
           active: raised,
-          action: () => inspect?.(),
+          symbol: 'inspect', action: () => inspect?.(),
         })
       else if (labBar && returnToScreen)
-        tools.push({ title: t('去触屏', 'Display'), active: true, action: () => actions.camera(3) })
-      const reserved = s.playback?.canOpen() ? (width < 450 ? 425 : width < 535 ? 480 : 553) : 335
-      const single = span >= reserved + columns * (labBar ? 82 : 100)
-      const cell = Math.min(100, Math.floor((span - (single ? reserved : 44)) / Math.max(1, columns)))
-      const x = single ? 202 : 18
-      const y = x === 18 ? 66 : 18
-      if (!dark && tools.length) toolbarBottom = y + 40
-      if (tools.length) surfaceBox(x, y, tools.length * cell + 6, 40, 15, dark)
-      tools.forEach(({ title, active, action }, i) => {
+        tools.push({ title: t('去触屏', 'Display'), active: true, symbol: 'front', action: () => actions.camera(3) })
+      const begin = pad + switchWidth + 8
+      const available = right - begin
+      const single = columns * 44 + 8 <= available + 0.1
+      const cell = Math.min(112, Math.floor(((single ? available : width - 2 * pad) - 8) / Math.max(1, columns)))
+      const rowWidth = tools.length * cell + 8
+      const x = single ? begin : pad
+      const y = single || !tools.length ? pad : pad + 52
+      toolbarBottom = (y + 44) * scale + originY
+      if (tools.length) surfaceBox(x, y, rowWidth, 44, 13, dark)
+      tools.forEach(({ title, symbol, active, action }, i) => {
         const bx = x + 4 + i * cell
-        const hot = add(title, bx, touchBar ? y : y + 4, cell - 2, touchBar ? 40 : 32, action)
-        if (active || hot)
-          box(
-            bx,
-            y + 4,
-            cell - 2,
-            32,
-            11,
-            dark ? (active ? '#294757' : '#233040') : active ? ink : '#dee8e9',
-          )
-        const overflow =
-          title === t('台面清单', 'Inventory') ? project(s.stock, s.environment).hidden.length : 0
-        const caption = title === t('显示播放控制','Show controls') ? t('播放器','Player') : overflow ? t('另有 ' + overflow + ' 件', '+' + overflow + ' more') : title
-        text(
-          caption,
-          bx + cell / 2 - 1,
-          y + 20,
-          cell < 90 ? 11.5 : 13,
-          dark ? (active ? '#a6f9fa' : '#d4dce3') : active ? '#fff' : ink,
-          600,
-          'center',
-          cell - 10,
-        )
+        const hot = add(title, bx, y, cell - 1, 44, action)
+        const overflow = symbol === 'inventory' ? project(s.stock, s.environment).hidden.length : 0
+        const label = symbol === 'play' ? t('播放器','Player') : overflow
+          ? t('另有 ' + overflow + ' 件', '+' + overflow + ' more') : title
+        segment(paintUI, bx, y, cell - 1, cell < 76 ? '' : label, active, hot, dark, symbol)
       })
     }
-    if (dark && !controlsHidden && !s.hidden && span > 366) {
-      const x = Math.round(span / 2) - 184,
-        y = height - 83
-      surfaceBox(x, y, 368, 64, 19, dark)
+    if (dark && !controlsHidden && !s.hidden && span >= 367.99) {
+      const compact = height < 470
+      const dockWidth = Math.min(462, span - 2 * pad), dockHeight = compact ? 48 : 68
+      const cell = (dockWidth - 52) / 5
+      const x = (span - dockWidth) / 2, y = height - dockHeight - pad
+      bottom = height - y
+      surfaceBox(x, y, dockWidth, dockHeight, 16, dark)
       const captions = [...views, '配置']
       captions.forEach((view, i) => {
         const title = t(view, ['Robot', 'Door', 'Deck', 'Screen', 'Setup'][i])
-        const bx = x + 6 + 64 * i
-        const active = i === 4 ? open : i === s.index
+        const bx = x + 5 + cell * i
+        const active = i === 4 ? open : !open && i === s.index
         const locked = i === 4 && actions.protocolActive
-        const hot = add(title, bx, y + 5, 61, 54, () => {
+        const hot = add(title, bx, y, cell - 1, dockHeight, () => {
           if (locked) actions.announce(t('退出回放后可修改配置', 'Exit replay to change setup'))
           else if (i === 4) actions.config(open ? null : 'left')
           else actions.camera(i)
         })
-        if (hot || active) box(bx, y + 5, 61, 54, 14, active ? '#294757' : '#233040')
-        const color = locked ? '#718190' : active ? '#a6f9fa' : hot ? '#fff' : '#c2cdda'
-        icon(i, bx + 31, y + 22, 20, color)
-        text(title, bx + 31, y + 43, 11.5, color, 600)
+        if (hot || active) box(bx, y + 5, cell - 1, dockHeight - 10, 11, active ? night.accent : night.hot)
+        const color = locked ? '#849ba9' : active ? night.contrast : hot ? '#fff' : '#dbe9ef'
+        icon(i, bx + (compact ? 17 : cell / 2), y + (compact ? 24 : 22), compact ? 17 : 21, color)
+        text(title, bx + cell / 2 + (compact ? 11 : 0), y + (compact ? 24 : 46),
+          compact ? 12 : 12.5, color, 600, 'center', cell - (compact ? 35 : 6))
       })
       if (!actions.protocolActive && s.index === 3 && !drawing && !open && !s.tray && height >= 560) {
         const label = t('进入实验室操作', 'Operate in the lab')
-        const hot = add(label, x + 91, y - 49, 186, 39, () => actions.environment('lab', true))
-        box(x + 91, y - 49, 186, 39, 14, hot ? '#17675f' : '#163d45', '#71cdc5')
-        text(label + '  →', x + 184, y - 29, 13, '#eafffc', 600)
+        const hot = add(label, span / 2 - 93, y - 52, 186, 42, () => actions.environment('lab', true))
+        box(span / 2 - 93, y - 52, 186, 42, 12, hot ? '#17675f' : '#163d45', night.accent)
+        text(label + '  →', span / 2, y - 31, 13, '#eafffc', 600)
+        bottom += 52
       }
-      box(x + 329, y + 16, 1, 32, 0, dark ? '#364354' : '#dce4e6')
-      const hot = add(t('隐藏工具栏', 'Hide toolbar'), x + 331, y, 37, 64, actions.hide)
-      icon(6, x + 348, y + 32, 16, hot ? '#ffffff' : '#c2cdda')
+      const end = x + dockWidth
+      box(end - 44, y + 12, 1, dockHeight - 24, 0, night.outline)
+      const hot = add(t('隐藏工具栏', 'Hide toolbar'), end - 44, y, 44, dockHeight, actions.hide)
+      icon(6, end - 22, y + dockHeight / 2, 19, hot ? night.accent : night.muted)
     } else if (!controlsHidden && s.hidden) {
-      const hot = add(t('显示工具栏', 'Show toolbar'), width / 2 - 35, height - 41, 70, 41, actions.hide)
-      if (hot) {
-        surfaceBox(width / 2 - 23, height - 37, 46, 27, 13)
-        icon(7, width / 2, height - 24, 18, accent)
-      }
+      const hot = add(t('显示工具栏', 'Show toolbar'), width / 2 - 35, height - 46, 70, 46, actions.hide)
+      surfaceBox(width / 2 - 25, height - 40, 50, 30, 12, dark)
+      icon(7, width / 2, height - 25, 18, hot ? theme.accent : theme.muted)
+      bottom = 46
+    }
+    if (!drawing && !open && !s.tray) {
+      setSceneInsets({
+        ...area, top: Math.max(originY, toolbarBottom) + 6,
+        bottom: area.bottom + bottom * scale + 6,
+      })
     }
     const note = s.switching
       ? t('正在切换模式…', 'Switching modes…')
@@ -898,28 +923,30 @@ export function makeHud(
             : height / 2 - 20
           : s.index === benchCamera && !s.tray && !open
             ? height - 136
-            : span < nw + 820 || toolbarBottom > 0
-              ? span < 435 || toolbarBottom > 58
-                ? 113
-                : 70
-              : 17
+            : Math.max(pad + 52, (toolbarBottom - originY) / scale + 8)
       box(cx - nw / 2, top, nw, 41, 15, 'rgba(20,42,52,.94)')
       text(note, cx, top + 21, 13, 'white', 500, 'center', nw - 32)
     }
     publish()
   }
   function publish() {
+    const target = focus && areas.find(a => a.title === focus)
+    if (target) {
+      const { x, y, w, h } = target
+      box(x + 1, y + 1, w - 2, h - 2, 7, 'transparent', '#ffb551')
+    }
     map.needsUpdate = true
     const next = areas.map((a) => a.title).join('|')
     if (next !== keys) {
       keys = next
+      focus = ''
       a11y.replaceChildren(
         ...areas.map(({ title }) => {
           const b = document.createElement('button')
           b.textContent = title
           b.onclick = () => areas.find((a) => a.title === title)?.act()
-          b.onfocus = () => setHover(title)
-          b.onblur = () => setHover('')
+          b.onfocus = () => { focus = title; update(current) }
+          b.onblur = () => { focus = ''; update(current) }
           return b
         }),
       )
@@ -933,6 +960,8 @@ export function makeHud(
     }
   }
   function hit(x: number, y: number) {
+    x -= originX
+    y -= originY
     const contains = (a: Button) =>
       x >= a.x * scale && x < (a.x + a.w) * scale && y >= a.y * scale && y < (a.y + a.h) * scale
     return areas.find(contains) ?? covered.find(contains)
@@ -961,12 +990,16 @@ export function makeHud(
     hit,
     scrubAt(x:number,y:number) {
       if (!scrub) return
-      const r = scrub, z = scale
+      const r = scrub, z = scale, left = originX
+      x -= left
+      y -= originY
       if (x/z < r.x - 8 || x/z > r.x+r.width+8 || y/z < r.y || y/z > r.y+r.height) return
       const from=r.from??0, range=(r.to??1)-from
-      return (clientX:number) => from+range*Math.max(0, Math.min(1, (clientX/z-r.x)/r.width))
+      return (clientX:number) => from+range*Math.max(0, Math.min(1, ((clientX-left)/z-r.x)/r.width))
     },
     timelineRowAt(x:number,y:number) {
+      x -= originX
+      y -= originY
       const list=scrub?.list, browser=current.playback?.current?.browser
       if (!list || !browser || x/scale<list.x || x/scale>=list.x+list.width ||
         y/scale<list.y || y/scale>=list.y+list.height) return
@@ -993,7 +1026,7 @@ export function makeHud(
       renderer.render(layer, ortho)
     },
     regions() {
-      return areas.map((a) => ({ title: a.title, x: (a.x + a.w / 2) * scale, y: (a.y + a.h / 2) * scale }))
+      return areas.map((a) => ({ title: a.title, x: originX + (a.x + a.w / 2) * scale, y: originY + (a.y + a.h / 2) * scale }))
     },
   }
 }
