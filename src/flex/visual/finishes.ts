@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { machinedAlloy, seatFinish } from './machinedAlloy.ts'
 import { softenDirectHighlights } from './directHighlights.ts'
 import { finishTipRack } from './mouldGloss.ts'
 import { texture } from '../../world/assets'
@@ -297,6 +298,8 @@ export async function loadFinishes(control = microFinish()): Promise<(mesh: T.Me
     const m = mesh.material
     if (!(m instanceof T.MeshStandardMaterial) || m.transparent || finished.has(m)) return
     finished.add(m)
+    const region = key === 'mod-cycler' && seatFinish(m.name)
+    if (region) return machinedAlloy(m, region)
     const surface = recipe(m, key)
     if (surface && !(m.normalMap && m.roughnessMap))
       detail(m, maps[surface.family], surface, control.strength)

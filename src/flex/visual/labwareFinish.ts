@@ -1,6 +1,7 @@
 import {
   BufferGeometry, Color, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Vector4, type Object3D,
 } from 'three'
+import { machinedAlloy, thermalAdapter } from './machinedAlloy.ts'
 import { coatPlastic, type PolymerDetail } from '../geometry/polymerFinish.ts'
 import { tipExterior } from '../geometry/tipExterior.ts'
 import { amberFrame, type mouldSurfaces } from './mouldSurfaces.ts'
@@ -271,6 +272,7 @@ export function applyLabwareFinish(
     if (!paint) {
       const rackBase = role === 'graphite' && !id.startsWith('base-rack-')
       paint = finish(role, typeof detail === 'object' ? detail : undefined, rackBase)
+      if (role === 'silver' && thermalAdapter(id)) machinedAlloy(paint)
       paint.name = 'Flex mould / ' + role
       finishes.set(role, paint)
     }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { seatFinish } from './machinedAlloy.ts'
 
 /** One projection per Flex. R stores a bounded shadow weight, G the
  * uppermost caster in light space, B a soft contact footprint at deck Z=0.
@@ -69,31 +70,41 @@ export function createDeckLight() {
     return paint
   }
 
-  // Patch only actual metal deck tiles, once per shared material.
+  // The thermal block shares the deck light-space pass. Compare height
+  // before shading a cavity so an empty or lifted seat has no baked plate.
+  const patched=new WeakSet<T.Material>()
   function bind(root:T.Object3D) {
-    const patched=new Set<T.Material>()
     root.traverse(obj=>{
-      if(!(obj instanceof T.Mesh) || !/STANDARD_(CHASSIS|CENTER_INSERT)_MESH/.test(obj.parent?.name??''))return
+      if(!(obj instanceof T.Mesh))return
       const paint=obj.material
       if(!(paint instanceof T.MeshStandardMaterial) || patched.has(paint))return
-      if(!['MAT_FLEX_PAINT_SILVER','MAT_FLEX_BRUSHED_METAL_INSERT'].includes(paint.name))return
+      const block=!!seatFinish(paint.name)
+      if(!block && (!/STANDARD_(CHASSIS|CENTER_INSERT)_MESH/.test(obj.parent?.name??'') ||
+        !['MAT_FLEX_PAINT_SILVER','MAT_FLEX_BRUSHED_METAL_INSERT'].includes(paint.name)))return
       patched.add(paint)
       const compile=paint.onBeforeCompile, key=paint.customProgramCacheKey()
-      paint.customProgramCacheKey=()=>key+'/mould-contact'
+      paint.customProgramCacheKey=()=>key+(block?'/thermal-cover':'/mould-contact')
       paint.onBeforeCompile=function(shader,r){
         compile.call(this,shader,r)
         Object.assign(shader.uniforms,uniforms)
         shader.vertexShader='varying vec3 deckPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',
           '#include <project_vertex>\ndeckPoint=(modelMatrix*vec4(transformed,1.)).xyz;')
-        shader.fragmentShader='varying vec3 deckPoint; uniform bool hasProjection; uniform sampler2D casterM;\n'+
-          shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */ `
+        const exposure = block ? /* glsl */ `
+          if(hasProjection){
+            vec2 q=emitterM.xz+(deckPoint.xz-emitterM.xz)*emitterM.y/max(.01,emitterM.y-deckPoint.y);
+            vec2 uv=(vec2(q.x,-q.y)+.03)/.57;
+            vec2 cover=textureLod(casterM,uv,1.5).rg;
+            float above=smoothstep(.0002,.003,cover.g*.12-deckPoint.y);
+            outgoingLight*=1.-.32*above*cover.r;
+          }` : /* glsl */ `
           if(hasProjection && abs(deckPoint.y)<.002){
             vec2 uv=(vec2(deckPoint.x,-deckPoint.z)+.03)/.57;
             vec2 cover=vec2(textureLod(casterM,uv,2.4).r,textureLod(casterM,uv,3.85).r);
             float seat=textureLod(casterM,uv,.6).b;
             outgoingLight*=(1.-seat)*(1.-.44*mix(cover.x,cover.y,.45));
-          }
-          #include <opaque_fragment>`)
+          }`
+        shader.fragmentShader='varying vec3 deckPoint; uniform bool hasProjection; uniform sampler2D casterM; uniform vec3 emitterM;\n'+
+          shader.fragmentShader.replace('#include <opaque_fragment>', exposure+'\n#include <opaque_fragment>')
       }
       paint.needsUpdate=true
     })

@@ -275,6 +275,7 @@ export function buildMachine(
             return file.scene
           }
           await finish(file.scene, key)
+          if (key === 'mod-cycler') deckLight.bind(file.scene)
           ;(await baked)(key, file)
           if (/^(?:mod-|head|bridge96|racks96|ejector96)/.test(key)) {
             extra ??= accessoryOcclusion().catch((e) => {
