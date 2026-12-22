@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { softenDirectHighlights } from './directHighlights.ts'
+import { finishTipRack } from './mouldGloss.ts'
 import { texture } from '../../world/assets'
 
 /** One pass for a thin pane. Use the existing HDR environment and area lights
@@ -142,9 +144,14 @@ function detail(
   )
   const original = material.onBeforeCompile
   const baseKey = material.customProgramCacheKey()
-  material.customProgramCacheKey = () => baseKey + '/flex-surface-1'
+  const insert = material.name === 'MAT_FLEX_BRUSHED_METAL_INSERT'
+  material.customProgramCacheKey = () => baseKey + (insert ? '/flex-insert-1' : '/flex-surface-1')
   material.onBeforeCompile = (shader, renderer) => {
     original.call(material, shader, renderer)
+    // Limit the sharp direct glint on the brushed centre disk before
+    // transmission downsampling spreads it across neighbouring wells.
+    // Ambient metal reflections and the rest of the deck are unchanged.
+    if (insert) shader.fragmentShader = softenDirectHighlights(shader.fragmentShader, 'insert')
     shader.uniforms.finishData = { value: data }
     shader.uniforms.finishStrength = strength
     shader.uniforms.finishParams = { value: params }
@@ -242,8 +249,7 @@ function recipe(m: T.MeshStandardMaterial, key: string): Surface | undefined {
     return machined
   }
   if (n === 'Rack.Graphite' || n.startsWith('Tray.')) {
-    m.metalness = 0
-    m.roughness = n === 'Rack.Graphite' ? 0.408 : 0.336
+    finishTipRack(m, n === 'Rack.Graphite' ? 'base' : 'tray')
     if (n === 'Tray.200ul') m.color.set(0xf0c029)
     return moulded
   }

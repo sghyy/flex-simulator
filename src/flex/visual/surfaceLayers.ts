@@ -44,6 +44,9 @@ export function createSurfaceLayers(instances: ReadonlySet<Object3D> = new Set()
         if ('emissive' in mat && mat.emissive instanceof Color) mat.emissive.lerp(focusColor, .28)
       }
       if (flags & (inspection | handoff)) {
+        // A transmissive shell is sorted into the refraction pass even with
+        // transparent=true. The temporary see-through layer uses alpha only.
+        if ('transmission' in mat) mat.transmission = 0
         mat.transparent = true
         mat.depthWrite = false
       }

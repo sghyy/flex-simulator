@@ -77,6 +77,7 @@ async function start() {
       ),
     )
   const renderer = new T.WebGLRenderer({ canvas, context, alpha: false, antialias: true })
+  renderer.transmissionResolutionScale = .5
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
@@ -146,6 +147,7 @@ async function start() {
       camera.near = near
       camera.updateProjectionMatrix()
     }
+    machine.projectLabware(scene, renderer)
     pass.render(scene, camera, dirty, focus)
     menu.director?.render(renderer)
     dirty = false

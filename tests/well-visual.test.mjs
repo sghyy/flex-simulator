@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { Box3, Ray, Triangle, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { wares } from '../src/flex/runtime/assembly.ts'
+import { labwareModel } from '../src/flex/geometry/labwareLibrary.ts'
 import spatial from '../src/flex/data/spatial.json' with { type: 'json' }
 import art from '../data/visual/well-openings.json' with { type: 'json' }
 
@@ -14,7 +14,7 @@ const loader = new GLTFLoader().register(() => ({
 }))
 
 async function model(key) {
-  const path = '../public/models/local/' + (wares.get(key)?.model ?? key) + '.glb'
+  const path = '../public/models/local/' + (labwareModel(key)?.base.file ?? key) + '.glb'
   const bytes = await readFile(new URL(path, import.meta.url))
   const { scene } = await loader.parseAsync(Uint8Array.from(bytes).buffer, '')
   scene.updateMatrixWorld(true)

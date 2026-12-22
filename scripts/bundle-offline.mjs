@@ -22,6 +22,7 @@ const scene = [
   'finish-satin.png',
   'occlusion.bin',
   'equipment.bin',
+  'mould-light.bin',
 ]
 
 function asset(file) {

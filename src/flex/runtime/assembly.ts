@@ -20,7 +20,6 @@ type Ware = {
   caption?: string
   approximate?: boolean
   group: string
-  model: string
   parents: Partial<Record<string, number[]>>
 }
 type Fixture = { id: string; slots: string[]; areas: number[][] }

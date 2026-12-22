@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
 import { FrontSide, Group, Mesh, MeshStandardMaterial, ShaderLib, Texture } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import wares from '../src/flex/data/wares.json' with { type: 'json' }
+import library from '../src/flex/data/labwareLibrary.json' with { type: 'json' }
 import { applyPolymers, polymerRole } from '../src/flex/geometry/polymer.ts'
 import { coatPlastic, finishRole } from '../src/flex/geometry/polymerFinish.ts'
 import { shapeProfile } from '../src/flex/geometry/shape.ts'
@@ -28,24 +28,9 @@ async function readPaints(key) {
 test('authored GLB regions opt into plastic by asset and surface, never by a name alone', async () => {
   // Expectations use the asset catalogue and authored material slots, independent
   // of the name patterns in the classifier. A dash denotes a protected finish.
-  const slots = {
-    'ware-corning-96-wellplate-360ul-flat': '- -', // black optical plate
-    'ware-nest-96-wellplate-100ul-pcr-full-skirt': '- -', // original maps
-    'ware-corning-96-wellplate-360ul-lid': 'lip lid',
-    'ware-opentrons-tough-universal-lid': 'lid lip',
-    'ware-corning-384-wellplate-112ul-flat': 'well well well well rim',
-    'ware-nest-96-wellplate-200ul-flat': 'well well well well rim',
-    'ware-corning-96-wellplate-330ul': 'well well tray',
-    'ware-nest-96-wellplate-2ml-deep': 'tray tray',
-    'ware-opentrons-96-wellplate-200ul-pcr-full-skirt': 'tray well well',
-    'ware-nest-1-reservoir-195ml': 'tray well tray',
-    'ware-nest-12-reservoir-15ml': 'tray well tray',
-    'ware-opentrons-tough-4-reservoir-72ml': 'tray well tray',
-    lid: 'lid',
-  }
-  const files = (await readdir(models)).filter(f => /^(ware-|tip-|(?:rack|racks96|adapter|lid)\.)/.test(f) && f.endsWith('.glb'))
-  const catalogue = new Map(wares.map(w => [w.model, w.group]))
-  assert.deepEqual(new Set(files.filter(f => f.startsWith('ware-')).map(f => f.slice(0, -4))), new Set(catalogue.keys()))
+  const slots = { lid: 'lid' }
+  const files = (await readdir(models)).filter(f => /^(ware-|piece-|tip-|(?:rack|racks96|adapter|lid)\.)/.test(f) && f.endsWith('.glb'))
+  assert.deepEqual(new Set(files.filter(f => f !== 'racks96.glb').map(f => f.slice(0, -4))), new Set(Object.keys(library.files)))
   assert.equal(files.filter(f => f.startsWith('tip-')).length, 8)
   assert.ok(files.includes('lid.glb') && files.includes('rack.glb'))
   for (const file of files) {
@@ -53,8 +38,7 @@ test('authored GLB regions opt into plastic by asset and surface, never by a nam
     const paints = await readPaints(key)
     const expected = slots[key] ?? (key.startsWith('tip-filter-') ? 'tip collar -' :
       key.startsWith('tip-plain-') ? 'tip collar' :
-      catalogue.get(key) === '孔板' ? 'formed formed' :
-      catalogue.get(key) === '储液槽' ? 'tray tray' : paints.map(() => '-').join(' '))
+      paints.map(() => '-').join(' '))
     const roles = paints.map(m => polymerRole(key, m) ?? '-')
     assert.equal(roles.join(' '), expected, file + ' / ' + paints.map(m => m.name).join(', '))
   }
@@ -174,7 +158,7 @@ test('shell inspection and handoff preserve the shader and cannot leave a rim at
   layers.dispose()
 })
 
-test('generated shells share the formed finish and keep independent geometry and depth behavior', () => {
+test('generated custom shells share opaque graphite and keep independent geometry', () => {
   const pool = createShapePool()
   const dimensions = { xDimension: 40, yDimension: 20, zDimension: 10 }
   const wells = { A: { x: 10, y: 10, z: 1, depth: 9, diameter: 12 } }
@@ -183,14 +167,15 @@ test('generated shells share the formed finish and keep independent geometry and
   assert.notEqual(shell.geometry, other.geometry)
   assert.equal(shell.material, other.material)
   assert.equal(shell.castShadow, false)
-  assert.equal(shell.receiveShadow, false)
-  const paint = shell.material, expected = coatPlastic(new MeshStandardMaterial(), 'formed')
+  assert.equal(shell.receiveShadow, true)
+  const paint = shell.material
   assert.equal(paint.vertexColors, true)
-  assert.equal(paint.transparent, true)
-  assert.equal(paint.depthWrite, false)
+  assert.equal(paint.transparent, false)
+  assert.equal(paint.depthWrite, true)
   assert.equal(paint.depthTest, true)
-  for (const key of ['color', 'opacity', 'roughness', 'envMapIntensity']) assert.deepEqual(paint[key], expected[key])
-  assert.deepEqual(variant(paint), variant(expected))
+  assert.equal(paint.color.getHex(), 0x393e44)
+  assert.equal(paint.opacity, 1)
+  assert.equal(paint.metalness, 0)
   let disposed = 0
   paint.addEventListener('dispose', () => disposed++)
   pool.dispose()

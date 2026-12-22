@@ -80,9 +80,12 @@ function cyclerLid(group: Group, model: Object3D, name: string): Project {
     // Recheck membership on each approach as the module survives remounts.
     for (const child of group.children) {
       if (child === model) continue
-      const top = child.getObjectByName('PERFORATED_TOP_MESH')
-      if (!(top instanceof Mesh)) continue
-      const height = bounds(top).max.y
+      // The mould keeps its top datum outside the scaled mesh subtree.
+      // GLTFLoader removes dots from node names. Material batching must not
+      // decide which surface the heated lid rests on.
+      const top = child.getObjectByName('boundstop')
+      if (!top) continue
+      const height = localMatrix(top).elements[13]
       const contact = (height - rest) / travel
       if (contact <= 0 || contact > 1) continue
       // Preserve the start of hinge rotation. Use the same initial interval

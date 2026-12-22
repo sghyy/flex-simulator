@@ -1,14 +1,19 @@
 import type { InstrumentPart } from '../runtime/instruments'
 import { detachPanels, mountPreview, type PreviewContext } from './previewDeck'
 import type { InstallPart } from '../runtime/install.ts'
-import { unpack } from '../../world/assets'
+import { bytes, unpack } from '../../world/assets'
+import { createDeckLight } from './mouldProjection.ts'
+import { mouldSurfaces } from './mouldSurfaces.ts'
+import { attachMouldLight, type MouldAtlas } from './mouldKey.ts'
 import { createScreenSurface } from './screenSurface.ts'
 import { sharedHub } from '../../world/powerModels'
 import { hexDriver, modulePlug } from './installProps'
 import { prewarmHardware } from './prewarm'
 import { accessoryOcclusion, loadOcclusion } from './occlusion'
 import { glazing, loadFinishes, microFinish } from './finishes'
-import { applyPolymers } from '../geometry/polymer.ts'
+import { labwareAsset, labwareModel } from '../geometry/labwareLibrary.ts'
+import { applyLabwareFinish } from './labwareFinish.ts'
+import { batchMould, mountMould } from './labwareMesh.ts'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
@@ -46,9 +51,8 @@ const parts: Record<string, string[]> = {
   lid: ['lid'],
 }
 function filesFor(part: string, slot: string): string[] {
-  const ware = wares.get(part)
-  if (ware) return [ware.model]
-  if (tips.includes(part)) return ['rack', 'tip-' + part]
+  const ware = labwareModel(part)
+  if (ware) return ware.files
   return parts[part] ?? moduleFiles(part, slot)
 }
 const isModule = (p: string) => hardware.includes(p) || p === 'hepa'
@@ -114,6 +118,18 @@ export function buildMachine(
   const coverMat = glass(0.052, 0xb3c8d2, 0.06)
   const lamps = createLampProjection(invalidate)
   const finishControls = microFinish()
+  const deckLight = createDeckLight()
+  const illuminate = mouldSurfaces(deckLight)
+  let atlas: Promise<MouldAtlas | undefined> | undefined
+  function mouldLight() {
+    // The appearance atlas must never block playback on a failed download.
+    return atlas ??= bytes('mould-light.bin')
+      .then(buffer => JSON.parse(new TextDecoder().decode(buffer)) as MouldAtlas)
+      .catch(error => {
+        console.warn('耗材遮蔽数据暂不可用，保留基础光照。', error)
+        return undefined
+      })
+  }
   const surfaces = loadFinishes(finishControls)
   const baked = loadOcclusion()
   let extra: ReturnType<typeof accessoryOcclusion> | undefined
@@ -224,6 +240,7 @@ export function buildMachine(
       if (!(o instanceof T.Mesh)) return
       const batch = new T.InstancedMesh(o.geometry, o.material, hw.seatsMm.length)
       batch.name = 'tips.' + variant
+      batch.renderOrder = o.renderOrder
       batch.layers.set(1)
       batch.receiveShadow = true
       batch.castShadow = false
@@ -243,17 +260,33 @@ export function buildMachine(
         : loader.loadAsync(import.meta.env.BASE_URL + 'models/local/' + key + '.glb', progress)
       entry = source
         .then(async (file) => {
+          const asset = labwareAsset(key)
+          // Grey master meshes have their own surface regions and no legacy
+          // AO atlas. Retain authored rack variants and adapter hardware.
+          if (asset && key !== 'rack' && key !== 'adapter') {
+            const atlas = await mouldLight()
+            if (atlas) {
+              try { attachMouldLight(file.scene, asset, atlas) }
+              catch (error) { console.warn('忽略损坏的耗材光照记录', asset, error) }
+            }
+            applyLabwareFinish(file.scene, asset, finishControls.polymer, illuminate)
+            batchMould(file.scene)
+            file.scene.name = key
+            return file.scene
+          }
           await finish(file.scene, key)
           ;(await baked)(key, file)
-          if (/^(?:ware-|mod-|head|bridge96|racks96|ejector96)/.test(key)) {
+          if (/^(?:mod-|head|bridge96|racks96|ejector96)/.test(key)) {
             extra ??= accessoryOcclusion().catch((e) => {
               extra = undefined
               throw e
             })
             ;(await extra)(key, file)
           }
-          if (/^(?:ware-|tip-|lid$)/.test(key)) applyPolymers(file.scene, key, finishControls.polymer)
-          if (key === 'rack') await prepareRack(file)
+          if (key === 'rack') {
+            await prepareRack(file)
+            file.scene.userData.mouldCaster = true
+          }
           file.scene.animations = file.animations
           file.scene.name = key
           return file.scene
@@ -381,17 +414,22 @@ export function buildMachine(
       tiles.set(slot, tile)
       a.add(tile)
     }
+    deckLight.bind(root)
     surface.point(0, 0) // Verify the display mesh during initial loading.
     root.updateMatrixWorld(true)
   }
 
   function assemble(part: string, slot: string, files: Map<string, T.Group>) {
     if (isModule(part)) return buildModule(part, slot, files)
+    const ware = labwareModel(part)
+    // The eight Flex tip racks retain a mutable per-seat InstancedMesh and
+    // the original printed KHR_materials_variants tray labels.
+    if (ware && ware.category !== 'tipRack') return mountMould(ware, files)
     const g = new T.Group()
     for (const key of filesFor(part, slot)) {
       const model = files.get(key)!
       if (key.startsWith('tip-')) {
-        fillRack(g, model, part)
+        fillRack(g, model, key.slice('tip-'.length))
         continue
       }
       const copy = model.clone()
@@ -651,6 +689,7 @@ export function buildMachine(
   }
   return {
     root,
+    projectLabware: deckLight.update,
     configureFinish: finishControls.configure,
     polymerDetail: finishControls.polymer,
     setStatusLights: lamps.setStatusLights,

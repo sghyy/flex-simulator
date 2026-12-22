@@ -1,3 +1,5 @@
+import { labwareModel } from '../src/flex/geometry/labwareLibrary.ts'
+import { mountMould } from '../src/flex/visual/labwareMesh.ts'
 // Rebuild the 3D scene's contact and interference envelopes from its own GLBs.
 // node --experimental-strip-types scripts/derive-carry.mjs --check | --write
 import assert from 'node:assert/strict'
@@ -137,13 +139,12 @@ function rimSeat(group, center, box) {
   return null
 }
 const shapes = {}
-for (const [key, model] of [
-  ...Array.from(wares, ([key, entry]) => [key, entry.model]),
-  ['rack', 'rack'],
-  ['lid', 'lid'],
-  ['adapter', 'adapter'],
-]) {
-  const group = await load(model)
+for (const key of [...wares.keys(), 'rack', 'lid', 'adapter']) {
+  const mould = labwareModel(key)
+  const group = mould
+    ? mountMould(mould, new Map(await Promise.all(mould.files.map(async f => [f, await load(f)]))))
+    : await load(key)
+  group.updateMatrixWorld(true)
   const box = bounds(group)
   const def = key === 'rack' ? spatial.sharedRack : spatial.definitions[key]
   const origin = def.grip?.centerMm ?? def.size.map((v) => v / 2)
@@ -151,6 +152,11 @@ for (const [key, model] of [
   const contact =
     seat(group, center) ??
     seat(group, [center[0], center[1], box[5] - front.pad[5]]) ??
+    // In a kit the tallest vertex can belong to a tube. Test the shared
+    // carrier's top edge against the complete assembled mesh as well.
+    (mould?.inserts.length
+      ? seat(group, [center[0], center[1], bounds(group.children[0])[5] - front.pad[5]])
+      : null) ??
     (def.grip ? rimSeat(group, center, box) : null)
   shapes[key] = { box, contact }
 }

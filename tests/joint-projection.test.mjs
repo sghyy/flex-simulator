@@ -55,15 +55,15 @@ test('热循环仪 · 两种板的真实顶面、压板和装饰销在开合、�
   const empty = projected(0)
   for (const part of [plate, 'nest_96_wellplate_100ul_pcr_full_skirt']) {
     const load = await mount(group, 'B1', part)
-    const top = load.getObjectByName('PERFORATED_TOP_MESH')
-    const height = box(top).max.y
+    const height = box(load).max.y
+    close(load.getObjectByName('boundstop').getWorldPosition(new Vector3()).y, height)
     const seat = load.position.clone()
     // A downward ray through either pin intersects a triangle of the plate,
     // ruling out a clearance hole at the apparent bounding-box overlap.
     for (const pin of pins) {
       const ray = box(pin).getCenter(new Vector3())
       ray.y = height + 0.01
-      const hits = new Raycaster(ray, new Vector3(0, -1, 0)).intersectObject(top)
+      const hits = new Raycaster(ray, new Vector3(0, -1, 0)).intersectObject(load, true)
       assert.ok(hits.length)
       close(hits[0].point.y, height)
     }

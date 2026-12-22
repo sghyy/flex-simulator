@@ -1,3 +1,5 @@
+import { labwareModel } from '../src/flex/geometry/labwareLibrary.ts'
+import { mountMould } from '../src/flex/visual/labwareMesh.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
@@ -70,7 +72,10 @@ async function scene(devices) {
     const parent = parentOf(slot)
     const base = parent ? installed.get(state[parent].id) : anchors.get(slot)
     const mounted = group(base, item.part, localMm(state, slot))
-    if (wares.has(item.part)) mounted.add(await model(wares.get(item.part).model))
+    if (wares.has(item.part)) {
+      const mould = labwareModel(item.part)
+      mounted.add(mountMould(mould, new Map(await Promise.all(mould.files.map(async f => [f, await model(f)])))))
+    }
     if (item.part === 'rack' || item.part === 'lid') mounted.add(await model(item.part))
     if (item.part === 'grip') {
       group(mounted, 'jawLeft', [19.5, -104.325, -183.3], await model('jawLeft'))
@@ -138,8 +143,11 @@ function surfaceRange(scene, center) {
     if (o.isMesh) o.material.side = DoubleSide
   })
   const depths = []
-  for (const dx of [-14.999, -10, -5, 0, 5, 10, 14.999])
-    for (const dz of [-1.4999, -1, 0, 1, 1.4999]) {
+  // Sample immediately inside the measured pad boundary. Even a 0.0001 mm
+  // inset shifts both intersections on a tapered wall.
+  const [x0,,z0,x1,,z1] = bounds.front.find(box => box[4] === 0)
+  for (const dx of [x0+1e-7, -10, -5, 0, 5, 10, x1-1e-7])
+    for (const dz of [z0+1e-7, -1, 0, 1, z1-1e-7]) {
       const ray = new Raycaster(mm([center[0] + dx, -200, center[2] + dz]), new Vector3(0, 0, -1))
       for (const hit of ray.intersectObject(scene, true)) depths.push(-hit.point.z * 1000)
     }
@@ -173,7 +181,7 @@ test('visible paddle faces meet the real shell throughout lift, traverse and set
     const [x, min, max, z] = carryShape(part).contact
     const centerMm = [x, (min+max)/2, z]
     const [lo, hi] = surfaceRange(shell.children[0].clone(), centerMm)
-    assert.ok(Math.abs((max-min) - (hi-lo)) < 0.0001)
+    assert.ok(Math.abs((max-min) - (hi-lo)) < 0.0001, JSON.stringify({part,min,max,lo,hi,z}))
     const grip = machine.installed.get(devices.at('extension').id)
     const originalParent = shell.parent
     const source = machine.root.worldToLocal(world(shell)).multiplyScalar(1000)

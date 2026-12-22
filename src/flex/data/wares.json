@@ -3,8 +3,6 @@
     "key": "corning_384_wellplate_112ul_flat",
     "caption": "Corning 384孔 112 µL",
     "label": "Corning 384 Well Plate 112 µL Flat",
-    "model": "ware-corning-384-wellplate-112ul-flat",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": false,
     "parents": {
@@ -34,8 +32,6 @@
     "key": "corning_96_wellplate_330ul",
     "caption": "Corning 96孔 330 µL",
     "label": "Corning 96 Well Plate 330 µL",
-    "model": "ware-corning-96-wellplate-330ul",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": true,
     "parents": {
@@ -60,8 +56,6 @@
     "key": "corning_96_wellplate_360ul_flat",
     "caption": "Corning 96孔 360 µL",
     "label": "Corning 96 Well Plate 360 µL Flat",
-    "model": "ware-corning-96-wellplate-360ul-flat",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": true,
     "parents": {
@@ -96,8 +90,6 @@
     "key": "nest_96_wellplate_2ml_deep",
     "caption": "NEST 96深孔 2 mL",
     "label": "NEST 96 Deep Well Plate 2 mL",
-    "model": "ware-nest-96-wellplate-2ml-deep",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": false,
     "parents": {
@@ -137,8 +129,6 @@
     "key": "nest_96_wellplate_100ul_pcr_full_skirt",
     "caption": "NEST 96 PCR 100 µL",
     "label": "NEST 96 Well Plate 100 µL PCR Full Skirt",
-    "model": "ware-nest-96-wellplate-100ul-pcr-full-skirt",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": false,
     "parents": {
@@ -183,8 +173,6 @@
     "key": "nest_96_wellplate_200ul_flat",
     "caption": "NEST 96平底 200 µL",
     "label": "NEST 96 Well Plate 200 µL Flat",
-    "model": "ware-nest-96-wellplate-200ul-flat",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": false,
     "parents": {
@@ -224,8 +212,6 @@
     "key": "opentrons_96_wellplate_200ul_pcr_full_skirt",
     "caption": "Tough 96 PCR 200 µL",
     "label": "Opentrons Tough 96 Well Plate 200 µL PCR Full Skirt",
-    "model": "ware-opentrons-96-wellplate-200ul-pcr-full-skirt",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": false,
     "parents": {
@@ -275,8 +261,6 @@
     "key": "biorad_384_wellplate_50ul",
     "caption": "Bio-Rad 384孔 50 µL",
     "label": "Bio-Rad 384 Well Plate 50 µL",
-    "model": "ware-biorad-384-wellplate-50ul",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": true,
     "parents": {
@@ -291,8 +275,6 @@
     "key": "biorad_96_wellplate_200ul_pcr",
     "caption": "Bio-Rad 96 PCR 200 µL",
     "label": "Bio-Rad 96 Well Plate 200 µL PCR",
-    "model": "ware-biorad-96-wellplate-200ul-pcr",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": true,
     "parents": {
@@ -307,8 +289,6 @@
     "key": "corning_12_wellplate_6.9ml_flat",
     "caption": "Corning 12孔 6.9 mL",
     "label": "Corning 12 Well Plate 6.9 mL Flat",
-    "model": "ware-corning-12-wellplate-6.9ml-flat",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": true,
     "parents": {
@@ -323,8 +303,6 @@
     "key": "corning_24_wellplate_3.4ml_flat",
     "caption": "Corning 24孔 3.4 mL",
     "label": "Corning 24 Well Plate 3.4 mL Flat",
-    "model": "ware-corning-24-wellplate-3.4ml-flat",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": true,
     "parents": {
@@ -339,8 +317,6 @@
     "key": "corning_48_wellplate_1.6ml_flat",
     "caption": "Corning 48孔 1.6 mL",
     "label": "Corning 48 Well Plate 1.6 mL Flat",
-    "model": "ware-corning-48-wellplate-1.6ml-flat",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": true,
     "parents": {
@@ -355,8 +331,6 @@
     "key": "corning_6_wellplate_16.8ml_flat",
     "caption": "Corning 6孔 16.8 mL",
     "label": "Corning 6 Well Plate 16.8 mL Flat",
-    "model": "ware-corning-6-wellplate-16.8ml-flat",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": true,
     "parents": {
@@ -371,8 +345,6 @@
     "key": "corning_falcon_384_wellplate_130ul_flat",
     "caption": "Falcon 384孔 130 µL",
     "label": "Corning Falcon 384 Well Microtest Plate 130 µL",
-    "model": "ware-corning-falcon-384-wellplate-130ul-flat",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": true,
     "parents": {
@@ -387,8 +359,6 @@
     "key": "eppendorf_96_wellplate_1000ul",
     "caption": "Eppendorf 96孔 1 mL",
     "label": "Eppendorf 96 Well Plate 1000 µL",
-    "model": "ware-eppendorf-96-wellplate-1000ul",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": true,
     "parents": {
@@ -403,8 +373,6 @@
     "key": "eppendorf_96_wellplate_150ul",
     "caption": "Eppendorf 96孔 150 µL",
     "label": "Eppendorf 96 Well Plate 150 µL",
-    "model": "ware-eppendorf-96-wellplate-150ul",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": true,
     "parents": {
@@ -419,8 +387,6 @@
     "key": "eppendorf_96_wellplate_500ul",
     "caption": "Eppendorf 96孔 500 µL",
     "label": "Eppendorf 96 Well Plate 500 µL",
-    "model": "ware-eppendorf-96-wellplate-500ul",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": true,
     "parents": {
@@ -435,8 +401,6 @@
     "key": "greiner_96_wellplate_340ul_chimney",
     "caption": "Greiner 96孔 340 µL",
     "label": "Greiner 96 Well Plate 340 µL",
-    "model": "ware-greiner-96-wellplate-340ul-chimney",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": true,
     "parents": {
@@ -451,8 +415,6 @@
     "key": "nest_24_wellplate_10.4ml",
     "caption": "NEST 24孔 10.4 mL",
     "label": "NEST 24 Well Plate 10.4mL",
-    "model": "ware-nest-24-wellplate-10.4ml",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": true,
     "parents": {
@@ -467,8 +429,6 @@
     "key": "usascientific_96_wellplate_2.4ml_deep",
     "caption": "USA 96深孔 2.4 mL",
     "label": "USA Scientific 96 Deep Well Plate 2.4 mL",
-    "model": "ware-usascientific-96-wellplate-2.4ml-deep",
-    "source": "flex-twin-studio",
     "group": "孔板",
     "approximate": true,
     "parents": {
@@ -483,8 +443,6 @@
     "key": "nest_1_reservoir_195ml",
     "caption": "NEST 单槽 195 mL",
     "label": "NEST 1 Well Reservoir 195 mL",
-    "model": "ware-nest-1-reservoir-195ml",
-    "source": "flex-twin-studio",
     "group": "储液槽",
     "approximate": true,
     "parents": {
@@ -504,8 +462,6 @@
     "key": "nest_12_reservoir_15ml",
     "caption": "NEST 12槽 15 mL",
     "label": "NEST 12 Well Reservoir 15 mL",
-    "model": "ware-nest-12-reservoir-15ml",
-    "source": "flex-twin-studio",
     "group": "储液槽",
     "approximate": true,
     "parents": {
@@ -525,8 +481,6 @@
     "key": "nest_8_reservoir_22ml",
     "caption": "NEST 8槽 22 mL",
     "label": "NEST 8 Well Reservoir 22 mL",
-    "model": "ware-nest-8-reservoir-22ml",
-    "source": "flex-twin-studio",
     "group": "储液槽",
     "approximate": true,
     "parents": {
@@ -551,8 +505,6 @@
     "key": "opentrons_tough_12_reservoir_22ml",
     "caption": "Tough 12槽 22 mL",
     "label": "Opentrons Tough 22mL 12 Well Reservoir",
-    "model": "ware-opentrons-tough-12-reservoir-22ml",
-    "source": "definition-derived",
     "group": "储液槽",
     "approximate": true,
     "parents": {
@@ -582,8 +534,6 @@
     "key": "nest_1_reservoir_290ml",
     "caption": "NEST 单槽 290 mL",
     "label": "NEST 1 Well Reservoir 290 mL",
-    "model": "ware-nest-1-reservoir-290ml",
-    "source": "flex-twin-studio",
     "group": "储液槽",
     "approximate": true,
     "parents": {
@@ -598,8 +548,6 @@
     "key": "nest_12_reservoir_22ml",
     "caption": "NEST 12槽 22 mL",
     "label": "NEST 12 Well Reservoir 22 mL",
-    "model": "ware-nest-12-reservoir-22ml",
-    "source": "flex-twin-studio",
     "group": "储液槽",
     "approximate": true,
     "parents": {
@@ -614,8 +562,6 @@
     "key": "opentrons_tough_1_reservoir_300ml",
     "caption": "Tough 单槽 300 mL",
     "label": "Opentrons Tough 300 mL 1 Well Reservoir",
-    "model": "ware-opentrons-tough-1-reservoir-300ml",
-    "source": "flex-twin-studio",
     "group": "储液槽",
     "approximate": true,
     "parents": {
@@ -630,8 +576,6 @@
     "key": "opentrons_tough_4_reservoir_72ml",
     "caption": "Tough 4槽 72 mL",
     "label": "Opentrons Tough 72 mL 4 Well Reservoir",
-    "model": "ware-opentrons-tough-4-reservoir-72ml",
-    "source": "flex-twin-studio",
     "group": "储液槽",
     "approximate": true,
     "parents": {
@@ -646,8 +590,6 @@
     "key": "usascientific_12_reservoir_22ml",
     "caption": "USA 12槽 22 mL",
     "label": "USA Scientific 12 Well Reservoir 22 mL",
-    "model": "ware-usascientific-12-reservoir-22ml",
-    "source": "flex-twin-studio",
     "group": "储液槽",
     "approximate": true,
     "parents": {
@@ -662,8 +604,6 @@
     "key": "opentrons_24_tuberack_eppendorf_1.5ml_safelock_snapcap",
     "caption": "Eppendorf 24管 1.5 mL",
     "label": "Opentrons 24 Tube Rack with Eppendorf 1.5 mL Safe-Lock Snapcap",
-    "model": "ware-opentrons-24-tuberack-eppendorf-1.5ml-safelock-snapcap",
-    "source": "flex-twin-studio",
     "group": "管架",
     "approximate": true,
     "parents": {
@@ -678,8 +618,6 @@
     "key": "opentrons_10_tuberack_falcon_4x50ml_6x15ml_conical",
     "caption": "Falcon 10管 15/50 mL",
     "label": "Opentrons 10 Tube Rack with Falcon 4x50 mL, 6x15 mL Conical",
-    "model": "ware-opentrons-10-tuberack-falcon-4x50ml-6x15ml-conical",
-    "source": "flex-twin-studio",
     "group": "管架",
     "approximate": true,
     "parents": {
@@ -694,8 +632,6 @@
     "key": "opentrons_10_tuberack_nest_4x50ml_6x15ml_conical",
     "caption": "NEST 10管 15/50 mL",
     "label": "Opentrons 10 Tube Rack with NEST 4x50 mL, 6x15 mL Conical",
-    "model": "ware-opentrons-10-tuberack-nest-4x50ml-6x15ml-conical",
-    "source": "flex-twin-studio",
     "group": "管架",
     "approximate": true,
     "parents": {
@@ -710,8 +646,6 @@
     "key": "opentrons_15_tuberack_falcon_15ml_conical",
     "caption": "Falcon 15管 15 mL",
     "label": "Opentrons 15 Tube Rack with Falcon 15 mL Conical",
-    "model": "ware-opentrons-15-tuberack-falcon-15ml-conical",
-    "source": "flex-twin-studio",
     "group": "管架",
     "approximate": true,
     "parents": {
@@ -726,8 +660,6 @@
     "key": "opentrons_15_tuberack_nest_15ml_conical",
     "caption": "NEST 15管 15 mL",
     "label": "Opentrons 15 Tube Rack with NEST 15 mL Conical",
-    "model": "ware-opentrons-15-tuberack-nest-15ml-conical",
-    "source": "flex-twin-studio",
     "group": "管架",
     "approximate": true,
     "parents": {
@@ -742,8 +674,6 @@
     "key": "opentrons_24_tuberack_eppendorf_2ml_safelock_snapcap",
     "caption": "Eppendorf 24管 2 mL",
     "label": "Opentrons 24 Tube Rack with Eppendorf 2 mL Safe-Lock Snapcap",
-    "model": "ware-opentrons-24-tuberack-eppendorf-2ml-safelock-snapcap",
-    "source": "flex-twin-studio",
     "group": "管架",
     "approximate": true,
     "parents": {
@@ -758,8 +688,6 @@
     "key": "opentrons_24_tuberack_nest_0.5ml_screwcap",
     "caption": "NEST 24管 0.5 mL",
     "label": "Opentrons 24 Tube Rack with NEST 0.5 mL Screwcap",
-    "model": "ware-opentrons-24-tuberack-nest-0.5ml-screwcap",
-    "source": "flex-twin-studio",
     "group": "管架",
     "approximate": true,
     "parents": {
@@ -774,8 +702,6 @@
     "key": "opentrons_24_tuberack_nest_1.5ml_snapcap",
     "caption": "NEST 24管 1.5 mL",
     "label": "Opentrons 24 Tube Rack with NEST 1.5 mL Snapcap",
-    "model": "ware-opentrons-24-tuberack-nest-1.5ml-snapcap",
-    "source": "flex-twin-studio",
     "group": "管架",
     "approximate": true,
     "parents": {
@@ -790,8 +716,6 @@
     "key": "opentrons_24_tuberack_nest_2ml_snapcap",
     "caption": "NEST 24管 2 mL",
     "label": "Opentrons 24 Tube Rack with NEST 2 mL Snapcap",
-    "model": "ware-opentrons-24-tuberack-nest-2ml-snapcap",
-    "source": "flex-twin-studio",
     "group": "管架",
     "approximate": true,
     "parents": {
@@ -806,8 +730,6 @@
     "key": "opentrons_6_tuberack_falcon_50ml_conical",
     "caption": "Falcon 6管 50 mL",
     "label": "Opentrons 6 Tube Rack with Falcon 50 mL Conical",
-    "model": "ware-opentrons-6-tuberack-falcon-50ml-conical",
-    "source": "flex-twin-studio",
     "group": "管架",
     "approximate": true,
     "parents": {
@@ -822,8 +744,6 @@
     "key": "opentrons_6_tuberack_nest_50ml_conical",
     "caption": "NEST 6管 50 mL",
     "label": "Opentrons 6 Tube Rack with NEST 50 mL Conical",
-    "model": "ware-opentrons-6-tuberack-nest-50ml-conical",
-    "source": "flex-twin-studio",
     "group": "管架",
     "approximate": true,
     "parents": {
@@ -838,8 +758,6 @@
     "key": "opentrons_96_deep_well_adapter",
     "caption": "振荡器 96深孔适配器",
     "label": "Opentrons 96 Deep Well Heater-Shaker Adapter",
-    "model": "ware-opentrons-96-deep-well-adapter",
-    "source": "flex-twin-studio",
     "group": "适配器",
     "approximate": false,
     "parents": {
@@ -854,8 +772,6 @@
     "key": "opentrons_96_deep_well_temp_mod_adapter",
     "caption": "温控 96深孔适配器",
     "label": "Opentrons 96 Deep Well Temperature Module Adapter",
-    "model": "ware-opentrons-96-deep-well-temp-mod-adapter",
-    "source": "flex-twin-studio",
     "group": "适配器",
     "approximate": false,
     "parents": {
@@ -870,8 +786,6 @@
     "key": "opentrons_96_flat_bottom_adapter",
     "caption": "振荡器 96平底适配器",
     "label": "Opentrons 96 Flat Bottom Heater-Shaker Adapter",
-    "model": "ware-opentrons-96-flat-bottom-adapter",
-    "source": "flex-twin-studio",
     "group": "适配器",
     "approximate": false,
     "parents": {
@@ -886,8 +800,6 @@
     "key": "opentrons_96_pcr_adapter",
     "caption": "振荡器 96 PCR 适配器",
     "label": "Opentrons 96 PCR Heater-Shaker Adapter",
-    "model": "ware-opentrons-96-pcr-adapter",
-    "source": "flex-twin-studio",
     "group": "适配器",
     "approximate": false,
     "parents": {
@@ -902,8 +814,6 @@
     "key": "opentrons_universal_flat_adapter",
     "caption": "振荡器 通用平底适配器",
     "label": "Opentrons Universal Flat Heater-Shaker Adapter",
-    "model": "ware-opentrons-universal-flat-adapter",
-    "source": "flex-twin-studio",
     "group": "适配器",
     "approximate": false,
     "parents": {
@@ -918,8 +828,6 @@
     "key": "opentrons_universal_flat_adapter_type_b",
     "caption": "振荡器 通用平底 B 型",
     "label": "Opentrons Universal Flat Heater-Shaker Adapter Type B",
-    "model": "ware-opentrons-universal-flat-adapter-type-b",
-    "source": "flex-twin-studio",
     "group": "适配器",
     "approximate": false,
     "parents": {
@@ -934,8 +842,6 @@
     "key": "opentrons_flex_deck_riser",
     "caption": "Flex 甲板增高架",
     "label": "Opentrons Flex Deck Riser",
-    "model": "ware-opentrons-flex-deck-riser",
-    "source": "flex-twin-studio",
     "group": "适配器",
     "approximate": false,
     "parents": {
@@ -950,8 +856,6 @@
     "key": "ev_resin_tips_flex_short_adapter",
     "caption": "EV 矮型适配器",
     "label": "Opentrons Flex EV Resin Tips Short Adapter for Third-party Evotips",
-    "model": "ware-ev-resin-tips-flex-short-adapter",
-    "source": "flex-twin-studio",
     "group": "适配器",
     "approximate": false,
     "parents": {
@@ -966,8 +870,6 @@
     "key": "ev_resin_tips_flex_tall_adapter",
     "caption": "EV 高型适配器",
     "label": "Opentrons Flex EV Resin Tips Tall Adapter for Third-party Evotips",
-    "model": "ware-ev-resin-tips-flex-tall-adapter",
-    "source": "flex-twin-studio",
     "group": "适配器",
     "approximate": false,
     "parents": {
@@ -982,8 +884,6 @@
     "key": "ev_resin_tips_flex_96_labware",
     "caption": "EV 96位顶部组件",
     "label": "Opentrons Flex EV Resin Tips Top Adapter with Third-party Evotips",
-    "model": "ware-ev-resin-tips-flex-96-labware",
-    "source": "flex-twin-studio",
     "group": "适配器",
     "approximate": false,
     "parents": {
@@ -1003,8 +903,6 @@
     "key": "opentrons_12_well_aluminumblock_tough_22ml",
     "caption": "Tough 12槽铝座 22 mL",
     "label": "Opentrons 12 Well Aluminum Block",
-    "model": "ware-opentrons-12-well-aluminumblock-tough-22ml",
-    "source": "definition-derived",
     "group": "铝块",
     "approximate": true,
     "parents": {
@@ -1019,8 +917,6 @@
     "key": "opentrons_24_aluminumblock_nest_2ml_snapcap",
     "caption": "NEST 24管铝块 2 mL",
     "label": "Opentrons 24 Well Aluminum Block with NEST 2 mL Snapcap",
-    "model": "ware-opentrons-24-aluminumblock-nest-2ml-snapcap",
-    "source": "definition-derived",
     "group": "铝块",
     "approximate": true,
     "parents": {
@@ -1040,8 +936,6 @@
     "key": "opentrons_40_aluminumblock_eppendorf_24x2ml_safelock_snapcap_generic_16x0.2ml_pcr_strip",
     "caption": "40孔铝块 24管+16 PCR",
     "label": "Opentrons 40 Well Aluminum Block with Eppendorf 24x2 mL Safe-Lock Snapcap, Generic 16x0.2 mL PCR Strip",
-    "model": "ware-opentrons-40-aluminumblock",
-    "source": "definition-derived",
     "group": "铝块",
     "approximate": true,
     "parents": {
@@ -1056,8 +950,6 @@
     "key": "opentrons_96_well_aluminum_block",
     "caption": "温控 96孔铝块",
     "label": "Opentrons 96 Well Aluminum Block",
-    "model": "ware-opentrons-96-well-aluminum-block",
-    "source": "flex-twin-studio",
     "group": "铝块",
     "approximate": false,
     "parents": {
@@ -1072,8 +964,6 @@
     "key": "opentrons_aluminum_flat_bottom_plate",
     "caption": "温控 平底铝板",
     "label": "Opentrons Aluminum Flat Bottom Plate",
-    "model": "ware-opentrons-aluminum-flat-bottom-plate",
-    "source": "flex-twin-studio",
     "group": "铝块",
     "approximate": false,
     "parents": {
@@ -1088,8 +978,6 @@
     "key": "corning_96_wellplate_360ul_lid",
     "caption": "Corning 96孔板盖",
     "label": "Corning 96 Wellplate 360ul Lid",
-    "model": "ware-corning-96-wellplate-360ul-lid",
-    "source": "definition-derived",
     "group": "盖板",
     "approximate": true,
     "parents": {
@@ -1104,8 +992,6 @@
     "key": "opentrons_tough_pcr_auto_sealing_lid",
     "caption": "Tough PCR 自封盖",
     "label": "Opentrons Tough PCR Auto-Sealing Lid",
-    "model": "ware-opentrons-tough-pcr-auto-sealing-lid",
-    "source": "flex-twin-studio",
     "group": "盖板",
     "approximate": false,
     "parents": {
@@ -1125,8 +1011,6 @@
     "key": "opentrons_tough_universal_lid",
     "caption": "Tough 通用板盖",
     "label": "Opentrons Tough Universal Lid",
-    "model": "ware-opentrons-tough-universal-lid",
-    "source": "flex-twin-studio",
     "group": "盖板",
     "approximate": true,
     "parents": {
@@ -1146,8 +1030,6 @@
     "key": "opentrons_calibration_adapter_heatershaker_module",
     "caption": "加热振荡器校准板",
     "label": "Opentrons Calibration Adapter - Heater-shaker Module",
-    "model": "ware-opentrons-calibration-adapter-heatershaker-module",
-    "source": "flex-twin-studio",
     "group": "校准板",
     "approximate": false,
     "parents": {
@@ -1162,8 +1044,6 @@
     "key": "opentrons_calibration_adapter_temperature_module",
     "caption": "温控模块校准板",
     "label": "Opentrons Calibration Adapter - Temperature Module",
-    "model": "ware-opentrons-calibration-adapter-temperature-module",
-    "source": "flex-twin-studio",
     "group": "校准板",
     "approximate": false,
     "parents": {
@@ -1178,8 +1058,6 @@
     "key": "opentrons_calibration_adapter_thermocycler_module",
     "caption": "热循环仪校准板",
     "label": "Opentrons Calibration Adapter - Thermocycler Module",
-    "model": "ware-opentrons-calibration-adapter-thermocycler-module",
-    "source": "flex-twin-studio",
     "group": "校准板",
     "approximate": false,
     "parents": {

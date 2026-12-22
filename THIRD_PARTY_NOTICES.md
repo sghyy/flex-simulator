@@ -14,14 +14,15 @@
 
 ## 设备、耗材与界面
 
-[运行资源目录](public/models/local/) 中的 121 个 GLB 按来源分为以下几组。来源记录用于追溯，公开分发前还需核实原模型、衍生件、内嵌贴图和标识的授权。
+[运行资源目录](public/models/local/) 中的 181 个 GLB 按来源分为以下几组。来源记录用于追溯，公开分发前还需核实原模型、衍生件、内嵌贴图和标识的授权。
 
 | 数量 | 资源 | 来源及处理 |
 | ---: | --- | --- |
 | 31 | 主机、运动机构、移液器、夹爪、枪头与配件 | `lab-twin-studio` 修订 `8b5ae874f5c7` |
 | 4 | `col1.glb`、`col2.glb`、`col3.glb`、`cover.glb` | 从 Flex Host R6.21 的装配预览提取 |
 | 25 | `mod-*.glb` 模块、固定件与集线器 | `flex-twin-studio` 修订 `9c5284a3fb24`。堆栈底板及集线器补齐了几何边界数据 |
-| 61 | `ware-*.glb` 耗材及配件 | 56 个取自上述 `flex-twin-studio` 修订，部分模型修整了底托。另 5 个根据耗材定义生成。逐项来源与近似标记见[耗材目录](src/flex/data/wares.json) |
+| 92 | `ware-*.glb` 耗材及配件 | 按 Opentrons 10.1.0 耗材定义和外形参考制作的第四版网格。商品图片只用于核对外观，未作为贴图打包 |
+| 29 | `piece-*.glb` 底座和装入件 | 同一批耗材的独立部件。组合关系见[耗材模型目录](src/flex/data/labwareLibrary.json)。共用的枪头、空盒、盒盖及金属适配器已计入第一组 |
 
 [硬件数据](src/flex/data/hardware.json) 由设备定义整理，甲板位置与耗材定义参照 [Opentrons v10.1.0 的共享数据](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5/shared-data)。机载页面参照该版本重新实现，版本记录见[软件基线](src/flex/baseline.json)。发布前须另行核对数据、界面图形和品牌标识。产品名称用于标识所模拟的设备，项目未声明获得厂商认证或背书。
 

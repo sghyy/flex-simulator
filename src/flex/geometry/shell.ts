@@ -1,7 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial,
   ShapeUtils, Vector2 } from 'three'
 import type { Opening, ShapeProfile } from './shape.ts'
-import { coatPlastic, type PolymerDetail } from './polymerFinish.ts'
+import { frontMarkUV, shellMaterial, type ShellFinish } from './customMark.ts'
 
 function perimeter(left: number, front: number, right: number, back: number, r: number) {
   const points: Vector2[] = []
@@ -42,8 +42,8 @@ export function shellGeometry({ min, max, holes }: ShapeProfile) {
   const edge = perimeter(x0, y0, x1, y1, clearance)
   const top = perimeter(x0 + bevel, y0 + bevel, x1 - bevel, y1 - bevel, clearance - bevel)
   const apertures = holes.map(opening)
-  const ivory = new Color(0xe9f0f4), side = new Color(0xb9cdd7), shade = new Color(0x748fa1)
-  const lip = new Color(0xc3d6e0), floor = new Color(0x89a5b5)
+  const ivory = new Color(0xffffff), side = new Color(0xcdcdcd), shade = new Color(0x898989)
+  const lip = new Color(0xe0e0e0), floor = new Color(0xababab)
   function vertex(p: Vector2, z: number, tint: Color) {
     positions.push(p.x * .001, z * .001, -p.y * .001)
     colors.push(tint.r, tint.g, tint.b)
@@ -75,6 +75,7 @@ export function shellGeometry({ min, max, holes }: ShapeProfile) {
   const triangles = ShapeUtils.triangulateShape(top, apertures)
   for (const contour of [top, ...apertures]) for (const p of contour) vertex(p, z1, ivory)
   for (const [a, b, c] of triangles) indices.push(a, b, c)
+  const outerWall = positions.length / 3
   strip(edge, z0, side, edge, z1 - bevel, ivory)
   strip(edge, z1 - bevel, ivory, top, z1, ivory)
   disk(edge, z0, side, true)
@@ -111,6 +112,8 @@ export function shellGeometry({ min, max, holes }: ShapeProfile) {
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
+  geometry.setAttribute('uv', frontMarkUV(positions.length / 3, outerWall, edge,
+    y0, (x0 + x1) / 2, x1 - x0, z1 - bevel - z0))
   geometry.setIndex(indices)
   geometry.computeVertexNormals()
   return geometry
@@ -118,19 +121,22 @@ export function shellGeometry({ min, max, holes }: ShapeProfile) {
 
 /** One pool per recording. Instance transforms stay on distinct groups.
  * Neither externally owned GLBs nor shared Three.js resources enter this pool. */
-export function createShapePool(detail?: PolymerDetail) {
+export function createShapePool() {
   const cache = new Map<string, BufferGeometry>()
-  let material: MeshStandardMaterial | undefined
-  function create(profile: ShapeProfile) {
+  const paints = new Map<ShellFinish, MeshStandardMaterial>()
+  function create(profile: ShapeProfile, finish: ShellFinish = 'custom') {
     let geometry = cache.get(profile.key)
     if (!geometry) {
       geometry = shellGeometry(profile)
       cache.set(profile.key, geometry)
     }
-    material ??= coatPlastic(new MeshStandardMaterial({ vertexColors: true }), 'formed', detail)
+    let material = paints.get(finish)
+    if (!material) paints.set(finish, material = shellMaterial(finish))
     const shell = new Mesh(geometry, material)
+    shell.receiveShadow = true
     shell.layers.set(1)
     const group = new Group()
+    group.userData.mouldCaster = true
     group.userData.geometryNotes = profile.notes
     group.add(shell)
     return group
@@ -138,8 +144,11 @@ export function createShapePool(detail?: PolymerDetail) {
   function dispose() {
     for (const geometry of cache.values()) geometry.dispose()
     cache.clear()
-    material?.dispose()
-    material = undefined
+    for (const paint of paints.values()) {
+      paint.map?.dispose()
+      paint.dispose()
+    }
+    paints.clear()
   }
   return { create, dispose }
 }

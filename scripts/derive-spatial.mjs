@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import hardware from '../src/flex/data/hardware.json' with { type: 'json' }
+import library from '../src/flex/data/labwareLibrary.json' with { type: 'json' }
 import wares from '../src/flex/data/wares.json' with { type: 'json' }
 import lock from '../data/upstream.lock.json' with { type: 'json' }
 
@@ -32,32 +33,21 @@ function meshHeight(name) {
   return Math.round(top * 1e6) / 1000
 }
 
-// Use a model's three contact markers only if their hierarchy and dimensions
-// agree with the locked source. Unmarked geometry is explicitly distinguished.
+// The body datum is a centre, not a pair of surface contacts. Width is
+// always sourced from the locked footprint. Combinations have no single
+// model root and retain the original composite definition's grip.
 function gripFor(key, size, height) {
   if (height === undefined) return undefined
   assert.ok(Number.isFinite(height))
   const result = { centerMm: [size[0] / 2, size[1] / 2, height], widthMm: size[1], source: 'definition' }
-  const ware = wares.find((w) => w.key === key)
-  if (!ware) return result
-  const glb = readFileSync(new URL('../public/models/local/' + ware.model + '.glb', import.meta.url))
+  const model = library.models[key]
+  if (!model || model.inserts.length) return result
+  const glb = readFileSync(new URL('../public/models/local/' + model.base[0] + '.glb', import.meta.url))
   const { nodes } = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)))
-  const markers = ['CENTER', 'NEG_Y_FACE', 'POS_Y_FACE'].map((tag) =>
-    nodes.find((n) => n.name === 'GRIP_' + tag + '_ANCHOR'),
-  )
-  if (!markers.some(Boolean)) return result
-  for (const [i, marker] of markers.entries()) {
-    const [x, z, negativeY] = marker.translation
-    const y = [result.centerMm[1], 0, size[1]][i]
-    const expected = [result.centerMm[0], y, height]
-    assert.ok(
-      [x, -negativeY, z].every((v, k) => Math.abs(v * 1000 - expected[k]) < 0.00001),
-      key,
-    )
-    for (let n = marker; n; n = nodes.find((p) => p.children?.includes(nodes.indexOf(n)))) {
-      assert.ok(!n.matrix && !n.rotation && !n.scale && (n === marker || !n.translation), key)
-    }
-  }
+  const datum = nodes.find(n => n.name === 'body.datum')
+  if (!datum) return result
+  const [x, z, negativeY] = datum.translation
+  assert.ok([x, -negativeY, z].every((v, k) => Math.abs(v * 1000 - result.centerMm[k]) < 1e-5), key)
   return { ...result, source: 'model' }
 }
 
