@@ -15,6 +15,7 @@ SHELL = Path(__file__).resolve().parent
 ROOT = SHELL.parent
 DIST = SHELL / 'dist'
 VERSION = json.loads((ROOT / 'package.json').read_text())['version']
+PORTABLE = f'Flex-{VERSION}-win64'
 ELECTRON = '45.8.2'
 # Interpreter archives pinned by Opentrons v10.1.0 app-shell/scripts/python-install.js
 TARGETS = {
@@ -44,6 +45,36 @@ def fetch(cache, name, url, expected):
         if digest(path) != expected:
             raise ValueError(f'Checksum mismatch for {name}')
     return path
+
+
+def portable_zip(app):
+    """Keep both Explorer's default extraction folder and the internal root short."""
+    archive = app.parent / (PORTABLE + '.zip')
+    with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as package:
+        for path in sorted(app.rglob('*')):
+            package.write(path, Path('Flex') / path.relative_to(app))
+    return archive
+
+
+def checksum(out):
+    out.with_name(out.name + '.sha256').write_text(f'{digest(out)}  {out.name}\n', encoding='ascii', newline='\n')
+    print(out, out.stat().st_size, 'bytes')
+
+
+def repackage(archive, expected):
+    """Reuse a verified legacy release without rebuilding its payload."""
+    name = f'Flex-Simulator-{VERSION}-windows-x64'
+    if archive.name != name + '.zip' or digest(archive) != expected:
+        raise ValueError('Original release name or SHA-256 mismatch')
+    app = DIST / name
+    if app.exists():
+        raise FileExistsError(app)
+    with zipfile.ZipFile(archive) as package:
+        for entry in package.namelist():
+            if not entry.startswith(name + '/') or '..' in entry.split('/') or ':' in entry or '\\' in entry:
+                raise ValueError('Unexpected source path')
+        package.extractall(DIST)
+    checksum(portable_zip(app))
 
 
 def build(target, cache, unpacked):
@@ -99,13 +130,12 @@ def build(target, cache, unpacked):
         stage.rename(app)
     if not unpacked:
         if windows:
-            out = Path(shutil.make_archive(str(app), 'zip', DIST, name))
+            out = portable_zip(app)
         else:
             out = DIST / (name + '.tar.gz')
             with tarfile.open(out, 'w:gz', compresslevel=3) as tar:
                 tar.add(app, arcname=name)
-        out.with_name(out.name + '.sha256').write_text(f'{digest(out)}  {out.name}\n', encoding='ascii', newline='\n')
-        print(out, out.stat().st_size, 'bytes')
+        checksum(out)
     print('Application:', app)
 
 
@@ -114,5 +144,9 @@ if __name__ == '__main__':
     parser.add_argument('--target', choices=TARGETS, default='windows')
     parser.add_argument('--cache', type=Path, default=SHELL / '.cache')
     parser.add_argument('--unpacked', action='store_true')
+    parser.add_argument('--repackage', nargs=2, metavar=('ZIP', 'SHA256'))
     args = parser.parse_args()
-    build(args.target, args.cache, args.unpacked)
+    if args.repackage:
+        repackage(Path(args.repackage[0]), args.repackage[1])
+    else:
+        build(args.target, args.cache, args.unpacked)

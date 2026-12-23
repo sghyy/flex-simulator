@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import zipfile
 
-from package import DIST, ROOT, VERSION, digest
+from package import DIST, PORTABLE, ROOT, VERSION, digest
 
 
 def check_version(version, ref):
@@ -23,16 +23,31 @@ def check_version(version, ref):
         raise ValueError('Update the launcher version in index.html')
 
 
+def check_paths(package, stem):
+    # Reserve 50 UTF-16 units for the download directory, including its separator.
+    # Classic Win32 paths must stay below 260 for files and 248 for directories.
+    longest = 0
+    for entry in package.infolist():
+        path = entry.filename.rstrip('/')
+        if not path.startswith('Flex/') or '..' in path.split('/') or '\\' in path or ':' in path:
+            raise ValueError(f'Unexpected portable path: {path}')
+        length = 50 + len((stem + '/' + path).encode('utf-16-le')) // 2
+        if length >= (248 if entry.is_dir() else 260):
+            raise ValueError(f'Path too long for Windows extraction ({length}): {path}')
+        longest = max(longest, length)
+    print(f'Longest Windows path with 50-unit download prefix: {longest}')
+
+
 def extract(folder, destination):
-    name = f'Flex-Simulator-{VERSION}-windows-x64'
-    archive = folder / (name + '.zip')
+    archive = folder / (PORTABLE + '.zip')
     checksum = folder / (archive.name + '.sha256')
     if checksum.read_text().strip() != f'{digest(archive)}  {archive.name}':
         raise ValueError('Archive hash or name does not match the checksum')
     destination.mkdir(parents=True, exist_ok=False)
     with zipfile.ZipFile(archive) as package:
+        check_paths(package, archive.stem)
         package.extractall(destination)
-    app = destination / name
+    app = destination / 'Flex'
     for asset in ['Flex Simulator.exe', 'resources/python/python.exe', 'resources/app/web/index.html']:
         if not (app / asset).is_file():
             raise ValueError(f'Incomplete portable app, missing {asset}')
