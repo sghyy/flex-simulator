@@ -1,6 +1,6 @@
 import { base, options, reservedBy, slots, type Assembly } from '../flex/runtime/assembly.ts'
 
-// The same physical rectangle drives camera projection, CSS and image cropping.
+// The same physical rectangle drives the editor camera and CSS.
 export function showroomFrame(w: number, h: number) {
   const bottom = w < 690 && h > w
   const panel = bottom ? Math.round(h * .55) : Math.min(420, Math.max(Math.round(w * .4), Math.min(340, Math.round(w * .56))))

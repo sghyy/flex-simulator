@@ -2,6 +2,9 @@
 
 ## 1.0.2
 
+- Showroom photos open in a zoomable preview. Choose a clean picture or include the parts list. Share the PNG on supported devices.
+- 展厅拍照可先预览再保存，支持放大、切换清单和系统分享。整机配置图统一取景，按部件、安装位置和数量排版。
+
 - Web and Windows releases can ship independently. Desktop release notes now cover changes since the last stable installer.
 - 网页与 Windows 安装包可分别发布。桌面版更新日志会汇总上一个正式安装包以来的改动。
 

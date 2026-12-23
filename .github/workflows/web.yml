@@ -23,6 +23,8 @@ jobs:
       - run: python3 -B app-shell/check_release.py
       - run: python3 -B app-shell/test_distribution.py
       - run: python3 -B app-shell/test_promotion.py
+      - name: Check showroom photo preview
+        run: npm run test:photo-preview
       - id: pages
         run: npm run build:pages
       - name: Exercise English site

@@ -190,3 +190,75 @@ body.sr-rotating #showroom *, body.sr-rotating #pause-trigger { pointer-events:n
   .sr-stack ~ .sr-cards :is(small,span) { grid-column:2 }
   .sr-stack ~ .sr-cards span:nth-child(2):last-child { grid-row:1 / span 3 }
 }
+
+/* The actual PNG is a native image, including on touch devices. */
+dialog.sr-preview {
+  color:#f4fbff; background:#0f2334; border:1px solid #abcbe533; border-radius:20px;
+  padding:0; width:min(1020px,95vw); height:min(1000px,94dvh);
+  max-width:100%; max-height:100%; margin:auto; box-sizing:border-box;
+  box-shadow:0 32px 96px #00101b99; font:500 14px/1.4 system-ui,sans-serif;
+}
+.sr-preview::backdrop { background:#020d18c9 }
+.sr-preview[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto }
+.sr-preview [hidden] { display:none!important }
+.sr-preview :is(header,footer,.sr-preview-tools,.sr-preview-actions,.sr-preview-modes) {
+  display:flex; align-items:center; gap:8px;
+}
+.sr-preview :is(header,footer) { padding:12px 20px; justify-content:space-between }
+.sr-preview header strong { font-size:18px; font-weight:600 }
+.sr-preview :is(button,a) {
+  box-sizing:border-box; border:0; border-radius:10px; min-height:42px; padding:10px 15px;
+  color:inherit; background:#233d50; text-decoration:none; cursor:pointer;
+  font:inherit; font-weight:600; touch-action:manipulation; text-align:center;
+}
+.sr-preview :is(button,a):hover { filter:brightness(1.17) }
+.sr-preview :is(button,a):focus-visible { outline:2px solid #82eddb; outline-offset:2px }
+.sr-preview button:disabled { opacity:.45; cursor:wait }
+.sr-preview button[data-close-photo] { font:26px/1 system-ui; padding:0; width:42px; border-radius:50% }
+.sr-preview .sr-preview-stage {
+  min-height:0; min-width:0; display:flex; overflow:auto; overscroll-behavior:contain; padding:18px;
+  background:radial-gradient(ellipse at 50% 30%,#263d50,#071522 75%); color:#b7cfdc;
+}
+.sr-preview-stage > * { margin:auto }
+.sr-preview-stage img {
+  display:block; max-height:100%; max-width:100%; flex:none; width:auto; height:auto;
+  object-fit:contain; box-shadow:0 8px 28px #0005; -webkit-touch-callout:default;
+  -webkit-user-select:auto; user-select:auto; touch-action:pan-x pan-y pinch-zoom;
+}
+.sr-preview-stage[data-view=width] img { width:min(100%,620px); max-height:none }
+.sr-preview-stage[data-view=large] img { max-height:none; max-width:none; width:max(100%,min(1140px,180vw)) }
+.sr-preview footer { flex-wrap:wrap }
+.sr-preview footer small { font-size:13px; color:#bed2df }
+.sr-preview .sr-preview-modes { gap:3px; padding:3px; background:#061728; border-radius:12px }
+.sr-preview-modes strong { padding:8px 13px }
+.sr-preview-modes button { background:transparent; color:#b8cbd8 }
+.sr-preview-modes button[aria-pressed=true] { background:#254754; color:#96fae7 }
+.sr-preview .sr-preview-hint { width:100%; text-align:center }
+.sr-preview .sr-preview-hint:empty { display:none }
+.sr-preview a[data-save-photo] { background:#82eddb; color:#092b34 }
+@media(max-width:680px),(max-height:500px) {
+  dialog.sr-preview { width:100vw; height:100dvh; border:0; border-radius:0; font-size:13px }
+  .sr-preview header strong { font-size:16px }
+  .sr-preview :is(header,footer) {
+    padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));
+  }
+  .sr-preview header { padding-top:max(8px,env(safe-area-inset-top)) }
+  .sr-preview footer { padding-bottom:max(8px,env(safe-area-inset-bottom)) }
+  .sr-preview :is(button,a) { padding:9px 10px }
+  .sr-preview .sr-preview-stage { padding:8px }
+  .sr-preview footer small { font-size:12px }
+}
+@media(max-width:600px) {
+  .sr-preview .sr-preview-actions { width:100% }
+  .sr-preview-actions > * { flex:1 }
+}
+@media(max-height:500px) {
+  .sr-preview footer small:not(.sr-preview-hint) { display:none }
+  .sr-preview .sr-preview-actions { width:auto }
+}
+
+@media(max-width:410px) {
+  .sr-preview .sr-preview-tools { gap:4px }
+  .sr-preview header strong { font-size:14px; line-height:1.2 }
+  .sr-preview .sr-preview-tools button { padding-inline:8px; white-space:nowrap }
+}

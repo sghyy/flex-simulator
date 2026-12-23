@@ -143,17 +143,20 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     update()
     redraw()
   }
+  function photoFailed() {
+    capture = undefined
+    saving = false
+    actions.announce(t('图片生成失败，请重试','Image export failed. Try again.'))
+  }
   function afterRender(moving: boolean) {
     if (!capture || moving) return
-    const sheet = capture === 'sheet'
-    const onboard = capture === 'onboard'
+    const kind = capture
     capture = undefined
-    const done = (ok: boolean) => {
+    try {
+      showroomPhoto(canvas, s.state, kind)
       saving = false
-      actions.announce(ok ? t('PNG 已生成','PNG ready') : t('图片生成失败，请重试','Image export failed. Try again.'))
-    }
-    try { showroomPhoto(canvas, sheet ? s.state : undefined, onboard).then(()=>done(true),()=>done(false)) }
-    catch { done(false) }
+      update()
+    } catch { photoFailed() }
   }
 
   function sides() {
@@ -228,7 +231,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     const files = item(parent,'div','','sr-files')
     button(files,t('保存到浏览器','Save layout'),()=>actions.file('save'))
     button(files,t('导出配置文件','Export JSON'),()=>actions.file('export'))
-    button(parent,t('导出整机图与清单','Export image with list')+'  ↓',()=>requestPhoto(true),'sr-export').dataset.photo = 'sheet'
+    button(parent,t('预览整机图与清单','Preview image with list')+'  →',()=>requestPhoto(true),'sr-export').dataset.photo = 'sheet'
   }
 
   function positions(parent: HTMLElement, slot: string, tool: boolean) {
@@ -433,6 +436,6 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     else if (key==='h') actions.hide()
   })
   update()
-  return {update,afterRender,area}
+  return {update,afterRender,area,photoFailed,needsSheet:()=>capture==='sheet'}
 }
 export { showroomFrame, sideSpace }

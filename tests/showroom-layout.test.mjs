@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { showroomFrame, configurationRows, sideSpace, stackLayers } from '../src/ui/showroomLayout.ts'
 import { change, openingAssembly, presets, serialize } from '../src/flex/runtime/assembly.ts'
 
-test('showroom and exported crop share the unobscured rectangle', () => {
+test('showroom editor and camera share the unobscured rectangle', () => {
   for (const [w,h] of [[360,740],[320,568],[568,320],[720,360],[960,600],[1920,1080],[800,1024]]) {
     const {bottom,width,height,panel} = showroomFrame(w,h)
     const rail = sideSpace(w,h)

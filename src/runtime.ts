@@ -246,6 +246,28 @@ async function start() {
           showLens.updateProjectionMatrix()
         }
       }
+      if (showroom?.needsSheet() && !view.transitioning) {
+        // Frame the entire instrument independently of the editor rail. Use
+        // the existing pass and restore its buffer before presenting the UI.
+        const size = renderer.getSize(new T.Vector2())
+        const ratio = renderer.getPixelRatio()
+        const lens = camera.clone()
+        // Reserve headroom for the optional filter while keeping the
+        // tabletop lettering below the lower edge of the picture.
+        const height = menu.state.roof ? 1200 : 1104
+        lens.zoom = 1164 / height
+        lens.setViewOffset(1440,height,0,548-height/2,1440,height)
+        try {
+          renderer.setDrawingBufferSize(1440,height,1)
+          pass.render(scene,lens,true,focus)
+          showroom.afterRender(false)
+        } catch {
+          showroom.photoFailed()
+        } finally {
+          renderer.setDrawingBufferSize(size.x,size.y,ratio)
+          dirty = true
+        }
+      }
       if(look)look.render(machine.root,look.value,()=>{
         pass.render(scene,camera,dirty,focus,sensor)
         menu.director?.renderDetail(renderer,scene)

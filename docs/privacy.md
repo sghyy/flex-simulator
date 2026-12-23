@@ -16,6 +16,8 @@ Saved analyses may include file names, content digests, metadata and parameter v
 
 The web viewer processes imported analysis JSON in your browser. Local storage and IndexedDB may retain preferences, configurations and recordings. A service worker caches application resources. Clear site data for the corresponding origin to remove local copies. The web and desktop libraries are separate.
 
+Showroom previews and PNG files are generated locally. Using Share passes the selected image to the system share sheet. Check the parts list before choosing a destination.
+
 When you visit a hosted viewer or download a release, the hosting provider handles normal network request data, such as IP address and browser information. See the privacy statements of [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) for GitHub Pages and Releases and [Tencent Cloud](https://cloud.tencent.com/document/product/301/11470) for the Chinese website.
 
 For questions, contact the [repository maintainer](https://github.com/sghyy). Keep confidential files and personal data out of public issues.
@@ -31,5 +33,7 @@ For questions, contact the [repository maintainer](https://github.com/sghyy). Ke
 保存的记录可能包含文件名、内容摘要、元数据和参数值。桌面版的偏好、配置和记录保存在应用的本地用户目录，可在「协议回放」中选择「从本机移除」。卸载 MSI 会保留用户目录。请自行保留原件。
 
 网页版在浏览器内处理导入的分析 JSON。偏好、配置及回放记录可能保存在本地存储和 IndexedDB，Service Worker 会缓存应用资源。清除相应站点数据可以移除本地副本。各站点与桌面版的记录互相独立。
+
+展厅预览和 PNG 图片均在本地生成。点「分享」会将当前图片交给系统分享菜单。选择目标前请检查图片中的配置清单。
 
 访问网站或下载软件时，托管服务商会处理 IP 地址、浏览器信息等常规请求数据。GitHub Pages、GitHub Releases 与腾讯云的隐私条款见上方链接。有关问题可联系[项目维护者](https://github.com/sghyy)，请勿在公开讨论中提供敏感资料。

@@ -50,21 +50,45 @@ try {
   }
   const ready = () => frame.waitForFunction(()=>!flexDebug.menu.busy && !flexDebug.view.transitioning)
   async function download(which) {
-    const [file] = await Promise.all([page.waitForEvent('download',{timeout:30000}),click('[data-photo='+which+']')])
+    let downloads = 0
+    const track = ()=>{ downloads++ }
+    page.on('download',track)
+    const original = await pose()
+    const buffer = ()=>find('#scene').evaluate(c=>[c.width,c.height])
+    const before = await buffer()
+    await click('[data-photo='+which+']')
+    const dialog = find('dialog.sr-preview')
+    const preview = find('.sr-preview img')
+    await preview.waitFor()
+    assert.equal(downloads,0)
+    assert.deepEqual(await buffer(),before)
+    assert.deepEqual(await pose(),original)
+    const pixels = await preview.evaluate(img=>[img.naturalWidth,img.naturalHeight])
+    assert.equal(await find('[data-save-photo]').getAttribute('href'),await preview.getAttribute('src'))
+    const [file] = await Promise.all([page.waitForEvent('download',{timeout:30000}),click('[data-save-photo]')])
+    assert.equal(downloads,1)
+    page.off('download',track)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({state:'detached'})
+    assert.deepEqual(await pose(),original)
     const png = await readFile(await file.path())
     assert.equal(png.toString('ascii',1,4),'PNG')
     const dimensions = [png.readUInt32BE(16),png.readUInt32BE(20)]
+    assert.deepEqual(dimensions,pixels)
     console.log(file.suggestedFilename(),dimensions)
     if(which==='scene') assert.deepEqual(dimensions,await find('#scene').evaluate(c=>[c.width,c.height]))
-    else assert.ok(dimensions[0]===1440 && dimensions[1]>500)
+    else assert.ok(dimensions[0]===1440 && dimensions[1]>1200)
     await file.delete()
   }
   await find('.sr-right').waitFor()
   await snapshot('m2observe')
   // Exercise a wheel event and a drag separately. Check that a UI-only
   // transition never moves the optical centre when the panels return.
-  await frame.evaluate(()=>document.getElementById('scene').dispatchEvent(new WheelEvent('wheel',{deltaY:20})))
-  assert.ok(await find('body').evaluate(b=>b.classList.contains('sr-rotating')))
+  // Inspect the temporary state in the same task as the wheel event.
+  assert.ok(await frame.evaluate(()=>{
+    document.getElementById('scene').dispatchEvent(new WheelEvent('wheel',{deltaY:20}))
+    return document.body.classList.contains('sr-rotating')
+  }))
   await frame.waitForFunction(()=>!document.body.classList.contains('sr-rotating'))
   await page.mouse.move(620,300)
   await page.mouse.down()
