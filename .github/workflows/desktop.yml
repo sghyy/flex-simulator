@@ -10,6 +10,8 @@ on:
       - 'public/licenses/**'
       - 'THIRD_PARTY_NOTICES.md'
       - 'src/app/desktop.*'
+      - 'src/flex/playback/continuity.ts'
+      - 'src/flex/playback/library*.ts'
       - 'tests/desktop*'
       - 'tests/desktop/**'
       - 'package.json'

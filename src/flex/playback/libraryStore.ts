@@ -49,7 +49,12 @@ export async function openLibraryStore(){
         const entries=tx.objectStore('entries')
         // Do not resurrect a recording removed in another tab.
         const lookup=entries.get(entry.id)
-        lookup.onsuccess=()=>{if(lookup.result)entries.put({...lookup.result,lastUsed:entry.lastUsed},entry.id)}
+        lookup.onsuccess=()=>{
+          const saved=lookup.result
+          if(!saved)return
+          const refreshed=saved.stop && !entry.stop && saved.importedAt===entry.importedAt
+          entries.put(refreshed ? entry : {...saved,lastUsed:entry.lastUsed},entry.id)
+        }
       }),
     remove:(id:string)=>write(['entries','files'],tx=>{
       tx.objectStore('entries').delete(id)

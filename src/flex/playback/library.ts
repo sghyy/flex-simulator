@@ -117,6 +117,13 @@ export function createLibrary(changed: () => void = () => {}) {
       await ready
       const entry = requireEntry(id)
       const movie = makeRecording(await source(entry), entry.filename)
+      // Older entries may still describe a truncated movie. Refresh on open,
+      // keeping desktop variant names and never parsing the whole list at startup.
+      if (entry.stop && !movie.cues.at(-1)?.issue && get(id) === entry) {
+        rows.set(id, Object.freeze({ ...entry, ...requirements(movie), stop: undefined,
+          steps: movie.count, durationMs: movie.duration }))
+        changed()
+      }
       return state ? verifiedProjection(movie, requirements(movie), state) : movie
     },
     async markUsed(id: string) {
