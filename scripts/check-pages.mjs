@@ -1,0 +1,20 @@
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import assert from 'node:assert/strict'
+
+const base = '/flex-simulator/'
+const root = 'dist'
+const html = readFileSync(join(root, 'index.html'), 'utf8')
+const files = JSON.parse(readFileSync(join(root, 'asset-map.json'), 'utf8'))
+const entry = html.match(/<script[^>]* src="([^"]+)"/)?.[1]
+assert.ok(entry?.startsWith(base + 'assets/'), 'Invalid Pages entry URL')
+const js = readFileSync(join(root,entry.slice(base.length)), 'utf8')
+assert.ok(js.includes(base), 'Runtime asset base is missing')
+assert.ok(html.includes(base + files['models/local/gallery-cover.webp']), 'Invalid cover URL')
+const assets = Object.values(files).flat()
+for (const path of assets) assert.ok(statSync(join(root,path)).size, path)
+for (const path of ['Three-MIT.txt','Public-Sans-OFL.txt','WebXR-generic-hand-MIT.txt',
+  'opentrons-data/LICENSE','opentrons-data/NOTICE'])
+  assert.ok(statSync(join(root,'licenses',path)).size, path)
+assert.ok(!readdirSync(root).some(n => /^Flex-.*\.html$/.test(n)))
+console.log('Verified Pages entry, cover, licenses and',assets.length,'asset paths')

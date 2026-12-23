@@ -70,7 +70,9 @@
     "test:display": "node tests/deck-editor-browser.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:graphics": "node tests/graphics-browser.mjs",
-    "test:delivery": "node tests/web-delivery-browser.mjs"
+    "test:delivery": "node tests/web-delivery-browser.mjs",
+    "build:pages": "npm run build:base -- --base=/flex-simulator/ && node scripts/check-pages.mjs",
+    "test:pages": "node tests/pages-browser.mjs"
   },
   "dependencies": {
     "three": "0.187.0"
