@@ -11,7 +11,7 @@ try {
   const errors = []
   p.on('pageerror',e=>errors.push(e.message))
   await networkOnly(p)
-  await p.goto(server.resolvedUrls.local[0])
+  await p.goto(server.resolvedUrls.local[0] + '?direct-scene')
   const wait = fn => p.waitForFunction(fn,null,{timeout:120000})
   await wait(()=>document.querySelector('#load').hidden)
   const bookmark = () => p.evaluate(()=>{

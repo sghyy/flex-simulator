@@ -53,7 +53,7 @@ try {
         quality: 96,
       })
   }
-  await page.goto(server.resolvedUrls.local[0])
+  await page.goto(server.resolvedUrls.local[0] + '?direct-scene')
   await page.locator('#load').waitFor({ state: 'hidden', timeout: 120000 })
   await read(() => {
     flexDebug.graphics.setPreset('high')

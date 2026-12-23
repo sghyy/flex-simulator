@@ -17,7 +17,7 @@ test('catalogue meshes draw on the Flex without shader errors', async () => {
     page.on('console',m=>{
       if(m.type()==='error'||/WebGL:|耗材遮蔽数据|耗材光照记录/.test(m.text()))errors.push(m.text().slice(0,600))
     })
-    const url=server.resolvedUrls.local[0]
+    const url=server.resolvedUrls.local[0] + '?direct-scene'
     await page.route(/^https?:/,route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort())
     await page.goto(url)
     await page.locator('#load').waitFor({state:'hidden',timeout:140000})

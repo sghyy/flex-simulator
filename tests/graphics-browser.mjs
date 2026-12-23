@@ -68,7 +68,7 @@ try {
     await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
     await settle()
   }
-  await page.goto(server.resolvedUrls.local[0])
+  await page.goto(server.resolvedUrls.local[0] + '?direct-scene')
   await boot()
   const initial = await read()
   assert.equal(initial.profile, 'developer')

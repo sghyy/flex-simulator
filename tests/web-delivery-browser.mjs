@@ -1,8 +1,9 @@
+import { uiOnly } from './support/ui-only.mjs'
 import { networkOnly } from './support/network-only.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
@@ -11,7 +12,9 @@ import { workerSource } from '../scripts/service-worker/build.mjs'
 // Count bytes at the server: Resource Timing omits fetches made by the
 // worker itself. Require revalidation even of fingerprinted files so disk
 // HTTP caching cannot masquerade as a Cache Storage hit.
-const read = path => readFileSync(join('dist',path))
+const dir = process.env.FLEX_DIST || 'dist'
+const read = path => readFileSync(join(dir,path))
+const chunks = readdirSync(join(dir,'assets')).filter(p=>p.endsWith('.js')).map(p=>'assets/'+p)
 const hash = data => createHash('sha256').update(data).digest('hex').slice(0,20)
 const html = read('index.html').toString()
 const boot = JSON.parse(html.match(/const \{entry, cover, release\} = (.+)/)[1])
@@ -20,7 +23,7 @@ const entry = boot.entry.slice(base.length)
 const files = JSON.parse(read('asset-map.json'))
 const original = files['models/local/mod-trash.glb']
 const removed = files['cards/single50.webp']
-let assets = new Set(Object.values(files).flat().concat(entry))
+let assets = new Set(Object.values(files).flat().concat(chunks))
 let overrides = new Map()
 const types = {'.html':'text/html', '.js':'text/javascript', '.glb':'model/gltf-binary',
   '.webp':'image/webp', '.png':'image/png'}
@@ -57,17 +60,26 @@ function upgrade() {
   model.writeUInt32LE(model.length,8)
   model.writeUInt32LE(end - 20 + 4,12)
   const nextModel = original.replace(/\.[a-f0-9]{20}\./,'.'+hash(model)+'.')
-  const js = read(entry).toString().replaceAll(original,nextModel)
-  assert.ok(js.includes(nextModel))
-  const nextEntry = 'assets/index-' + hash(js) + '.js'
-  for (const key of [original,entry,removed]) assets.delete(key)
+  // Each chunk references the entry or another chunk. Simulate Vite's
+  // graph hashes, replacing all references, including relative imports.
+  const renamed = new Map(chunks.map(name=>[name,name.replace(/-[\w-]+\.js$/, '-'+hash(name+nextModel)+'.js')]))
+  for (const key of [original,...chunks,removed]) assets.delete(key)
   assets.add(nextModel)
-  assets.add(nextEntry)
+  const scripts = new Map()
+  let replaced = false
+  for (const [name,next] of renamed) {
+    let js = read(name).toString().replaceAll(original,nextModel)
+    if(js.includes(nextModel))replaced = true
+    for(const [source,target] of renamed) js=js.replaceAll(source.slice(7),target.slice(7))
+    assets.add(next)
+    scripts.set(next,Buffer.from(js))
+  }
+  assert.ok(replaced)
   const {release,script} = workerSource([...assets])
-  const updated = html.replace(entry,nextEntry).replace(boot.release,release)
+  const updated = html.replace(entry,renamed.get(entry)).replace(boot.release,release)
   overrides = new Map([['index.html',Buffer.from(updated)],['sw.js',Buffer.from(script)],
-    [nextModel,model],[nextEntry,Buffer.from(js)]])
-  return [nextEntry,nextModel].sort()
+    [nextModel,model],...scripts])
+  return [...scripts.keys(),nextModel].sort()
 }
 
 mkdirSync('test-results',{recursive:true})
@@ -83,7 +95,8 @@ async function visit(label, expected) {
   })
   try {
     const page = browser.pages()[0] ?? await browser.newPage()
-    await networkOnly(page)
+    if (process.env.FLEX_UI_ONLY) await uiOnly(page)
+    else await networkOnly(page)
     // Keep optional idle traffic separate from the navigation budget.
     await page.addInitScript(() => Object.defineProperty(navigator,'connection',{value:{saveData:true}}))
     const errors = []
@@ -91,11 +104,20 @@ async function visit(label, expected) {
     page.on('response', r => { if (r.status() >= 400) errors.push(r.url()) })
     page.setDefaultTimeout(30000)
     await page.goto(url,{waitUntil:'domcontentloaded',timeout:120000})
-    await page.waitForFunction(() => performance.getEntriesByName('flex:interactive').length,undefined,{timeout:240000})
+    await page.locator('[data-mode=show]').waitFor()
+    await page.waitForFunction(()=>performance.getEntriesByType('resource').some(r=>r.name.includes('/gallery-cover.')))
+    const menuBytes = requests.reduce((sum,r)=>sum+r.bytes,0)
+    assert.ok(menuBytes < 2_000_000)
+    assert.ok(!requests.some(r=>r.path.endsWith('.glb')))
+    console.log('Menu bytes',menuBytes)
+    await page.locator('[data-mode=show]').click()
+    await page.locator('#session').waitFor()
+    const scene = page.frames()[1]
+    await scene.waitForFunction(() => performance.getEntriesByName('flex:interactive').length,undefined,{timeout:240000})
     assert.deepEqual(errors,[])
     const release = (overrides.get('index.html')?.toString() ?? html).match(/"release":"([a-f0-9]+)"/)[1]
     await page.waitForFunction(id => navigator.serviceWorker.controller?.scriptURL.endsWith('?v='+id),release)
-    const resources = await page.evaluate(() => performance.getEntriesByType('resource')
+    const resources = await scene.evaluate(() => performance.getEntriesByType('resource')
       .filter(r=>r.name.startsWith(location.origin + '/')).map(r=>new URL(r.name).pathname))
     assert.equal(resources.filter(p=>p.endsWith('.glb')).length,10)
     assert.equal(resources.filter(p=>p.includes('/occlusion.')).length,4)

@@ -1,0 +1,52 @@
+/* Shared, keyboard-navigable controls for the launcher and pause screen. */
+#load.home { overflow:auto; display:flex; align-items:center; padding: max(26px,6vh) 7vw; }
+#load.home::before { left:70%; width:min(116vw,170vh); }
+#load.home::after { content:""; z-index:-1; position:fixed; inset:0;
+  background:linear-gradient(90deg,#061321 1%,#071523ef 22%,#08162755 46%,transparent 66%); }
+.home .identity, .home .preparation { display:none }
+#launch { margin:auto 0; width:min(430px,40vw); }
+.flex-ui { color:#f3f9fc; font: 400 15px/1.5 system-ui,sans-serif; }
+.flex-ui :is(button,select),#pause-trigger { font:inherit; color:inherit; background:none;
+  border:0; cursor:pointer; padding:10px 0; text-align:left; touch-action:manipulation; }
+.flex-ui :focus-visible,#pause-trigger:focus-visible { outline:2px solid #85f1dc; outline-offset:3px; }
+.flex-ui button:hover, .flex-ui button:focus-visible { color:#80ead6; }
+.flex-ui .eyebrow { font:600 12px/1.5 ui-monospace,monospace; color:#83ead6; letter-spacing:.12em; text-transform:uppercase; }
+.flex-ui h2 { font-size:clamp(26px,4vw,38px); font-weight:500; letter-spacing:-.04em; margin:12px 0 22px; line-height:1.15 }
+#launch h2 { font-size:clamp(35px,min(5.2vw,9vh),82px); font-weight:300; margin:10px 0 min(5vh,52px) }
+#launch h2 strong { font-weight:700; }
+.flex-ui .route { width:100%; display:grid; grid-template-columns:1fr auto; align-items:center; padding:clamp(10px,2vh,22px) 0;
+  border-top:1px solid #c0dbe233; font-size:clamp(18px, min(2vw,4vh),26px); font-weight:530; letter-spacing:-.025em; }
+.route::after { content:'→'; grid-area:1/2/3/3; color:#87dccf; font-weight:300; padding:0 5px 0 14px; }
+.flex-ui small { display:block; font-size:14px; font-weight:400; letter-spacing:0; color:#b8cbd8; line-height:1.5; overflow-wrap:anywhere; }
+.flex-ui .foot { display:flex; gap:8px 24px; align-items:center; border-top:1px solid #c0dbe233; padding-top:12px; flex-wrap:wrap; }
+.flex-ui .foot button:last-child { margin-left:auto; }
+.flex-ui p { color:#bdd0dc; line-height:1.65; overflow-wrap:anywhere }
+.flex-ui dialog,dialog.flex-ui { color:inherit; }
+dialog.flex-ui { background:#0e2032; border:1px solid #345062; border-radius:18px; width:min(92vw,490px); max-height:88dvh;
+  padding:clamp(18px,4vw,34px); color:#f4faff; overscroll-behavior:contain; box-shadow:0 22px 80px #02091577; }
+dialog.flex-ui::backdrop { background:#030d1abb; backdrop-filter:blur(7px) }
+.flex-ui .primary { background:#85e7d5; color:#0e2534; font-weight:650; border-radius:8px; padding:10px 18px; }
+.flex-ui .primary:hover,.flex-ui .primary:focus-visible { background:#bcfff0; color:#0e2534 }
+.flex-ui label { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0; }
+.flex-ui select { padding:7px 9px; background:#1b354a; border:1px solid #40576b; border-radius:7px; max-width:60% }
+.flex-ui [role=status] { color:#ffdb99; }
+#session { position:fixed; inset:0; width:100%; height:100%; background:#071322; border:none; z-index:11; }
+#pause-trigger { position:fixed; top:max(12px,env(safe-area-inset-top)); left:max(12px,env(safe-area-inset-left)); z-index:12; border-radius:12px;
+  padding:0; width:44px; height:44px; text-align:center; font:500 20px/1 system-ui; background:#0c1d30ed; border:1px solid #63798c70; color:#fff }
+@media(max-width:720px),(max-aspect-ratio:1/1){
+  #load.home { align-items:flex-end; padding-top:30vh; }
+  #load.home::before { left:50%; top:22vh; width:min(140vw,88vh); }
+  #load.home::after { background:linear-gradient(0deg,#061321 20%,#061321ed 54%,transparent 82%) }
+  #launch { width:100%; margin:0; }
+  #launch h2 { margin:5px 0 18px }
+  .flex-ui .route { padding:10px 0; }
+}
+@media(max-height:500px){
+  #load.home { align-items:flex-start; padding-top:16px; padding-bottom:12px }
+  #load.home::after { background:linear-gradient(90deg,#061321 0%,#061321e0 45%,#06132133) }
+  #load.home::before { left:76%; top:50%; width:min(110vw,175vh) }
+  #launch { width:max(45vw,260px) }
+  #launch h2 { margin:4px 0 12px; font-size:30px }
+  #launch .route { padding:7px 0; }
+  #launch .route small { display:none }
+}

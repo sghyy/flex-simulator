@@ -9,6 +9,7 @@ import type { InstallOverlay } from './installOverlay'
 import type { InstrumentOverlay } from './instrumentOverlay'
 
 export type Menu = {
+  mode?: import('../app/session').Mode
   playback?: FilePlayback
   director?: import('../world/replayDirector.ts').ReplayDirector
   installation?: InstallOverlay | InstrumentOverlay

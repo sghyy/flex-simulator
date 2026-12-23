@@ -13,7 +13,7 @@ const errors=[]
 const checks=[]
 try{
   await server.listen()
-  const url=server.resolvedUrls.local[0]
+  const url=server.resolvedUrls.local[0] + '?direct-scene'
   const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN'})
   page.setDefaultTimeout(30000)
   page.on('pageerror',e=>{console.error(e.message);errors.push(e.message)})

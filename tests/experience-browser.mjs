@@ -15,7 +15,7 @@ try{
   for(const touch of [false,true]){
     const page=await browser.newPage({locale:'zh-CN',hasTouch:touch,viewport:touch?{width:390,height:844}:{width:1366,height:768}})
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
-    await page.goto(server.resolvedUrls.local[0])
+    await page.goto(server.resolvedUrls.local[0] + '?direct-scene')
     await page.locator('#load').waitFor({state:'hidden',timeout:150000})
     await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
     const state=()=>page.evaluate(()=>{

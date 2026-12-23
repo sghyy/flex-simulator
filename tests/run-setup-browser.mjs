@@ -26,7 +26,7 @@ try {
     if (e.type() === 'error' || /GL_INVALID/.test(e.text())) errors.push(e.text().slice(0, 180))
   })
   await networkOnly(p)
-  await p.goto(server.resolvedUrls.local[0])
+  await p.goto(server.resolvedUrls.local[0] + '?direct-scene')
   await p.locator('#load').waitFor({ state: 'hidden', timeout: 120000 })
   await p.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   const read = (fn, arg) => p.evaluate(fn, arg)

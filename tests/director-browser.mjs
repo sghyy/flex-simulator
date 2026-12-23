@@ -19,7 +19,7 @@ try {
   page.on('console', e => {
     if (e.type() === 'error' || /GL_INVALID/.test(e.text())) errors.push(e.text().slice(0, 180))
   })
-  await page.goto(server.resolvedUrls.local[0])
+  await page.goto(server.resolvedUrls.local[0] + '?direct-scene')
   await page.locator('#load').waitFor({ state: 'hidden', timeout: 150000 })
   await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   const state = () => page.evaluate(() => {

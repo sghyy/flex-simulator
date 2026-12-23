@@ -28,7 +28,7 @@ try {
     const path = new URL(r.url()).pathname
     if (path.includes('/models/local/')) requests.push(path.split('/').at(-1))
   })
-  await page.goto(server.resolvedUrls.local[0])
+  await page.goto(server.resolvedUrls.local[0] + '?direct-scene')
   await page.locator('#load').waitFor({state:'hidden',timeout:240000})
   const startup = await page.evaluate(() =>
     performance.getEntriesByType('resource').filter(r =>

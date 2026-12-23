@@ -16,7 +16,7 @@ try {
   p.on('console', (e) => {
     if (e.type() === 'error') errors.push(e.text().slice(0, 220))
   })
-  await p.goto(server.resolvedUrls.local[0])
+  await p.goto(server.resolvedUrls.local[0] + '?direct-scene')
   await p.locator('#load').waitFor({ state: 'hidden', timeout: 90000 })
   await p.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   // This suite times automatic playback. Physical interactions have a separate test.

@@ -38,7 +38,7 @@ try {
     localStorage.setItem(legacy, JSON.stringify({ pinned: true, history: [record] }))
     sessionStorage.setItem(legacy, JSON.stringify({ ...record, runId: 'interrupted', error: 'Interrupted' }))
   })
-  await p.goto(server.resolvedUrls.local[0] + '#motion96')
+  await p.goto(server.resolvedUrls.local[0] + '?direct-scene' + '#motion96')
   await p.locator('#load').waitFor({ state: 'hidden', timeout: 120000 })
   await p.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   const wait = async (fn) => p.waitForFunction(fn, undefined, { timeout: 65000 })

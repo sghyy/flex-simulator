@@ -9,6 +9,7 @@ export default ({command,mode}) => {
     .map(n => [n.slice(0, -4), statSync(resolve(dir, n)).size]))
   const files = command === 'build' ? inventory(resolve('public')) : {}
   return {
+    build: {rollupOptions:{output:{inlineDynamicImports:mode === 'offline' || mode === 'review'}}},
     define: {
       __FLEX_FILES__: JSON.stringify(files),
       __FLEX_MODEL_SIZES__: JSON.stringify(sizes),

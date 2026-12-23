@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const source = name => readFileSync(new URL(name, import.meta.url), 'utf8')
@@ -19,7 +19,9 @@ export function enableWorker(root, files) {
   const cover = html.match(/url\(([^)]*\/models\/local\/gallery-cover\.[a-f0-9]+\.webp)\)/)
   if (!module || !cover) throw Error('Expected a production entry and gallery cover')
   const entry = module[1]
-  const { release, script } = workerSource([...Object.values(files).flat(), entry.slice(entry.lastIndexOf('assets/'))])
+  // Include lazy scene and library chunks in retention, without prefetching.
+  const chunks = readdirSync(join(root,'assets')).filter(file => file.endsWith('.js')).map(file => 'assets/' + file)
+  const { release, script } = workerSource([...Object.values(files).flat(), ...chunks])
   const bootstrap = `<script type="module">
 const {entry, cover, release} = ${JSON.stringify({entry,cover:cover[1],release})}
 ${source('start.js')}</script>`

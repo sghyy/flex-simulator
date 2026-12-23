@@ -27,7 +27,7 @@ try {
   p.on('console', (e) => {
     if (e.type() === 'error' || /GL_INVALID/.test(e.text())) errors.push(e.text().slice(0, 200))
   })
-  await p.goto(url ?? server.resolvedUrls.local[0])
+  await p.goto(url ?? server.resolvedUrls.local[0] + '?direct-scene')
   await p.locator('#load').waitFor({ state: 'hidden', timeout: 120000 })
   const read = (fn, arg) => p.evaluate(fn, arg)
   const idle = async () => {

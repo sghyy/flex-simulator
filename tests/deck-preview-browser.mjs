@@ -15,7 +15,7 @@ try{
   const errors=[]
   p.on('pageerror',e=>errors.push(e.message))
   p.on('console',e=>{if(e.type()==='error'||/GL_INVALID/.test(e.text()))errors.push(e.text().slice(0,160))})
-  await p.goto(server.resolvedUrls.local[0])
+  await p.goto(server.resolvedUrls.local[0] + '?direct-scene')
   await p.locator('#load').waitFor({state:'hidden',timeout:120000})
   const idle=async()=>p.waitForFunction(()=>!flexDebug.menu.busy&&!flexDebug.menu.switching&&!flexDebug.view.transitioning&&!flexDebug.device.busy,undefined,{timeout:90000}).catch(async error=>{
     console.error(errors,await p.evaluate(()=>[flexDebug.menu.switching,flexDebug.menu.busy,flexDebug.view.transitioning,

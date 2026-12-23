@@ -36,7 +36,7 @@ try {
     await p.mouse.up()
     await idle()
   }
-  await p.goto(server.resolvedUrls.local[0])
+  await p.goto(server.resolvedUrls.local[0] + '?direct-scene')
   await p.locator('#load').waitFor({ state: 'hidden', timeout: 120000 })
   await p.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   const lab = await read(() => flexDebug.hud.regions().find((b) => b.title === '实验室'))

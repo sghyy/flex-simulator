@@ -223,7 +223,7 @@ async function verify(touch) {
     )
   }
   try {
-    await page.goto(server.resolvedUrls.local[0])
+    await page.goto(server.resolvedUrls.local[0] + '?direct-scene')
     await start()
     const original = await assembly()
     const initial = await general()

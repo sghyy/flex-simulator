@@ -52,7 +52,7 @@ try {
     await (await pending).setFiles({ name: 'test-display.json', mimeType: 'application/json', buffer: Buffer.from(source) })
     await ready()
   }
-  const url = server.resolvedUrls.local[0]
+  const url = server.resolvedUrls.local[0] + '?direct-scene'
   await page.goto(url)
   await wait()
   // 'Use current setup' needs the showcase gripper.

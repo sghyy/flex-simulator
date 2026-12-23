@@ -18,7 +18,7 @@ try {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   await networkOnly(page)
-  await page.goto(server.resolvedUrls.local[0])
+  await page.goto(server.resolvedUrls.local[0] + '?direct-scene')
   await page.locator('#load').waitFor({ state: 'hidden', timeout: 150000 })
   await page.evaluate(() => flexDebug.playback.library.ready)
   const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))

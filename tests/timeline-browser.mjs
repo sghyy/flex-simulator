@@ -18,7 +18,7 @@ const server=await createServer({server:{host:'127.0.0.1',port:0,watch:null,hmr:
 const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL??'chrome'})
 try {
   await server.listen()
-  const url=server.resolvedUrls.local[0]
+  const url=server.resolvedUrls.local[0] + '?direct-scene'
   const errors=[]
   const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN',hasTouch:true})
   page.on('pageerror',e=>errors.push(e.message))

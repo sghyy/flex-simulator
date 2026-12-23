@@ -21,11 +21,14 @@ try {
   const url = server.resolvedUrls.local[0]
   assert.equal(new URL(url).pathname,base)
   await page.goto(url,{waitUntil:'domcontentloaded',timeout:120000})
-  await page.waitForFunction(()=>performance.getEntriesByName('flex:interactive').length,undefined,{timeout:240000})
+  await page.locator('[data-mode=show]').click()
+  await page.locator('#session').waitFor()
+  const scene = page.frames()[1]
+  await scene.waitForFunction(()=>performance.getEntriesByName('flex:interactive').length,undefined,{timeout:240000})
   assert.equal(urls.filter(path=>path.endsWith('.glb')).length,10)
   assert.ok(urls.some(path=>path.includes('/gallery-cover.')))
   await page.keyboard.press('c')
-  await page.waitForFunction(()=>performance.getEntriesByType('resource').some(r=>r.name.includes('/cards/')),undefined,{timeout:30000})
+  await scene.waitForFunction(()=>performance.getEntriesByType('resource').some(r=>r.name.includes('/cards/')),undefined,{timeout:30000})
   assert.deepEqual(errors,[])
   console.log('Pages path OK, interactive and catalogue loaded',urls.length,'responses')
 } finally {

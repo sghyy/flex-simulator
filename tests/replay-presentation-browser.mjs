@@ -20,7 +20,7 @@ try{
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,200))})
-  await page.goto(server.resolvedUrls.local[0]+'?replayDemo=1')
+  await page.goto(server.resolvedUrls.local[0]+'?direct-scene&replayDemo=1')
   await page.locator('#load').waitFor({state:'hidden',timeout:150000})
   const settle=async name=>{
     await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))

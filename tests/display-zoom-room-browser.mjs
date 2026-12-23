@@ -17,7 +17,7 @@ try {
   const errors = []
   p.on('pageerror', e => errors.push(e.message))
   p.on('console', e => { if (e.type()==='error') errors.push(e.text().slice(0,180)) })
-  await p.goto(server.resolvedUrls.local[0])
+  await p.goto(server.resolvedUrls.local[0] + '?direct-scene')
   await p.locator('#load').waitFor({ state: 'hidden', timeout: 150000 })
   const settle = async () => {
     await p.waitForFunction(() => !flexDebug.menu.switching && !flexDebug.view.transitioning)

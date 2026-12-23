@@ -154,7 +154,7 @@ const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL??'chrome
 const cases=[],failures=[],skipped=[],totals={}
 try{
   await server.listen()
-  const url=server.resolvedUrls.local[0]
+  const url=server.resolvedUrls.local[0] + '?direct-scene'
   const page=await browser.newPage({viewport:{width:1280,height:800},locale:'zh-CN'})
   page.on('pageerror',e=>failures.push({error:e.message}))
   await page.route(/^https?:/,route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort())

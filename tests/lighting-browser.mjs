@@ -20,7 +20,7 @@ try {
       return link.call(this,program)
     }
   })
-  await page.goto(server.resolvedUrls.local[0])
+  await page.goto(server.resolvedUrls.local[0] + '?direct-scene')
   await page.locator('#load').waitFor({state:'hidden',timeout:150000})
   await page.waitForTimeout(600)
   const read = () => page.evaluate(()=>{

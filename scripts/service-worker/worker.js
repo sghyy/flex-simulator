@@ -37,7 +37,7 @@ function immutable(url) {
   const path = url.slice(scope.length)
   return current.has(url) ||
     /^(?:models\/local|cards)\/[\w.-]+\.[a-f0-9]{20}\.(?:glb|hdr|bin|png|webp)$/.test(path) ||
-    /^assets\/index-[\w-]{8,}\.js$/.test(path)
+    /^assets\/[\w-]+-[\w-]{8,}\.js$/.test(path)
 }
 
 async function load(request, save) {

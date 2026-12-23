@@ -14,7 +14,7 @@ try {
   page.setDefaultTimeout(55000)
   const errors=[]
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
-  await page.goto(server.resolvedUrls.local[0])
+  await page.goto(server.resolvedUrls.local[0] + '?direct-scene')
   await page.locator('#load').waitFor({state:'hidden',timeout:150000})
   const panel = page.locator('#motion-inspector')
   const el = id=>panel.locator('#'+id)

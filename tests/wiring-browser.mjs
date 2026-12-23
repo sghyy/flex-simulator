@@ -227,7 +227,7 @@ try {
         redo: menu.canRedo,
       }
     })
-  await page.goto(server.resolvedUrls.local[0])
+  await page.goto(server.resolvedUrls.local[0] + '?direct-scene')
   await boot()
   await key('w')
   await click('满台示例')

@@ -15,7 +15,7 @@ try {
   const p = await browser.newPage({locale:'zh-CN',viewport:{width:1440,height:900}})
   const errors = [], log = []
   p.on('pageerror', e => errors.push(e.message))
-  await p.goto(server.resolvedUrls.local[0])
+  await p.goto(server.resolvedUrls.local[0] + '?direct-scene')
   await p.locator('#load').waitFor({state:'hidden',timeout:150000})
   await p.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   const read = (fn,arg) => p.evaluate(fn,arg)

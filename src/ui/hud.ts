@@ -727,7 +727,7 @@ export function makeHud(
     const branded = span >= 1080 && height >= 480
     const brandWidth = branded ? 86 : 0
     const switchWidth = (roomy ? 198 : width < 380 ? 144 : 150) + brandWidth
-    if (!controlsHidden && !s.hidden && span > switchWidth + 2 * pad) {
+    if (!s.mode && !controlsHidden && !s.hidden && span > switchWidth + 2 * pad) {
       surfaceBox(pad, pad, switchWidth, 44, 13, dark)
       if (branded) {
         // A small, solid counterpart to the loading-page wordmark.
