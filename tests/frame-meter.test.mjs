@@ -18,3 +18,15 @@ test('the FPS display counts submitted frames, separates idle intervals and stop
   meter.sample(6000,false)
   assert.equal(node.hidden,true)
 })
+test('details stay available on an idle scene and disappear when disabled', t => {
+  const node={hidden:true,textContent:''}
+  const meter=frameMeter(node)
+  t.after(meter.reset)
+  const describe=()=> '\nHigh · 1920 × 1080\n123 tris · 12 draws'
+  meter.sample(10,true,describe)
+  assert.equal(node.textContent,'— FPS'+describe())
+  meter.sample(510,true,describe)
+  assert.match(node.textContent,/12 draws$/)
+  meter.sample(1510,false)
+  assert.equal(node.textContent,'— FPS')
+})

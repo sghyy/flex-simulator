@@ -1,6 +1,6 @@
 /* Shared, keyboard-navigable controls for the launcher and pause screen. */
-#load.home { overflow:auto; display:flex; align-items:center; padding: max(26px,6vh) 7vw; }
-#load.home::before { left:70%; width:min(116vw,170vh); }
+#load.home { overflow:auto; overflow-x:hidden; display:flex; align-items:center; padding: max(26px,6vh) 7vw; }
+#load.home::before { position:fixed; left:70%; width:min(116vw,170vh); }
 #load.home::after { content:""; z-index:-1; position:fixed; inset:0;
   background:linear-gradient(90deg,#061321 1%,#071523ef 22%,#08162755 46%,transparent 66%); }
 .home .identity, .home .preparation { display:none }
@@ -50,3 +50,19 @@ dialog.flex-ui::backdrop { background:#030d1abb; backdrop-filter:blur(7px) }
   #launch .route { padding:7px 0; }
   #launch .route small { display:none }
 }
+dialog.flex-ui.options { width:min(94vw,650px); }
+.flex-ui nav { display:flex; gap:4px 16px; flex-wrap:wrap; border-bottom:1px solid #c0dbe233; }
+.flex-ui nav button { color:#adc2cf; font-size:14px }
+.flex-ui nav [aria-pressed=true] { color:#85e7d5; border-bottom:2px solid; }
+.flex-ui section { min-height:190px; margin:12px 0 20px; }
+.flex-ui section .route { font-size:16px; padding:12px 0 }
+.flex-ui input { accent-color:#85e7d5; }
+.flex-ui input[type=checkbox] { width:20px; height:20px }
+.flex-ui input[type=range] { max-width:40% }
+.flex-ui summary { padding:12px 0; cursor:pointer; color:#85e7d5 }
+.flex-ui [role=status]:not(:empty) { margin-bottom:14px; }
+#fps { max-width:94vw; white-space:pre-wrap; }
+
+#quality-advice { position:fixed; top:16%; left:50%; transform:translateX(-50%); z-index:9;
+  background:#102235ed; border:1px solid #99decd66; padding:12px 18px; color:#e5faf6; border-radius:12px;
+  pointer-events:none; width:max-content; max-width:88vw; font-size:14px; }

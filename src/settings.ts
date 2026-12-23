@@ -56,6 +56,7 @@ export type General = typeof cameraDefaults &
     headBob: boolean
     mouseLook: 'capture' | 'drag'
     showFps: boolean
+    fpsDetail: boolean
   }
 type Settings = { general: General; graphics: GraphicsSettings }
 const initial: General = {
@@ -71,6 +72,7 @@ const initial: General = {
   headBob: true,
   mouseLook: 'capture',
   showFps: true,
+  fpsDetail: false,
 }
 export const scenes = {
   showcase: { environment: 'show', camera: 0 },
@@ -103,6 +105,7 @@ function validate(g: General & { installationView?: string; runStrategy?: string
       (!Number.isInteger(g.soundVolume) || g.soundVolume < 0 || g.soundVolume > 100)) ||
     ('eyeHeight' in g && (!Number.isInteger(g.eyeHeight) || g.eyeHeight < 140 || g.eyeHeight > 185)) ||
     ('headBob' in g && typeof g.headBob !== 'boolean') ||
+    ('fpsDetail' in g && typeof g.fpsDetail !== 'boolean') ||
     ('showFps' in g && typeof g.showFps !== 'boolean') ||
     ('mouseLook' in g && !['capture', 'drag'].includes(g.mouseLook)) ||
     !['auto', 'zh-CN', 'en-US'].includes(g.language) ||
@@ -140,6 +143,7 @@ function validate(g: General & { installationView?: string; runStrategy?: string
     headBob: g.headBob ?? initial.headBob,
     mouseLook: g.mouseLook ?? initial.mouseLook,
     showFps: g.showFps ?? initial.showFps,
+    fpsDetail: g.fpsDetail ?? initial.fpsDetail,
   }
 }
 

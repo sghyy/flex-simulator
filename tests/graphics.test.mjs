@@ -38,17 +38,17 @@ function init(profile = 'developer', data = store(), hw = caps, apply = () => {}
   )
   return { ...prefs.graphics, prefs }
 }
-test('auto starts at previous high quality and separates the scene pixel grid from the HUD', () => {
+test('fixed high and low target stable display grids', () => {
   const g = init()
   const e = g.getEffectiveSettings()
   assert.deepEqual([e.width, e.height, e.msaa, e.fxaa, e.shadow], [1728, 1080, 4, true, 2048])
   g.setPreset('low')
   const low = g.getEffectiveSettings()
-  assert.deepEqual([low.width, low.height, low.pixelRatio, low.msaa], [960, 600, 1, 0])
+  assert.deepEqual([low.width, low.height, low.pixelRatio, low.msaa], [1280, 800, 1, 0])
   g.setPreset('ultra')
   g.resize({ width: 3840, height: 2160, dpr: 2 })
   const ultra = g.getEffectiveSettings()
-  assert.ok(ultra.width * ultra.height <= 3550000)
+  assert.ok(ultra.width * ultra.height <= 4608000)
   assert.equal(g.getSettings().scale, 200)
 })
 test('preferences survive downgrades, explicit saves, new device and export/import', () => {
@@ -72,23 +72,23 @@ test('preferences survive downgrades, explicit saves, new device and export/impo
   g.prefs.reset()
   g.prefs.importJSON(exported)
   assert.deepEqual(g.getSettings(), copy.getSettings())
-  assert.equal(init('web', data).getSettings().preset, 'auto')
+  assert.equal(init('web', data).getSettings().preset, 'high')
 })
-test('scene visibility stays independent through manual, automatic and custom quality changes', () => {
+test('scene visibility stays independent through named and custom quality changes', () => {
   for (const profile of ['developer', 'web', 'desktop']) {
     const g = init(profile)
     assert.equal(g.getEffectiveSettings().peripherals, true)
     g.set('peripherals', false)
-    assert.equal(g.getSettings().preset, 'auto')
+    assert.equal(g.getSettings().preset, 'high')
     for (let n = 0; n < 30; n++) g.sample(46)
-    assert.equal(g.getEffectiveSettings().preset, 'balanced')
+    assert.equal(g.getEffectiveSettings().preset, 'high')
     assert.equal(g.getEffectiveSettings().peripherals, false)
-    for (const preset of ['low', 'high', 'ultra', 'auto']) {
+    for (const preset of ['low', 'balanced', 'ultra', 'high']) {
       g.setPreset(preset)
       assert.equal(g.getSettings().peripherals, false)
       assert.equal(g.getEffectiveSettings().peripherals, false)
     }
-    if (profile !== 'web') {
+    if (g.platform.advanced) {
       g.set('fxaa', false)
       assert.equal(g.getSettings().preset, 'custom')
       assert.equal(g.getEffectiveSettings().peripherals, false)
@@ -226,13 +226,15 @@ test('platform restrictions apply to API, storage and imported data', () => {
     g = init()
   web.setPreset('low')
   assert.equal(web.getEffectiveSettings().msaa, 0)
-  assert.throws(() => web.set('msaa', 8))
+  web.set('msaa', 8)
+  assert.equal(web.getEffectiveSettings().msaa, 8)
   web.set('fps', 30)
   g.set('exposure', 110)
   web.prefs.importJSON(g.prefs.exportJSON())
   assert.equal(web.getEffectiveSettings().exposure, 100)
   g.set('msaa', 2)
-  assert.throws(() => web.prefs.importJSON(g.prefs.exportJSON()))
+  web.prefs.importJSON(g.prefs.exportJSON())
+  assert.equal(web.getEffectiveSettings().msaa, 2)
   const embedded = init('managed')
   assert.equal(embedded.platform.panel, false)
   assert.throws(() => embedded.setPreset('low'))
@@ -242,33 +244,44 @@ test('platform restrictions apply to API, storage and imported data', () => {
   pc.set('msaa', 8)
   assert.equal(pc.getEffectiveSettings().msaa, 8)
 })
-test('auto needs persistent motion data to lower or recover a tier and does not edit saved choices', () => {
-  const g = init()
-  const push = (count, ms) => {
-    for (let i = 0; i < count; i++) g.sample(ms)
+test('low FPS advises once, never changes quality and ignores idle or transient load', () => {
+  const g = init('web')
+  const initial = g.getEffectiveSettings()
+  const push = (n,ms) => Array.from({length:n},()=>g.sample(ms)).filter(Boolean).length
+  assert.equal(initial.fps,60)
+  g.setInstalling(true)
+  assert.equal(push(90,100),0)
+  g.setInstalling(false)
+  assert.equal(push(180,1000/30),0)
+  assert.equal(push(10,100),0)
+  g.sample(1000)
+  assert.equal(push(34,100),0)
+  assert.equal(push(300,100),1)
+  assert.deepEqual(g.getEffectiveSettings(),initial)
+  for(const preset of ['low','balanced','high','ultra']){
+    g.setPreset(preset)
+    const before = g.getEffectiveSettings()
+    assert.equal(push(500,100),0)
+    assert.deepEqual(g.getEffectiveSettings(),before)
   }
-  push(5, 53)
-  push(25, 16)
-  assert.equal(g.getEffectiveSettings().preset, 'high')
-  push(30, 46)
-  assert.equal(g.getEffectiveSettings().preset, 'balanced')
-  push(30, 40)
-  assert.equal(g.getEffectiveSettings().preset, 'low')
-  push(119, 16)
-  assert.equal(g.getEffectiveSettings().preset, 'low')
-  push(1, 16)
-  assert.equal(g.getEffectiveSettings().preset, 'balanced')
-  assert.deepEqual(g.getSettings(), defaults)
-  g.setPreset('high')
-  push(300, 55)
-  assert.equal(g.getEffectiveSettings().preset, 'high')
-  const slow = init()
-  for (let i = 0; i < 30; i++) slow.sample(i < 6 ? 53 : 16)
-  assert.equal(slow.getEffectiveSettings().preset, 'balanced')
-  const d = init('developer', store(), { ...caps, limited: true })
-  assert.equal(d.getEffectiveSettings().preset, 'balanced')
-  for (let i = 0; i < 240; i++) d.sample(15)
-  assert.equal(d.getEffectiveSettings().preset, 'balanced')
+})
+test('v1 auto preferences open as High without discarding independent choices', () => {
+  const legacy = {...defaults,preset:'auto',fps:30,peripherals:false}
+  assert.deepEqual(decode(JSON.stringify({format:'flex-graphics/1',settings:legacy})),{...legacy,preset:'high'})
+})
+test('ultra never loses resolution against high, even when limited by the sample budget', () => {
+  for (const limited of [false,true]) for(const dpr of [1,1.5,2,3]) for(const width of [960,1920,2560,3840]){
+    const g = init('web',store(),{...caps,limited})
+    g.resize({width,height:width*9/16,dpr})
+    let pixels=0
+    for(const tier of ['low','balanced','high','ultra']){
+      g.setPreset(tier)
+      const e=g.getEffectiveSettings()
+      assert.ok(e.width*e.height>=pixels)
+      pixels=e.width*e.height
+      if(e.msaa===8)assert.ok(pixels<=3550000)
+    }
+  }
 })
 test('non-float fallback is honest, and no-sample HDR retains independent postprocessing', () => {
   const low = { ...caps, hdr: false, samples: [] }
@@ -280,7 +293,7 @@ test('non-float fallback is honest, and no-sample HDR retains independent postpr
   assert.deepEqual([solo.msaa, solo.fxaa, solo.ao, solo.dof], [0, true, true, true])
   assert.equal(
     decode(JSON.stringify({ format: 'flex-graphics/1', settings: init().getSettings() })).preset,
-    'auto',
+    'high',
   )
 })
 test('frame limits align to refresh intervals and resume immediately after idle', () => {

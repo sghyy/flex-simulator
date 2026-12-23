@@ -242,7 +242,7 @@ test('legacy saves migrate without destructive writes and legacy imports preserv
   assert.equal(JSON.parse(store.getItem(key)).format, 'flex-settings/1')
   assert.equal(store.getItem(legacy), old)
   assert.equal(prefs(store).getSettings().graphics.preset, 'high')
-  assert.equal(prefs(store, 'zh-CN', 'web').getSettings().graphics.preset, 'auto')
+  assert.equal(prefs(store, 'zh-CN', 'web').getSettings().graphics.preset, 'high')
 })
 test('scene detail defaults on for both earlier v1 formats, and survives save, load and export', () => {
   const store = storage()

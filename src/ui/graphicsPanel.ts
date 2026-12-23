@@ -1,48 +1,12 @@
 import type { Graphics } from '../graphics/controller'
 import {
   schema,
-  presetNames,
-  presetValues,
   type Parameter,
-  type Preset,
-  type Values,
 } from '../graphics/settings.ts'
 import type { SettingsControls as Controls } from './hudTypes'
 import { t } from '../i18n.ts'
 
-const titles: Record<Parameter, string> = {
-  scale: 'Render scale',
-  msaa: 'MSAA',
-  fxaa: 'FXAA',
-  ao: 'Ambient occlusion',
-  dof: 'Depth of field',
-  reflection: 'Table reflections',
-  shadow: 'Key shadows',
-  exposure: 'Exposure',
-  grain: 'Surface grain',
-  anisotropy: 'Filtering',
-  fps: 'FPS limit',
-  peripherals: 'Accessories and cables',
-}
-const title = (k: Parameter) => t(schema[k].title, titles[k])
-const english: Record<Preset, string> = {
-  auto: 'Auto',
-  low: 'Low',
-  balanced: 'Balanced',
-  high: 'High',
-  ultra: 'Ultra',
-  custom: 'Custom',
-}
-const presetLabel = (id: Preset) => t(presetNames[id], english[id])
-
-function label(k: Parameter, v: Values[Parameter]) {
-  if (typeof v === 'boolean') return v ? t('开', 'On') : t('关', 'Off')
-  if (k === 'fps') return v ? String(v) : t('跟随', 'Auto')
-  if (k === 'msaa' || k === 'anisotropy') return v ? v + '×' : t('关', 'Off')
-  if (k === 'scale' && !v) return t('自动', 'Auto')
-  if (k === 'shadow') return String(v)
-  return v + '%'
-}
+import { title, presetLabel, label } from '../graphics/labels.ts'
 
 export function makeGraphicsPanel(g: Graphics) {
   let tab = 0
@@ -71,8 +35,7 @@ export function makeGraphicsPanel(g: Graphics) {
     const s = g.getSettings(),
       e = g.getEffectiveSettings(),
       c = g.getCapabilities()
-    // Follow the active tier in auto mode while keeping user overrides visible.
-    const choice = s.preset === 'auto' && e.preset !== 'custom' ? presetValues(e.preset, s, c) : s
+    const choice = s
     const details = t('场景细节', 'Scene details')
 
     function strip(k: Parameter, bx: number, cy: number, bw: number) {
@@ -118,20 +81,19 @@ export function makeGraphicsPanel(g: Graphics) {
       box(right - (on ? 21 : 39), cy - 9, 18, 18, 9, on && dark ? ink : '#ffffff')
     }
     box(left, y + 54, w, 38, 11, fill)
-    ;(['auto', 'low', 'balanced', 'high', 'ultra'] as const).forEach((id, i) => {
+    ;(['low', 'balanced', 'high', 'ultra'] as const).forEach((id, i) => {
       chip(
         t('画质预设 ', 'Quality preset ') + presetLabel(id),
         presetLabel(id),
-        left + 3 + i * 70,
+        left + 3 + i * (w - 6) / 4,
         y + 57,
-        70,
+        (w - 6) / 4,
         32,
         s.preset === id,
         () => g.setPreset(id),
       )
     })
     const caption = {
-      auto: t('按设备能力和持续操作表现调节', 'Adapts to your device and frame times'),
       low: t('减少渲染负担，优先保持操作流畅', 'Prioritizes responsiveness'),
       balanced: t('平衡细节和流畅度', 'Balances detail and performance'),
       high: t('保留台面反射与远景层次', 'Adds reflections and depth of field'),

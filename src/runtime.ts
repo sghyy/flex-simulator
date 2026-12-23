@@ -8,6 +8,7 @@ import { createDevice } from './app/device'
 import { createBench } from './world/bench'
 import { restoreSnapshot, sample } from './bench/stock'
 import { createPreferences, type resolveGeneral } from './settings'
+import { presetLabel } from './graphics/labels'
 import { frameMeter } from './ui/frameMeter'
 import { locale, setLocale, t, type Locale } from './i18n'
 import { frameGate } from './graphics/timing'
@@ -109,7 +110,21 @@ async function start() {
   const pass = depthPass(renderer)
   renderer.info.autoReset = false
   const fps = frameMeter(document.getElementById('fps')!)
-  let showFps = true
+  let showFps = true, detailed = false
+  const describeFrame = () => {
+    const e = graphics.getEffectiveSettings()
+    const { triangles, draws } = graphics.metrics
+    return '\n' + presetLabel(e.preset) + ' · ' + e.width + ' × ' + e.height + ' · ' + e.scale + '%'
+      + '\n' + triangles.toLocaleString(locale()) + t(' 三角面 · ', ' tris · ') + draws + t(' 次绘制',' draws')
+  }
+  function advise() {
+    const note = document.createElement('div')
+    note.role = 'status'
+    note.id = 'quality-advice'
+    note.textContent = t('帧率持续偏低。可在设置 → 图形中降低画质。','Low frame rate. Try a lower preset in Settings → Graphics.')
+    document.body.append(note)
+    setTimeout(() => note.remove(), 7000)
+  }
   let paused = false
   let ready = false,
     scheduled = false,
@@ -196,7 +211,9 @@ async function start() {
       entry.restore()
     }
     dirty = false
-    if (moved && !menu.busy && !menu.switching) {
+    if ((moved || menu.playback?.current?.clock.playing) && !arriving &&
+        (!menu.busy || menu.playback?.current) && !menu.playback?.loading &&
+        !menu.switching && !menu.settingsPage && !menu.installation && !menu.wizard) {
       const gap = t - lastMotion
       const metrics = graphics.metrics
       if (lastMotion && gap > 0 && gap < 500) {
@@ -210,12 +227,17 @@ async function start() {
         // Use the very next scheduled browser callback to measure draw
         // pressure. Slow wheel events alone must not select a lower tier.
         requestAnimationFrame((end) => {
-          if (ready && !document.hidden && !menu.busy && !menu.switching) graphics.sample(end - t)
+          if (ready && !paused && !document.hidden && !menu.switching && !menu.installation &&
+              (!menu.busy || menu.playback?.current) && graphics.sample(end - t)) advise()
         })
       } else {
         elapsed = motionCount = 0
+        graphics.sample(0)
       }
       lastMotion = t
+    } else if (lastMotion) {
+      lastMotion = elapsed = motionCount = 0
+      graphics.sample(0)
     }
     if (renderer.info.render.triangles > 10) {
       graphics.metrics.draws = renderer.info.render.calls
@@ -232,7 +254,7 @@ async function start() {
     }
     fps.sample(performance.now(), showFps && !arriving && !menu.hidden && !menu.switching &&
       !menu.settingsPage && !menu.selected && !menu.tray && !menu.installation && !menu.wizard &&
-      !menu.playback?.controlsVisible)
+      !menu.playback?.controlsVisible, detailed ? describeFrame : undefined)
     frames++
   }
   function viewport() {
@@ -363,6 +385,7 @@ async function start() {
     armSwing = true
   function applyGeneral(g: ReturnType<typeof resolveGeneral>) {
     showFps = g.showFps
+    detailed = g.fpsDetail
     bodyVisible = g.bodyVisible
     armSwing = g.armSwing
     localizePage(g.language, graphics.platform.panel)
@@ -756,6 +779,8 @@ async function start() {
       suspend(value) {
         paused = value
         if (value) {
+          lastMotion = 0
+          graphics.sample(0)
           clearObservationInputs()
           mouse.release()
           view.halt()

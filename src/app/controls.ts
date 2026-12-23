@@ -1,6 +1,8 @@
 import { t } from '../i18n'
-import type { Preferences } from '../settings'
-import { presetNames, type Tier } from '../graphics/settings'
+import { createPreferences, maxSettingsBytes, type Preferences, type General } from '../settings'
+import { schema, initialTier, type Parameter, type Values, type Preset } from '../graphics/settings'
+import { title, presetLabel, label } from '../graphics/labels'
+import { session } from './session'
 
 export function item<K extends keyof HTMLElementTagNameMap>(root: HTMLElement, tag: K, text = '', style = '') {
   const node = document.createElement(tag)
@@ -43,28 +45,175 @@ export function select<V extends string | number | boolean>(
   return field
 }
 
+// Edit against a private snapshot. Cancel and Escape must not reallocate
+// the active renderer's targets or write to the user's saved preferences.
 export function settings(prefs: Preferences, closed: () => void) {
   const original = prefs.exportJSON()
-  const dialog = modal(t('设置', 'Settings'), () => {
-    if (dialog.returnValue !== 'save') prefs.importJSON(original)
-    closed()
-  })
-  const { general, graphics } = prefs.getSettings()
-  select(dialog, t('语言', 'Language'), ['en-US','zh-CN','auto'] as const, general.language,
-    v => ({ 'en-US':'English','zh-CN':'简体中文',auto:t('浏览器','Browser') })[v],
-    language => prefs.setGeneral({ language }))
-  select(dialog, t('画质', 'Quality'), ['auto','low','balanced','high','ultra'] as const,
-    graphics.preset as Tier, v => t(presetNames[v], v[0].toUpperCase() + v.slice(1)), v => prefs.graphics.setPreset(v))
-  select(dialog, t('帧率上限', 'Frame limit'), [30,60,90,120,0] as const, graphics.fps,
-    v => v ? v + ' FPS' : t('跟随浏览器','Browser'), v => prefs.graphics.set('fps', v))
-  select(dialog, t('帧率显示', 'FPS meter'), [true,false], general.showFps,
-    v => v ? t('开启','On') : t('关闭','Off'), showFps => prefs.setGeneral({ showFps }))
-  const notice = item(dialog, 'p')
+  const draft = createPreferences(prefs.graphics.platform.profile, prefs.graphics.getCapabilities(),
+    {width:innerWidth,height:innerHeight,dpr:devicePixelRatio}, () => {}, () => {}, navigator.language,
+    () => ({getItem: () => original, setItem: () => {}}))
+  draft.graphics.setLaboratory(session?.mode === 'lab')
+  const dialog = modal(t('设置', 'Settings'), closed)
+  dialog.classList.add('options')
+  const tabs = item(dialog,'nav')
+  const panel = item(dialog,'section')
+  const notice = item(dialog,'div')
   notice.role = 'status'
-  const foot = item(dialog, 'div', '', 'foot')
-  button(foot, t('取消','Cancel'), () => dialog.close())
-  button(foot, t('保存设置','Save settings'), () => {
-    if (prefs.save()) dialog.close('save')
-    else notice.textContent = t('浏览器无法保存设置','Browser storage unavailable')
-  }, 'primary')
+  const foot = item(dialog,'div','','foot')
+  const categories = {
+    general:t('常规','General'), graphics:t('图形','Graphics'), sound:t('声音','Sound'),
+    controls:t('控制','Controls'), aids:t('辅助','Accessibility'), data:t('数据','Data'),
+  }
+  type Tab = keyof typeof categories
+  let tab: Tab = 'general'
+  function draw() {
+    panel.replaceChildren()
+    for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-pressed',String(b.dataset.tab===tab))
+    const { general:g, graphics:q } = draft.getSettings()
+    const toggle = (key: keyof General, zh: string, en: string) => {
+      const row = item(panel,'label')
+      item(row,'span',t(zh,en))
+      const field = item(row,'input')
+      field.type = 'checkbox'
+      field.checked = Boolean(g[key])
+      field.onchange = () => draft.setGeneral({[key]:field.checked})
+    }
+    const slider = (key: keyof General, zh:string, en:string, min:number, max:number, unit='%') => {
+      const row = item(panel,'label')
+      const caption = item(row,'span')
+      const input = item(row,'input')
+      input.type='range'
+      input.min=String(min)
+      input.max=String(max)
+      input.value=String(g[key])
+      const describe = () => { caption.textContent=t(zh,en)+' · '+input.value+unit }
+      input.oninput = () => { draft.setGeneral({[key]:Number(input.value)}); describe() }
+      describe()
+    }
+    function option(parent:HTMLElement,key:Parameter) {
+      const choices: readonly Values[Parameter][] = schema[key].options
+      const field = select(parent,title(key),choices,q[key],v=>label(key,v),v=>{
+        draft.graphics.set(key,v)
+        if (key !== 'fps') {
+          const focus = field.dataset.key
+          draw()
+          panel.querySelector<HTMLSelectElement>('[data-key="'+focus+'"]')?.focus({preventScroll:true})
+        }
+      })
+      field.dataset.key=key
+      if (session) for (const [i,o] of Array.from(field.options).entries())
+        o.disabled=!draft.graphics.supports(key,choices[i])
+    }
+    switch (tab) {
+      case 'general':
+        select(panel,t('语言','Language'),['en-US','zh-CN','auto'] as const,g.language,
+          v=>({'en-US':'English','zh-CN':'简体中文',auto:t('跟随浏览器','Browser')})[v],
+          language=>draft.setGeneral({language}))
+        select(panel,t('设备语言','Device language'),['follow','en-US','zh-CN'] as const,g.deviceLanguage,
+          v=>({'en-US':'English','zh-CN':'简体中文',follow:t('跟随界面','Interface')})[v],
+          deviceLanguage=>draft.setGeneral({deviceLanguage}))
+        select(panel,t('帧率显示','FPS meter'),['off','simple','detail'] as const,
+          !g.showFps?'off':g.fpsDetail?'detail':'simple',
+          v=>({off:t('关','Off'),simple:t('简洁','Simple'),detail:t('详细','Detailed')})[v],
+          v=>draft.setGeneral({showFps:v!=='off',fpsDetail:v==='detail'}))
+        break
+      case 'graphics': {
+        const choices: Preset[] = ['low','balanced','high','ultra']
+        if(q.preset==='custom') choices.push('custom')
+        const preset = select(panel,t('画质','Quality'),choices,q.preset,presetLabel,v=>{
+          if(v!=='custom')draft.graphics.setPreset(v)
+          draw()
+          panel.querySelector('select')?.focus()
+        })
+        if(q.preset==='custom')preset.options[4].disabled=true
+        option(panel,'fps')
+        if(session) {
+          const e=draft.graphics.getEffectiveSettings()
+          item(panel,'small',t('预计渲染','Render target')+' · '+e.width+' × '+e.height+' · '+e.msaa+'× MSAA')
+          item(panel,'small',t('设备建议','Suggested')+' · '+presetLabel(initialTier(draft.graphics.getCapabilities())))
+          if(e.limits.length) item(panel,'small',t(e.limits.join('、'),'Some settings are limited by hardware or pixel budget.'))
+        } else item(panel,'small',t('进入场景后按硬件上限应用。画质不会随帧率变化。',
+          'Hardware limits apply in the scene. Frame rate never changes the preset.'))
+        const advanced = item(panel,'details')
+        item(advanced,'summary',t('高级图形','Advanced graphics'))
+        advanced.open = expanded
+        advanced.ontoggle = () => { if(advanced.isConnected)expanded=advanced.open }
+        for(const k of ['scale','msaa','fxaa','ao','shadow','reflection','anisotropy'] as const) option(advanced,k)
+        if(session?.mode!=='lab') {
+          option(advanced,'dof')
+          option(advanced,'peripherals')
+        }
+        break
+      }
+      case 'sound':
+        slider('soundVolume','音量','Volume',0,100)
+        toggle('ambientSounds','环境音','Ambient sounds')
+        toggle('actionSounds','操作音效','Action sounds')
+        toggle('cueSound','提示音','Audio cues')
+        break
+      case 'controls':
+        select(panel,t('实验室视角','Lab look'),['capture','drag'] as const,g.mouseLook,
+          v=>v==='capture'?t('接管鼠标','Mouse look'):t('按住拖动','Drag'),mouseLook=>draft.setGeneral({mouseLook}))
+        slider('orbitRotation','旋转速度','Orbit speed',50,150)
+        slider('orbitZoom','缩放速度','Zoom speed',50,150)
+        slider('orbitDampingMs','镜头阻尼','Damping',0,180,' ms')
+        slider('lookSpeed','转头速度','Look speed',50,150)
+        slider('walkSpeed','行走速度','Walk speed',50,150)
+        slider('eyeHeight','视点高度','Eye height',140,185,' cm')
+        toggle('manualActions','手动参与','Manual interaction')
+        break
+      case 'aids':
+        toggle('headBob','行走起伏','Head bob')
+        toggle('bodyVisible','第一人称身体','First-person body')
+        toggle('armSwing','手臂摆动','Arm swing')
+        toggle('operationHints','操作提示','Action hints')
+        toggle('directionHints','方向提示','Direction hints')
+        toggle('objectHighlights','物品高亮','Object highlights')
+        toggle('bendAssist','弯腰辅助','Bend assist')
+        break
+      case 'data': {
+        item(panel,'p',t('只管理模拟器偏好，不会覆盖装配或协议文件。','Preferences only. Layouts and recordings are separate.'))
+        const picker = item(panel,'input')
+        picker.type='file'
+        picker.hidden=true
+        picker.accept='.json'
+        picker.onchange=async()=>{
+          const file=picker.files?.[0]
+          picker.value=''
+          if(!file)return
+          try{
+            if(file.size>maxSettingsBytes)throw Error()
+            draft.importJSON(await file.text())
+            notice.textContent=t('已读取，保存后生效','Imported. Save to apply.')
+          }catch{notice.textContent=t('设置文件无效','Invalid settings file')}
+        }
+        button(panel,t('导入设置','Import settings'),()=>picker.click(),'route')
+        button(panel,t('导出设置','Export settings'),()=>{
+          const a=document.createElement('a')
+          a.download='Flex-Settings.json'
+          a.href=URL.createObjectURL(new Blob([draft.exportJSON()],{type:'application/json'}))
+          a.click()
+          setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+        },'route')
+        button(panel,t('恢复默认','Reset to defaults'),()=>{
+          draft.reset()
+          notice.textContent=t('保存后恢复默认设置','Save to restore the defaults.')
+        },'route')
+      }
+    }
+  }
+  let expanded=false
+  for (const key of Object.keys(categories) as Tab[])
+    button(tabs,categories[key],()=>{tab=key;draw()}).dataset.tab=key
+  button(foot,t('取消','Cancel'),()=>dialog.close())
+  button(foot,t('保存设置','Save settings'),()=>{
+    try{
+      prefs.importJSON(draft.exportJSON())
+      if(prefs.save())return dialog.close('save')
+      prefs.importJSON(original)
+      notice.textContent=t('浏览器无法保存设置','Browser storage unavailable')
+    }catch{notice.textContent=t('应用设置失败，请检查选项','Cannot apply these settings. Check the selected options.')}
+  },'primary')
+  draw()
+  tabs.querySelector('button')?.focus()
 }

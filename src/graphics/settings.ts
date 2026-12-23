@@ -17,7 +17,6 @@ export type Parameter = keyof typeof schema
 export type Values = { [K in Parameter]: (typeof schema)[K]['options'][number] }
 export const parameters = Object.keys(schema) as Parameter[]
 export const presetNames = {
-  auto: '自动',
   low: '流畅',
   balanced: '均衡',
   high: '高',
@@ -25,7 +24,7 @@ export const presetNames = {
   custom: '自定义',
 }
 export type Preset = keyof typeof presetNames
-export type Tier = Exclude<Preset, 'custom' | 'auto'>
+export type Tier = Exclude<Preset, 'custom'>
 export type Settings = Values & { preset: Preset }
 const high: Values = {
   scale: 0,
@@ -37,42 +36,30 @@ const high: Values = {
   shadow: 2048,
   exposure: 100,
   grain: 100,
-  anisotropy: 4,
-  fps: 0,
+  anisotropy: 8,
+  fps: 60,
   peripherals: true,
 }
 export const presets: Record<Tier, Values> = {
   low: {
     ...high,
-    scale: 75,
+    scale: 100,
     msaa: 0,
     ao: false,
     dof: false,
     reflection: false,
     shadow: 1024,
-    anisotropy: 1,
+    anisotropy: 2,
   },
-  balanced: { ...high, scale: 100, msaa: 2, dof: false, reflection: false, anisotropy: 2 },
+  balanced: { ...high, scale: 100, msaa: 2, dof: false, reflection: false, anisotropy: 4 },
   high,
   ultra: { ...high, scale: 200, msaa: 8, shadow: 4096, anisotropy: 16 },
 }
-export const defaults: Settings = { ...high, preset: 'auto' }
+export const defaults: Settings = { ...high, preset: 'high' }
 // Keep these user choices when changing tiers or editing a tier as a custom preset.
 export const independent: readonly Parameter[] = ['fps', 'exposure', 'grain', 'peripherals']
-function tierValues(tier: Tier | 'auto', autoCaps?: Capabilities): Values {
-  const result = { ...(tier === 'auto' ? high : presets[tier]) }
-  // Spend the first automatic reduction on lighting and lens effects.
-  // Dropping from 4x to 2x can silently mean zero samples on hardware
-  // advertising only 4x. Explicit presets and small GPUs stay unchanged.
-  if (autoCaps && tier === 'balanced' && initialTier(autoCaps) === 'high') {
-    result.scale = high.scale
-    result.msaa = high.msaa
-    result.ao = false
-  }
-  return result
-}
-export function presetValues(tier: Tier | 'auto', current: Values, autoCaps?: Capabilities): Values {
-  const result = tierValues(tier, autoCaps)
+export function presetValues(tier: Tier, current: Values): Values {
+  const result = { ...presets[tier] }
   for (const k of independent) Object.assign(result, { [k]: current[k] })
   return result
 }
@@ -90,7 +77,7 @@ export function policy(profile: Profile) {
   for (const k of parameters) {
     if (profile === 'developer') rules[k] = 'user'
     else if (k === 'grain' || (k === 'exposure' && profile !== 'desktop')) rules[k] = 'fixed'
-    else if (profile === 'desktop' || (profile === 'web' && (k === 'fps' || k === 'peripherals')))
+    else if (profile === 'desktop' || profile === 'web')
       rules[k] = 'user'
     else rules[k] = 'automatic'
   }
@@ -98,7 +85,7 @@ export function policy(profile: Profile) {
     profile,
     rules,
     panel: profile !== 'managed',
-    advanced: profile === 'developer' || profile === 'desktop',
+    advanced: profile !== 'managed',
   }
 }
 export type Policy = ReturnType<typeof policy>
@@ -136,10 +123,10 @@ export function resolveSettings(
   p: Policy,
   c: Capabilities,
   view: Viewport,
-  auto: Tier,
+  recommended: Tier,
 ): Effective {
-  const preset = !p.panel || s.preset === 'auto' || (!p.advanced && s.preset === 'custom') ? auto : s.preset
-  const q = tierValues(preset === 'custom' ? auto : preset, s.preset === 'auto' ? c : undefined)
+  const preset = p.panel ? s.preset : recommended
+  const q = { ...presets[preset === 'custom' ? 'high' : preset] }
   for (const k of parameters) {
     const manual = preset === 'custom' || independent.includes(k)
     if (p.rules[k] === 'fixed') Object.assign(q, { [k]: defaults[k] })
@@ -158,7 +145,7 @@ export function resolveSettings(
     h = Math.max(view.height, 1)
   // Set a finite budget even for imported profiles on large external displays.
   const target = q.scale ? q.scale / 100 : Math.min(2, Math.max(1.35, view.dpr))
-  const budget = c.limited ? 2304000 : q.msaa >= 8 ? 3550000 : 4608000
+  const budget = c.limited ? 2304000 : 4608000
   const bound = Math.min(Math.sqrt(budget / (w * h)), c.maxSize / w, c.maxSize / h)
   const ratio = Math.min(target, bound)
   if (ratio < target - 0.0001) limits.push('分辨率受限')
@@ -167,6 +154,12 @@ export function resolveSettings(
   const renderScale = Math.min(1, ratio / pixelRatio)
   const width = Math.max(1, Math.floor(Math.floor(w * pixelRatio) * renderScale))
   const height = Math.max(1, Math.floor(Math.floor(h * pixelRatio) * renderScale))
+  // Keep the higher tier at least as sharp on large displays. Preserve
+  // the previous 8x allocation ceiling by reducing sample count first.
+  if (q.msaa === 8 && width * height > 3550000) {
+    q.msaa = c.samples.includes(4) ? 4 : c.samples.includes(2) ? 2 : 0
+    limits.push('多重采样受限')
+  }
   return { ...q, preset, scale: Math.round(ratio * 100), pixelRatio, renderScale, width, height, limits }
 }
 
@@ -187,6 +180,8 @@ export function decode(text: string): Settings {
 export function decodeValues(value: unknown): Settings {
   // Both v1 formats predate the scene visibility switch. Only that field may be missing.
   const obj = { peripherals: defaults.peripherals, ...(value as Partial<Settings>) } as Settings
+  // Old exports store the user's choice, not the last adaptive tier.
+  if ((obj.preset as string) === 'auto') obj.preset = 'high'
   if (
     typeof obj.preset !== 'string' ||
     !Object.hasOwn(presetNames, obj.preset) ||

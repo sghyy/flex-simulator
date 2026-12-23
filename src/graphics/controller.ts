@@ -17,7 +17,7 @@ import {
   type Values,
   type Viewport,
 } from './settings.ts'
-import { adaptation } from './timing.ts'
+import { slowFrames } from './timing.ts'
 
 export function createGraphics(
   profile: Profile,
@@ -27,7 +27,7 @@ export function createGraphics(
   initial: Settings = defaults,
 ) {
   const platform = policy(profile)
-  const history = adaptation()
+  const history = slowFrames()
   let caps = capabilities
   let installing = false
   let inLab = false
@@ -58,15 +58,8 @@ export function createGraphics(
   function accept(next: Settings) {
     if (!platform.panel || (!platform.advanced && next.preset === 'custom'))
       throw new Error('此平台不支持自定义方案')
-    const previousTier = tier
-    if (next.preset === 'auto' && settings.preset !== 'auto') tier = initialTier(caps)
-    try {
-      install(next)
-      history.clear()
-    } catch (error) {
-      tier = previousTier
-      throw error
-    }
+    install(next)
+    history.clear()
   }
   return {
     platform,
@@ -96,8 +89,8 @@ export function createGraphics(
       history.clear()
       install(settings)
     },
-    setPreset(id: 'auto' | keyof typeof presets) {
-      if (id !== 'auto' && !isTier(id)) throw new Error('未知画质预设')
+    setPreset(id: keyof typeof presets) {
+      if (!isTier(id)) throw new Error('未知画质预设')
       accept({ ...presetValues(id, settings), preset: id })
     },
     set<K extends Parameter>(k: K, value: Values[K]) {
@@ -106,28 +99,20 @@ export function createGraphics(
         independent.includes(k) || settings.preset === 'custom'
           ? { ...settings }
           : {
-              ...(settings.preset === 'auto'
-                ? presetValues(tier, settings, caps)
-                : presetValues(settings.preset, settings)),
+              ...presetValues(settings.preset, settings),
               preset: 'custom',
             }
       Object.assign(next, { [k]: value })
       accept(next)
     },
-    // Camera guidance, moving parts and a commit are transient load. Keep
-    // the last sustainable sampling grid until free navigation resumes.
+    // Low frame rates can prompt the user once per session.
     setInstalling(active: boolean) {
       if (installing === active) return
       installing = active
       history.clear()
     },
     sample(ms: number) {
-      if (installing || settings.preset !== 'auto') return
-      const next = history.push(ms, tier, settings.fps, initialTier(caps))
-      if (tier !== next) {
-        tier = next
-        install(settings)
-      }
+      return !installing && settings.preset !== 'low' && history.push(ms)
     },
     metrics: { fps: 0, ms: 0, draws: 0, triangles: 0 },
   }
