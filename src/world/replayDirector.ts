@@ -71,6 +71,7 @@ export function replayDirector(host: Host) {
     detail?.reset()
   }
   let cut = true
+  let lastSeen=-Infinity
   let planner:ReturnType<typeof framing>|undefined
   let plan: {focus:Vector3; space:ReturnType<PresentationFrame['query']['spaceAt']>} | undefined
   let context: { action: PresentationFrame['action']; subject: PresentationFrame['action'] } | undefined
@@ -151,6 +152,7 @@ export function replayDirector(host: Host) {
     }
     resetDetail()
     planner = plan = undefined
+    lastSeen=-Infinity
     mode = next
     if (!cut) transition = { from: current() }
     host.changed()
@@ -229,12 +231,33 @@ export function replayDirector(host: Host) {
     plan = undefined
     if (cut) { planner = undefined; resetDetail() }
     let subjects:Vector3[]=[]
+    let warningFocus:Vector3|undefined, warningId:string|undefined, error=false
+    if (host.viewer && mode==='auto' && host.diagnostics()) {
+      const warnings=query.getDiagnostics(timeMs).filter(d=>d.step===f.action.step &&
+        (d.severity==='warning' || d.severity==='error'))
+      const warning=warnings.find(d=>d.severity==='error') ?? warnings[0]
+      warningId=warning?.subject ?? (f.action.issue ? f.action.subject : undefined)
+      const spot=warningId ? locate(warningId,warning?.well) : undefined
+      if (spot) {
+        error=!!f.action.issue || warning?.severity==='error'
+        if (alert?.id!==spot.id || alert.step!==f.action.step) {
+          resetDetail()
+          alert={id:spot.id,step:f.action.step,since:t}
+        }
+        if (!f.playing || t-alert.since>=150) {
+          warningFocus=spot.point
+          target ??= spot
+        }
+      } else resetDetail()
+    }
     if (host.viewer && mode==='auto' && target && typeof spatial().ids==='function') {
       planner ??= framing(world)
       const other = target.id===action.actor ? action.subject : action.actor
       const companion = other && other!==target.id ? locate(other) : undefined
       subjects = companion ? [target.point,companion.point] : [target.point]
-      plan = {focus:planner.aim(f,t,subjects,Math.max(1,canvas.clientHeight)),space:spatial()}
+      if (warningFocus && !subjects.some(v=>v.equals(warningFocus!))) subjects.push(warningFocus)
+      const focus=planner.aim(f,t,subjects,Math.max(1,canvas.clientHeight),!!warningFocus)
+      plan={focus,space:spatial()}
     }
     animate(t, f)
     mark(highlight ? target?.id : undefined)
@@ -246,21 +269,15 @@ export function replayDirector(host: Host) {
 
     // Use the warning's own location, never an unrelated previous contact.
     // A transient notice should not flash a secondary view over the action.
-    if (!plan || !info || !host.diagnostics() || host.unobstructed?.() ||
-      host.detailAllowed?.()===false || canvas.clientWidth<820 || canvas.clientHeight<510) return resetDetail()
-    const warnings = query.getDiagnostics(timeMs).filter(d=>d.step===f.action.step &&
-      (d.severity==='warning' || d.severity==='error'))
-    const warning = warnings.find(d=>d.severity==='error') ?? warnings[0]
-    const id = warning?.subject ?? (f.action.issue ? f.action.subject : undefined)
-    const focus = id && locate(id,warning?.well)?.point
-    if (!id || !focus) return resetDetail()
-    if (alert?.id!==id || alert.step!==f.action.step) {
-      resetDetail()
-      alert={id,step:f.action.step,since:t}
+    if (!plan || !host.diagnostics()) return resetDetail()
+    const id=warningId, focus=warningFocus
+    if (!id || !focus || !info || host.unobstructed?.() || host.detailAllowed?.()===false) {
+      inset=undefined
+      detail?.reset()
+      return
     }
-    if (f.playing && t-alert.since<150) return
-    const rect = corner(canvas.clientWidth,canvas.clientHeight,[...subjects,focus],camera,label?.bounds)
-    inset = rect ? {focus,id,rect,time:t,step:f.action.step,error:!!f.action.issue || warning?.severity==='error'} : undefined
+    const rect = corner(canvas.clientWidth,canvas.clientHeight,subjects,camera,label?.bounds)
+    inset = rect ? {focus,id,rect,time:t,step:f.action.step,error} : undefined
   }
 
   function destination(f: PresentationFrame, t:number): Pose {
@@ -277,8 +294,21 @@ export function replayDirector(host: Host) {
     }
     const track = mode !== 'robot' && mode !== 'deck'
     const missing = track && !target
+    if (cut) lastSeen=-Infinity
+    if (plan) lastSeen=t
+    // Keep the master shot through short gaps in the recorded identities.
+    if (missing && mode==='auto' && host.viewer && f.playing && t-lastSeen<2100) return current()
     if (missing !== fallback) { fallback = missing; host.changed() }
-    if (!track || !target) return overview(mode !== 'robot', f.query.getHardwarePart('B1') === 'cycler')
+    if (!track || !target) {
+      const wide=overview(mode !== 'robot', f.query.getHardwarePart('B1') === 'cycler')
+      if (host.viewer && mode==='auto') {
+        const lens=shot(wide.focus,new Vector3(),1.15).zoom*.8
+        const scale=lens/wide.zoom
+        wide.eye.lerp(wide.focus,1-scale)
+        wide.zoom*=scale
+      }
+      return wide
+    }
     const focus = plan?.focus ?? target.point.clone()
     const automatic = host.viewer && mode === 'auto'
     if (automatic && !cut && !transition) {
@@ -301,7 +331,7 @@ export function replayDirector(host: Host) {
     const rise = (grip ? .183 : tool ? .107 : .222) * (1 - .36 * right)
     const module = f.query.moduleIds.includes(target.id)
     const distance = Math.max(grip ? .628 : module ? .71 : .52, origin.z + .29 - focus.z)
-    const pose = shot(focus, new Vector3(offsetX, rise, distance), grip ? 1.19 : tool ? 1.16 : module ? 1.25 : 1.15)
+    const pose = shot(focus, new Vector3(offsetX, rise, distance), grip ? 1.19 : tool ? 1.16 : module && !plan ? 1.25 : 1.15)
     if (automatic) pose.zoom *= .8
     if (plan) planner!.plan(pose,f,t,plan.space,origin,camera,cut,host.hardware)
     return pose
@@ -355,7 +385,12 @@ export function replayDirector(host: Host) {
           const span = MathUtils.smoothstep(now.focus.distanceTo(goal.focus), .035, .25)
           const tau = host.viewer && mode==='auto' ? MathUtils.lerp(125,210,span) : MathUtils.lerp(62,175,span)
           const elapsed = MathUtils.clamp(t - previous,1,64)
-          next = blend(now,goal,1-Math.exp(-elapsed/tau))
+          const fraction=1-Math.exp(-elapsed/tau)
+          next = blend(now,goal,fraction)
+          if (plan) {
+            const distance=MathUtils.lerp(now.eye.distanceTo(now.focus),goal.eye.distanceTo(goal.focus),fraction)
+            next.eye.sub(next.focus).setLength(distance).add(next.focus)
+          }
           // Release a wider framing slowly across closely spaced movements.
           if (plan && goal.zoom>now.zoom)
             next.zoom=MathUtils.lerp(now.zoom,goal.zoom,1-Math.exp(-elapsed/620))
@@ -397,6 +432,7 @@ export function replayDirector(host: Host) {
     },
     get inset(){return !!inset},
     render(renderer: WebGLRenderer) { label?.render(renderer) },
+    get shot(){return plan ? planner?.shot : undefined},
     get angle() { return planner?.angle ?? 'front' },
     get mode() { return mode }, get active() { return !!restore },
     get sectionNear() {

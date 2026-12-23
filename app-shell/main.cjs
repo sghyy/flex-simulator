@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } = require('electron')
 const { randomUUID } = require('node:crypto')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
@@ -37,6 +37,17 @@ function start() {
     webPreferences:{additionalArguments:['--flex-version='+version],preload:path.join(__dirname,'preload.cjs'), sandbox:true, contextIsolation:true, nodeIntegration:false},
   })
   const contents = win.webContents
+  // Only the launcher owns HTML fullscreen. Keep every other permission
+  // denied, including requests from subframes and foreign documents.
+  contents.session.setPermissionRequestHandler((wc,permission,callback,details)=>{
+    callback(permission==='fullscreen' && wc===contents && wc.getURL()===home &&
+      details.isMainFrame && details.requestingUrl===home)
+  })
+  // F11 uses the same HTML fullscreen state as the in-app control. Suppress
+  // Electron's native menu accelerator so one key cannot toggle both layers.
+  contents.on('before-input-event',(_event,input)=>{
+    contents.setIgnoreMenuShortcuts(input.key==='F11')
+  })
   contents.setWindowOpenHandler(() => ({action:'deny'}))
   contents.on('will-frame-navigate', event => {
     if (event.url !== home) event.preventDefault()
@@ -130,7 +141,6 @@ function start() {
 }
 
 app.whenReady().then(() => {
-  session.defaultSession.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false))
   protocol.handle('flex',serve)
   start()
 })

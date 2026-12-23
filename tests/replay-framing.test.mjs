@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {Box3,BoxGeometry,Group,Mesh,MeshBasicMaterial,Vector3} from 'three'
-import {obstruction,preview,shotSelector} from '../src/world/replayFraming.ts'
+import {obstruction,preview,shotSelector,shotSize} from '../src/world/replayFraming.ts'
 import {labelLayout} from '../src/world/replayLabel.ts'
 import {actionTitle} from '../src/flex/playback/actionTitle.ts'
 import {navigationIndex} from '../src/flex/timeline/navigation.ts'
@@ -88,4 +88,23 @@ test('one headline for a positioning pair, with original numbered commands retai
   const nav=navigationIndex({cues,duration:2})
   assert.deepEqual(nav.commands.map(c=>c.en),['Move to well','Pick up tip'])
   assert.deepEqual(nav.commands.map(c=>c.kind),['moveToWell','pickUpTip'])
+})
+
+test('shot continuity spans approach, contact, short travel and a wait without chasing every phase',()=>{
+  const size=shotSize()
+  const at=(kind,t,span=.12,warning=false)=>size({
+    action:{route:kind==='wait'?'clock':'motion'}, phase:{kind},
+  },t,span,warning)
+  assert.equal(at('xy',0,.25),'medium')
+  assert.equal(at('xy',600,.25),'wide')
+  assert.equal(at('down',800),'detail')
+  assert.equal(at('seat',950),'detail')
+  assert.equal(at('up',1000),'detail')
+  assert.equal(at('xy',1800),'detail')
+  assert.equal(at('hold',1920),'detail')
+  assert.equal(at('wait',19000),'detail')
+  assert.equal(at('seat',19100,.12,true),'alert')
+  assert.equal(at('seat',19120),'detail')
+  assert.equal(at('xy',19200,.4),'detail')
+  assert.equal(at('xy',21700,.4),'wide')
 })

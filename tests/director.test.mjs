@@ -510,19 +510,23 @@ test('viewer enables labels, widens auto shots and suppresses small reversals wi
 })
 
 test('warning detail stays off the master shot, throttles rendering and releases on exit',()=>{
-  const {director:d,run,clock,sample,diagnostics,canvas,camera,publish,jump}=fixture('show',undefined,true)
+  const {director:d,run,clock,sample,diagnostics,canvas,camera,publish,jump,view}=fixture('show',undefined,true)
   sample.spatial={ids:()=>[],getWell:()=>undefined,getBounds:()=>undefined}
   sample.warnings=[{step:12,severity:'info',subject:'box',detail:'信息',detailEn:'Info'}]
   d.enter()
   run(1)
   assert.equal(d.inset,false)
   const eye=camera.position.clone()
+  const initialDistance=eye.distanceTo(view.controls.target)
+  const initialZoom=camera.zoom
   sample.warnings[0].severity='warning'
   clock.playing=true
   publish('play')
   run(3)
   assert.equal(d.inset,false)
+  assert.notEqual(d.shot,'alert')
   run(10)
+  assert.equal(d.shot,'alert')
   assert.equal(d.inset,true)
   const prior={}, scene={}
   let target=prior, scenes=0, overlays=0, disposed=false
@@ -557,7 +561,8 @@ test('warning detail stays off the master shot, throttles rendering and releases
   jump(20)
   run(1)
   assert.ok(d.inset)
-  near(camera.position,eye.toArray())
+  assert.equal(camera.zoom,initialZoom)
+  assert.ok(camera.position.distanceTo(view.controls.target)<initialDistance*.85)
   canvas.clientWidth=390
   run(1)
   assert.equal(d.inset,false)
@@ -578,6 +583,7 @@ test('warning detail stays off the master shot, throttles rendering and releases
 test('sustained obstruction steers around a foreground object, a brief pass and manual shots do not',()=>{
   const {director:d,clock,sample,run,publish,camera,jump}=fixture('show',undefined,true)
   sample.subject=new Vector3(.242,.05,-.24)
+  sample.warnings=[] // Exercise the obstruction independently of diagnostic focus.
   sample.anchor=[232,240,50]
   let blocked=false
   sample.spatial={ids:()=>blocked?['other']:[],getWell:()=>undefined,
@@ -617,5 +623,38 @@ test('sustained obstruction steers around a foreground object, a brief pass and 
   run(50)
   assert.equal(d.mode,'target')
   assert.equal(d.angle,'front')
+  d.dispose()
+})
+
+test('on small screens a localized alert tightens the master without covering it, and manual views remain untouched',()=>{
+  const {director:d,run,clock,sample,canvas,view,camera,publish,jump}=fixture('show',undefined,true)
+  sample.spatial={ids:()=>[],getWell:()=>undefined,getBounds:()=>undefined}
+  canvas.clientWidth=390
+  canvas.clientHeight=760
+  sample.warnings=[]
+  sample.subject=new Vector3(.242,.05,-.24)
+  sample.anchor=[232,240,50]
+  d.enter()
+  jump(10,'seat')
+  run(1)
+  const distance=()=>camera.position.distanceTo(view.controls.target)
+  const contact=distance(), lens=camera.zoom
+  assert.equal(d.shot,'detail')
+  sample.warnings=[{step:12,severity:'error',subject:'box',detail:'异常',detailEn:'Error'}]
+  jump(10)
+  run(1)
+  assert.equal(d.shot,'alert')
+  assert.ok(distance()<contact*.8)
+  assert.equal(camera.zoom,lens)
+  assert.ok(!d.inset)
+  d.choose('front')
+  run(1)
+  const eye=camera.position.clone()
+  clock.playing=true
+  publish('play')
+  run(50)
+  near(camera.position,eye.toArray())
+  assert.equal(d.shot,undefined)
+  assert.equal(d.mode,'front')
   d.dispose()
 })

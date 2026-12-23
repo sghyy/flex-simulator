@@ -1,3 +1,4 @@
+import { desktopFullscreenKey } from './ui/fullscreen'
 import { desktopUpdates } from './app/desktopUpdates'
 import { createPreferences } from './settings'
 import { setLocale, t } from './i18n'
@@ -7,6 +8,7 @@ import { cover, prepareScene, stopSceneLoading } from './app/scenes'
 import { icon } from './app/menuIcons'
 import css from './app/menu.css?inline'
 
+if (import.meta.env.MODE==='desktop') window.addEventListener('keydown',desktopFullscreenKey,true)
 const loading = document.getElementById('load')!
 document.getElementById('retry')!.onclick = () => location.reload()
 const direct = import.meta.env.MODE === 'review' || import.meta.env.MODE === 'offline' ||

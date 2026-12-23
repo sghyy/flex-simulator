@@ -52,6 +52,7 @@ export function launch(mode: Mode, returned: (destination: 'home' | 'library') =
     exit(destination = 'home') {
       if (!frame.isConnected) return
       waiting?.disconnect()
+      document.removeEventListener('fullscreenchange',syncFullscreen)
       frame.flexSession = undefined
       frame.remove()
       returned(destination)
@@ -67,10 +68,11 @@ export function launch(mode: Mode, returned: (destination: 'home' | 'library') =
     waiting.observe(retry,{attributes:true,attributeFilter:['hidden']})
   }
   frame.src = location.href
-  frame.onfullscreenchange = () => {
+  function syncFullscreen() {
     const child=frame.contentWindow
     if (frame.isConnected && child) frame.contentDocument?.dispatchEvent(new Event('fullscreenchange'))
   }
+  document.addEventListener('fullscreenchange',syncFullscreen)
   document.body.append(frame)
   // Fullscreen is optional. Consume the click here, before any asynchronous
   // engine loading. Removing this iframe automatically leaves fullscreen.

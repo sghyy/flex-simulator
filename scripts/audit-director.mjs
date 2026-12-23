@@ -8,10 +8,25 @@ import { replayDirector } from '../src/world/replayDirector.ts'
 
 const point = a => a && new Vector3(a[0],a[2],-a[1]).multiplyScalar(.001)
 const noop = () => {}
+// Direction changes after a 2% excursion, ignoring tiny interpolation steps.
+function reversal(trend,value) {
+  trend.peak ??= value
+  const delta=value-trend.peak
+  if(Math.abs(delta)<trend.peak*.02){
+    if(trend.sign*delta>0)trend.peak=value
+    return 0
+  }
+  const turn=trend.sign && trend.sign!==Math.sign(delta)
+  trend.sign=Math.sign(delta)
+  trend.peak=value
+  return turn?1:0
+}
 const library = createLibrary()
 await library.ready
+// Pixel coverage of a 10 mm vertical marker at the current contact site.
+const fine = new Set(['fit','seat','hold','touch','grasp','release','aspirate','dispense','blowout'])
 const sizes = [[1280,800],[390,760],[720,360]]
-const stats = sizes.map(()=>({frames:0,clipped:0,blocked:0,clear:0,degrees:0,overlap:0,zoom:0,zoomDelta:0,fast:0,switches:0,cost:[],inset:0}))
+const stats = sizes.map(()=>({frames:0,clipped:0,blocked:0,clear:0,degrees:0,overlap:0,zoom:0,zoomDelta:0,fast:0,switches:0,cost:[],inset:0,contacts:0,pixels:0,reversals:0,scaleTravel:0,scaleReversals:0}))
 for(const {id} of library.entries.filter(e=>e.builtin)) {
   const movie = await library.recording(id)
   const clock = {time:0,playing:true,speed:1,reversed:false}
@@ -33,7 +48,7 @@ for(const {id} of library.entries.filter(e=>e.builtin)) {
       const d = replayDirector({port,view,camera,canvas,viewer:true,invalidate:noop,changed:noop,diagnostics:()=>true})
       d.enter()
       d.setInfo(false)
-      return {d,camera,publish,w,h,s:stats[index]}
+      return {d,camera,publish,w,h,s:stats[index],view,trend:{},scale:{}}
     })
     let space
     for(let j=0;j<200;j++) {
@@ -51,7 +66,8 @@ for(const {id} of library.entries.filter(e=>e.builtin)) {
         const box = space.getBounds(id)
         return box?[new Box3().setFromPoints([point(box.min),point(box.max)])]:[]
       })
-      for(const {d,camera,publish,w,h,s} of viewers) {
+      const contact=fine.has(query.getCurrentPhase()?.kind)
+      for(const {d,camera,publish,w,h,s,view,trend,scale} of viewers) {
         publish(j?'tick':'seek',from)
         const q = camera.quaternion.clone(), angle = d.angle, zoom=camera.zoom
         const t = performance.now()
@@ -64,8 +80,21 @@ for(const {id} of library.entries.filter(e=>e.builtin)) {
           if(degrees>4)s.fast++
           if(angle!==d.angle)s.switches++
         }
+        s.reversals+=reversal(trend,camera.zoom)
+        // Include physical dolly movement. Magnification at the focal plane
+        // is proportional to zoom / camera distance for fixed FOV and canvas.
+        const size=camera.zoom/camera.position.distanceTo(view.controls.target)
+        if(j) s.scaleTravel+=Math.abs(Math.log(size/scale.last))
+        scale.last=size
+        s.scaleReversals+=reversal(scale,size)
         if(d.inset)s.inset++
         if(!tool || !item) continue
+        if(contact) {
+          const v=item.clone().project(camera)
+          const end=item.clone().add(new Vector3(0,.01,0)).project(camera)
+          s.pixels+=Math.hypot((v.x-end.x)*w,(v.y-end.y)*h)/2
+          s.contacts++
+        }
         s.frames++
         s.zoom+=camera.zoom
         const clipped = points.some(p=>{
@@ -88,11 +117,11 @@ for(const {id} of library.entries.filter(e=>e.builtin)) {
     for(const {d} of viewers)d.dispose()
   }
 }
-for(const [i,{cost,degrees,zoom,zoomDelta,...counts}] of stats.entries()){
+for(const [i,{cost,degrees,zoom,zoomDelta,pixels,scaleTravel,...counts}] of stats.entries()){
   if(!counts.frames)throw Error('No paired targets')
   cost.sort((a,b)=>a-b)
   console.log(sizes[i].join('x'),JSON.stringify({...counts,ticks:cost.length,degrees:Math.round(degrees),
-    zoom:+(zoom/counts.frames).toFixed(3),zoomDelta:+zoomDelta.toFixed(2),p95ms:+cost[Math.floor(cost.length*.95)].toFixed(3)}))
+    scaleTravel:+scaleTravel.toFixed(2),px10:+(pixels/counts.contacts).toFixed(3),zoom:+(zoom/counts.frames).toFixed(3),zoomDelta:+zoomDelta.toFixed(2),p95ms:+cost[Math.floor(cost.length*.95)].toFixed(3)}))
 }
 
 // Controlled foreground crossing. The benchmark above may contain no

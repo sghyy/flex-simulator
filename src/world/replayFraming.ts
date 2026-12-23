@@ -118,20 +118,54 @@ export function fit(pose:Pose,points:Vector3[],camera:PerspectiveCamera,vertical
   for (const p of points) {
     offset.subVectors(p,pose.eye)
     const half = offset.dot(forward)*tangent
-    if (half>0) zoom = Math.min(zoom,half*camera.aspect*.90/(Math.abs(offset.dot(right))+.012),
-      half*vertical*.91/(Math.abs(offset.dot(up))+.012))
+    if (half>0) zoom = Math.min(zoom,half*camera.aspect*.925/(Math.abs(offset.dot(right))+.003),
+      half*vertical*.89/(Math.abs(offset.dot(up))+.003))
   }
   return zoom
 }
 
+const precision = new Set(['fit','seat','hold','touch','grasp','release','aspirate','dispense','blowout'])
+const approach = new Set(['down','descend','lower'])
+const travel = new Set(['approach','lift','carry','xy','direct','withdraw','up','retract','rise'])
+type Shot='wide'|'medium'|'detail'|'alert'
+
+// Treat the final approach, contact and brief holds as one shot. Use wall
+// time for dwell so accelerated playback doesn't pump the lens every step.
+export function shotSize() {
+  let shot:Shot='medium', lastClose=-Infinity, movingSince:number|undefined
+  return (f:PresentationFrame,t:number,span:number,warning:boolean) => {
+    const kind=f.phase?.kind ?? ''
+    const near=span<.16
+    if (!warning && shot==='alert') shot='detail'
+    const wait=f.action.route==='clock' || f.action.route==='annotation'
+    if (warning) {
+      lastClose=t
+      shot='alert'
+    } else if (wait) {
+      movingSince=undefined
+    } else if (near && (precision.has(kind) || approach.has(kind))) {
+      lastClose=t
+      shot='detail'
+    } else if (span>.195 || travel.has(kind)) {
+      movingSince ??= t
+      if (t-lastClose>2000 && t-movingSince>=500) shot='wide'
+    } else if (t-lastClose>2500) shot='medium'
+    if (!travel.has(kind) && span<=.195) movingSince=undefined
+    return shot
+  }
+}
+
 export function framing(world:World) {
+  const size=shotSize()
+  let shot:Shot='medium', playbackTime=0
   const selector = shotSelector()
   let future:Sample[]=[], due=-Infinity, step=0, last:PresentationFrame|undefined
   let points:Vector3[]=[], vertical=1, check=false
-  let baseZoom=1
+  let baseZoom=1, lastRadius=0, lastTime=0
   return {
     get angle(){return selector.angle},
-    aim(f:PresentationFrame,t:number,current:Vector3[],height:number) {
+    get shot(){return shot},
+    aim(f:PresentationFrame,t:number,current:Vector3[],height:number,warning:boolean) {
       check = t>=due || step!==f.action.step || last?.playing!==f.playing ||
         last?.speed!==f.speed || last.reversed!==f.reversed || last.loop!==f.loop || last.previewEnd!==f.previewEnd
       if (check) {
@@ -139,10 +173,14 @@ export function framing(world:World) {
         due=t+100
         future=preview(f,world)
       }
+      // A pause can last minutes. Do not count it as sustained travel.
+      if (last?.playing && f.playing) playbackTime+=MathUtils.clamp(t-lastTime,0,150)
       last=f
       vertical=Math.max(.15,1-216/height)
       points=current
-      const focus = new Box3().setFromPoints(current).getCenter(new Vector3())
+      const bounds = new Box3().setFromPoints(current)
+      shot=size(f,playbackTime,bounds.getSize(new Vector3()).length(),warning)
+      const focus = bounds.getCenter(new Vector3())
       if (future.length) {
         const mid = new Box3().setFromPoints(future.flatMap(s=>s.points)).getCenter(new Vector3())
         focus.add(mid.sub(focus).multiplyScalar(.38).clampLength(0,.075))
@@ -157,11 +195,24 @@ export function framing(world:World) {
         selector.choose(t,pose.eye,origin,{points,boxes},future,cut)
       }
       pose.eye=eyeFor(selector.angle,pose.eye,origin)
+      // Keep the focal length stable. Move along the viewing ray so a
+      // close shot preserves the sight line and stays outside the glass.
+      const desired = shot==='alert' ? .40 : shot==='detail' ? .51 : shot==='medium' ? .53 : .555
+      const elapsed = MathUtils.clamp(t-lastTime,0,100)
+      const radius = cut || !lastRadius ? desired :
+        MathUtils.lerp(lastRadius,desired,1-Math.exp(-elapsed/(shot==='alert'?160:680)))
+      lastTime=t
+      lastRadius=radius
+      const range = radius/pose.eye.distanceTo(pose.focus)
+      const distance = pose.eye.z-pose.focus.z
+      const minimum=(origin.z+.125-pose.focus.z)/distance
+      pose.eye.lerp(pose.focus,1-Math.max(range,minimum))
       baseZoom=pose.zoom
-      pose.zoom = Math.max(.45*baseZoom,fit(pose,points.concat(future.flatMap(s=>s.points)),camera,vertical))
+      const safe=fit(pose,points,camera,vertical)
+      pose.zoom = Math.max(.30*baseZoom,safe)
     },
     protect(pose:Pose,camera:PerspectiveCamera) {
-      pose.zoom=Math.max(.45*baseZoom,fit(pose,points,camera,vertical))
+      pose.zoom=Math.max(.30*baseZoom,fit(pose,points,camera,vertical))
     },
   }
 }

@@ -333,7 +333,7 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   // Remove its underlying hit targets as well as its paint while browsing.
   const shortReport=!!player.report && h<450
   const fullList=shortReport || (browser.open&&h<(warning?430:380))
-  if (!fullList && quality) viewerBar(s,w,p,query.title,badge)
+  if (!fullList && quality) viewerBar(s,w,p,query.title,badge,actions.immersive)
   else if (!fullList) {
     const tiny=w<416
     const size=tiny?44:65

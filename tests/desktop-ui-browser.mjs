@@ -44,6 +44,10 @@ try{
     }
   })
   await page.goto(server.resolvedUrls.local[0])
+  await page.keyboard.press('F11')
+  await page.waitForFunction(()=>document.fullscreenElement===document.documentElement)
+  await page.keyboard.press('F11')
+  await page.waitForFunction(()=>!document.fullscreenElement)
   const click=text=>page.getByText(text,{exact:true}).click()
   await click('About')
   assert.match(await page.locator('dialog[open]').innerText(),/Local analysis up to API Level 2\.31/)
