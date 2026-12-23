@@ -6,7 +6,7 @@ Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis 
 
 ## Try it in the browser
 
-On the development branch, choose a mode before loading 3D assets. **Esc** or **☰** opens the pause menu. Save changes before returning to the launcher. The public link above runs the stable release.
+Choose a mode from the main menu to load its 3D assets. **Esc** or **☰** opens the pause menu. Save changes before returning to the launcher.
 
 1. In **Showroom**, wide screens keep component shortcuts and a live parts list beside the instrument. Drag or zoom to hide the controls temporarily. Select **Configure** or press **C** to edit. The camera frames each section. Drag to inspect another angle and release to return. The 3D model updates after each selection. Choose **Summary** to save your layout, export JSON or download a PNG with the installed parts and quantities. Choose **Done** to orbit, zoom or switch views. **Photo** captures just the current view.
 2. Open **Laboratory → Lab guide** and select **Flex · Universal Lab Demo**. Follow the device prompts to match the listed instruments and deck modules. Reopen the guide, choose **Review setup**, then start the simulation on the device display. To bring in a saved showroom layout, choose **☰ → Load saved layout**. Walk with **WASD** and press **4** to inspect the touchscreen.
@@ -66,7 +66,7 @@ Imported records stay in this browser, normally in IndexedDB. Clearing site data
 
 Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装配和回放分析记录的三维模拟器。当前版本 **0.31.1** 参考 Flex 机器人软件 10.1.0。建议使用开启硬件加速、支持 WebGL 2 的桌面浏览器。
 
-开发分支从主菜单选择模式后加载三维资源。按 **Esc** 或点 **☰** 暂停，返回主菜单前请保存更改。上方公开网址运行稳定版。
+从主菜单选择模式后，模拟器会加载对应的三维资源。按 **Esc** 或点 **☰** 暂停，返回主菜单前请保存更改。
 
 - **界面语言**　GitHub Pages 版首次默认英文，腾讯云 CloudBase 版首次默认简体中文。主菜单可切换语言，设置里也可以选择跟随浏览器。两站分别记住偏好，设备语言默认跟随界面，也能单独设置。
 - **展厅配置**　宽屏两侧常驻选配入口和清单，拖动或缩放时自动隐去。点「开始配置」或按 **C**。镜头跟随选配区域，拖动可临时查看其他角度，松手复位。选择工具或甲板配件后实时显示装配。打开「清单」保存方案、导出 JSON 或下载带配置和数量的整机图。点「完成」后可环绕、缩放和切换机位。点「拍照」可保存当前视角的无界面图片。
