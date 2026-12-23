@@ -1,22 +1,41 @@
-name: Desktop smoke test
+name: Desktop build and release
 on:
   workflow_dispatch:
   push:
     branches: [develop]
+    tags: ['desktop-v*']
     paths:
       - 'app-shell/**'
       - 'src/app/desktop.*'
       - 'tests/desktop*'
       - 'tests/desktop/**'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/desktop.yml'
 
 permissions:
   contents: read
 
 jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
   windows:
     runs-on: windows-latest
-    timeout-minutes: 18
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -28,6 +47,61 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - id: version
+        run: python app-shell/check_release.py
       - run: npm ci
-      - run: npm run build:desktop -- --unpacked
-      - run: npm run test:desktop
+      - run: npm run build:desktop
+      - name: Verify checksum and extract the portable ZIP
+        run: python app-shell/check_release.py --extract
+      - name: Test the extracted Windows app
+        run: npm run test:desktop
+        env:
+          FLEX_DESKTOP_DIST: ${{ runner.temp }}/portable
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/desktop-v')
+        with:
+          name: desktop-windows-x64
+          path: |
+            app-shell/dist/*.zip
+            app-shell/dist/*.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    needs: [checks, windows]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/desktop-v') && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency: desktop-release-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: desktop-windows-x64
+          path: release
+      - name: Publish verified ZIP and SHA-256
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.windows.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip="Flex-Simulator-${VERSION}-windows-x64.zip"
+          test -s "$zip"
+          sha256sum --check "$zip.sha256"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          options=()
+          if [[ "$GITHUB_REF_NAME" == *-preview.* ]]; then
+            options+=(--prerelease)
+          fi
+          cat > notes.md <<'NOTES'
+          **Windows x64** · Download the Flex-Simulator ZIP under Assets. Extract the whole folder and open **Flex Simulator.exe**. Python is bundled. The application is unsigned. Only import trusted scripts, as they run with your account permissions.
+
+          **Windows x64 免安装版** · 请在下方 Assets 下载以 Flex-Simulator 开头的 ZIP。完整解压到较短的本地路径，双击 **Flex Simulator.exe**。应用内置 Python，当前未签名。脚本会以你的账户权限执行，请仅导入可信文件。
+          NOTES
+          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag "${options[@]}" \
+            --title "Flex Simulator Desktop ${GITHUB_REF_NAME#desktop-v}" --notes-file notes.md

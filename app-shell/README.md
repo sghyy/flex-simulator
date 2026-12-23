@@ -16,3 +16,27 @@ From the repository root, install Node 22, Python 3.12 with pip, then run
 `npm ci` and `npm run build:desktop` for Windows x64 or
 `npm run build:desktop -- --target linux` for Linux x64. Use `--unpacked`
 to omit the archive. Generated files are in `app-shell/dist/`.
+
+## Windows builds and GitHub Releases
+
+The desktop workflow checks the version in package.json, package-lock.json and
+index.html, builds the Windows x64 ZIP, verifies its SHA-256, extracts it to a
+fresh directory and tests that copy. Only a push of a matching desktop tag
+publishes the archive and checksum after both jobs pass. A manual workflow
+run or a develop push only tests the build.
+
+| Git tag pattern | Result |
+| --- | --- |
+| `desktop-vX.Y.Z-preview.N` | GitHub pre-release, N starts at 1 |
+| `desktop-vX.Y.Z` | GitHub release |
+
+Use a new tag for each release. X.Y.Z must match the version in the source
+commit. Push the tag on a commit containing the desktop workflow. Desktop
+tags do not update Pages or CloudBase. The [release list](https://github.com/sghyy/flex-simulator/releases)
+keeps downloads separate from the source repository.
+
+## 发布桌面版
+
+同步更新 package.json、package-lock.json 与 index.html 的版本号。在包含桌面工作流的目标提交上推送 `desktop-vX.Y.Z-preview.N` 标签会自动发布预览版，推送 `desktop-vX.Y.Z` 会发布正式版。普通 develop 提交和手动运行只验证构建。发布前应复核签名状态、依赖许可和内置数据的分发范围。已发布的标签不重复使用。
+
+下载后可用 PowerShell 的 `Get-FileHash .\文件名.zip -Algorithm SHA256` 与同名 .sha256 文件比对。

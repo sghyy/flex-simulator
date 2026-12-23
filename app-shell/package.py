@@ -101,7 +101,7 @@ def build(target, cache, unpacked):
             out = DIST / (name + '.tar.gz')
             with tarfile.open(out, 'w:gz', compresslevel=3) as tar:
                 tar.add(app, arcname=name)
-        out.with_name(out.name + '.sha256').write_text(f'{digest(out)}  {out.name}\n')
+        out.with_name(out.name + '.sha256').write_text(f'{digest(out)}  {out.name}\n', encoding='ascii', newline='\n')
         print(out, out.stat().st_size, 'bytes')
     print('Application:', app)
 
