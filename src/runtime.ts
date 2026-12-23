@@ -137,6 +137,7 @@ async function start() {
   }
   function dispose() {
     ready = false
+    look?.dispose()
     display.dispose()
     renderer.dispose()
     renderer.forceContextLoss()
@@ -171,6 +172,7 @@ async function start() {
     invalidate()
   }
   const viewer = session?.mode === 'replay' ? await import('./app/replay.ts') : undefined
+  const look = viewer?.appearance()
   const gallery = session?.mode === 'show' ? await import('./ui/showroom.ts') : undefined
   let showroom: ReturnType<NonNullable<typeof gallery>['mountShowroom']> | undefined
   let configuring: import('./world/camera.ts').ProductView | undefined
@@ -225,8 +227,9 @@ async function start() {
         camera.near = near
         camera.updateProjectionMatrix()
       }
-      machine.projectLabware(scene, renderer)
-      pass.render(scene, camera, dirty, focus)
+      if(!look || look.value.style==='original')machine.projectLabware(scene, renderer)
+      if(look)look.render(machine.root,look.value,()=>pass.render(scene,camera,dirty,focus))
+      else pass.render(scene,camera,dirty,focus)
       showroom?.afterRender(view.transitioning)
       menu.director?.render(renderer)
     } finally {
@@ -670,7 +673,10 @@ async function start() {
       chute: on => studio.setChute(on),
     })
     display.bindPlayback(menu.playback.onboard)
-    if (viewer) menu.playbackSettings = viewer.playbackSettings(preferences, menu.playback, canvas, actions.announce)
+    if (viewer && look) {
+      graphics.setReplayTier(look.value.tier)
+      menu.playbackSettings = viewer.playbackSettings(preferences, menu.playback, canvas, actions.announce,look,invalidate)
+    }
     if (session?.mode === 'lab') {
       const { labGuide } = await import('./app/lab.ts')
       const player = menu.playback

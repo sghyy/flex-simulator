@@ -1,7 +1,7 @@
 import { t } from '../../i18n.ts'
 import type { Assembly } from '../runtime/assembly.ts'
 import { openLibraryStore } from './libraryStore.ts'
-import { parseReplayJSON } from './replayFile.ts'
+import { identity, parseReplayJSON } from './replayFile.ts'
 import { protocolDetails, type ProtocolDetails } from './protocolDetails.ts'
 import { checkPreparation, requirements, verifiedProjection, type Preparation } from './requirements.ts'
 import { describe, type ProtocolEntry } from './libraryEntry.ts'
@@ -10,14 +10,6 @@ import { makeRecording, type Recording } from './timeline.ts'
 export type { Preparation } from './requirements.ts'
 
 export type { ProtocolEntry } from './libraryEntry.ts'
-
-async function identity(text: string) {
-  // An unchanged re-import updates the existing row, but two versions under
-  // the same filename must remain separately accessible.
-  if (!crypto.subtle) return 'local-' + crypto.getRandomValues(new Uint32Array(4)).join('-')
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-  return 'file-' + Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('')
-}
 
 function missing() {
   return Error(t('未找到本地回放文件，请重新导入', 'Recording not found. Please import it again.'))

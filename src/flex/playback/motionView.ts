@@ -47,6 +47,7 @@ function rackProjection(source:Group,layers:SurfaceLayers) {
         const material=appearance==='normal'?layers.original(mesh):appearance==='extra'?yellow:red
         const copy=new InstancedMesh(mesh.geometry,material,items.length)
         copy.name='replay-tip-'+appearance
+        if(appearance==='normal')copy.userData.replayMouths=items.map(item=>item.active?item.name:'')
         copy.layers.mask=mesh.layers.mask
         copy.receiveShadow=mesh.receiveShadow
         copy.castShadow=mesh.castShadow && appearance!=='ghost' && appearance!=='conflict'

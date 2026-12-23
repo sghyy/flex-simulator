@@ -3,11 +3,13 @@ import type { GraphicsMode as Mode } from '../graphics/modes.ts'
 import { locale, t, type Locale } from '../i18n'
 
 export type { Mode }
+export type Look = {style:'original'|'white'|'studio'|'flat';opaque:boolean;tier?:import('../graphics/settings').Tier}
 export type Session = {
   language: Locale
   summary?: {title:string; steps?:number; durationMs?:number}
   present():void
   mode: Mode
+  look?: {value:Look; personal:boolean}
   recording?: string
   file?: File
   exit: (destination?: 'home' | 'library') => void
@@ -27,7 +29,7 @@ export const modeTitle = (mode: Mode) => ({
 
 // A document owns exactly one scene, including its event listeners, audio,
 // timers and WebGL context. The launcher never holds a reference to the engine.
-export function launch(mode: Mode, returned: (destination: 'home' | 'library') => void, recording?: string, file?: File, summary?:Session['summary'], fullscreen=false) {
+export function launch(mode: Mode, returned: (destination: 'home' | 'library') => void, recording?: string, file?: File, summary?:Session['summary'], fullscreen=false, look?:Session['look']) {
   if (document.getElementById('session')) return
   const frame: SessionFrame = document.createElement('iframe')
   frame.id = 'session'
@@ -37,7 +39,7 @@ export function launch(mode: Mode, returned: (destination: 'home' | 'library') =
   frame.style.opacity = '0'
   let waiting: MutationObserver | undefined
   frame.flexSession = {
-    mode, recording, file, summary, language:locale(),
+    mode, recording, file, summary, look, language:locale(),
     present() {
       waiting?.disconnect()
       if (!frame.style.opacity) return

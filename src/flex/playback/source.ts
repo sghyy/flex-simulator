@@ -4,28 +4,11 @@ import { routeOf } from './catalogue.ts'
 import { structuralIssue } from './continuity.ts'
 import { buildLayout } from './layout.ts'
 
-const record = (x: unknown): x is Record<string, any> =>
-  !!x && typeof x === 'object' && !Array.isArray(x)
-
-export function recordingData(source: unknown) {
-  const raw = record(source) ? source : {}
-  return [raw, raw.data, raw.analysis].find(d => record(d) && Array.isArray(d.commands))
-}
+import { validatedRecordingData } from './replayFile.ts'
+export { recordingData } from './replayFile.ts'
 
 export function readRecording(source: unknown, filename = '') {
-  const data = recordingData(source)
-  if (!data || !data.commands.length) {
-    throw Error(t('请选择包含完整 commands 的官方分析 JSON', 'Select a full analysis JSON with commands'))
-  }
-  if (!data.commands.some((c: any) => record(c) && ('result' in c || 'status' in c))) {
-    throw Error(t('需要已分析的记录，文件中只有命令请求', 'Expected analyzed steps, found only requests'))
-  }
-  if (data.robotType && !['OT-3 Standard', 'Flex', 'OT-3'].includes(data.robotType)) {
-    throw Error(t('此分析不适用于 Flex', 'This recording is not for Flex'))
-  }
-  if (data.result && data.result !== 'ok' && data.result !== 'succeeded' && data.result !== 'completed') {
-    throw Error(t('官方分析未成功，无法回放', 'The analysis did not succeed'))
-  }
+  const data = validatedRecordingData(source)
   const commands: AnalysisCommand[] = data.commands.map((c: any, index: number) => ({
     index,
     id: String(c?.id ?? index),

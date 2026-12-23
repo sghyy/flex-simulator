@@ -2,7 +2,7 @@
 
 **[Open the 3D simulator](https://sghyy.github.io/flex-simulator/)** · [中文说明](#中文说明) · [使用与开发指南](docs/guide.zh-CN.md)
 
-Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis in your browser. Version **0.32.1** uses Flex robot software 10.1.0 as its reference. Use a desktop browser with WebGL 2 and hardware acceleration enabled.
+Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis in your browser. Development version **0.33.0** uses Flex robot software 10.1.0 as its reference. Use a desktop browser with WebGL 2 and hardware acceleration enabled.
 
 ## Windows desktop
 
@@ -18,14 +18,16 @@ Choose a mode from the main menu to load its 3D assets. **Esc** or **☰** opens
 
 1. In **Showroom**, wide screens keep component shortcuts and a live parts list beside the instrument. Drag or zoom to hide the controls temporarily. Select **Configure** or press **C** to edit. The camera frames each section. Drag to inspect another angle and release to return. The 3D model updates after each selection. Choose **Summary** to save your layout, export JSON or download a PNG with the installed parts and quantities. Choose **Done** to orbit, zoom or switch views. **Photo** captures just the current view.
 2. Open **Laboratory → Lab guide** and select **Flex · Universal Lab Demo**. Follow the device prompts to match the listed instruments and deck modules. Reopen the guide, choose **Review setup**, then start the simulation on the device display. To bring in a saved showroom layout, choose **☰ → Load saved layout**. Walk with **WASD** and press **4** to inspect the touchscreen.
-3. For a replay without a file, open **Protocol Replay → Flex · Universal Lab Demo**. Press **Space** to play or pause. Drag along the timeline to inspect a step. Select **Onboard** for a fixed view from the camera inside the simulated Flex. Use the camera menu for other angles, labels and looping. **H** hides the controls without changing the shot. Choose quality next to playback speed. The browser remembers this preset for replay alone.
-4. **Settings → Graphics** offers four fixed presets and advanced controls. Each mode remembers its own graphics settings. Showroom starts at Ultra (30 FPS), Laboratory at High (60 FPS) and Protocol Replay at High (30 FPS). These are caps. The player and Settings share one replay preset. **General → FPS meter** offers Off, Simple and Detailed. Select **Save settings** to keep your preferences. The meter shows FPS and average frame interval in milliseconds. A dash means the scene is idle or still collecting frames.
+3. For a replay without a file, open **Protocol Replay → Flex · Universal Lab Demo → Start replay**. Press **Space** to play or pause. Drag along the timeline to inspect a step. Select **Onboard** for a fixed view from the camera inside the simulated Flex. Use the camera menu for other angles, labels and looping. **H** hides the controls without changing the shot. Choose quality next to playback speed. The browser remembers this preset for replay alone.
+4. **Settings → Graphics** offers four fixed presets and advanced controls. Each mode remembers its own graphics settings. Showroom starts at Ultra (30 FPS), Laboratory at High (60 FPS) and Protocol Replay at High (30 FPS). These are caps. The player uses the replay preset from Settings unless a recording has its own override. **General → FPS meter** offers Off, Simple and Detailed. Select **Save settings** to keep your preferences. The meter shows FPS and average frame interval in milliseconds. A dash means the scene is idle or still collecting frames.
 
 The GitHub Pages build starts in English and the CloudBase build in Simplified Chinese. Switch languages on the main menu or select **Settings → General → Language → Browser**. Each site remembers its own preference.
 
 Hover or focus a mode to preview it. Selecting a scene requests fullscreen when supported. To opt out, turn off **Settings → General → Fullscreen on launch**. You can also switch from the pause menu. If fullscreen is unavailable, the scene opens in the current window.
 
-**Built-in recordings** come from the [Opentrons Protocol Library](https://library.opentrons.com/). Try **Universal Lab Demo** for gripper and module motion, **KAPA** for library quantification or **Pierce** for a protein assay. Only the selected analysis loads. Some items use approximate geometry. These are visual replays with generic liquid labels. See [sources and adaptations](THIRD_PARTY_NOTICES.md#protocol-library).
+**Built-in recordings** come from the [Opentrons Protocol Library](https://library.opentrons.com/). Try **Universal Lab Demo** for gripper and module motion, **KAPA** for library quantification or **Pierce** for a protein assay. Two short equipment demos show partial tip pickup and plate reader motion. The official index lists 64 titles, including the five playable recordings. Browsing, filtering and changing materials load no analysis files. Start replay to load just the selected recording. Some items use approximate geometry. These are visual replays with generic liquid labels. See [sources and adaptations](THIRD_PARTY_NOTICES.md#protocol-library).
+
+**Before playback** choose Original for surface details, White for shape, Studio clay for soft shading or Flat colors for simpler lighting. All previews use the same sample scene. Turn off transparency to tint mounted tips by liquid color. You can save a separate look and quality for each recording. Change speed and quality in the player, or return to the library for materials and transparency.
 
 The menu loads one cover per mode. During longer waits, two more views of the selected mode can fade in. The scene opens as soon as it is ready. The percentage tracks the current download. Scene setup and drawing use a stage indicator. Choose the back arrow to cancel, or enable reduced motion in your system to skip camera moves and image changes.
 
@@ -64,7 +66,7 @@ python3.12 -m venv .venv
 .venv/bin/python -m opentrons.cli analyze --check --json-output analysis.json flex_demo.py
 ```
 
-**3. Import and replay.** After the command succeeds, open the [simulator](https://sghyy.github.io/flex-simulator/). Choose **Protocol Replay → Import analysis JSON**, select `analysis.json`, then press **Space**. The demo appears as **Flex replay check**. Imported recordings are also listed in the lab on this site.
+**3. Import and replay.** After the command succeeds, open the [simulator](https://sghyy.github.io/flex-simulator/). Choose **Protocol Replay → Import analysis JSON**, select `analysis.json`, click **Start replay**, then press **Space**. The demo appears as **Flex replay check**. Imported recordings are also listed in the lab on this site.
 
 If analysis fails, check the terminal error before importing. A successful export from this version contains `"result": "ok"` and a nonempty `commands` array. The plain-text log from `opentrons_simulate`, a Python source file, an unprocessed design and the viewer’s exported report cannot be used as analysis files.
 
@@ -80,19 +82,21 @@ Imported records stay in this browser, normally in IndexedDB. Clearing site data
 
 **[打开网页版](https://sghyy.github.io/flex-simulator/)** · [完整使用与开发指南](docs/guide.zh-CN.md)
 
-Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装配和回放分析记录的三维模拟器。当前版本 **0.32.1** 参考 Flex 机器人软件 10.1.0。建议使用开启硬件加速、支持 WebGL 2 的桌面浏览器。
+Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装配和回放分析记录的三维模拟器。开发版 **0.33.0** 参考 Flex 机器人软件 10.1.0。建议使用开启硬件加速、支持 WebGL 2 的桌面浏览器。
 
 从主菜单选择模式后，模拟器会加载对应的三维资源。按 **Esc** 或点 **☰** 暂停，返回主菜单前请保存更改。
 
 - **界面语言**　GitHub Pages 版首次默认英文，腾讯云 CloudBase 版首次默认简体中文。主菜单可切换语言，设置里也可以选择跟随浏览器。两站分别记住偏好，设备语言默认跟随界面，也能单独设置。
 - **展厅配置**　宽屏两侧常驻选配入口和清单，拖动或缩放时自动隐去。点「开始配置」或按 **C**。镜头跟随选配区域，拖动可临时查看其他角度，松手复位。选择工具或甲板配件后实时显示装配。打开「清单」保存方案、导出 JSON 或下载带配置和数量的整机图。点「完成」后可环绕、缩放和切换机位。点「拍照」可保存当前视角的无界面图片。
 - **实验室**　打开「实验室 → 实验室引导」，选择 **Flex · Universal Lab Demo**。按清单跟随机载向导完成工具和甲板装配，回到引导点「查看运行准备」，在机载屏上启动模拟。也可以从「☰ → 载入保存的装配」接续展厅存档。用 **WASD** 走动，按 **4** 查看机载屏。
-- **观看回放**　打开「协议回放 → Flex · Universal Lab Demo」。空格播放或暂停，拖动时间轴查看步骤。点顶部「机内摄像头」切到机内固定视角，展开机位菜单可切镜头、显示标签或设置循环。按 H 收起控制时保留当前机位。时间轴旁可选倍速和画质，回放画质单独记忆。体验内置演示无需安装 Python。
-- **设置**　在「图形」中选择固定档位或高级选项，三个模式分别保存画质和帧率上限。展厅默认极致 30 FPS，实验室高 60 FPS，协议回放高 30 FPS。时间轴和设置中心共用一份回放画质。「常规」提供关闭、简洁和详细三种帧率显示。默认显示 FPS 和平均帧间隔，单位为毫秒。静止或样本不足时显示横线。修改后点「保存设置」可在下次访问时恢复偏好。
+- **观看回放**　打开「协议回放 → Flex · Universal Lab Demo → 开始回放」。空格播放或暂停，拖动时间轴查看步骤。点顶部「机内摄像头」切到机内固定视角，展开机位菜单可切镜头、显示标签或设置循环。按 H 收起控制时保留当前机位。时间轴旁可选倍速和画质，回放画质单独记忆。体验内置演示无需安装 Python。
+- **设置**　在「图形」中选择固定档位或高级选项，三个模式分别保存画质和帧率上限。展厅默认极致 30 FPS，实验室高 60 FPS，协议回放高 30 FPS。未单独设置的协议使用设置中心的回放画质。「常规」提供关闭、简洁和详细三种帧率显示。默认显示 FPS 和平均帧间隔，单位为毫秒。静止或样本不足时显示横线。修改后点「保存设置」可在下次访问时恢复偏好。
 
 在主菜单悬停或用键盘聚焦可预览对应模式。选择场景时会尝试全屏。可在「设置 → 常规」关闭自动全屏，或在暂停菜单手动切换。浏览器未允许全屏时仍可在窗口内使用。
 
-**内置回放**取自 [Opentrons Protocol Library](https://library.opentrons.com/)。想看夹爪搬运和模块联动，可以选 **Universal Lab Demo**。另外两条是 **KAPA 文库定量**和 **Pierce BCA 蛋白定量**。仅在选中后加载对应分析数据。画面使用通用液体标签，部分耗材采用近似模型。见[来源与改动](THIRD_PARTY_NOTICES.md#protocol-library)。
+**回放准备**　原始材质保留表面细节，白模便于看结构，灰模棚灯以柔和明暗突出动作，简约色块减少光照计算。预览图来自同一示例场景。关闭透明效果时，已装枪头以颜色表示液体。可为单个协议保存材质、透明效果和画质。播放中可以调画质与倍速，更换材质或透明效果需返回协议库。
+
+**内置回放**取自 [Opentrons Protocol Library](https://library.opentrons.com/)。想看夹爪搬运和模块联动，可以选 **Universal Lab Demo**。另外两条是 **KAPA 文库定量**和 **Pierce BCA 蛋白定量**。还可以看部分取枪头和读板模块两个短演示。官方目录共收录 64 个标题，其中 5 条可直接播放。浏览、筛选、切换材质都不会加载分析文件，点击「开始回放」时才加载对应记录。画面使用通用液体标签，部分耗材采用近似模型。见[来源与改动](THIRD_PARTY_NOTICES.md#protocol-library)。
 
 主菜单为每个模式加载一张封面。等待时可淡入当前模式的另外两个画面，准备好即可进入。选择模式后，加载页按阶段显示进度，百分比只代表当前下载任务。点左上角箭头可返回菜单，在系统中开启「减少动态效果」可跳过换景和入场运镜。
 
@@ -102,7 +106,7 @@ Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装�
 
 1. 安装 [Python 3.12](https://www.python.org/downloads/)，新建文件夹并在其中打开终端。把[上面的 Python 示例](#get-a-protocol-analysis-json)复制到纯文本文件，保存为 `flex_demo.py`，注意扩展名不要变成 `.py.txt`。示例只包含一条注释和两秒等待，用来测试导入。
 2. 根据系统复制上面的 [Windows 命令](#windows-powershell)或 [macOS / Linux 命令](#macos-and-linux)。前两行创建独立环境并安装 Opentrons 10.1.0。最后一行调用官方 `analyze` 工具，在当前目录生成 `analysis.json`。以后在同一目录分析其他文件，只需重新执行最后一行，把 `flex_demo.py` 换成自己的文件名。文件名含空格时加双引号。分析会在本机执行 Python，只使用可信来源的脚本。
-3. 命令成功后，打开[网页版](https://sghyy.github.io/flex-simulator/)，点「协议回放 → 导入分析文件」，选择 `analysis.json`。看到 **Flex replay check** 后按空格播放。同一站点的实验室也可以看到已存入本地库的记录。
+3. 命令成功后，打开[网页版](https://sghyy.github.io/flex-simulator/)，点「协议回放 → 导入分析文件」，选择 `analysis.json`。看到 **Flex replay check** 后点「开始回放」，再按空格播放。同一站点的实验室也可以看到已存入本地库的记录。
 
 桌面端可在已保存的 Python 记录下选择「导出分析 JSON」，导出该次分析的原始结果。分享前请检查元数据与运行参数。两端均可导入该文件。网页版也可进入「导入 Python 协议 → 使用 Windows CMD 生成 JSON」，分别复制首次设置和日常分析命令。复制版命令使用 `protocol.py` 作为脚本名。
 
@@ -119,7 +123,7 @@ npm ci
 npm run dev
 ```
 
-Run `npm test` for unit tests. Build one site at a time. Each build replaces `dist/` and does not publish it.
+Run `npm test` for unit tests and `npm run test:replay-library` for the browser preparation screen. Run `npm run test:replay-cache` after a production web build to check on-demand requests and persistent reuse. Build one site at a time. Each build replaces `dist/` and does not publish it.
 
 运行 `npm test` 检查单元测试。按发布目标选择一种构建，每次会替换 `dist/`，不会自动上线。
 

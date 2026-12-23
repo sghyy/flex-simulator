@@ -1279,5 +1279,86 @@
     ],
     "slug": "protein_quant",
     "approximate": 4
+  },
+  {
+    "id": "pickup",
+    "filename": "pickup.json",
+    "builtin": true,
+    "importedAt": 0,
+    "title": "Flex · Partial Tip Pickup",
+    "createdAt": "2025-10-21T14:37:52.163661Z",
+    "steps": 41,
+    "durationMs": 111381.50304671602,
+    "hasParameters": false,
+    "hardware": [
+      {
+        "slot": "left",
+        "part": "head1000"
+      },
+      {
+        "slot": "D3",
+        "part": "chute"
+      }
+    ],
+    "labware": [
+      {
+        "id": "58a25c54-b416-4fb8-aede-01b7fb112351",
+        "name": "Opentrons Flex 96 Filter Tip Rack 50 µL",
+        "slot": "C2",
+        "initial": false,
+        "offDeck": false
+      }
+    ],
+    "deckSlots": [
+      "C2"
+    ],
+    "slug": "96-partial-tip-test",
+    "approximate": 0
+  },
+  {
+    "id": "reader",
+    "filename": "reader.json",
+    "builtin": true,
+    "importedAt": 0,
+    "title": "Flex · Plate Reader Demo",
+    "createdAt": "2025-10-21T14:38:25.090850Z",
+    "steps": 21,
+    "durationMs": 108642.79896016403,
+    "hasParameters": false,
+    "hardware": [
+      {
+        "slot": "extension",
+        "part": "grip"
+      },
+      {
+        "slot": "D1",
+        "part": "shaker"
+      },
+      {
+        "slot": "D3",
+        "part": "reader"
+      }
+    ],
+    "labware": [
+      {
+        "id": "b3372f4d-8e11-429f-9cb9-3a721e010d8f",
+        "name": "Opentrons Universal Flat Heater-Shaker Adapter",
+        "slot": "D1",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "926bab22-1353-4e68-a484-511dca3f0880",
+        "name": "Corning 96 Well Plate 360 µL Flat",
+        "slot": "D2",
+        "initial": true,
+        "offDeck": false
+      }
+    ],
+    "deckSlots": [
+      "D2"
+    ],
+    "slug": "plate_read_abs",
+    "approximate": 1
   }
 ]

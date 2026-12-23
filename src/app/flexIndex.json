@@ -1,0 +1,199 @@
+[
+  {
+    "title": "KAPA Library Quantification 48x",
+    "id": "kapa"
+  },
+  {
+    "title": "Protein Quantification and Normalization - Part 1: Pierce BCA Protein Assay",
+    "id": "pierce"
+  },
+  {
+    "title": "Universal Lab Demo Protocol for Flex robot",
+    "id": "universal"
+  },
+  {
+    "title": "Demo 96-ch pipette Partial Tip Pickup Test",
+    "id": "pickup"
+  },
+  {
+    "title": "Plate Reading On Deck (absorbance)",
+    "id": "reader"
+  },
+  {
+    "title": "AMPure XP 48x"
+  },
+  {
+    "title": "Applied Biosystems MagMAX-96 Total RNA Isolation Kit"
+  },
+  {
+    "title": "BCA Peptide Assay"
+  },
+  {
+    "title": "BCA Protein Assay"
+  },
+  {
+    "title": "Bicinchoninic Acid Kit for Protein Determination"
+  },
+  {
+    "title": "Bradford Protein Assay"
+  },
+  {
+    "title": "Cherrypicking Protocol with Custom Parameters"
+  },
+  {
+    "title": "Cherrypicking via CSV RTP on Flex"
+  },
+  {
+    "title": "Customizable Serial Dilution for Flex"
+  },
+  {
+    "title": "Digested Sample Clean-up for LC-MS"
+  },
+  {
+    "title": "Dynabeads for Immunoprecipitation"
+  },
+  {
+    "title": "Dynabeads for Immunoprecipitation - Reagents in 15 mL tubes"
+  },
+  {
+    "title": "Evercode Whole Transcriptome (WT) kit Parse Biosciences Protocol 1"
+  },
+  {
+    "title": "Evercode Whole Transcriptome (WT) kit Parse Biosciences Protocol 3"
+  },
+  {
+    "title": "Evercode Whole Transcriptome WT kit Parse Biosciences Protocol 2"
+  },
+  {
+    "title": "Flex Flow Rate and Volume Test Protocol with CSV input"
+  },
+  {
+    "title": "IDT xGen EZ 48x"
+  },
+  {
+    "title": "Illumina DNA PCR-Free Prep"
+  },
+  {
+    "title": "Illumina DNA Prep 48x"
+  },
+  {
+    "title": "Illumina DNA Prep 96x"
+  },
+  {
+    "title": "Illumina Stranded Total RNA Prep Ligation with Ribo-Zero Plus"
+  },
+  {
+    "title": "IMAC by Ni-NTA Magnetic Agarose Beads on Flex"
+  },
+  {
+    "title": "IMAC by Ni-NTA Magnetic Agarose Beads on Flex - plate preparation"
+  },
+  {
+    "title": "Immunoprecipitation by Dynabeads on Flex with 96 Channel Pipette"
+  },
+  {
+    "title": "Invitrogen Uncoated ELISA on Flex (1/3) - Capture Antibody Coating (up to 6 targets)"
+  },
+  {
+    "title": "Invitrogen Uncoated ELISA on Flex (2/3) - Target Capture (up to 6 targets)"
+  },
+  {
+    "title": "Invitrogen Uncoated ELISA on Flex (3/3) - Signal Development (up to 6 targets)"
+  },
+  {
+    "title": "KAPA HyperPlus Library Prep"
+  },
+  {
+    "title": "Learn Python"
+  },
+  {
+    "title": "Learn Python with Protocol Designer"
+  },
+  {
+    "title": "MACHEREY-NAGEL NucleoMag RNA Kit"
+  },
+  {
+    "title": "MACHEREY-NAGEL NucleoMag Tissue DNA Extraction Kit - Mammalian Cells"
+  },
+  {
+    "title": "Macherey-Nagel Nucleomag Tissue DNA Extraction Kit- Mammalian Cells"
+  },
+  {
+    "title": "neoSwitch 96-channel Magnetic Ni-NTA Protein Purification"
+  },
+  {
+    "title": "Omega Bio-tek Mag-Bind Blood & Tissue DNA HDQ 96 Kit- Bacteria"
+  },
+  {
+    "title": "Omega Bio-tek Mag-Bind Blood & Tissue DNA HDQ 96 Kit- Mammalian Cells"
+  },
+  {
+    "title": "Oxford Nanopore Genomic Ligation"
+  },
+  {
+    "title": "PacBio WGS Hifi Library Preparation"
+  },
+  {
+    "title": "Protein Quantification and Normalization"
+  },
+  {
+    "title": "Protein Quantification and Normalization - Part 2: Normalized Sample Preparation"
+  },
+  {
+    "title": "QIAcuity ddPCR Nanoplate loading protocol"
+  },
+  {
+    "title": "QIAseq FX 48x"
+  },
+  {
+    "title": "QIAseq FX with Normalizer Workflow B 48x"
+  },
+  {
+    "title": "QIAseq miRNA"
+  },
+  {
+    "title": "QIAseq Normalizer Workflow A 48x"
+  },
+  {
+    "title": "QIAseq Targeted DNA Pro 48x"
+  },
+  {
+    "title": "QIAseq Targeted DNA Pro 8x"
+  },
+  {
+    "title": "QUiCKR V2 assay - part 1"
+  },
+  {
+    "title": "QUiCKR V2 assay - part 2"
+  },
+  {
+    "title": "Sample Clean-up by Evotips"
+  },
+  {
+    "title": "Sample Prep for MS (EasyPep Cleanup)"
+  },
+  {
+    "title": "Sample Prep for MS (EasyPep Digestion and TMT Labeling)"
+  },
+  {
+    "title": "seqWell ExpressPlex Library Preparation Part 1 of 2"
+  },
+  {
+    "title": "seqWell ExpressPlex Library Preparation Part 2 of 2"
+  },
+  {
+    "title": "Trypsin Digestion for LC-MS"
+  },
+  {
+    "title": "Twist BioScience Library Preparation EF 2.0 with Enzymatic Fragmentation and Twist Universal Adapter System"
+  },
+  {
+    "title": "Zymo Magbead Quick-RNA- Mammalian Cells"
+  },
+  {
+    "title": "Zymo Research ZymoBIOMICS 96 MagBead DNA Kit- Mammalian Cells (48 samples)"
+  },
+  {
+    "title": "Zymo Research ZymoBIOMICS 96 MagBead DNA Kit- Mammalian Cells (96 samples)"
+  }
+]

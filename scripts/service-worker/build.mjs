@@ -20,7 +20,7 @@ export function enableWorker(root, files) {
   if (!module || !cover) throw Error('Expected a production entry and gallery cover')
   const entry = module[1]
   // Include lazy scene and library chunks in retention, without prefetching.
-  const chunks = readdirSync(join(root,'assets')).filter(file => file.endsWith('.js')).map(file => 'assets/' + file)
+  const chunks = readdirSync(join(root,'assets')).filter(file => file.endsWith('.js') || file.endsWith('.webp')).map(file => 'assets/' + file)
   const { release, script } = workerSource([...Object.values(files).flat(), ...chunks])
   const bootstrap = `<script type="module">
 const {entry, cover, release} = ${JSON.stringify({entry,cover:cover[1],release})}

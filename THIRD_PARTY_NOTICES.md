@@ -43,6 +43,10 @@ The following display data is derived from public, completed Flex analyses in th
 | [Universal Lab Demo Protocol for Flex robot](https://library.opentrons.com/p/flexuniversaldemo) | 826 | 2 |
 | [KAPA Library Quantification 48x](https://library.opentrons.com/p/KAPA-Library-Quant-48x) | 672 | 1 |
 | [Protein Quantification and Normalization – Part 1, Pierce BCA Protein Assay](https://library.opentrons.com/p/protein_quant) | 1,189 | 4 |
+| [Demo 96-ch pipette Partial Tip Pickup Test](https://library.opentrons.com/p/96-partial-tip-test) | 41 | 0 |
+| [Plate Reading On Deck (absorbance)](https://library.opentrons.com/p/plate_read_abs) | 21 | 1 |
+
+The searchable Flex index contains public titles from the same library. Only the five rows above have bundled display data. Material thumbnails are rendered from the Universal Lab Demo in the simulator.
 
 ## 场景与烘焙资源
 

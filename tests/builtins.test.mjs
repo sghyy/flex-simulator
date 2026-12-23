@@ -7,7 +7,7 @@ import { describe } from '../src/flex/playback/libraryEntry.ts'
 test('built-in catalogue is complete, read-only and works without IndexedDB',async()=>{
   const library=createLibrary()
   await library.ready
-  assert.deepEqual(library.entries.map(e=>e.id),['universal','kapa','pierce'])
+  assert.deepEqual(library.entries.map(e=>e.id),['universal','kapa','pierce','pickup','reader'])
   assert.equal(library.get('showcase'),undefined)
   await assert.rejects(loadBuiltin('unknown'))
   for(const {id} of builtins) assert.equal(await library.remove(id),false)

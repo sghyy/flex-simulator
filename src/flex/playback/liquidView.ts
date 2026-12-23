@@ -169,6 +169,7 @@ export function createLiquidView(machine:PlaybackMachine,layout:ReplayLayout,sur
       const bore=attached && bores.get(attached.rack)
       const alerts=active?.side===side?warnings:noAlerts
       const contents=sample.tips[side]
+      if(parent)parent.userData.tipContents=contents
       let batch=streams.get(side)
       if(!attached || !parent || !bore || (!contents?.size && !alerts.size)){
         if(batch)batch.mesh.visible=false
@@ -176,6 +177,7 @@ export function createLiquidView(machine:PlaybackMachine,layout:ReplayLayout,sur
         continue
       }
       if(!batch)streams.set(side,batch=createLiquidBatch('replay-tip-liquid'))
+      batch.mesh.userData.alerts=alerts.size>0
       if(batch.mesh.parent!==parent)parent.add(batch.mesh)
       // A change of pose moves the whole group. Do not rebuild 96 columns
       // on every gantry frame while their layer stacks stay the same.

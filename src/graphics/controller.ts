@@ -36,8 +36,10 @@ export function createGraphics(
   let inLab = mode === 'lab'
   let tier = initialTier(caps)
   let settings: Settings = { ...initial }
+  let replayTier:Tier|undefined
   let effective = resolve(settings)
-  function resolve(next:Settings) {
+  function resolve(next:Settings,override=true) {
+    if(override && replayTier)next={...presetValues(replayTier,next),preset:replayTier}
     const e = resolveSettings(next, platform, caps, view, tier)
     // Rendering constraints never overwrite the user's saved intent.
     if (mode === 'replay') {
@@ -71,7 +73,15 @@ export function createGraphics(
   }
   return {
     platform,
-    previewPreset(id: Tier) { return resolve({...presetValues(id,settings),preset:id}) },
+    previewPreset(id: Tier) { return resolve({...presetValues(id,settings),preset:id},false) },
+    // Overrides affect only the active renderer, never the settings exported for other protocols.
+    setReplayTier(value?:Tier) {
+      if(mode!=='replay'||value===replayTier)return
+      const old=replayTier
+      replayTier=value
+      try { install(settings);history.clear() }
+      catch(error){ replayTier=old;throw error }
+    },
     isLaboratory: () => inLab,
     setLaboratory(active: boolean) {
       if (mode || inLab === active) return

@@ -116,7 +116,7 @@ try {
   await page.reload()
   await page.locator('[data-mode=replay]').click()
   await page.getByText('Edit parameters').first().waitFor()
-  assert.equal(await page.getByText('Edit parameters').count(),2)
+  assert.equal(await page.locator('.protocol-row').filter({hasText:'Offline display test'}).count(),2)
   await writeFile(source,'invalid syntax!\n')
   await page.getByText('Edit parameters').first().click()
   await click('Choose .py file')
@@ -128,7 +128,7 @@ try {
   await click('Analyze protocol')
   await page.locator('.run-options .error').waitFor()
   await click('Cancel')
-  assert.equal(await page.getByText('Edit parameters').count(),2)
+  assert.equal(await page.locator('.protocol-row').filter({hasText:'Offline display test'}).count(),2)
   assert.deepEqual(errors,[])
   console.log('Desktop offline import, CSV, scalar overrides, storage, restart, reset, replay and failed import verified')
 } catch (e) {

@@ -1,12 +1,15 @@
 {
   "name": "flex-simulator",
-  "version": "0.32.1",
+  "version": "0.33.0",
   "private": true,
   "license": "MIT",
   "type": "module",
   "scripts": {
     "test:lab-guide": "node tests/lab-guide-browser.mjs",
     "test:viewer": "node tests/replay-viewer-browser.mjs",
+    "test:replay-library": "node tests/protocol-import-browser.mjs",
+    "test:replay-cache": "node tests/replay-cache-browser.mjs",
+    "assets:replay-styles": "node scripts/render-replay-styles.mjs",
     "dev": "vite --host 127.0.0.1",
     "upstream:fetch": "python -B tools/upstream/cli.py fetch",
     "upstream:inventory": "python -B tools/upstream/cli.py inventory",

@@ -16,7 +16,8 @@ try {
   async function enter(label=/Universal Lab Demo/){
     await page.goto(server.resolvedUrls.local[0])
     await page.locator('[data-mode=replay]').click()
-    await page.getByText(label).click()
+    await page.locator('.protocol-row').filter({hasText:label}).click()
+    await page.locator('.start-replay').click()
     await page.locator('#session').waitFor()
     const frame=page.frames()[1]
     await frame.waitForFunction(()=>performance.getEntriesByName('flex:interactive').length || document.querySelector('#retry:not([hidden])'))
@@ -68,6 +69,9 @@ try {
   const panel=frame.getByRole('dialog',{name:'Playback settings'})
   const quality=panel.locator('select').first(), rate=panel.locator('select').last()
   await click('Playback quality')
+  await panel.waitFor()
+  assert.equal(await panel.locator('select').count(),2)
+  assert.equal(await panel.locator('.looks').count(),0)
   await quality.selectOption('low')
   await page.keyboard.press('Escape')
   await panel.waitFor({state:'detached'})
@@ -145,11 +149,11 @@ try {
   assert.deepEqual(await loop(),[section,true,true])
   assert.deepEqual((await state()).pose,lens)
   await click('Exit replay')
-  await page.getByText(/Universal Lab Demo/).waitFor()
+  await page.locator('.protocol-row').filter({hasText:/Universal Lab Demo/}).waitFor()
   const next=await enter(/KAPA · Library Quantification/)
   assert.deepEqual(await next.evaluate(()=>[flexDebug.graphics.getSettings().preset,flexDebug.preferences.forMode('lab').getSettings().preset,
     flexDebug.playback.current.clock.speed,flexDebug.director.mode]),['balanced','high',1,'auto'])
-  for (const [label,id] of [[null,'kapa'],[/Pierce · BCA Protein Assay/,'pierce']]) {
+  for (const [label,id] of [[null,'kapa'],[/Pierce · BCA Protein Assay/,'pierce'],[/Partial Tip Pickup/,'pickup'],[/Plate Reader Demo/,'reader']]) {
     const selected=label?await enter(label):next
     const info=await selected.evaluate(()=>{
       const player=flexDebug.playback

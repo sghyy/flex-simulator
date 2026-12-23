@@ -188,7 +188,7 @@ test('imported file metadata stays local, parameters reduce to presence only and
   assert.ok(library.entries[0].lastUsed>0)
   await assert.rejects(library.importFile(file({commands:[]})))
   await assert.rejects(library.importFile(new File(['{'],'bad.json')))
-  assert.equal(library.entries.length,5)
+  assert.equal(library.entries.filter(row=>!row.builtin).length,2)
   assert.equal(await library.remove(entry.id),true)
   assert.equal(library.get(entry.id),undefined)
   assert.equal(await library.remove(entry.id),false)

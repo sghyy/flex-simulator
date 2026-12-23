@@ -111,3 +111,16 @@ test('do not promote over another open tab or accept a stale release, prune on a
   assert.equal(h.stored.size,1)
   assert.ok(h.stored.has(url))
 })
+
+test('replay previews and analysis chunks load only on use and reuse fingerprinted URLs', async () => {
+  const h=harness()
+  await h.send('activate')
+  assert.equal(h.downloads,0)
+  for(const file of ['white-opaque-a12bc567.webp','pickup-b1234567.js']){
+    const request={url:scope+'assets/'+file}
+    await h.get(request)
+    await h.get(request)
+  }
+  assert.equal(h.downloads,2)
+  assert.equal(await h.get({url:scope+'assets/white.webp'}),undefined)
+})
