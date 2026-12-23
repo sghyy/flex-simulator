@@ -20,19 +20,18 @@ function Invoke-FlexInstaller([string]$mode, [string]$log) {
     }
 }
 
-$uninstallPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
-function Get-FlexRegistration {
-    Get-ItemProperty "$uninstallPath\*" -ErrorAction SilentlyContinue |
-        Where-Object { $_.DisplayName -eq 'Flex Simulator' }
+function Test-FlexRegistration([string]$state) {
+    python app-shell/check_release.py --registration $state
+    if ($LASTEXITCODE) { throw "MSI registration check failed ($state)" }
 }
-if (Get-FlexRegistration) { throw 'An installation is already registered' }
+
+Test-FlexRegistration 'absent'
 Invoke-FlexInstaller '/i' 'install'
 try {
-    $entry = @(Get-FlexRegistration)
-    if ($entry.Count -ne 1 -or $entry[0].DisplayVersion -ne $version) { throw 'Unexpected MSI registration' }
+    Test-FlexRegistration 'installed'
     $env:FLEX_DESKTOP_EXE = Join-Path $root 'Flex Simulator.exe'
     $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
-    if ($shortcut.TargetPath -ne $env:FLEX_DESKTOP_EXE) { throw 'Invalid Start menu shortcut' }
+    if ($shortcut.TargetPath -ne $env:FLEX_DESKTOP_EXE) { throw "Shortcut target $($shortcut.TargetPath), expected $env:FLEX_DESKTOP_EXE" }
     python app-shell/check_release.py --installed "$root"
     if ($LASTEXITCODE) { throw 'Installed files differ from portable files' }
     npm run test:desktop
@@ -40,7 +39,8 @@ try {
 } finally {
     Invoke-FlexInstaller '/x' 'uninstall'
 }
-if ((Get-FlexRegistration) -or (Test-Path $root) -or (Test-Path $link)) {
+Test-FlexRegistration 'absent'
+if ((Test-Path $root) -or (Test-Path $link)) {
     Get-ChildItem $root -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 10
     throw 'Uninstall left files or shortcut behind'
 }

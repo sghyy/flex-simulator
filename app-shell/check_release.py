@@ -43,14 +43,46 @@ def extract(folder, destination):
         raise ValueError('Packaged application version mismatch')
 
 
+def check_registration(installed):
+    """Ask Windows Installer directly, independent of the registry view."""
+    import ctypes
+    from msi import PRODUCT, UPGRADE
+
+    installer = ctypes.WinDLL('msi.dll')
+    code = ctypes.create_unicode_buffer(39)
+    products = []
+    while True:
+        status = installer.MsiEnumRelatedProductsW('{' + str(UPGRADE).upper() + '}', 0, len(products), code)
+        if status == 259:  # ERROR_NO_MORE_ITEMS
+            break
+        if status:
+            raise ctypes.WinError(status)
+        products.append(code.value)
+    print('Related MSI products:', products)
+    if len(products) != int(installed):
+        raise ValueError(f'Expected {int(installed)} registered products')
+    if installed:
+        for key, expected in [('ProductName', PRODUCT), ('VersionString', VERSION)]:
+            value = ctypes.create_unicode_buffer(256)
+            length = ctypes.c_uint(len(value))
+            status = installer.MsiGetProductInfoW(products[0], key, value, ctypes.byref(length))
+            if status:
+                raise ctypes.WinError(status)
+            if value.value != expected:
+                raise ValueError(f'Expected {key}={expected}, got {value.value}')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--extract', action='store_true')
     parser.add_argument('--installed', type=Path)
+    parser.add_argument('--registration', choices=['installed', 'absent'])
     args = parser.parse_args()
     check_version(VERSION, os.environ.get('GITHUB_REF', ''))
     if args.extract:
         extract(DIST, Path(os.environ['RUNNER_TEMP']) / 'portable')
+    elif args.registration:
+        check_registration(args.registration == 'installed')
     elif args.installed:
         reference = DIST / f'Flex-Simulator-{VERSION}-windows-x64'
         def inventory(root):
