@@ -246,7 +246,10 @@ async function start() {
           showLens.updateProjectionMatrix()
         }
       }
-      if(look)look.render(machine.root,look.value,()=>pass.render(scene,camera,dirty,focus,sensor))
+      if(look)look.render(machine.root,look.value,()=>{
+        pass.render(scene,camera,dirty,focus,sensor)
+        menu.director?.renderDetail(renderer,scene)
+      })
       else pass.render(scene,showLens??camera,dirty,focus,sensor)
       showroom?.afterRender(view.transitioning)
       menu.director?.render(renderer)
@@ -713,7 +716,13 @@ async function start() {
       })
     } else {
       const { replayDirector } = await import('./world/replayDirector.ts')
+      const { equipmentBounds } = await import('./flex/visual/target.ts')
       menu.director = replayDirector({
+        hardware:()=>equipmentBounds(machine.installed),
+        detailAllowed:()=>{
+          const p=menu.playback
+          return !p?.toolsOpen && !p?.report && !p?.current?.browser.open && !p?.current?.browser.optionsOpen
+        },
         onboard: viewer && (() => deckPreviewCamera(machine.root)),
         onboardZoom: () => display.preferences.data.zoom,
         viewer: !!viewer,

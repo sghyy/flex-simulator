@@ -3,6 +3,7 @@ import {
   Scene, Sprite, SpriteMaterial, SRGBColorSpace, type PerspectiveCamera, type Vector3, type WebGLRenderer,
 } from 'three'
 import type { PresentationFrame } from '../flex/playback/observers.ts'
+import { actionTitle } from '../flex/playback/actionTitle.ts'
 import { t } from '../i18n.ts'
 
 type Identity = { name?: string; part?: string; slot?: string; held?: boolean }
@@ -15,9 +16,11 @@ export function describeLabel(f: PresentationFrame, subject: Subject, instance: 
   diagnostics: boolean, name?: (part: string) => string): Caption {
   const { action, phase, query, timeMs } = f
   const { id, well } = subject
-  const step = t(action.label, action.en)
+  const heading=actionTitle(query,action)
+  const step = t(heading.label,heading.en)
   const detail = phase && t(phase.label, phase.en)
-  const title = '#' + action.step + '  ' + step
+  const range=heading.first===heading.last ? String(action.step) : heading.first+'–'+heading.last
+  const title = '#' + range + '  ' + step
   const part = (instance?.part && name?.(instance.part)) || instance?.name || t('当前部件', 'Active part')
   const liquid = well && query.getLiquid(id, well, timeMs)
   const slot = instance?.slot
@@ -26,10 +29,13 @@ export function describeLabel(f: PresentationFrame, subject: Subject, instance: 
     slot === 'left' ? t('左侧', 'Left mount') : slot === 'right' ? t('右侧', 'Right mount') : slot
   const amount = liquid && ((liquid.estimated ? t('估算 ', 'Est. ') : '') +
     Number(liquid.volume.toFixed(2)) + ' µL')
-  const status = [location, well, amount, detail !== step && detail].filter(Boolean).join('  ·  ')
+  const site=id===action.actor && action.subject!==id ? action.well : undefined
+  const address=[location,well].filter(Boolean).join(' / ')+(site?' → '+site:'')
+  const phaseText=detail && detail.toLowerCase()!==step.toLowerCase() && !address && detail
+  const status = [address,amount,phaseText].filter(Boolean).join('  ·  ')
   const issues = diagnostics ? query.getDiagnostics(timeMs).filter(d =>
     d.step === action.step || d.subject === id) : []
-  const notice = issues.find(d => d.severity !== 'info') ?? issues[0]
+  const notice = issues.find(d=>d.severity==='error') ?? issues.find(d=>d.severity==='warning') ?? issues[0]
   return { title, part, status, notice: notice && t(notice.detail, notice.detailEn),
     warning: !!notice && notice.severity !== 'info' }
 }
@@ -39,7 +45,7 @@ const clamp = (x: number, low: number, high: number) => Math.max(low, Math.min(h
 
 // Prefer the left side to keep the on-device display clear. On a narrow
 // viewport use the opposite side, or place the label above/below the point.
-export function labelLayout(width: number, height: number, x: number, y: number, lines: number) {
+export function labelLayout(width: number, height: number, x: number, y: number, lines: number, avoid?:{x:number;y:number}) {
   const scale = clamp(Math.min(width / 500, height / 470), .8, 1)
   const w = Math.min(panel * scale, width - 20), h = (16 + lines * 20) * scale
   const gap = clamp(height * .102, 36, 106) * scale
@@ -50,6 +56,14 @@ export function labelLayout(width: number, height: number, x: number, y: number,
   if (upper < top) upper = side !== 0 ? y - h / 2 : y + gap
   left = clamp(left, 10, width - w - 10)
   upper = clamp(upper, top, bottom - h)
+  if (avoid && avoid.x>=left-16 && avoid.x<=left+w+16 && avoid.y>=upper-16 && avoid.y<=upper+h+16) {
+    // On a wide sweep the other endpoint can land under the caption.
+    const above=Math.min(y,avoid.y)-h-20, below=Math.max(y,avoid.y)+20
+    if (above>=top) upper=above
+    else if (below+h<=bottom) upper=below
+    else if (Math.max(x,avoid.x)+20+w<=width-10) left=Math.max(x,avoid.x)+20
+    else if (Math.min(x,avoid.x)-20-w>=10) left=Math.min(x,avoid.x)-20-w
+  }
   return { left, upper, w, h, edgeX: clamp(x, left + 8, left + w - 8),
     edgeY: clamp(y, upper + 8, upper + h - 8) }
 }
@@ -119,11 +133,13 @@ export function replayLabel() {
     if (text.notice) drawLine(ctx, text.notice, h - 18, color, '600 12px')
     map.needsUpdate = true
   }
+  let bounds:ReturnType<typeof labelLayout>|undefined
   function hide() {
+    bounds=undefined
     caption = undefined
   }
   function show(camera: PerspectiveCamera, canvas: {clientWidth: number; clientHeight: number},
-    anchor: Vector3, text: Caption) {
+    anchor: Vector3, text: Caption, companion?:Vector3) {
     const w = canvas.clientWidth, h = canvas.clientHeight
     if (w < 100 || h < 150) return hide()
     camera.updateMatrixWorld()
@@ -131,7 +147,9 @@ export function replayLabel() {
     if (!(Math.max(Math.abs(projected.x), Math.abs(projected.y), Math.abs(projected.z)) <= 1)) return hide()
     const x = (1 + projected.x) * w / 2, y = (1 - projected.y) * h / 2
     const lines = 2 + Number(!!text.status) + Number(!!text.notice)
-    const box = labelLayout(w, h, x, y, lines)
+    const other=companion?.clone().project(camera)
+    const box = labelLayout(w,h,x,y,lines,other && {x:(1+other.x)*w/2,y:(1-other.y)*h/2})
+    bounds=box
     paint(text, lines)
     if (ortho.right !== w / 2 || ortho.top !== h / 2) {
       ortho.right = w / 2
@@ -148,7 +166,7 @@ export function replayLabel() {
     card.scale.set(box.w, box.h, 1)
   }
   return {
-    show, hide, get caption() { return caption },
+    show, hide, get bounds(){return bounds}, get caption() { return caption },
     render(renderer: WebGLRenderer) {
       if (caption) renderer.render(overlay, ortho)
     },

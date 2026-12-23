@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { PerspectiveCamera, Raycaster, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { doorPoses } from '../src/flex/visual/door.ts'
+import { eyeFor } from '../src/world/replayFraming.ts'
 import { replayDirector } from '../src/world/replayDirector.ts'
 import { labelLayout } from '../src/world/replayLabel.ts'
 import { viewController } from '../src/world/camera.ts'
@@ -42,13 +43,15 @@ function fixture(mode = 'show', onboard, viewer=false) {
     getAction: step => sample.history[step],
     getCurrentAction: () => ({ ...action }), getCurrentPhase: () => ({ kind: phase, label: '分段', en: 'Phase' }),
     eventsBetween: () => [], getHardwareId: key => ids[key], getHardwarePart: () => undefined,
-    getDiagnostics: () => [{ step: 12, subject: 'box', severity: 'warning', detail: '有偏差', detailEn: 'Difference' }],
+    getDiagnostics: () => sample.warnings ?? [{ step: 12, subject: 'box', severity: 'warning', detail: '有偏差', detailEn: 'Difference' }],
     getLiquid: (id, well, ms) => {
       assert.equal(id, 'box')
       assert.equal(well, 'F1')
       return { volume: ms, estimated: true }
     },
+    durationMs: 10000,
     spaceAt: ms => ({
+      ...sample.spatial,
       getInstance: id => ({ name: id, part: id, parent: sample.parents[id], slot: 'B2' }),
       getAnchor(id, name) {
         if (sample.anchor) return sample.anchor
@@ -292,12 +295,15 @@ test('tracking shots look through the front pane at the parked anchor and deck e
       jump(0)
       run(1)
       near(view.controls.target, sample.subject.toArray())
-      const to = sample.subject.clone().sub(camera.position)
-      ray.far = to.length()
-      ray.set(camera.position, to.normalize())
-      const hit = ray.intersectObject(device, true)
-        .find(({ object }) => !/CLEAR|GLASS|VIEW_PC|FRONT_PMMA/.test(object.material.name))
-      assert.equal(hit?.object.name, undefined, mode + ' ' + sample.anchor + ' blocked by ' + hit?.object.name)
+      for (const angle of mode==='auto' ? ['front','left','right','high'] : ['front']) {
+        const eye = eyeFor(angle,camera.position,device.position)
+        const to = sample.subject.clone().sub(eye)
+        ray.far = to.length()
+        ray.set(eye, to.normalize())
+        const hit = ray.intersectObject(device, true)
+          .find(({ object }) => !/CLEAR|GLASS|VIEW_PC|FRONT_PMMA/.test(object.material.name))
+        assert.equal(hit?.object.name, undefined, mode + ' '+angle+' ' + sample.anchor + ' blocked by ' + hit?.object.name)
+      }
     }
   }
   director.dispose()
@@ -500,5 +506,116 @@ test('viewer enables labels, widens auto shots and suppresses small reversals wi
   near(view.controls.target,aim.toArray())
   assert.ok(Math.abs(zoom/camera.zoom-.8)<1e-8)
   assert.equal(d.info,false)
+  d.dispose()
+})
+
+test('warning detail stays off the master shot, throttles rendering and releases on exit',()=>{
+  const {director:d,run,clock,sample,diagnostics,canvas,camera,publish,jump}=fixture('show',undefined,true)
+  sample.spatial={ids:()=>[],getWell:()=>undefined,getBounds:()=>undefined}
+  sample.warnings=[{step:12,severity:'info',subject:'box',detail:'信息',detailEn:'Info'}]
+  d.enter()
+  run(1)
+  assert.equal(d.inset,false)
+  const eye=camera.position.clone()
+  sample.warnings[0].severity='warning'
+  clock.playing=true
+  publish('play')
+  run(3)
+  assert.equal(d.inset,false)
+  run(10)
+  assert.equal(d.inset,true)
+  const prior={}, scene={}
+  let target=prior, scenes=0, overlays=0, disposed=false
+  const renderer={
+    getRenderTarget:()=>target,setRenderTarget:t=>{target=t},clear(){},
+    render(s,c){
+      if(s===scene) {
+        assert.equal(target.width,384)
+        target.addEventListener('dispose',()=>disposed=true)
+        assert.ok(c.position.y>eye.y)
+        scenes++
+      } else {
+        assert.ok(c.isOrthographicCamera)
+        assert.equal(target,prior)
+        overlays++
+      }
+    },
+  }
+  d.renderDetail(renderer,scene)
+  run(1)
+  d.renderDetail(renderer,scene)
+  assert.equal(scenes,1)
+  assert.equal(overlays,2)
+  run(6)
+  assert.throws(()=>d.renderDetail({...renderer,render(){throw Error('render failed')}},scene))
+  assert.equal(target,prior)
+  diagnostics(false)
+  run(1)
+  assert.equal(d.inset,false)
+  diagnostics(true)
+  clock.playing=false
+  jump(20)
+  run(1)
+  assert.ok(d.inset)
+  near(camera.position,eye.toArray())
+  canvas.clientWidth=390
+  run(1)
+  assert.equal(d.inset,false)
+  canvas.clientWidth=1280
+  run(1)
+  assert.ok(d.inset)
+  d.setInfo(false)
+  assert.equal(d.inset,false)
+  d.setInfo(true)
+  run(1)
+  d.choose('top')
+  run()
+  assert.equal(d.inset,false)
+  d.dispose()
+  assert.equal(disposed,true)
+})
+
+test('sustained obstruction steers around a foreground object, a brief pass and manual shots do not',()=>{
+  const {director:d,clock,sample,run,publish,camera,jump}=fixture('show',undefined,true)
+  sample.subject=new Vector3(.242,.05,-.24)
+  sample.anchor=[232,240,50]
+  let blocked=false
+  sample.spatial={ids:()=>blocked?['other']:[],getWell:()=>undefined,
+    getBounds:id=>id==='other'?{min:[225,70,60],max:[265,100,180]}:undefined}
+  clock.playing=true
+  publish('play')
+  d.enter()
+  d.setInfo(false)
+  run(1)
+  const before=camera.position.clone()
+  const hit=()=>{
+    const to=sample.subject.clone().sub(camera.position)
+    const z=-.08
+    const x=camera.position.x+to.x*(z-camera.position.z)/to.z
+    return x>.235 && x<.275
+  }
+  assert.ok(hit())
+  blocked=true
+  run(14)
+  blocked=false
+  run(14)
+  near(camera.position,before.toArray())
+  blocked=true
+  run(65)
+  assert.equal(d.angle,'left')
+  assert.equal(hit(),false)
+  blocked=false
+  run(140)
+  assert.equal(d.angle,'left')
+  jump(20)
+  run(1)
+  near(camera.position,before.toArray())
+  d.choose('target')
+  run(50)
+  blocked=true
+  publish('tick')
+  run(50)
+  assert.equal(d.mode,'target')
+  assert.equal(d.angle,'front')
   d.dispose()
 })

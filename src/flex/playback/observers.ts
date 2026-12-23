@@ -3,7 +3,8 @@ import type {ReplayQuery} from './query.ts'
 export type FrameReason='snapshot'|'mount'|'play'|'pause'|'tick'|'rate'|'seek'|'refresh'|'error'|'exit'
 type Host = {
   query:ReplayQuery
-  clock:{readonly time:number;readonly playing:boolean;readonly speed:number}
+  clock:{readonly time:number;readonly playing:boolean;readonly speed:number
+    readonly reversed?:boolean;readonly loop?:Readonly<{start:number;end:number}>;readonly previewEnd?:number}
   highlight(id?:string):boolean
   locate(id:string,well?:string):Readonly<{x:number;y:number;z:number}>|undefined
 }
@@ -12,6 +13,9 @@ export type PresentationFrame=Readonly<{
   timeMs:number
   playing:boolean
   speed:number
+  reversed?:boolean
+  loop?:Readonly<{start:number;end:number}>
+  previewEnd?:number
   action:ReturnType<ReplayQuery['getCurrentAction']>
   phase:ReturnType<ReplayQuery['getCurrentPhase']>
   events:ReturnType<ReplayQuery['eventsBetween']>
@@ -31,6 +35,7 @@ export function replayPresentation(current:()=>Host|undefined,redraw:()=>void,
     if(!source)return
     const {clock,query}=source,timeMs=clock.time
     const frame=Object.freeze({reason,timeMs,playing:clock.playing,speed:clock.speed,query,
+      reversed:clock.reversed,loop:clock.loop,previewEnd:clock.previewEnd,
       action:query.getCurrentAction(timeMs),phase:query.getCurrentPhase(timeMs),
       events:reason==='tick'&&fromMs!==undefined&&timeMs>fromMs?query.eventsBetween(fromMs,timeMs):empty})
     for(const listener of only?[only]:[...observers]){

@@ -1,3 +1,4 @@
+import { actionTitle } from '../flex/playback/actionTitle.ts'
 import { night, segment, type SymbolName } from './consoleTheme.ts'
 import { viewerBar } from './viewerBar.ts'
 import { replayControls } from './replayControls.ts'
@@ -298,7 +299,8 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const controls=prefs?.graphics.platform.panel
   const general=prefs?.getSettings().general
   if(general)browser.setMarkers(general.replayDiagnostics && general.replayMarkers)
-  const {issue,pause,handoff,startMs,conditional,timing,stroke}=query.getCurrentAction()
+  const currentAction=query.getCurrentAction()
+  const {issue,pause,handoff,startMs,conditional,timing,stroke}=currentAction
   const warning=player.error||issue
   const english=locale()==='en-US'
   function waitingButton(top:number){
@@ -371,7 +373,7 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const end=clock.atLimit??clock.ended
   const waiting=pause&&!clock.reversed&&!clock.playing&&!end&&clock.time===startMs
   const status=warning?t('已停止','Stopped'):end?clock.reversed?t('起点','Start'):t('已结束','End'):waiting?t('等待继续','Waiting'):clock.playing?clock.reversed?t('倒放中','Reverse'):t('播放中','Playing'):t('已暂停','Paused')
-  const row=browser.index.commands[clock.index]
+  const row=actionTitle(query,currentAction)
   const range=player.magnification>1?'['+time(from,true)+' – '+time(to,true)+']  ':''
   const label=range+(clock.loop?'A ↔ B  ':player.pointA!==undefined?'A ···  ':'')+(english?(handoff??row).en:(handoff??row).label)
   const count=(clock.index+1)+' / '+query.totalSteps

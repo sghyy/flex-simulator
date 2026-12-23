@@ -1,6 +1,8 @@
-import { MathUtils, Vector3, type PerspectiveCamera, type WebGLRenderer } from 'three'
+import { MathUtils, Vector3, type Scene, type Box3, type PerspectiveCamera, type WebGLRenderer } from 'three'
 import type { ReplayPresentation, PresentationFrame } from '../flex/playback/observers.ts'
 import type { viewController } from './camera.ts'
+import { corner, detailView, type DetailFrame } from './replayDetail.ts'
+import { anchor, framing } from './replayFraming.ts'
 import { replayLabel, describeLabel } from './replayLabel.ts'
 
 const modes = ['auto', 'robot', 'deck', 'pipette', 'gripper', 'module', 'target', 'onboard', 'top', 'front', 'left', 'right'] as const
@@ -13,6 +15,8 @@ type Host = {
   onboard?(): PerspectiveCamera
   onboardZoom?(): number
   viewer?:boolean
+  hardware?():Box3[]
+  detailAllowed?():boolean
   unobstructed?(): boolean
   invalidate(): void
   changed(): void
@@ -60,7 +64,15 @@ export function replayDirector(host: Host) {
   let marked: string | undefined, disposed = false
   let restore: (() => void) | undefined
   let lens: PerspectiveCamera | undefined
+  let detail:ReturnType<typeof detailView>|undefined, inset:DetailFrame|undefined
+  let alert:{step:number;id:string;since:number}|undefined
+  function resetDetail() {
+    alert=inset=undefined
+    detail?.reset()
+  }
   let cut = true
+  let planner:ReturnType<typeof framing>|undefined
+  let plan: {focus:Vector3; space:ReturnType<PresentationFrame['query']['spaceAt']>} | undefined
   let context: { action: PresentationFrame['action']; subject: PresentationFrame['action'] } | undefined
   let transition: Transition | undefined, previous = 0
   const current = (): Pose => ({ eye: camera.position.clone(), focus: view.controls.target.clone(), zoom: camera.zoom })
@@ -103,6 +115,8 @@ export function replayDirector(host: Host) {
     if (!restore) return
     const back = restore
     restore = undefined
+    resetDetail()
+    planner = plan = undefined
     lens = undefined
     transition = target = context = undefined
     info = highlight = fallback = false
@@ -120,7 +134,8 @@ export function replayDirector(host: Host) {
       return
     }
     // Keep observing while hidden so re-entry works even on a paused frame.
-    if (next.reason === 'seek' || frame?.query !== next.query) cut = true
+    if (next.reason === 'seek' || frame?.query !== next.query ||
+      (next.reason==='tick' && (next.reversed ? next.timeMs>frame.timeMs : next.timeMs<frame.timeMs))) cut = true
     frame = next
   })
 
@@ -134,6 +149,8 @@ export function replayDirector(host: Host) {
       fallback = false
       cut = true
     }
+    resetDetail()
+    planner = plan = undefined
     mode = next
     if (!cut) transition = { from: current() }
     host.changed()
@@ -185,18 +202,12 @@ export function replayDirector(host: Host) {
       }
       return modules[0]
     }
-    function locate(id?: string): Target | undefined {
+    function locate(id?: string, site?:string): Target | undefined {
       if (!id) return
-      const well = id === action.subject ? action.well : undefined
+      const well = site ?? (id === action.subject ? action.well : undefined)
       if (id === gripper || id === left || id === right) {
-        const tree = spatial()
-        const a = tree.getAnchor(id, id === gripper ? 'jawCenter' : 'A1')
-        if (a) {
-          const b = id === gripper ? a : tree.getAnchor(id, 'H12') ?? tree.getAnchor(id, 'H1') ?? a
-          // Recorded anchors are Flex millimetres, unlike already projected objects.
-          const point = world(new Vector3((a[0]+b[0])/2000, (a[2]+b[2])/2000, -(a[1]+b[1])/2000))
-          return { id, point }
-        }
+        const point = anchor(spatial(),id,id===gripper,world)
+        if (point) return {id,point}
       }
       const opening = well ? port.locate(id, well) : undefined
       const p = opening ?? port.locate(id)
@@ -215,16 +226,44 @@ export function replayDirector(host: Host) {
     if (!target && mode !== 'pipette' && mode !== 'gripper' && mode !== 'module' && primary !== action.actor)
       target = locate(action.actor)
 
+    plan = undefined
+    if (cut) { planner = undefined; resetDetail() }
+    let subjects:Vector3[]=[]
+    if (host.viewer && mode==='auto' && target && typeof spatial().ids==='function') {
+      planner ??= framing(world)
+      const other = target.id===action.actor ? action.subject : action.actor
+      const companion = other && other!==target.id ? locate(other) : undefined
+      subjects = companion ? [target.point,companion.point] : [target.point]
+      plan = {focus:planner.aim(f,t,subjects,Math.max(1,canvas.clientHeight)),space:spatial()}
+    }
     animate(t, f)
     mark(highlight ? target?.id : undefined)
     if (info && target && !host.unobstructed?.()) {
       label ??= replayLabel()
       const content = describeLabel(f, target, spatial().getInstance(target.id), host.diagnostics(), host.name)
-      label.show(camera, canvas, target.point, content)
+      label.show(camera, canvas, target.point, content, subjects[1])
     } else label?.hide()
+
+    // Use the warning's own location, never an unrelated previous contact.
+    // A transient notice should not flash a secondary view over the action.
+    if (!plan || !info || !host.diagnostics() || host.unobstructed?.() ||
+      host.detailAllowed?.()===false || canvas.clientWidth<820 || canvas.clientHeight<510) return resetDetail()
+    const warnings = query.getDiagnostics(timeMs).filter(d=>d.step===f.action.step &&
+      (d.severity==='warning' || d.severity==='error'))
+    const warning = warnings.find(d=>d.severity==='error') ?? warnings[0]
+    const id = warning?.subject ?? (f.action.issue ? f.action.subject : undefined)
+    const focus = id && locate(id,warning?.well)?.point
+    if (!id || !focus) return resetDetail()
+    if (alert?.id!==id || alert.step!==f.action.step) {
+      resetDetail()
+      alert={id,step:f.action.step,since:t}
+    }
+    if (f.playing && t-alert.since<150) return
+    const rect = corner(canvas.clientWidth,canvas.clientHeight,[...subjects,focus],camera,label?.bounds)
+    inset = rect ? {focus,id,rect,time:t,step:f.action.step,error:!!f.action.issue || warning?.severity==='error'} : undefined
   }
 
-  function destination(f: PresentationFrame): Pose {
+  function destination(f: PresentationFrame, t:number): Pose {
     const plane = section(mode)
     if (plane) {
       const focus = world(new Vector3(.232,.178,-.232))
@@ -240,7 +279,7 @@ export function replayDirector(host: Host) {
     const missing = track && !target
     if (missing !== fallback) { fallback = missing; host.changed() }
     if (!track || !target) return overview(mode !== 'robot', f.query.getHardwarePart('B1') === 'cycler')
-    const focus = target.point.clone()
+    const focus = plan?.focus ?? target.point.clone()
     const automatic = host.viewer && mode === 'auto'
     if (automatic && !cut && !transition) {
       // Keep the label on the true target. Small reversals inside this region
@@ -264,6 +303,7 @@ export function replayDirector(host: Host) {
     const distance = Math.max(grip ? .628 : module ? .71 : .52, origin.z + .29 - focus.z)
     const pose = shot(focus, new Vector3(offsetX, rise, distance), grip ? 1.19 : tool ? 1.16 : module ? 1.25 : 1.15)
     if (automatic) pose.zoom *= .8
+    if (plan) planner!.plan(pose,f,t,plan.space,origin,camera,cut,host.hardware)
     return pose
   }
   function apply(pose: Pose) {
@@ -301,7 +341,7 @@ export function replayDirector(host: Host) {
       cut = false
       return
     }
-    const goal = destination(f)
+    const goal = destination(f,t)
     let next = goal
     if (!cut && !reduced()) {
       if (transition) {
@@ -314,7 +354,11 @@ export function replayDirector(host: Host) {
           // Follow small motions closely, ease into a distant new subject.
           const span = MathUtils.smoothstep(now.focus.distanceTo(goal.focus), .035, .25)
           const tau = host.viewer && mode==='auto' ? MathUtils.lerp(125,210,span) : MathUtils.lerp(62,175,span)
-          next = blend(now, goal, 1 - Math.exp(-MathUtils.clamp(t - previous, 1, 64) / tau))
+          const elapsed = MathUtils.clamp(t - previous,1,64)
+          next = blend(now,goal,1-Math.exp(-elapsed/tau))
+          // Release a wider framing slowly across closely spaced movements.
+          if (plan && goal.zoom>now.zoom)
+            next.zoom=MathUtils.lerp(now.zoom,goal.zoom,1-Math.exp(-elapsed/620))
         }
       }
     }
@@ -324,6 +368,7 @@ export function replayDirector(host: Host) {
       transition = undefined
       next = goal
     } else host.invalidate()
+    if (plan && !transition) planner!.protect(next,camera)
     if (!camera.position.equals(next.eye) || !view.controls.target.equals(next.focus) || camera.zoom !== next.zoom)
       apply(next)
   }
@@ -345,7 +390,14 @@ export function replayDirector(host: Host) {
   }
   return Object.freeze({
     enter, leave, choose, available, tick,
+    renderDetail(renderer:WebGLRenderer,scene:Scene) {
+      if (!inset) return
+      detail ??= detailView()
+      detail.render(renderer,scene,inset,canvas.clientWidth,canvas.clientHeight)
+    },
+    get inset(){return !!inset},
     render(renderer: WebGLRenderer) { label?.render(renderer) },
+    get angle() { return planner?.angle ?? 'front' },
     get mode() { return mode }, get active() { return !!restore },
     get sectionNear() {
       const plane = section(mode)
@@ -357,7 +409,7 @@ export function replayDirector(host: Host) {
     setInfo(on: boolean) {
       if (disposed || !restore || info === on) return
       info = on
-      if (!on) label?.hide()
+      if (!on) {label?.hide(); resetDetail()}
       host.changed()
       host.invalidate()
     },
@@ -375,6 +427,7 @@ export function replayDirector(host: Host) {
       leave()
       frame = undefined
       label?.dispose()
+      detail?.dispose()
     },
   })
 }

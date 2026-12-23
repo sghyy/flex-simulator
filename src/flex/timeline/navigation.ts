@@ -34,6 +34,21 @@ function categoryFor(d:Difference) {
 export type Category = ReturnType<typeof categoryFor> | 'all'
 
 const names: Record<string,string> = {
+  loadLidStack:'定位叠盖', configureNozzleLayout:'调整通道布局', setTipState:'更新枪头状态',
+  moveToAddressableArea:'移至指定区域',moveToAddressableAreaForDropTip:'移至退枪头区域',
+  'unsafe/dropTipInPlace':'原位退枪头',identifyModule:'识别模块',loadLiquidClass:'登记液体类型',
+  'heaterShaker/setShakeSpeed':'调整振荡速度', 'heaterShaker/deactivateHeater':'停止加热',
+  'absorbanceReader/initialize':'初始化读板仪','absorbanceReader/read':'读板',
+  'flexStacker/setStoredLabware':'登记堆栈耗材','flexStacker/fill':'填充堆栈','flexStacker/empty':'清空堆栈',
+  'thermocycler/setTargetBlockTemperature':'调整模块温度','thermocycler/setTargetLidTemperature':'调整热盖温度',
+  'thermocycler/waitForBlockTemperature':'等待模块达到目标温度','thermocycler/waitForLidTemperature':'等待热盖达到目标温度',
+  'thermocycler/deactivateBlock':'关闭温控','thermocycler/deactivateLid':'关闭热盖',
+  'thermocycler/runProfile':'运行温控程序','thermocycler/runExtendedProfile':'运行温控程序',
+  'thermocycler/startRunExtendedProfile':'启动温控程序','temperatureModule/deactivate':'关闭温度模块',
+  'temperatureModule/setTargetTemperature':'调整温度','temperatureModule/waitForTemperature':'等待达到目标温度',
+  'heaterShaker/setTargetTemperature':'调整加热温度','heaterShaker/waitForTemperature':'等待达到目标温度',
+  savePosition:'记录位置',configureForVolume:'更新量程',captureImage:'记录图像',getNextTip:'定位下一个枪头',
+  getTipPresence:'读取枪头状态',verifyTipPresence:'检查枪头状态',createCSV:'新建表格',csvWriteRow:'写入表格',
   home:'归位', comment:'说明', loadPipette:'登记移液器', loadModule:'登记模块', loadLabware:'定位耗材',
   loadLid:'定位盖体', moveLabware:'转移耗材', moveToWell:'移至孔位', moveToCoordinates:'移至坐标',
   moveRelative:'相对移动', 'robot/moveTo':'移动挂载', 'robot/moveAxesTo':'按轴定位',
@@ -79,15 +94,22 @@ function nextPixel(rows:readonly Entry[], lo:number, scale:number, pixel:number,
 const bySource=(row:Entry)=>row.source
 const inStepOrder=(rows:readonly Entry[])=>rows.every((r,i)=>i===0 || rows[i-1].source<=r.source)
 
+function readable(type:string) {
+  const parts=type.split('/').map(word=>word.replace(/([a-z])([A-Z])/g,'$1 $2')
+    .replace(/ [A-Z](?=[a-z])/g,c=>c.toLowerCase()).replace(/^./,c=>c.toUpperCase()))
+  return parts.join(' · ')
+}
+
 function indexCue(cue:Cue, source:number): Entry {
   const type = cue.command.commandType
-  const name = Object.hasOwn(names,type) ? names[type] : type
+  const en = readable(type)
+  const name = Object.hasOwn(names,type) ? names[type] : en
   const message = commandMessage(cue.command)
   const detail = typeof message === 'string' && message ? ' · '+message : ''
   const manual=cue.events?.find(e=>e.kind==='manual')
   return {
     lane:'commands', source, at:cue.start, end:cue.end, kind:type,
-    label:manual?.label??name+detail, en:manual?.en??type+detail, priority:cue.issue?'error':cue.pause?'pause':'normal',
+    label:manual?.label??name+detail, en:manual?.en??en+detail, priority:cue.issue?'error':cue.pause?'pause':'normal',
   }
 }
 
@@ -143,7 +165,7 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
   let previous: {rows:readonly Entry[];query:string;result:readonly Entry[]}|undefined
   function commandText(i:number) {
     const row=commands[i], cue=cues[i]
-    let text=row.kind+' '+row.label
+    let text=row.kind+' '+row.label+' '+row.en
     for(const s of commandTerms(cue)){
       if(typeof s==='string')text+=' '+s
     }

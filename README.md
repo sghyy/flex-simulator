@@ -25,6 +25,8 @@ Choose a mode from the main menu to load its 3D assets. **Esc** or **☰** opens
 3. For a replay without a file, open **Protocol Replay → Flex · Universal Lab Demo → Start replay**. Press **Space** to play or pause. Drag along the timeline to inspect a step. Select **Onboard** for a fixed view from the camera inside the simulated Flex. Open the camera menu for **Top**, **Front**, **Left side** or **Right side**. These fixed views cut away the near side of the enclosure. **3D labels** start on and can be turned off in the camera menu. **H** temporarily hides labels and controls without switching cameras. Choose quality next to playback speed. The browser remembers this preset for replay alone.
 4. **Settings → Graphics** offers four fixed presets and advanced controls. Each mode remembers its own graphics settings. Showroom starts at Ultra (30 FPS), Laboratory at High (60 FPS) and Protocol Replay at High (30 FPS). These are caps. The player uses the replay preset from Settings unless a recording has its own override. **General → FPS meter** offers Off, Simple and Detailed. Select **Save settings** to keep your preferences. The meter shows FPS and average frame interval in milliseconds. A dash means the scene is idle or still collecting frames.
 
+**Auto camera (0.33.0 development build)** · Auto frames the moving part and its destination together when both can be located. It looks ahead and changes angle only for a sustained visibility gain during playback. Related steps can share a headline. The timeline keeps each original step and accepts the original command name in search. With **3D labels** and scene diagnostics enabled, a second overhead view can appear for a localized warning or error when there is room. Hide labels or select a manual view to dismiss it. Visibility estimates use bounding boxes and can miss partial obstructions.
+
 **Onboard camera** · In Showroom, choose **Onboard** or press **5**. Enable the virtual camera on first use. **Camera settings** shares zoom, brightness, contrast, saturation and usage preferences with the Laboratory touchscreen and the Replay viewer on the same site or desktop profile. **Photo** exports the 16∶9 view without controls. Press **5** again to return.
 
 The GitHub Pages build starts in English and the CloudBase build in Simplified Chinese. Switch languages on the main menu or select **Settings → General → Language → Browser**. Each site remembers its own preference.
@@ -104,6 +106,8 @@ Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装�
 - **设置**　在「图形」中选择固定档位或高级选项，三个模式分别保存画质和帧率上限。展厅默认极致 30 FPS，实验室高 60 FPS，协议回放高 30 FPS。未单独设置的协议使用设置中心的回放画质。「常规」提供关闭、简洁和详细三种帧率显示。默认显示 FPS 和平均帧间隔，单位为毫秒。静止或样本不足时显示横线。修改后点「保存设置」可在下次访问时恢复偏好。
 
 在主菜单悬停或用键盘聚焦可预览对应模式。选择场景时会尝试全屏。可在「设置 → 常规」关闭自动全屏，或在暂停菜单手动切换。浏览器未允许全屏时仍可在窗口内使用。
+
+**自动导演（0.33.0 开发版）**　能定位移动部件和目标时，自动导演会预判运动方向，尽量让两者同框。播放中只有其他角度持续更清楚时才换机位。相关步骤可共用动作标题，时间轴保留每个原始步骤，仍可用原指令名搜索。开启空间信息和场景差异提示后，遇到能定位的警告或错误，画面有足够空间时会出现俯视近景。关闭空间信息或手动选机位即可收起。遮挡判断基于包围盒，可能漏掉局部遮挡。
 
 **回放准备**　原始材质保留表面细节，白模便于看结构，灰模棚灯以柔和明暗突出动作，简约色块减少光照计算。预览图来自同一示例场景。关闭透明效果时，已装枪头以颜色表示液体。可为单个协议保存材质、透明效果和画质。播放中可以调画质与倍速，更换材质或透明效果需返回协议库。
 

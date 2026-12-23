@@ -42,3 +42,30 @@ export function worldTarget(root:Object3D, owner:Object3D, owners:ReadonlySet<Ob
   const {x,y,z}=p
   if([x,y,z].every(Number.isFinite))return Object.freeze({x,y,z})
 }
+
+// Coarse visual occluders for equipment with no recorded bounds. Ignore glass,
+// tiny parts and nested items, which have their own timeline geometry.
+export function equipmentBounds(installed:ReadonlyMap<string,Object3D>) {
+  const boxes:Box3[] = []
+  const extent=new Vector3(), box=new Box3()
+  function collect(node:Object3D) {
+    if (!node.visible || node.userData.replayLiquid || node.userData.instance) return
+    if (node instanceof Mesh && !(node instanceof InstancedMesh)) {
+      const materials=Array.isArray(node.material)?node.material:[node.material]
+      if (!materials.some(m=>m.visible && !m.transparent && !m.transmission)) return
+      const g=node.geometry
+      if (!g.boundingBox) g.computeBoundingBox()
+      if (g.boundingBox) {
+        box.copy(g.boundingBox).applyMatrix4(node.matrixWorld).getSize(extent)
+        if (extent.y>.035 && extent.x>.018 && extent.z>.018) boxes.push(box.clone().expandByScalar(-.004))
+      }
+    }
+    node.children.forEach(collect)
+  }
+  for (const group of installed.values()) {
+    if (!group.visible || !/^(temperature|shaker|magnetic|cycler|reader|stacker|vacuum|grip|single\d+|eight\d+|head\d+)$/.test(group.name)) continue
+    group.updateWorldMatrix(true,true)
+    group.children.forEach(collect)
+  }
+  return boxes
+}
