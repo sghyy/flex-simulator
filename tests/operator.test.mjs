@@ -945,3 +945,36 @@ test('bob only affects movement, respects reduced motion and vanishes before boo
     assert.equal(view.animate(Infinity), false)
   }
 })
+
+test('showroom inspection has bounded travel and returns to each product pose without drift', () => {
+  const {view,camera} = fixture('show')
+  assert.equal(view.productDrag(),undefined)
+  view.lock(true)
+  const positions = new Set()
+  for (const area of ['tools','roof','deck','summary']) {
+    view.productPose(area)
+    view.animate(Infinity)
+    const start = camera.position.clone()
+    const target = view.controls.target.clone()
+    const distance = start.distanceTo(target)
+    positions.add(start.toArray().join())
+    for(let n=0;n<6;n++) {
+      const drag = view.productDrag()
+      drag(n%2?10000:-10000,n%2?-10000:10000)
+      assert.ok(camera.position.distanceTo(start)>.01)
+      assert.ok(camera.position.z>target.z && camera.position.y>target.y)
+      assert.ok(Math.abs(camera.position.distanceTo(target)-distance)<1e-9)
+      samePosition(view.controls.target,target)
+      view.productPose(area,true)
+      assert.ok(view.travelMs<=360)
+      assert.equal(view.productDrag(),undefined)
+      view.animate(Infinity)
+      samePosition(camera.position,start)
+      samePosition(view.controls.target,target)
+    }
+  }
+  assert.equal(positions.size,4)
+  const lab = fixture('lab')
+  lab.view.lock(true)
+  assert.equal(lab.view.productDrag(),undefined)
+})

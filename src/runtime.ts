@@ -168,7 +168,7 @@ async function start() {
   }
   const gallery = session?.mode === 'show' ? await import('./ui/showroom.ts') : undefined
   let showroom: ReturnType<NonNullable<typeof gallery>['mountShowroom']> | undefined
-  let configuring = false
+  let configuring: import('./world/camera.ts').ProductView | undefined
   let displayZoom: ReturnType<typeof createDisplayZoom> | undefined
   let work: Handwork | undefined
   const view = viewController(camera, canvas, invalidate, () =>
@@ -387,14 +387,14 @@ async function start() {
     graphics.setLaboratory(menu.environment === 'lab')
     display.syncAssembly(displayedAssembly(menu))
     menu.wizard = !!display.instrumentStep
-    const editing = !!gallery && !!menu.selected
-    view.lock(editing || (!!gallery && !!menu.settingsPage) || menu.wizard || !!menu.installation || !!menu.director?.active)
+    const editing = menu.selected ? showroom?.area() : undefined
+    view.lock(!!editing || (!!gallery && !!menu.settingsPage) || menu.wizard || !!menu.installation || !!menu.director?.active)
     if (editing !== configuring) {
       configuring = editing
       if (editing) {
         menu.index = 0
-        view.productPose()
-      }
+        view.productPose(editing)
+      } else view.set(0)
       frameView()
       invalidate()
     }
@@ -829,7 +829,14 @@ async function start() {
     loading.hidden = true
     displayZoom?.sync()
     canvas.focus({ preventScroll: true })
-    if (gallery) showroom = gallery.mountShowroom(canvas, menu, actions, invalidate)
+    if (gallery) showroom = gallery.mountShowroom(canvas, menu, actions, invalidate, {
+      start: () => view.productDrag(),
+      restore() {
+        if (!configuring) return
+        view.productPose(configuring,true)
+        frameView()
+      },
+    })
     if (session) bindPause(session, preferences, {
       canPause: () => ready && !document.querySelector('dialog[open]') && (!menu.busy || !!menu.playback?.current) && !menu.installation && !menu.switching && !menu.playback?.loading,
       canEscape: () => !document.fullscreenElement && !mouse.owns() && !mouse.justReleased() &&

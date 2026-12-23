@@ -20,6 +20,15 @@ const poses: { focus: Position; delta: Position; portrait: number }[] = [
   { focus: [0.236, -0.228, -0.155], delta: [1.222, 1.062, 2.65], portrait: 1.04 },
 ]
 
+// Composition depends on the product area rather than individual parts.
+const productViews: Record<'tools'|'deck'|'roof'|'summary', Pose & { index:number }> = {
+  tools: {index:1,focus:[0.232,0.24,-0.15],delta:[-0.18,0.12,1.42]},
+  deck: {index:2,focus:[0.229,0.044,-0.204],delta:[0.04,0.53,0.89]},
+  roof: {index:0,focus:[0.238,0.448,-0.209],delta:[-0.64,0.87,1.61]},
+  summary: {index:0,focus:[0.245,0.236,-0.207],delta:[-0.64,0.48,2.02]},
+}
+export type ProductView = keyof typeof productViews
+
 // Fixed throughout walks, reading and installation. Only portrait
 // framing depends on the viewport, never on distance or task.
 export function operatorZoom(aspect: number) {
@@ -540,10 +549,26 @@ export function viewController(
       if (locked) tween = null
       operator.stopWalking()
     },
-    // Frame the complete instrument once on entry. Slot changes never refocus.
-    productPose() {
-      if (mode === 'show' && locked)
-        travel(0, {focus:[0.245,0.236,-0.207],delta:[-0.64,0.48,2.02]}, false)
+    productPose(area:ProductView, returning = false) {
+      if (mode !== 'show' || !locked) return
+      const pose = productViews[area]
+      travel(pose.index, pose, false)
+      if (returning && tween) tween.duration = 360
+    },
+    // Borrow the locked pose for a drag. Keep its target, lens and radius,
+    // so a temporary look can never leave the instrument behind.
+    productDrag() {
+      if (mode !== 'show' || !locked || tween) return
+      const start = new T.Spherical().setFromVector3(camera.position.clone().sub(controls.target))
+      const sensitivity = 2.2 / Math.max(240,Math.min(canvas.clientWidth,canvas.clientHeight))
+      return (dx:number,dy:number) => {
+        if (!locked || mode !== 'show' || tween) return
+        const yaw = start.theta - clamp(dx*sensitivity,-0.85,0.85)
+        const phi = clamp(start.phi - clamp(dy*sensitivity,-0.38,0.38),0.28,Math.PI/2-0.025)
+        camera.position.setFromSphericalCoords(start.radius,phi,yaw).add(controls.target)
+        camera.lookAt(controls.target)
+        controls.dispatchEvent({ type:'change' })
+      }
     },
     inspect,
     set,

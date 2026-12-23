@@ -8,7 +8,7 @@ const server = await createServer({server:{host:'127.0.0.1',port:4812,watch:null
 await server.listen()
 const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL ?? 'chrome'})
 try {
-  const page = await browser.newPage({viewport:{width:1200,height:720},reducedMotion:'reduce'})
+  const page = await browser.newPage({viewport:{width:1200,height:720},hasTouch:true,reducedMotion:'reduce'})
   page.setDefaultTimeout(90000)
   await uiOnly(page)
   const errors = []
@@ -29,6 +29,18 @@ try {
     return [view.locked,view.controls.enabled,...camera.position.toArray(),...camera.quaternion.toArray(),camera.zoom,
       ...camera.projectionMatrix.toArray()]
   })
+  async function peek(original) {
+    await page.mouse.move(210,180)
+    await page.mouse.down()
+    await page.mouse.move(335,148,{steps:3})
+    assert.notDeepEqual((await pose()).slice(2,5),original.slice(2,5))
+    assert.equal(await find('body').evaluate(b=>b.classList.contains('sr-rotating')),true)
+    await page.mouse.up()
+    await ready()
+    const restored=await pose()
+    assert.ok(restored.every((v,i)=>v===original[i] || Math.abs(v-original[i])<1e-8))
+    assert.equal(await find('body').evaluate(b=>b.classList.contains('sr-rotating')),false)
+  }
   async function gesture() {
     await page.mouse.move(250,280)
     await page.mouse.down()
@@ -70,13 +82,24 @@ try {
   await ready()
   const fixed = await pose()
   assert.deepEqual(fixed.slice(0,2),[true,false])
-  await gesture()
+  await peek(fixed)
+  await page.mouse.move(200,300)
+  await page.mouse.down()
+  await page.mouse.move(320,275)
+  await frame.evaluate(()=>window.dispatchEvent(new Event('blur')))
+  await page.mouse.up()
+  const reset = await pose()
+  assert.ok(reset.every((v,i)=>v===fixed[i] || Math.abs(v-fixed[i])<1e-8))
+  await page.mouse.wheel(0,130)
   for(const key of ['3','5','i','m','o','h','b','f']) await page.keyboard.press(key)
-  assert.deepEqual(await pose(),fixed)
+  await click('[data-slot=roof]')
+  assert.notDeepEqual(await pose(),fixed)
+  await click('[data-slot=left]')
+  const toolsPose = await pose()
   await click('[data-part=single50]')
   await ready()
   assert.equal(await frame.evaluate(()=>flexDebug.menu.state.left?.part),'single50')
-  assert.deepEqual(await pose(),fixed)
+  assert.deepEqual(await pose(),toolsPose)
   await snapshot('m2config')
   await page.keyboard.press('Control+z')
   await ready()
@@ -85,8 +108,10 @@ try {
   await ready()
   assert.equal(await frame.evaluate(()=>flexDebug.menu.state.left?.part),'single50')
   await click('[data-step=deck]')
+  const deckPose = await pose()
+  assert.notDeepEqual(deckPose,toolsPose)
   await click('[data-slot=A3]')
-  assert.deepEqual(await pose(),fixed)
+  assert.deepEqual(await pose(),deckPose)
   await click('[data-remove]')
   await ready()
   assert.equal(await frame.evaluate(()=>flexDebug.menu.state.A3),undefined)
@@ -112,6 +137,21 @@ try {
       return [(p.x+1)*innerWidth/2,(1-p.y)*innerHeight/2,(box.left||innerWidth)/2,(box.top||innerHeight)/2]
     })
     assert.ok(Math.abs(target[0]-target[2])<1 && Math.abs(target[1]-target[3])<1,JSON.stringify(target))
+    if (width===390) {
+      const cdp = await page.context().newCDPSession(page)
+      const mobilePose = await pose()
+      for (const end of ['touchCancel','touchEnd']) {
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:135,y:126}]})
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:237,y:118}]})
+        await frame.waitForFunction(()=>document.body.classList.contains('sr-rotating'),undefined,{timeout:4000})
+        assert.notDeepEqual((await pose()).slice(2,5),mobilePose.slice(2,5))
+        await cdp.send('Input.dispatchTouchEvent',{type:end,touchPoints:[]})
+        await ready()
+        const restored=await pose()
+        assert.ok(restored.every((v,i)=>v===mobilePose[i] || Math.abs(v-mobilePose[i])<1e-8))
+      }
+      await cdp.detach()
+    }
     await snapshot('m2-'+width)
   }
   await click('[data-done]')
@@ -145,6 +185,7 @@ try {
   await find('.sr-panel').waitFor()
   await ready()
   assert.deepEqual((await pose()).slice(0,2), [true,false])
+  await peek(await pose())
   await page.keyboard.press('Escape')
   await find('[data-configure]').waitFor()
   assert.deepEqual(errors,[])

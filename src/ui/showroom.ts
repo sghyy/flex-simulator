@@ -12,7 +12,13 @@ import css from './showroom.css?inline'
 
 type Step = 'tools' | 'deck' | 'summary'
 
-export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Command, redraw: () => void) {
+type Inspection = {
+  start: () => ((dx:number,dy:number)=>void) | undefined
+  restore: () => void
+}
+
+export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Command,
+  redraw: () => void, inspection: Inspection) {
   item(document.head, 'style', css)
   const root = item(document.body, 'main')
   root.id = 'showroom'
@@ -46,6 +52,46 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
   window.addEventListener('keydown',reveal,true)
   root.addEventListener('focusin',reveal)
   const step = (): Step => summary ? 'summary' : tools.includes(s.selected!) ? 'tools' : 'deck'
+
+  function area() {
+    return !summary && s.selected === 'roof' ? 'roof' as const : step()
+  }
+
+  // Handle only primary drags on the model. The regular orbit controller is
+  // locked during configuration and panel touches keep native scrolling.
+  let drag: { id:number; x:number; y:number; moved:boolean; turn:(dx:number,dy:number)=>void } | undefined
+  function stopDrag(event?: PointerEvent) {
+    if (!drag || (event && drag.id !== event.pointerId)) return
+    const {id,moved} = drag
+    drag = undefined
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id)
+    if (moved) {
+      reveal()
+      inspection.restore()
+    }
+  }
+  window.addEventListener('pointerdown',event=>{
+    if (event.target!==canvas || !s.selected || drag || !event.isPrimary || event.button!==0 ||
+        s.busy || saving || document.querySelector('dialog[open]')) return
+    const turn = inspection.start()
+    if (!turn) return
+    canvas.setPointerCapture(event.pointerId)
+    drag = {id:event.pointerId,x:event.clientX,y:event.clientY,moved:false,turn}
+  },true)
+  window.addEventListener('pointermove',event=>{
+    if (!drag || event.pointerId!==drag.id) return
+    const dx=event.clientX-drag.x, dy=event.clientY-drag.y
+    if (!drag.moved && Math.hypot(dx,dy)<4) return
+    drag.moved = true
+    document.body.classList.add('sr-rotating')
+    drag.turn(dx,dy)
+  },true)
+  window.addEventListener('pointerup',stopDrag,true)
+  window.addEventListener('pointercancel',stopDrag,true)
+  canvas.addEventListener('lostpointercapture',stopDrag)
+  window.addEventListener('blur',()=>stopDrag())
+  window.addEventListener('resize',()=>stopDrag())
+  document.addEventListener('visibilitychange',()=>stopDrag())
 
   function measure() {
     const frame = showroomFrame(canvas.clientWidth, canvas.clientHeight)
@@ -237,6 +283,8 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
   function configure() {
     const panel = item(content,'section','','sr-panel')
     panel.ariaLabel = t('产品配置','Product configuration')
+    const tip = item(content,'div',t('拖动查看，松开复位','Drag to inspect · Release to reset'),'sr-drag-tip')
+    tip.ariaHidden = 'true'
     const header = item(panel,'header')
     item(header,'strong',t('配置 Flex','Configure Flex'))
     const files = item(header,'select')
@@ -272,7 +320,8 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
   }
 
   function update() {
-    if (s.selected || s.settingsPage || s.hidden) reveal()
+    if (!s.selected || s.busy) stopDrag()
+    if (!drag && (s.selected || s.settingsPage || s.hidden)) reveal()
     root.hidden = !!s.settingsPage || s.hidden
     const message = saving ? t('正在生成图片…','Creating image…') : s.busy
       ? (s.pending ? t('载入中','Loading')+' · '+partName(s.pending) : t('正在更新配置…','Updating layout…'))
@@ -308,6 +357,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
   canvas.addEventListener('click',()=>{ if (s.hidden) actions.hide() })
   window.addEventListener('keydown', e => {
     if (s.settingsPage || document.querySelector('dialog[open]') || e.repeat || e.altKey || saving) return
+    if (drag) stopDrag()
     const key = e.key.toLowerCase()
     if (e.ctrlKey || e.metaKey) {
       if (key==='z' && s.selected && !s.busy) {
@@ -324,6 +374,6 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     else if (key==='h') actions.hide()
   })
   update()
-  return {update,afterRender}
+  return {update,afterRender,area}
 }
 export { showroomFrame, sideSpace }

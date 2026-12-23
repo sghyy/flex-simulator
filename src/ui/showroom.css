@@ -133,3 +133,9 @@ body.sr-rotating #showroom *, body.sr-rotating #pause-trigger { pointer-events:n
 @media(prefers-reduced-motion:reduce) {
   body:has(#showroom) :is(#showroom,#pause-trigger,#fps) { transition:none }
 }
+.sr-drag-tip {
+  position:absolute; left:calc((100% - var(--panel)) / 2); bottom:14px; transform:translateX(-50%);
+  width:max-content; max-width:calc(98% - var(--panel)); padding:6px 12px; border-radius:15px;
+  background:#0b2034c9; color:#d0e2eb; text-align:center; font-size:12px;
+}
+.sr-bottom .sr-drag-tip { left:50%; bottom:calc(var(--panel) + 8px); max-width:95% }
