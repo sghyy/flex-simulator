@@ -1,6 +1,6 @@
 # Flex Simulator Desktop · Preview
 
-For the **Windows x64 MSI**, close any running copy and open the installer. It installs for your account in `%LOCALAPPDATA%\Flex Simulator` and adds a Start menu shortcut. To remove it, use **Settings → Apps → Installed apps → Flex Simulator → Uninstall**. Saved data in your user profile remains. The installer and portable packages are unsigned.
+For the **Windows x64 MSI**, close any running copy and open the installer. On **Custom Setup**, select **Flex Simulator → Browse** to choose a dedicated, writable folder or keep `%LOCALAPPDATA%\Flex Simulator`. Use a short path for deep Python data files. It installs for your account and adds a Start menu shortcut. To also add a desktop icon, select the icon next to **Desktop shortcut** and choose **Will be installed on local hard drive**. This option is off by default. To remove it, use **Settings → Apps → Installed apps → Flex Simulator → Uninstall**. Saved data in your user profile remains. The installer and portable packages are unsigned.
 
 For a **portable build**, extract the entire archive to a writable local folder. On Windows x64, open **Flex Simulator.exe**. On Linux x64, start **flex-simulator**. A separate Python installation and a network connection are not required.
 
@@ -8,7 +8,7 @@ For a **portable build**, extract the entire archive to a writable local folder.
 
 ## 桌面预览版
 
-**Windows x64 安装版**请先退出应用，再打开 MSI。安装目录为当前用户的 `%LOCALAPPDATA%\Flex Simulator`，安装后可从开始菜单启动。在「设置 → 应用 → 已安装的应用」中选择 Flex Simulator 即可卸载。卸载保留用户配置和分析记录。两种包均未签名。
+**Windows x64 安装版**请先退出应用，再打开 MSI。在 **Custom Setup** 中选中 **Flex Simulator**，点击 **Browse** 选择可写的独立安装目录，也可保留默认路径 `%LOCALAPPDATA%\Flex Simulator`。请尽量使用短路径，为 Python 数据文件留足空间。安装后从开始菜单启动。如需桌面图标，点击 **Desktop shortcut** 左侧图标，选择 **Will be installed on local hard drive**，默认关闭。在「设置 → 应用 → 已安装的应用」中选择 Flex Simulator 即可卸载。卸载保留用户配置和分析记录。两种包均未签名。
 
 **免安装版**请将压缩包完整解压到本地目录。Windows x64 双击 **Flex Simulator.exe**，Linux x64 启动 **flex-simulator**。无需安装 Python 或联网。
 
@@ -26,16 +26,19 @@ After building the portable package, run these commands from the repository root
 
 ```powershell
 dotnet tool install wix --version 4.0.6 --tool-path app-shell/.cache/wix
+& "$PWD/app-shell/.cache/wix/wix.exe" extension add -g WixToolset.UI.wixext/4.0.6
 python app-shell/msi.py --wix "$PWD/app-shell/.cache/wix/wix.exe"
 ```
 
 Build from a clean staging directory. The MSI contains the complete application and the bundled Python runtime. Keep the portable copy outside the installer directory. Windows Installer compares the three numeric version fields. A package with the same version can replace another preview or final build of that version. Install only the intended build.
 
+For unattended installation use `msiexec /i "path-to-package.msi" /qn INSTALLFOLDER="D:\Apps\Flex Simulator"`. Append `ADDLOCAL=Complete,DesktopShortcut` to include a desktop shortcut.
+
 ## Windows builds and GitHub Releases
 
 The desktop workflow checks the version in package.json, package-lock.json and
 index.html, builds the Windows x64 ZIP, verifies its SHA-256, extracts it to a
-fresh directory and tests that copy. It builds a self-contained MSI, installs it,
+fresh directory and tests that copy. It builds a self-contained MSI, installs it in the default and a custom location,
 checks every file against the staged tree, runs the desktop tests again and
 uninstalls it. Only a push of a matching desktop tag publishes both packages
 and their checksums after both jobs pass. A manual workflow

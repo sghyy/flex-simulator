@@ -31,7 +31,8 @@ def manifest(app, payload):
     if json.loads((app / 'resources/app/package.json').read_bytes())['version'] != VERSION:
         raise ValueError('Wrong application version')
 
-    tree = ET.Element('Wix', xmlns='http://wixtoolset.org/schemas/v4/wxs')
+    tree = ET.Element('Wix', xmlns='http://wixtoolset.org/schemas/v4/wxs',
+                      attrib={'xmlns:ui': 'http://wixtoolset.org/schemas/v4/wxs/ui'})
     package = ET.SubElement(tree, 'Package', Name=PRODUCT, Manufacturer='Flex Simulator contributors',
                             Version=VERSION, UpgradeCode=str(UPGRADE), Scope='perUser',
                             InstallerVersion='500', Language='1033', Compressed='yes')
@@ -39,10 +40,27 @@ def manifest(app, payload):
                   Schedule='afterInstallInitialize', DowngradeErrorMessage='A newer version is already installed.')
     ET.SubElement(package, 'MediaTemplate', EmbedCab='yes', CompressionLevel='medium',
                   MaximumUncompressedMediaSize='128')
+    ET.SubElement(package, 'ui:WixUI', Id='WixUI_FeatureTree')
+    ET.SubElement(package, 'WixVariable', Id='WixUILicenseRtf', Value='License.rtf')
+    ET.SubElement(package, 'Property', Id='INSTALLLEVEL', Value='1')
+    location = ET.SubElement(package, 'Property', Id='INSTALLFOLDER', Secure='yes')
+    ET.SubElement(location, 'RegistrySearch', Id='PreviousFolder', Root='HKCU',
+                  Key=r'Software\Flex Simulator', Name='InstallPath', Type='raw')
     ET.SubElement(package, 'StandardDirectory', Id='ProgramMenuFolder')
     base = ET.SubElement(package, 'StandardDirectory', Id='LocalAppDataFolder')
     root = ET.SubElement(base, 'Directory', Id='INSTALLFOLDER', Name=PRODUCT)
-    feature = ET.SubElement(package, 'Feature', Id='Complete', Title=PRODUCT, Level='1')
+    feature = ET.SubElement(package, 'Feature', Id='Complete', Title=PRODUCT, Level='1',
+                            ConfigurableDirectory='INSTALLFOLDER', AllowAbsent='no', AllowAdvertise='no',
+                            Description='Select Browse to choose a short, writable folder for this app.')
+    desktop = ET.SubElement(package, 'StandardDirectory', Id='DesktopFolder')
+    optional = ET.SubElement(package, 'Feature', Id='DesktopShortcut', Title='Desktop shortcut',
+                             Description='Add a shortcut to your desktop.', AllowAdvertise='no', Level='2')
+    shortcut = ET.SubElement(desktop, 'Component', Id='DesktopLink', Guid=str(uuid5(UPGRADE, 'desktop')))
+    ET.SubElement(shortcut, 'RegistryValue', Root='HKCU', Key=r'Software\Flex Simulator',
+                  Name='DesktopLink', Type='integer', Value='1', KeyPath='yes')
+    ET.SubElement(shortcut, 'Shortcut', Id='DesktopFlex', Name=PRODUCT,
+                  WorkingDirectory='INSTALLFOLDER', Target='[INSTALLFOLDER]' + EXE)
+    ET.SubElement(optional, 'ComponentRef', Id='DesktopLink')
     seen = set()
 
     def include(directory, folder):
@@ -67,6 +85,8 @@ def manifest(app, payload):
                 fid = identifier('F', name)
                 ET.SubElement(component, 'File', Id=fid, Source=str(payload / name), Name=path.name)
                 if name.as_posix() == EXE:
+                    ET.SubElement(component, 'RegistryValue', Root='HKCU', Key=r'Software\Flex Simulator',
+                                  Name='InstallPath', Type='string', Value='[INSTALLFOLDER]')
                     ET.SubElement(component, 'Shortcut', Id='LaunchFlex', Directory='ProgramMenuFolder',
                                   Name=PRODUCT, WorkingDirectory='INSTALLFOLDER', Target=f'[#{fid}]')
     include(root, app)
@@ -80,10 +100,22 @@ def build(app, wix):
     with TemporaryDirectory(prefix='fx') as folder:
         source = Path(folder) / 'Flex.wxs'
         payload = Path(folder) / 'app'
+        # Replace the standard dialog's sample license with the actual project terms.
+        text = ('Flex Simulator - current user installation\n\n'
+                'Select Flex Simulator and click Browse to choose an installation folder. '
+                'Use a dedicated, writable folder. The desktop shortcut is optional. '
+                'Imported Python files run with your account permissions. Only open trusted files.\n\n'
+                'The MIT terms below cover original code and original 3D work. '
+                'Third-party materials retain their own terms. See Flex-Models.txt and '
+                'THIRD_PARTY_NOTICES.md in the installed folder.\n\n'
+                + (app / 'Flex-LICENSE.txt').read_text(encoding='ascii'))
+        escaped = text.replace('\\', r'\\').replace('{', r'\{').replace('}', r'\}').replace('\n', r'\par ')
+        (Path(folder) / 'License.rtf').write_text(r'{\rtf1\ansi\fs18 ' + escaped + '}', encoding='ascii')
         tree = manifest(app, payload)
         copytree(app, payload)
         tree.write(source, encoding='utf-8', xml_declaration=True)
-        subprocess.run([wix, 'build', '-arch', 'x64', '-o', str(output), str(source)],
+        subprocess.run([wix, 'build', '-arch', 'x64', '-ext', 'WixToolset.UI.wixext',
+                        '-o', str(output), str(source)],
                        cwd=folder, check=True)
     output.with_suffix('.msi.sha256').write_text(f'{digest(output)}  {output.name}\n', encoding='ascii', newline='\n')
     print(output, output.stat().st_size, 'bytes')
