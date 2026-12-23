@@ -166,3 +166,32 @@ test('failed steps cannot leak future objects or silently use a later parent',()
   assert.match(m.cues.at(-1).issue,/parent/)
   assert.equal(m.motion.sample(m.duration).objects.size,0)
 })
+
+const emptyRoot = (params={},result={}) => event('loadLidStack',
+  {location:'systemLocation',loadName:'empty',quantity:0,...params},
+  {location:'systemLocation',stackLabwareId:'anchor',labwareIds:[],definition:null,...result})
+
+test('an empty system stack retains its identity on arrival and backward seeks without a phantom lid',()=>{
+  const m=scene([pause(),emptyRoot(),pause(),move('anchor',slot('D2')),pause(),lid('cap','anchor'),pause()])
+  const at=frames(m)
+  assert.equal(m.layout.wares.get('anchor').anchorOnly,true)
+  assert.equal(at(0).has('anchor'),false)
+  assert.equal(at(2).get('anchor').offDeck,true)
+  assert.equal(at(4).get('anchor').slot,'D2')
+  assert.equal(at(4).size,1)
+  assert.equal(at(6).get('cap').parentId,'anchor')
+  assert.equal(at(2).get('anchor').offDeck,true)
+  assert.equal(at(2).has('cap'),false)
+})
+
+test('only an explicit zero-count system stack can omit individual lid identities',()=>{
+  const blocked=cmd=>makeRecording({commands:[pause(),cmd,pause()]}).cues.at(-1).issue
+  for(const cmd of [emptyRoot({quantity:1}),emptyRoot({quantity:undefined}),
+    emptyRoot({location:slot('A1')}),emptyRoot({},{location:slot('D2')}),
+    emptyRoot({},{stackLabwareId:' '}),emptyRoot({},{stackLabwareId:undefined}),
+    emptyRoot({},{labwareIds:undefined}),emptyRoot({},{labwareIds:null}),emptyRoot({},{labwareIds:[' ']}),
+    event('loadLid',{location:'systemLocation',quantity:0},{})])
+    assert.match(blocked(cmd),/^#2 · loadLid/)
+  const repeated=makeRecording({commands:[emptyRoot(),emptyRoot(),pause()]})
+  assert.match(repeated.cues.at(-1).issue,/^#2 · loadLidStack .*anchor/)
+})

@@ -20,8 +20,13 @@ export function structuralIssue(c: AnalysisCommand, raw:unknown, declared:Set<st
   const {commandType:type,params:p,result:r}=c
   if(type==='loadLabware'||type==='loadLid'||type==='loadLidStack'){
     const ids=type==='loadLidStack'?r.labwareIds:[r.labwareId??p.labwareId]
-    if(!Array.isArray(ids)||!ids.length||!ids.every(isId))return t('缺少耗材标识','Missing object identity')
     const stackId=r.stackLabwareId??p.stackLabwareId
+    // The engine can declare a hidden, empty stack before moving it into view.
+    // Its root is a real identity even though there are no individual lids yet.
+    const emptyRoot=type==='loadLidStack' && p.quantity===0 && isId(stackId) &&
+      p.location==='systemLocation' && (r.location===undefined || r.location==='systemLocation')
+    if(!Array.isArray(ids)||(!ids.length&&!emptyRoot)||!ids.every(isId))
+      return t('缺少耗材标识','Missing object identity')
     for(const id of stackId?[stackId,...ids]:ids){
       if(declared.has(id))return t('重复登记耗材','Duplicate object')+' · '+id
       declared.add(id)
