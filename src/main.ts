@@ -45,6 +45,7 @@ function home() {
     const language = prefs.getEffectiveSettings().general.language
     document.documentElement.lang = language
     setLocale(language)
+    document.title = t('Flex Simulator · 三维模拟器', 'Flex Simulator · 3D simulator')
     launchpad.replaceChildren()
     launchpad.inert = false
     const version = document.querySelector('.signature')!.textContent!.trim()

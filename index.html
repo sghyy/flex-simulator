@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en-US">
+<html lang="%FLEX_LANGUAGE%">
   <head>
     <meta charset="UTF-8" />
     <link
@@ -8,7 +8,7 @@
     />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#08111e" />
-    <title>Flex Simulator · 3D simulator</title>
+    <title>Flex Simulator · %FLEX_TITLE%</title>
     <style>
       * {
         box-sizing: border-box;
@@ -171,7 +171,7 @@
     <canvas
       id="scene"
       tabindex="0"
-      aria-label="Flex 3D view. Drag to orbit, scroll to zoom. C for setup, E to switch rooms, Esc to return."
+      aria-label="%FLEX_VIEW%"
       aria-describedby="hint"
     ></canvas>
     <div id="fps" aria-hidden="true" hidden></div>
@@ -181,23 +181,23 @@
           <svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round">
             <path d="M2 9 16 2l14 7-14 7zM2 16l14 7 14-7M2 23l14 7 14-7"/>
           </svg>
-          v0.31.0
+          v0.31.1
         </div>
         <h1><b>Flex</b> Simulator</h1>
       </div>
       <div class="preparation">
         <div class="readout">
           <span id="phase">01/04</span>
-          <span id="status" role="status">Preparing the scene…</span>
+          <span id="status" role="status">%FLEX_PREPARING%</span>
           <span id="amount"></span>
         </div>
-        <progress aria-label="Scene loading progress"></progress>
-        <button id="retry" type="button" hidden onclick="location.reload()">Reload</button>
-        <noscript>Enable JavaScript and reload this page.</noscript>
+        <progress aria-label="%FLEX_PROGRESS%"></progress>
+        <button id="retry" type="button" hidden onclick="location.reload()">%FLEX_RETRY%</button>
+        <noscript>%FLEX_NOSCRIPT%</noscript>
       </div>
     </div>
     <div id="hint" class="accessible" role="status"></div>
-    <div id="actions" class="accessible" aria-label="Scene controls"></div>
+    <div id="actions" class="accessible" aria-label="%FLEX_CONTROLS%"></div>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

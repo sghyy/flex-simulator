@@ -29,6 +29,7 @@ try {
 }
 document.documentElement.style.setProperty('--flex-cover', 'url("' + cover + '")')
 import(entry).catch(() => {
-  document.getElementById('status').textContent = '加载失败，请重新加载 / Unable to load'
+  document.getElementById('status').textContent = document.documentElement.lang === 'zh-CN'
+    ? '加载失败，请重新加载' : 'Unable to load. Please reload.'
   document.getElementById('retry').hidden = false
 })

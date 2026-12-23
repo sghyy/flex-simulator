@@ -12,7 +12,7 @@ import {
   type Settings as GraphicsSettings,
   type Viewport,
 } from './graphics/settings.ts'
-import { browserLocale, type Locale } from './i18n.ts'
+import { browserLocale, defaultLocale, type Locale } from './i18n.ts'
 
 export const format = 'flex-settings/1'
 export const maxSettingsBytes = 8192
@@ -66,7 +66,7 @@ const initial: General = {
   ...presenceDefaults,
   ...replayDefaults,
   soundVolume: defaultSoundVolume,
-  language: 'en-US',
+  language: defaultLocale,
   deviceLanguage: 'follow',
   environment: 'show',
   camera: 0,

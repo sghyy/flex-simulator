@@ -2,7 +2,7 @@
 
 **[Open the 3D simulator](https://sghyy.github.io/flex-simulator/)** · [中文说明](#中文说明) · [使用与开发指南](docs/guide.zh-CN.md)
 
-Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis in your browser. Version **0.31.0** uses Flex robot software 10.1.0 as its reference. Use a desktop browser with WebGL 2 and hardware acceleration enabled.
+Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis in your browser. Version **0.31.1** uses Flex robot software 10.1.0 as its reference. Use a desktop browser with WebGL 2 and hardware acceleration enabled.
 
 ## Try it in the browser
 
@@ -12,6 +12,8 @@ On the development branch, choose a mode before loading 3D assets. **Esc** or **
 2. Open **Laboratory → Lab guide** and select **Flex · Universal Lab Demo**. Follow the device prompts to match the listed instruments and deck modules. Reopen the guide, choose **Review setup**, then start the simulation on the device display. To bring in a saved showroom layout, choose **☰ → Load saved layout**. Walk with **WASD** and press **4** to inspect the touchscreen.
 3. For a replay without a file, open **Protocol Replay → Flex · Universal Lab Demo**. Press **Space** to play or pause. Drag along the timeline to inspect a step. Select **Onboard** for a fixed view from the camera inside the simulated Flex. Use the camera menu for other angles, labels and looping. **H** hides the controls without changing the shot. Choose quality next to playback speed. The browser remembers this preset for replay alone.
 4. **Settings → Graphics** offers four fixed presets and advanced controls. Each mode remembers its own graphics settings. Showroom starts at Ultra (30 FPS), Laboratory at High (60 FPS) and Protocol Replay at High (30 FPS). These are caps. The player and Settings share one replay preset. **General → FPS meter** offers Off, Simple and Detailed. Select **Save settings** to keep your preferences. The meter shows FPS and average frame interval in milliseconds. A dash means the scene is idle or still collecting frames.
+
+The GitHub Pages build starts in English and the CloudBase build in Simplified Chinese. Switch languages on the main menu or select **Settings → General → Language → Browser**. Each site remembers its own preference.
 
 Hover or focus a mode to preview it. Selecting a scene requests fullscreen when supported. To opt out, turn off **Settings → General → Fullscreen on launch**. You can also switch from the pause menu. If fullscreen is unavailable, the scene opens in the current window.
 
@@ -62,11 +64,11 @@ Imported records stay in this browser, normally in IndexedDB. Clearing site data
 
 **[打开网页版](https://sghyy.github.io/flex-simulator/)** · [完整使用与开发指南](docs/guide.zh-CN.md)
 
-Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装配和回放分析记录的三维模拟器。当前版本 **0.31.0** 参考 Flex 机器人软件 10.1.0。建议使用开启硬件加速、支持 WebGL 2 的桌面浏览器。
+Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装配和回放分析记录的三维模拟器。当前版本 **0.31.1** 参考 Flex 机器人软件 10.1.0。建议使用开启硬件加速、支持 WebGL 2 的桌面浏览器。
 
 开发分支从主菜单选择模式后加载三维资源。按 **Esc** 或点 **☰** 暂停，返回主菜单前请保存更改。上方公开网址运行稳定版。
 
-- **切换中文**　首次进入默认英文。在主菜单点 **简体中文**。设备语言默认跟随界面，也能单独设置。
+- **界面语言**　GitHub Pages 版首次默认英文，腾讯云 CloudBase 版首次默认简体中文。主菜单可切换语言，设置里也可以选择跟随浏览器。两站分别记住偏好，设备语言默认跟随界面，也能单独设置。
 - **展厅配置**　宽屏两侧常驻选配入口和清单，拖动或缩放时自动隐去。点「开始配置」或按 **C**。镜头跟随选配区域，拖动可临时查看其他角度，松手复位。选择工具或甲板配件后实时显示装配。打开「清单」保存方案、导出 JSON 或下载带配置和数量的整机图。点「完成」后可环绕、缩放和切换机位。点「拍照」可保存当前视角的无界面图片。
 - **实验室**　打开「实验室 → 实验室引导」，选择 **Flex · Universal Lab Demo**。按清单跟随机载向导完成工具和甲板装配，回到引导点「查看运行准备」，在机载屏上启动模拟。也可以从「☰ → 载入保存的装配」接续展厅存档。用 **WASD** 走动，按 **4** 查看机载屏。
 - **观看回放**　打开「协议回放 → Flex · Universal Lab Demo」。空格播放或暂停，拖动时间轴查看步骤。点顶部「机内摄像头」切到机内固定视角，展开机位菜单可切镜头、显示标签或设置循环。按 H 收起控制时保留当前机位。时间轴旁可选倍速和画质，回放画质单独记忆。体验内置演示无需安装 Python。
@@ -99,6 +101,13 @@ npm ci
 npm run dev
 ```
 
-Run `npm test` for unit tests and `npm run build:pages` for the static site. 运行 `npm test` 检查单元测试，`npm run build:pages` 生成静态站点。
+Run `npm test` for unit tests. Build one site at a time. Each build replaces `dist/` and does not publish it.
+
+运行 `npm test` 检查单元测试。按发布目标选择一种构建，每次会替换 `dist/`，不会自动上线。
+
+| Target / 站点 | Base / 路径 | Default / 默认语言 | Build / 构建 |
+| --- | --- | --- | --- |
+| GitHub Pages | `/flex-simulator/` | English | `npm run build:pages` |
+| Tencent CloudBase | `/` | 简体中文 | `npm run build:cloudbase` |
 
 [Build and deployment / 构建和部署](docs/guide.zh-CN.md#构建) · [Replay coverage / 回放支持范围](docs/replay-coverage.md) · [Architecture / 架构](docs/architecture.md) · [Third-party notices / 第三方许可](THIRD_PARTY_NOTICES.md)

@@ -2,14 +2,19 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 
-const base = '/flex-simulator/'
+const target = process.argv[2]
+assert.ok(target === 'pages' || target === 'cloudbase')
+const base = target === 'pages' ? '/flex-simulator/' : '/'
+const language = target === 'pages' ? 'en-US' : 'zh-CN'
 const root = 'dist'
 const html = readFileSync(join(root, 'index.html'), 'utf8')
+assert.ok(html.includes(`<html lang="${language}">`), 'Unexpected default language')
+assert.doesNotMatch(html, /%FLEX_\w+%/)
 const files = JSON.parse(readFileSync(join(root, 'asset-map.json'), 'utf8'))
 const entry = html.match(/"entry":"([^"]+)"/)?.[1]
-assert.ok(entry?.startsWith(base + 'assets/'), 'Invalid Pages entry URL')
+assert.ok(entry?.startsWith(base + 'assets/'), 'Invalid site entry URL')
 const js = readFileSync(join(root,entry.slice(base.length)), 'utf8')
-assert.ok(js.includes(base), 'Runtime asset base is missing')
+if (base !== '/') assert.ok(js.includes(base), 'Runtime asset base is missing')
 assert.ok(html.includes(base + files['models/local/gallery-cover.webp']), 'Invalid cover URL')
 const views = ['lab','replay','lab-2','lab-3','replay-2','replay-3','show-2','show-3-en-US','show-3-zh-CN']
 for (const view of views) {
@@ -25,4 +30,4 @@ for (const path of ['Three-MIT.txt','Public-Sans-OFL.txt','WebXR-generic-hand-MI
   'opentrons-data/LICENSE','opentrons-data/NOTICE'])
   assert.ok(statSync(join(root,'licenses',path)).size, path)
 assert.ok(!readdirSync(root).some(n => /^Flex-.*\.html$/.test(n)))
-console.log('Verified Pages entry, cover, licenses and',assets.length,'asset paths')
+console.log('Verified', target, language, 'entry, cover, licenses and',assets.length,'asset paths')
