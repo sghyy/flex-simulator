@@ -20,6 +20,7 @@ export type OnboardRun = Readonly<{
 
 export type OnboardPlayback = {
   list(): readonly ProtocolEntry[]
+  selected?(id: string): void
   detail(id: string): { entry: ProtocolEntry; check: Preparation; details?: ProtocolDetails; strategy: 'verify'|'simulate' } | undefined
   strategy(): 'verify' | 'simulate'
   ensureDetails(id: string): Promise<void>

@@ -93,6 +93,8 @@ try {
     for (const title of ['Onboard camera','Playback quality']) {
       assert.equal(await hudAction(title).count(),mode==='replay'?1:0,title)
     }
+    assert.equal(await hudAction('Lab guide').count(),mode==='lab'?1:0)
+    assert.equal(paths.some(p=>p.includes('/lab-') && p.endsWith('.js')),mode==='lab')
     assert.equal(await hudAction('Exit replay').count(), mode === 'replay' ? 1 : 0)
     if (mode === 'show') {
       assert.ok(!paths.some(p=>p.includes('/lab-')))

@@ -10,6 +10,7 @@ import type { InstrumentOverlay } from './instrumentOverlay'
 
 export type Menu = {
   mode?: import('../app/session').Mode
+  labGuide?: { open(): void; status(): string }
   playback?: FilePlayback
   playbackSettings?: { label(): string; open(): void }
   director?: import('../world/replayDirector.ts').ReplayDirector

@@ -84,7 +84,7 @@ export function commands(
     s.moving = s.busy = false
     s.message = ''
   }
-  type RunLayout = { kind: 'runSetup'; initial: Assembly; next: Assembly }
+  type RunLayout = { kind: 'runSetup'; initial: Assembly; next: Assembly } | { kind: 'resumeLab'; value: string }
   let priorSetup: Snapshot | undefined
   const history: Snapshot[] = []
   const future: Snapshot[] = []
@@ -122,7 +122,7 @@ export function commands(
       else if (command.kind === 'runSetup') {
         if (previous.state !== command.initial) return
         result = { ...previous, state: command.next }
-      } else if (command.kind === 'restore') result = restoreSnapshot(command.value)
+      } else if (command.kind === 'restore' || command.kind === 'resumeLab') result = restoreSnapshot(command.value)
       else if (
         command.kind === 'set' ||
         command.kind === 'move' ||
@@ -199,7 +199,7 @@ export function commands(
           ? primary(command.slot, command.part)
           : (parentOf(command.slot) ?? command.slot)
         if (!command.part) message = '部件已移除'
-      } else if (command.kind === 'restore') message = '已恢复保存的配置'
+      } else if (command.kind === 'restore' || command.kind === 'resumeLab') message = '已恢复保存的配置'
       else if (command.kind === 'runSetup') s.selected = null
       else if (command.kind !== 'install' && command.kind !== 'set' && command.kind !== 'replace')
         message = {
@@ -251,7 +251,10 @@ export function commands(
   })
 
   function file(action: 'save' | 'load' | 'export' | 'import') {
-    if (s.busy || s.switching || s.environment !== 'show' ||
+    if (s.mode === 'lab') {
+      if ((action !== 'load' && action !== 'save') || !s.playback?.canOpen()) return
+    } else if (s.environment !== 'show') return
+    if (s.busy || s.switching ||
         (s.playback?.active && (action === 'load' || action === 'import'))) return
     try {
       if (action === 'save') {
@@ -265,7 +268,7 @@ export function commands(
           announce('此浏览器尚无保存的配置')
           return
         }
-        void apply({ kind: 'restore', value })
+        void apply({ kind: s.mode === 'lab' ? 'resumeLab' : 'restore', value })
         return
       }
       if (action === 'export') {

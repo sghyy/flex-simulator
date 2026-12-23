@@ -1,0 +1,26 @@
+dialog.lab-guide[open] {
+  display:flex; flex-direction:column; width:min(94vw,570px); max-height:92dvh;
+  padding:clamp(14px,3vw,26px); gap:10px; box-sizing:border-box;
+}
+.lab-guide h2 { margin:0; font-size:26px }
+.lab-guide label { padding:0 }
+.lab-guide select { min-width:0; max-width:72%; text-overflow:ellipsis }
+.lab-checklist { overflow:auto; min-height:96px; overscroll-behavior:contain }
+.lab-progress { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; margin:6px 0 16px }
+.lab-progress span { font-size:13px; padding:7px 0; border-top:3px solid #385067; color:#c3d6e5 }
+.lab-progress [aria-current=step] { border-color:#78e2ce; color:#8af4dd }
+.lab-guide section { min-height:0; background:#142c40; padding:10px 14px; margin:8px 0; border-radius:12px }
+.lab-guide header { display:flex; align-items:center; justify-content:space-between; gap:6px }
+.lab-guide header button { color:#96ebe0; font-size:14px; min-height:36px }
+.lab-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto; gap:10px; align-items:center;
+  border-top:1px solid #30485b; padding:10px 0; overflow-wrap:anywhere; font-size:14px }
+.lab-row span { color:#c1d7e8 }
+.lab-row b { color:#90edd4; font-size:12px }
+.lab-guide .attention { color:#ffcd88 }
+.lab-guide p { font-size:14px; margin:12px 0 0 }
+.lab-guide [role=status]:empty { display:none }
+.lab-guide .foot { gap:8px; font-size:14px }
+@media (max-height:510px) {
+  .lab-guide .eyebrow,.lab-guide h2 { display:none }
+  dialog.lab-guide[open] { gap:6px; padding:12px 18px }
+}

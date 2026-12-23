@@ -667,7 +667,23 @@ async function start() {
     })
     display.bindPlayback(menu.playback.onboard)
     if (viewer) menu.playbackSettings = viewer.playbackSettings(graphics, menu.playback, canvas, actions.announce)
-    if (session?.mode !== 'lab') {
+    if (session?.mode === 'lab') {
+      const { labGuide } = await import('./app/lab.ts')
+      const player = menu.playback
+      menu.labGuide = labGuide(player, {
+        busy: () => !player.canOpen() || !!displayZoom?.open,
+        notify: actions.announce,
+        focus: () => canvas.focus({preventScroll:true}),
+        visit(page,id) {
+          if (!display.guideTo(page,id)) return false
+          clearObservationInputs()
+          view.halt()
+          guide.approach(true)
+          update()
+          return true
+        },
+      })
+    } else {
       const { replayDirector } = await import('./world/replayDirector.ts')
       menu.director = replayDirector({
         onboard: viewer && (() => viewer.deckPreviewCamera(machine.root)),
@@ -865,6 +881,10 @@ async function start() {
         }
       },
       save: () => actions.file('save'),
+      labLayout: session.mode === 'lab' ? {
+        available: () => !!menu.playback?.canOpen() && !displayZoom?.open,
+        load: () => actions.file('load'),
+      } : undefined,
       openTool(page) {
         menu.selected = null
         menu.tray = null

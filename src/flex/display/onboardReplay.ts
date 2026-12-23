@@ -77,6 +77,7 @@ export function createOnboardReplay(
     view = { map: false, confirmed: false }
     navigate('protocols')
     id = next
+    port.selected?.(next)
     const version = ++selection
     tab = 'summary'
     moveTo('detail')
@@ -271,6 +272,12 @@ export function createOnboardReplay(
   }
 
   return {
+    openSetup(next: string) {
+      if (pending || lastStatus || canceled || port.run() || !port.detail(next)) return false
+      select(next)
+      moveTo('setup')
+      return true
+    },
     dispose: stopTransfer,
     reset,
     paintCatalog,

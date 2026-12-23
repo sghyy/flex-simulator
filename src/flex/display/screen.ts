@@ -60,6 +60,24 @@ export function createScreen(onChange?: () => void) {
       app.bindPlayback(port ? createOnboardReplay(renderer.ctx, port, refresh,
         target => renderer.show(target === 'home' ? NAME : 'Protocols')) : undefined)
     },
+    // Navigation only. Keep actual edits, confirmations and Start on the device.
+    guideTo(target: 'Instruments' | 'Deck' | 'Protocols', id: string) {
+      if (disposed || app.showroom || state.installing || state.wizard?.current || state.device?.busy() ||
+          state.command || state.feedback || state.overlay || app.onboard?.active || tipRemoval.current ||
+          (state.view === 'Deck' && editor.confirming()) || (state.power && state.power !== 'sleep')) return false
+      if (state.power === 'sleep') app.wake()
+      if (target === 'Protocols') {
+        if (!app.onboard?.openSetup(id)) return false
+      } else {
+        if (target === 'Deck') state.fromDeck = 'Instruments'
+        renderer.show(target)
+      }
+      editor.close()
+      deckRevision++
+      app.resetSleep()
+      refresh()
+      return true
+    },
     bindDisplay: app.bindDisplay,
     bindDeck: app.bindDeck,
     bindInstruments: app.bindInstruments,

@@ -202,7 +202,7 @@ export function setup(p: Painter, e: ProtocolEntry, check: Preparation, a: Catal
   p.circle(818, 82, 100, 'stop', a.back)
   p.circle(934, 82, 100, 'play', blocked ? undefined : a.start)
   const note = blocked
-    ? t('Check hardware or switch the setup mode in simulator settings.', '请核对硬件。也可在模拟器设置中切换配置方式。')
+    ? t('Review the highlighted hardware, then return here after setup.', '请检查标出的硬件，装配完成后返回此页。')
     : e.stop ? t('Playback stops at step ', '回放将在此步骤停止 ') + e.stop.step + ' · ' + e.stop.issue.slice(0, 100)
       : undefined
   if (note) {

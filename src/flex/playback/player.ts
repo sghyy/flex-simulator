@@ -59,6 +59,7 @@ export function filePlayback(host: Host) {
   let lastStatus='',screenAt=0
   let noteTimer:ReturnType<typeof setTimeout>|undefined
   const strategy=():Strategy=>'verify'
+  let labSelection = 'showcase'
   function stopNoteTimer(){
     clearTimeout(noteTimer)
     noteTimer=undefined
@@ -203,10 +204,19 @@ export function filePlayback(host: Host) {
     }
   }
   function previewEntry(id:string,strategy:Strategy,autoplay=false) {
+    // The lab owns the installed assembly. A preview request must not
+    // silently substitute the recording's hardware or open director controls.
+    const lab = menu.mode === 'lab'
+    if (lab && (!library.get(id) || !library.check(id,menu.state).ready)) {
+      host.notify(t('请先在实验室引导中检查装配。','Review the hardware in Lab guide before starting.'))
+      return Promise.resolve(false)
+    }
     return startSession(async()=>{
-      const movie=await library.recording(id,strategy==='verify'?menu.state:undefined)
+      const installed = menu.state
+      const movie=await library.recording(id,lab || strategy==='verify'?installed:undefined)
+      if (lab && installed !== menu.state) throw Error(t('装配已变更，请重新检查。','Layout changed. Check again.'))
       return {entry:library.get(id)!,movie}
-    },autoplay)
+    },lab || autoplay)
   }
 
   async function startSession(load:()=>Promise<{movie:Recording;entry:ProtocolEntry}>,autoplay:boolean) {
@@ -267,6 +277,11 @@ export function filePlayback(host: Host) {
 
   const onboard:OnboardPlayback={
     list:()=>library.entries,
+    selected(id) {
+      if (menu.mode !== 'lab' || id === labSelection || !library.get(id)) return
+      labSelection = id
+      host.repaint()
+    },
     strategy,
     ensureDetails:id=>library.ensureDetails(id),
     detail(id) {
@@ -510,6 +525,7 @@ export function filePlayback(host: Host) {
     host.repaint()
   }
   return {
+    get labSelection() { return labSelection },
     rates, library, onboard, showLibrary, previewEntry, repaint:host.repaint,
     skipWait, mark, reverse, zoom, windowMs, showTools, suspendForScrub, finishScrub,
     get magnification(){return magnification},

@@ -779,6 +779,8 @@ export function makeHud(
       const tools: { title: string; active: boolean; symbol: SymbolName; action: () => void }[] = []
       if (s.mode !== 'lab' && s.playback?.active)
         tools.push({ title: t('显示播放控制','Show controls'), active: false, symbol: 'play', action: () => s.playback?.showControls(true) })
+      const guide = labBar && !actions.protocolActive ? s.labGuide : undefined
+      if (guide) tools.push({ title:t('实验室引导','Lab guide'), active:true, symbol:'done', action:guide.open })
       if (labBar && openTools && !actions.protocolActive)
         tools.push({ title: t('工具', 'Tools'), active: false, symbol: 'tools', action: () => openTools?.() })
       if (!dark && !workbench && !actions.protocolActive)
@@ -850,6 +852,12 @@ export function makeHud(
       tools.forEach(({ title, symbol, active, action }, i) => {
         const bx = x + 4 + i * cell
         const hot = add(title, bx, y, cell - 1, 44, action)
+        if (guide && i === 0) {
+          box(bx,y+4,cell-2,36,9,hot?'#145855':'#0a4146')
+          text(cell<84?t('引导','Guide'):title,bx+cell/2-1,y+15,12,'#f2fffe',650,'center',cell-5)
+          text(guide.status(),bx+cell/2-1,y+30,10,'#8ff5d8',550,'center',cell-5)
+          return
+        }
         const overflow = symbol === 'inventory' ? project(s.stock, s.environment).hidden.length : 0
         const label = symbol === 'play' ? t('播放器','Player') : overflow
           ? t('另有 ' + overflow + ' 件', '+' + overflow + ' more') : title
