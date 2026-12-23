@@ -50,7 +50,7 @@ try {
   await writeFile(source,fixture)
   await writeFile(data,'title\nhello\n')
   await start()
-  assert.equal(await page.getByText('Import analysis JSON').count(),0)
+  await page.getByText('Import analysis JSON').waitFor()
   await click('Import Python protocol')
   await click('Choose .py file')
   assert.match(await analyze('Analyze protocol'),/required/)
@@ -67,7 +67,21 @@ try {
   assert.match(await analyze('Analyze again'),/complete/)
   await click('Save only')
   await page.getByText('Offline display test · First',{exact:false}).first().waitFor()
-  const message = await page.evaluate(async()=>{
+  const output = path.join(home,'analysis.json')
+  await app.evaluate(({session}, target)=>{
+    globalThis.savedAnalysis = new Promise(resolve=>{
+      session.defaultSession.once('will-download', (_event,item)=>{
+        item.setSavePath(target)
+        item.once('done', (_e,state)=>resolve([state,item.getFilename()]))
+      })
+    })
+  },output)
+  await click('Export analysis JSON')
+  const [state,filename] = await app.evaluate(()=>globalThis.savedAnalysis)
+  assert.equal(state,'completed')
+  assert.match(filename, /-analysis\.json$/)
+  const exported = await readFile(output,'utf8')
+  const stored = await page.evaluate(async()=>{
     const db=await new Promise(resolve=>{
       const req=indexedDB.open('flex-simulator-playback')
       req.onsuccess=()=>resolve(req.result)
@@ -77,9 +91,10 @@ try {
       req.onsuccess=()=>resolve(req.result)
     })
     db.close()
-    return JSON.parse(files[0]).commands.find(c=>c.commandType==='comment').params.message
+    return files[0]
   })
-  assert.equal(message,'Page 4 / light / 2.5 / True')
+  assert.equal(exported,stored)
+  assert.equal(JSON.parse(exported).commands.find(c=>c.commandType==='comment').params.message,'Page 4 / light / 2.5 / True')
   await app.close()
   await start()
   await click('Edit parameters')

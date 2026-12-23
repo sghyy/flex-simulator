@@ -46,6 +46,8 @@ def run(protocol):
 
 **2. Generate the file locally.** Use the commands for your system. The first two commands create an isolated environment and install the [Opentrons package](https://pypi.org/project/opentrons/10.1.0/). For subsequent analyses in this folder, repeat only the last command. You can substitute your own trusted Flex Python file for `flex_demo.py`. Analysis executes Python locally, so only use scripts you trust.
 
+In the desktop library, choose **Export analysis JSON** under a saved Python analysis to share that exact result. Check metadata and parameter values before sharing. Both editions can import it. In the web library, open **Import Python protocol → Generate JSON in Windows CMD** to copy setup and analysis commands for a trusted file named `protocol.py`.
+
 #### Windows PowerShell
 
 ```powershell
@@ -101,6 +103,8 @@ Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装�
 1. 安装 [Python 3.12](https://www.python.org/downloads/)，新建文件夹并在其中打开终端。把[上面的 Python 示例](#get-a-protocol-analysis-json)复制到纯文本文件，保存为 `flex_demo.py`，注意扩展名不要变成 `.py.txt`。示例只包含一条注释和两秒等待，用来测试导入。
 2. 根据系统复制上面的 [Windows 命令](#windows-powershell)或 [macOS / Linux 命令](#macos-and-linux)。前两行创建独立环境并安装 Opentrons 10.1.0。最后一行调用官方 `analyze` 工具，在当前目录生成 `analysis.json`。以后在同一目录分析其他文件，只需重新执行最后一行，把 `flex_demo.py` 换成自己的文件名。文件名含空格时加双引号。分析会在本机执行 Python，只使用可信来源的脚本。
 3. 命令成功后，打开[网页版](https://sghyy.github.io/flex-simulator/)，点「协议回放 → 导入分析文件」，选择 `analysis.json`。看到 **Flex replay check** 后按空格播放。同一站点的实验室也可以看到已存入本地库的记录。
+
+桌面端可在已保存的 Python 记录下选择「导出分析 JSON」，导出该次分析的原始结果。分享前请检查元数据与运行参数。两端均可导入该文件。网页版也可进入「导入 Python 协议 → 使用 Windows CMD 生成 JSON」，分别复制首次设置和日常分析命令。复制版命令使用 `protocol.py` 作为脚本名。
 
 **导入失败时**，先检查终端有无报错。上例成功后文件里应有 `"result": "ok"`，且 `commands` 非空并包含命令结果。网页无法直接播放 `.py` 源码、`opentrons_simulate` 的文字日志、未经分析的设计文件或从回放界面导出的报告。
 

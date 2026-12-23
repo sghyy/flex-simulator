@@ -36,13 +36,29 @@ declare global {
 }
 item(document.head,'style',css)
 
-async function savedParameters(id:string) {
+async function savedJSON(id:string) {
   const db = await openLibraryStore()
   try {
     const raw = await db.source(id)
     if (!raw) throw Error(t('找不到原记录','Original recording not found'))
-    return JSON.parse(raw).runTimeParameters as Parameter[]
+    return raw
   } finally { db.close() }
+}
+
+async function savedParameters(id:string) {
+  return JSON.parse(await savedJSON(id)).runTimeParameters as Parameter[]
+}
+
+// Export the selected variant as stored, without running Python or including our library metadata.
+export async function exportAnalysis(entry:ProtocolEntry) {
+  const raw = await savedJSON(entry.id)
+  const url = URL.createObjectURL(new Blob([raw],{type:'application/json'}))
+  try {
+    const link = document.createElement('a')
+    link.href = url
+    link.download = entry.filename.replace(/\.py$/i,'').slice(0,60) + '-' + entry.id.slice(8,16) + '-analysis.json'
+    link.click()
+  } finally { setTimeout(()=>URL.revokeObjectURL(url),30000) }
 }
 
 async function save(report:Report, source:Source, variant:string) {

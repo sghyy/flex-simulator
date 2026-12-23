@@ -210,3 +210,10 @@ dialog.flex-ui button:active { filter:brightness(1.25) }
 @media(prefers-reduced-motion:no-preference) {
   dialog.flex-ui .route::after { transition:transform .18s }
 }
+.python-guide a.primary { display:inline-block; text-decoration:none; }
+.python-guide details { margin:20px 0; }
+.python-guide summary,.python-guide .command-row button { color:#85e7d5; cursor:pointer; }
+.python-guide .command-row { display:flex; justify-content:space-between; font-size:14px; gap:8px; }
+.python-guide textarea { width:100%; box-sizing:border-box; border:1px solid #40576b; background:#071422;
+  color:#deeef8; border-radius:8px; font:13px/1.45 monospace; resize:vertical; padding:9px; margin:6px 0 14px; }
+.python-guide small[role=status]:not(:empty) { margin-bottom:8px; }
