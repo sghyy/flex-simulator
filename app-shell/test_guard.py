@@ -9,7 +9,9 @@ import time
 
 if os.environ.get('FLEX_CI_HOST') != 'github-hosted':
     raise SystemExit('Requires a disposable Windows runner')
-user = c.WinDLL('user32')
+user = c.WinDLL('user32', use_last_error=True)
+user.GetDlgItem.restype = w.HWND
+user.PostMessageW.argtypes = [w.HWND,w.UINT,w.WPARAM,w.LPARAM]
 log = Path(sys.argv[1]).with_suffix('.log')
 proc = subprocess.Popen(['msiexec.exe','/i',sys.argv[1],'/qf','/norestart','/L*v',str(log)])
 count = 0
@@ -26,14 +28,21 @@ def visit(hwnd, unused):
         user.GetWindowTextW(w.HWND(hwnd),title,256)
         if 'Flex Simulator' not in title.value:
             return True
-        if hwnd not in seen:
+        fresh = hwnd not in seen
+        if fresh:
             print('MSI dialog:',pid.value,ascii(title.value))
             seen.add(hwnd)
         # Windows can run the embedded UI in a different msiexec host.
         # This exact caption is exclusive to the guard on the clean CI VM.
         if title.value == 'Flex Simulator (1926)':
-            count += 1
-            user.PostMessageW(w.HWND(hwnd), 0x111, 1, 0)  # WM_COMMAND IDOK
+            if fresh:
+                count += 1
+            ok = user.GetDlgItem(w.HWND(hwnd), 1)
+            sent = user.PostMessageW(ok, 0xf5, 0, 0) if ok else user.PostMessageW(hwnd, 0x10, 0, 0)
+            if not sent and fresh:
+                print('Button delivery error',c.get_last_error())
+            if not fresh:
+                user.PostMessageW(hwnd, 0x10, 0, 0)
         elif count and pid.value == proc.pid:
             user.PostMessageW(w.HWND(hwnd), 0x10, 0, 0)  # Close final cancellation page
     return True
