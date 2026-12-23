@@ -14,7 +14,7 @@ export type Session = {
 }
 type SessionFrame = HTMLIFrameElement & { flexSession?: Session }
 export const session = (window.frameElement as SessionFrame | null)?.flexSession
-const variant = import.meta.env.VITE_GRAPHICS_PROFILE
+const variant = import.meta.env.MODE === 'desktop' ? 'desktop' : import.meta.env.VITE_GRAPHICS_PROFILE
 export const profile: Profile =
   variant === 'managed' || variant === 'desktop' || variant === 'web' || variant === 'developer'
     ? variant : import.meta.env.DEV || import.meta.env.MODE === 'review' ? 'developer' : 'web'

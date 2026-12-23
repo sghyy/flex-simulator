@@ -27,6 +27,10 @@ export default ({command,mode}) => {
     },
     plugins: [{
       name: 'flex-content-addressed-assets',
+      transformIndexHtml(html) {
+        // Desktop uses a strict CSP. Bind retry from the trusted module instead.
+        if (mode === 'desktop') return html.replace(' onclick="location.reload()"', '')
+      },
       apply: 'build',
       writeBundle(options) {
         publish(options.dir, files)

@@ -2,7 +2,11 @@
 
 **[Open the 3D simulator](https://sghyy.github.io/flex-simulator/)** · [中文说明](#中文说明) · [使用与开发指南](docs/guide.zh-CN.md)
 
-Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis in your browser. Version **0.31.1** uses Flex robot software 10.1.0 as its reference. Use a desktop browser with WebGL 2 and hardware acceleration enabled.
+Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis in your browser. Version **0.32.0** uses Flex robot software 10.1.0 as its reference. Use a desktop browser with WebGL 2 and hardware acceleration enabled.
+
+## Desktop preview
+
+The [desktop application](app-shell/README.md) bundles its own Python runtime and the Opentrons 10.1.0 analyzer. Choose **Protocol Replay → Import Python protocol** to select a trusted .py file. Review the parameters, analyze any changes and choose **Save only** or **Save and replay**. The web builds continue to import completed JSON records. Desktop analysis executes Python with your account permissions. Only open files from a trusted source.
 
 ## Try it in the browser
 
@@ -62,9 +66,11 @@ Imported records stay in this browser, normally in IndexedDB. Clearing site data
 
 ## 中文说明
 
+[桌面预览版](app-shell/README.md) 自带 Python 和 Opentrons 10.1.0 分析器。在「协议回放 → 导入 Python 协议」选择可信的 .py 文件，查看运行参数，修改后重新分析，选择「仅保存」或「保存并回放」。网页仍导入已完成的分析 JSON。桌面分析会以当前用户权限运行脚本，请确认来源可信。
+
 **[打开网页版](https://sghyy.github.io/flex-simulator/)** · [完整使用与开发指南](docs/guide.zh-CN.md)
 
-Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装配和回放分析记录的三维模拟器。当前版本 **0.31.1** 参考 Flex 机器人软件 10.1.0。建议使用开启硬件加速、支持 WebGL 2 的桌面浏览器。
+Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装配和回放分析记录的三维模拟器。当前版本 **0.32.0** 参考 Flex 机器人软件 10.1.0。建议使用开启硬件加速、支持 WebGL 2 的桌面浏览器。
 
 从主菜单选择模式后，模拟器会加载对应的三维资源。按 **Esc** 或点 **☰** 暂停，返回主菜单前请保存更改。
 

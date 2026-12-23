@@ -7,6 +7,7 @@ import { icon } from './app/menuIcons'
 import css from './app/menu.css?inline'
 
 const loading = document.getElementById('load')!
+document.getElementById('retry')!.onclick = () => location.reload()
 const direct = import.meta.env.MODE === 'review' || import.meta.env.MODE === 'offline' ||
   profile === 'managed' || (import.meta.env.DEV && new URLSearchParams(location.search).has('direct-scene'))
 item(document.head, 'style', css)
@@ -131,6 +132,16 @@ function home() {
         dialog.close()
         enter('replay',id,file,file ? {title:file.name} : list.entries.find(entry=>entry.id===id))
       }
+      const desktop = import.meta.env.MODE === 'desktop' ? await import('./app/desktop') : null
+      if (!dialog.open) return
+      function prepare(entry?: (typeof list.entries)[number]) {
+        void desktop?.prepareProtocol(entry, (saved, replay) => {
+          selected = true
+          dialog.close()
+          if (replay) enter('replay',saved.id,undefined,saved)
+          else void library()
+        })
+      }
       for (const entry of list.entries) {
         const b = button(rows,entry.title,()=>play(entry.id),'route')
         const note = entry.approximate ? t(' · 含近似模型',' · Includes approximate models') : ''
@@ -138,6 +149,8 @@ function home() {
           ? 'Opentrons Protocol Library · '+entry.steps+t(' 步',' steps')+note
           : entry.filename)
         if (!entry.builtin) {
+          const edit = desktop && entry.hasParameters
+            ? button(rows,t('调整参数','Edit parameters'),()=>prepare(entry),'variant') : null
           const remove = button(rows,t('从本机移除','Remove from library'),()=>{
             const confirm = modal(t('移除这份记录？','Remove recording?'),()=>{})
             item(confirm,'p',entry.title)
@@ -145,7 +158,7 @@ function home() {
             button(bar,t('取消','Cancel'),()=>confirm.close()).focus()
             button(bar,t('移除','Remove'),async()=>{
               confirm.close()
-              try { await list.remove(entry.id); b.remove(); remove.remove() }
+              try { await list.remove(entry.id); b.remove(); edit?.remove(); remove.remove() }
               catch { status.textContent=t('移除失败','Could not remove this recording') }
             },'primary')
           })
@@ -153,6 +166,10 @@ function home() {
         }
       }
       status.textContent = list.available ? '' : t('无法访问本地存储，导入的文件可能无法保留。','Storage unavailable. Imports may not persist.')
+      if (desktop) {
+        button(foot,t('导入 Python 协议','Import Python protocol'),()=>prepare(),'primary')
+        return
+      }
       const picker = item(dialog,'input')
       picker.type = 'file'
       picker.accept = '.json'

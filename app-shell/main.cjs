@@ -1,0 +1,101 @@
+const { app, BrowserWindow, dialog, ipcMain, net, protocol, session } = require('electron')
+const { randomUUID } = require('node:crypto')
+const path = require('node:path')
+const { pathToFileURL } = require('node:url')
+const { analyze, snapshot } = require('./analysis.cjs')
+
+const home = 'flex://app/'
+const web = path.join(__dirname, 'web')
+const python = path.join(process.resourcesPath, 'python',
+  process.platform === 'win32' ? 'python.exe' : 'bin/python3')
+protocol.registerSchemesAsPrivileged([{scheme:'flex', privileges:{
+  standard:true, secure:true, supportFetchAPI:true, corsEnabled:true, stream:true,
+}}])
+
+async function serve(request) {
+  const url = new URL(request.url)
+  if (url.host !== 'app' || request.method !== 'GET') return new Response(null,{status:403})
+  const file = path.resolve(web, decodeURIComponent(url.pathname.slice(1)) || 'index.html')
+  if (!file.startsWith(web + path.sep)) return new Response(null,{status:403})
+  try {
+    const response = await net.fetch(pathToFileURL(file).href)
+    const headers = new Headers(response.headers)
+    if (file.endsWith('.js')) headers.set('Content-Type','text/javascript')
+    headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'")
+    return new Response(response.body,{headers,status:response.status})
+  } catch { return new Response(null,{status:404}) }
+}
+
+function start() {
+  const win = new BrowserWindow({
+    width:1380, height:880, minWidth:760, minHeight:540, backgroundColor:'#08111e',
+    title:'Flex Simulator', autoHideMenuBar:true,
+    webPreferences:{preload:path.join(__dirname,'preload.cjs'), sandbox:true, contextIsolation:true, nodeIntegration:false},
+  })
+  const contents = win.webContents
+  contents.setWindowOpenHandler(() => ({action:'deny'}))
+  contents.on('will-frame-navigate', event => {
+    if (event.url !== home) event.preventDefault()
+  })
+  let current
+  function release() {
+    current?.task?.abort()
+    current = undefined
+  }
+  contents.on('did-start-navigation', event => {
+    if (event.isMainFrame && !event.isSameDocument) release()
+  })
+  contents.on('render-process-gone', release)
+  async function choose(extension) {
+    const {canceled,filePaths} = await dialog.showOpenDialog(win, {
+      properties:['openFile'], filters:[{name:extension === 'py' ? 'Python Protocol' : 'CSV',extensions:[extension]}],
+    })
+    if (!canceled) return snapshot(filePaths[0], '.' + extension)
+  }
+  function handle(method, action) {
+    ipcMain.handle('protocol:' + method, (event,...args) => {
+      if (event.sender !== contents || !event.senderFrame ||
+          event.senderFrame !== contents.mainFrame || event.senderFrame.url !== home)
+        throw Error('Invalid caller')
+      if (method !== 'pick' && (!current || current.id !== args.shift())) throw Error('Expired import')
+      return action(current,...args)
+    })
+  }
+  handle('pick',async () => {
+    const source = await choose('py')
+    if (!source) return null
+    release()
+    const id = randomUUID()
+    current = {id,source,files:new Map()}
+    return {id,name:source.name,digest:source.digest}
+  })
+  handle('csv',async (job,name) => {
+    // A saved recording can request CSV input before this process has analyzed it.
+    if (typeof name !== 'string' || !name) throw Error('Missing parameter name')
+    const file = await choose('csv')
+    if (!file || current !== job) return null
+    job.files.set(name,file)
+    return file.name
+  })
+  handle('analyze', async (job,values,names) => {
+    if (job.task) throw Error('Analysis already running')
+    const task = job.task = new AbortController()
+    try {
+      const files = new Map(names.map(name => {
+        if (!job.files.has(name)) throw Error('Select a CSV file first.')
+        return [name,job.files.get(name)]
+      }))
+      return await analyze(python,job.source,values,files,task.signal)
+    } finally { job.task = null }
+  })
+  handle('release',release)
+  win.on('closed', release)
+  win.loadURL(home)
+}
+
+app.whenReady().then(() => {
+  session.defaultSession.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false))
+  protocol.handle('flex',serve)
+  start()
+})
+app.on('window-all-closed',()=>app.quit())

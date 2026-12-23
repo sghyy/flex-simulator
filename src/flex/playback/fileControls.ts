@@ -13,7 +13,9 @@ export function fileControls(canvas:HTMLCanvasElement,handlers:{
 }){
   const input = document.createElement('input')
   input.type = 'file'
-  input.accept = '.json,application/json'
+  const desktop = import.meta.env?.MODE === 'desktop'
+  const fromLibrary = () => handlers.notify(t('请从主菜单的协议回放导入 Python 协议','Import Python protocols from Protocol Replay on the main menu.'))
+  input.accept = desktop ? '.py' : '.json,application/json'
   input.hidden = true
   input.id = 'analysis-file'
   document.body.append(input)
@@ -47,6 +49,7 @@ export function fileControls(canvas:HTMLCanvasElement,handlers:{
   })
   canvas.addEventListener('drop', e => {
     e.preventDefault()
+    if (desktop) return fromLibrary()
     const files = e.dataTransfer?.files
     if (files?.length === 1) void handlers.open(files[0])
     else handlers.notify(t('请一次选择一份分析文件','Select one analysis file'))
@@ -55,7 +58,7 @@ export function fileControls(canvas:HTMLCanvasElement,handlers:{
     if(document.hidden)handlers.hidden()
   })
   return {
-    pick:()=>input.click(),
+    pick:()=>desktop ? fromLibrary() : input.click(),
     set query(text:string){search.value=text},
     blur(){search.remove()},
     find(){
