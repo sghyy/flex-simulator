@@ -1,8 +1,12 @@
-const { app, BrowserWindow, dialog, ipcMain, net, protocol, session } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } = require('electron')
 const { randomUUID } = require('node:crypto')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { analyze, snapshot } = require('./analysis.cjs')
+const { collect, describe, validate } = require('./definitions.cjs')
+const { updater } = require('./updates.cjs')
+const metadata = require('./package.json')
+const version = metadata.release ?? metadata.version
 
 const home = 'flex://app/'
 const web = path.join(__dirname, 'web')
@@ -30,7 +34,7 @@ function start() {
   const win = new BrowserWindow({
     width:1380, height:880, minWidth:760, minHeight:540, backgroundColor:'#08111e',
     title:'Flex Simulator', autoHideMenuBar:true,
-    webPreferences:{preload:path.join(__dirname,'preload.cjs'), sandbox:true, contextIsolation:true, nodeIntegration:false},
+    webPreferences:{additionalArguments:['--flex-version='+version],preload:path.join(__dirname,'preload.cjs'), sandbox:true, contextIsolation:true, nodeIntegration:false},
   })
   const contents = win.webContents
   contents.setWindowOpenHandler(() => ({action:'deny'}))
@@ -52,11 +56,20 @@ function start() {
     })
     if (!canceled) return snapshot(filePaths[0], '.' + extension)
   }
-  function handle(method, action) {
-    ipcMain.handle('protocol:' + method, (event,...args) => {
+  function trusted(channel, action) {
+    ipcMain.handle(channel, (event,...args) => {
       if (event.sender !== contents || !event.senderFrame ||
           event.senderFrame !== contents.mainFrame || event.senderFrame.url !== home)
         throw Error('Invalid caller')
+      return action(...args)
+    })
+  }
+  const updates = updater(version, (url, options) => net.fetch(url, options), url => shell.openExternal(url))
+  trusted('updates:check', updates.check)
+  trusted('updates:open', updates.open)
+
+  function handle(method, action) {
+    trusted('protocol:' + method, (...args) => {
       if (method !== 'pick' && (!current || current.id !== args.shift())) throw Error('Expired import')
       return action(current,...args)
     })
@@ -66,7 +79,7 @@ function start() {
     if (!source) return null
     release()
     const id = randomUUID()
-    current = {id,source,files:new Map()}
+    current = {id,source,files:new Map(),definitions:new Map()}
     return {id,name:source.name,digest:source.digest}
   })
   handle('csv',async (job,name) => {
@@ -77,6 +90,29 @@ function start() {
     job.files.set(name,file)
     return file.name
   })
+  handle('definitions',async (job,remove) => {
+    if (job.task) throw Error('Analysis already running')
+    if (typeof remove === 'string') {
+      job.definitions.delete(remove)
+      return describe(job.definitions)
+    }
+    const {canceled,filePaths} = await dialog.showOpenDialog(win, {
+      properties:['openFile','multiSelections'], filters:[{name:'Labware JSON',extensions:['json']}],
+    })
+    if (canceled || current !== job) return null
+    const files = []
+    for (const file of filePaths) {
+      try { files.push(await snapshot(file,'.json')) }
+      catch { files.push({name:path.basename(file)}) }
+    }
+    if (current !== job || job.task) return null
+    const task = job.task = new AbortController()
+    try {
+      const checked = await validate(python,files,task.signal)
+      if (current !== job) return null
+      return collect(job.definitions,checked)
+    } finally { job.task = null }
+  })
   handle('analyze', async (job,values,names) => {
     if (job.task) throw Error('Analysis already running')
     const task = job.task = new AbortController()
@@ -85,7 +121,7 @@ function start() {
         if (!job.files.has(name)) throw Error('Select a CSV file first.')
         return [name,job.files.get(name)]
       }))
-      return await analyze(python,job.source,values,files,task.signal)
+      return await analyze(python,job.source,values,files,task.signal,job.definitions)
     } finally { job.task = null }
   })
   handle('release',release)

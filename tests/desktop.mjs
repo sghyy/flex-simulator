@@ -15,6 +15,7 @@ const executablePath = process.env.FLEX_DESKTOP_EXE || path.resolve(process.env.
 const home = await mkdtemp(path.join(tmpdir(),'flex desktop 测试 '))
 const source = path.join(home,'文字 display.py')
 const data = path.join(home,'字段 labels.csv')
+const invalidDefinition = path.join(home,'invalid.json')
 const fixture = await readFile('tests/desktop/display.py','utf8')
 const errors = []
 let app, page
@@ -28,11 +29,17 @@ async function start() {
   await uiOnly(page)
   assert.equal(await page.evaluate(()=>typeof window.flexDesktop?.analyze),'function')
   assert.equal(await page.evaluate(()=>typeof window.require),'undefined')
-  await app.evaluate(({dialog}, [python, csv])=>{
+  assert.equal(await page.evaluate(()=>typeof window.flexDesktop?.checkUpdates),'function')
+  const current=await page.evaluate(()=>window.flexDesktop.version)
+  assert.equal(current.split('-preview.')[0],version)
+  await page.getByText('About',{exact:true}).click()
+  await page.getByText('Check for updates',{exact:true}).waitFor()
+  await page.getByText('Back',{exact:true}).click()
+  await app.evaluate(({dialog}, [python, csv, invalid])=>{
     dialog.showOpenDialog = async (_win, options) => ({
-      canceled:false, filePaths:[options.filters[0].extensions[0] === 'py' ? python : csv],
+      canceled:false, filePaths:[{py:python,csv,json:invalid}[options.filters[0].extensions[0]]],
     })
-  },[source,data])
+  },[source,data,invalidDefinition])
   await page.locator('[data-mode=replay]').click()
 }
 const click = text => page.getByText(text,{exact:true}).click()
@@ -47,6 +54,7 @@ async function analyze(label) {
   return result
 }
 try {
+  await writeFile(invalidDefinition,'{"result":"ok"}')
   await writeFile(source,fixture)
   await writeFile(data,'title\nhello\n')
   await start()
@@ -54,6 +62,10 @@ try {
   assert.equal(await page.locator('.desktop-download').count(),0)
   await click('Import Python protocol')
   await click('Choose .py file')
+  await page.locator('.definition-picker > summary').click()
+  await click('Add labware JSON')
+  await page.locator('.definition-picker .error').filter({hasText:'invalid.json'}).waitFor()
+  assert.equal(await page.locator('.definition-row').count(),0)
   assert.match(await analyze('Analyze protocol'),/required/)
   await field('Labels').click()
   await page.getByText('字段 labels.csv').waitFor()

@@ -8,6 +8,8 @@ The desktop app loads its interface and models locally. The portable EXE unpacks
 
 **Open only scripts you trust.** The bundled Python interpreter runs scripts with your account permissions. A script or a library it calls can read files, modify data and use the network. Review its source and any applicable third-party policies before running it. The app does not upload your files to the project maintainers or to a signing service.
 
+**About → Check for updates** sends a manual request for public release metadata to GitHub. GitHub receives normal request information including your IP address. The check does not send protocols, parameters, local definitions or saved recordings. Opening the release page is a separate action.
+
 Saved analyses may include file names, content digests, metadata and parameter values. They remain in the local application profile with your preferences and configurations. Use **Protocol Replay → Remove from library** to delete a saved recording. Uninstalling the MSI leaves the user profile in place. Keep your own copies of original files.
 
 ## Web and downloads
@@ -23,6 +25,8 @@ For questions, contact the [repository maintainer](https://github.com/sghyy). Ke
 桌面版和网页版都无需注册。项目没有提供分析文件上传服务，也没有集成使用行为统计服务。
 
 桌面版在本机处理用户选择的文件。单文件 EXE 每次启动都将程序展开到临时目录，正常退出后清理这份副本。分析期间会将脚本和附件暂存到临时目录，结束时尝试清理。异常中断可能留下临时文件。**请只打开可信脚本。** 脚本和它调用的库能以当前账户权限读写文件和访问网络，请先核对来源及相关隐私条款。模拟器不会主动将文件上传给项目维护者或签名服务。
+
+桌面版仅在点击「关于 → 检查更新」时向 GitHub 查询公开发布信息。GitHub 会收到 IP 地址等常规请求信息。检查更新不发送脚本、参数、自定义耗材或本地记录。打开发布页需另行点击。
 
 保存的记录可能包含文件名、内容摘要、元数据和参数值。桌面版的偏好、配置和记录保存在应用的本地用户目录，可在「协议回放」中选择「从本机移除」。卸载 MSI 会保留用户目录。请自行保留原件。
 

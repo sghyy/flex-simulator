@@ -2,6 +2,8 @@
 import argparse
 from hashlib import sha256
 import json
+import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -115,10 +117,14 @@ def build(target, cache, unpacked):
                         '-r', str(SHELL / f'requirements-{target}.txt')], check=True)
         app_dir = resources / 'app'
         shutil.copytree(web, app_dir / 'web')
-        for file in ['main.cjs', 'preload.cjs', 'analysis.cjs']:
+        for file in ['main.cjs', 'preload.cjs', 'analysis.cjs', 'updates.cjs', 'definitions.cjs', 'validate_definitions.py']:
             shutil.copyfile(SHELL / file, app_dir / file)
+        # Installer versions are numeric. Preserve preview identity for the update UI.
+        tag = os.environ.get('GITHUB_REF', '')
+        preview = re.fullmatch(r'refs/tags/desktop-v' + re.escape(VERSION) + r'(-preview\.[1-9][0-9]*)', tag)
+        release = VERSION + (preview[1] if preview else '')
         (app_dir / 'package.json').write_text(json.dumps(dict(
-            name='flex-simulator', productName='Flex Simulator', version=VERSION, license='MIT', main='main.cjs')))
+            name='flex-simulator', productName='Flex Simulator', version=VERSION, release=release, license='MIT', main='main.cjs')))
         # Electron ships its own LICENSE. Preserve that file under its upstream name.
         shutil.copyfile(ROOT / 'LICENSE', stage / 'Flex-LICENSE.txt')
         shutil.copyfile(ROOT / 'public/licenses/Flex-Models.txt', stage / 'Flex-Models.txt')

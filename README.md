@@ -12,6 +12,10 @@ Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis 
 
 The [desktop application](app-shell/README.md) bundles its own Python runtime and the Opentrons 10.1.0 analyzer. Choose **Protocol Replay → Import Python protocol** to select a trusted .py file. Review the parameters, analyze any changes and choose **Save only** or **Save and replay**. The web builds continue to import completed JSON records. Desktop analysis executes Python with your account permissions. Only open files from a trusted source.
 
+**Compatibility** · The bundled Opentrons 10.1.0 desktop analyzer accepts Flex protocols up to **API Level 2.31**. [3D replay coverage](docs/replay-coverage.md) varies by command. Vacuum Module playback reports pump and vent states. It does not predict physical pressure or validate every dock movement.
+
+**Desktop development build (0.33.0)** · Choose **About → Check for updates** to compare with the latest stable GitHub release. You choose whether to open the release page. Under **Run parameters → Custom labware**, you can attach several local definition JSON files. Missing definitions reported during analysis appear here, with their names, namespaces and versions. Built-in and embedded definitions require no extra files.
+
 ## Try it in the browser
 
 Choose a mode from the main menu to load its 3D assets. **Esc** or **☰** opens the pause menu. Save changes before returning to the launcher.
@@ -81,6 +85,10 @@ Imported records stay in this browser, normally in IndexedDB. Clearing site data
 **0.32.1 尚未签名。** [代码签名政策](docs/code-signing.md) · [隐私说明](docs/privacy.md)
 
 [桌面版](app-shell/README.md) 自带 Python 和 Opentrons 10.1.0 分析器。在「协议回放 → 导入 Python 协议」选择可信的 .py 文件，查看运行参数，修改后重新分析，选择「仅保存」或「保存并回放」。网页仍导入已完成的分析 JSON。桌面分析会以当前用户权限运行脚本，请确认来源可信。
+
+**兼容范围**　桌面版随附 Opentrons 10.1.0，Flex 协议分析最高支持 **API Level 2.31**。[三维回放按命令区分](docs/replay-coverage.md)。真空模块目前展示泵和通气阀状态，不预测实际压力，停靠动作尚未逐项验证。
+
+**桌面开发版（0.33.0）**　从「关于 → 检查更新」手动查询 GitHub 正式版，按需打开发布页。导入时，「运行参数 → 自定义耗材」可一次选择多个定义 JSON。分析器报告缺失时会列出命名空间、名称和版本。已内置或已内嵌的定义无需另选。
 
 **[打开网页版](https://sghyy.github.io/flex-simulator/)** · [完整使用与开发指南](docs/guide.zh-CN.md)
 

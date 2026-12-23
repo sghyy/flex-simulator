@@ -11,10 +11,14 @@ on:
     tags: ['desktop-v*']
     paths:
       - 'app-shell/**'
+      - 'data/upstream.lock.json'
+      - 'data/compatibility/replay.json'
+      - 'src/app/pythonGuide.ts'
+      - 'src/app/desktop*.ts'
       - 'LICENSE'
       - 'public/licenses/**'
       - 'THIRD_PARTY_NOTICES.md'
-      - 'src/app/desktop.*'
+      - 'src/app/desktop.css'
       - 'src/flex/playback/continuity.ts'
       - 'src/flex/playback/library*.ts'
       - 'tests/desktop*'
@@ -75,6 +79,9 @@ jobs:
           python app-shell/package.py --repackage "$env:RUNNER_TEMP/$zip" "$env:EXPECTED"
       - name: Verify checksum and extract the portable ZIP to a short path
         run: python app-shell/check_release.py --extract
+      - name: Verify packaged versions, API ceiling and local attachments
+        if: ${{ !inputs.repack_sha256 }}
+        run: node tests/desktop-attachments.mjs "$env:RUNNER_TEMP/portable/Flex/resources/python/python.exe"
       - name: Test the extracted Windows app
         run: npm run test:desktop
         env:

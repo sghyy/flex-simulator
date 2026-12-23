@@ -4,6 +4,7 @@ const { spawn } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const fs = require('node:fs/promises')
 const path = require('node:path')
+const { missingDefinitions } = require('./definitions.cjs')
 const os = require('node:os')
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -36,7 +37,7 @@ function run(python, args, cwd, signal) {
   })
 }
 
-async function analyze(python, source, values, files, signal) {
+async function analyze(python, source, values, files, signal, definitions = new Map()) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'flex-analysis-'))
   try {
     const input = path.join(dir, source.name)
@@ -53,20 +54,41 @@ async function analyze(python, source, values, files, signal) {
     const args = ['--json-output=' + output]
     if (Object.keys(values).length) args.push('--rtp-values=' + JSON.stringify(values))
     if (files.size) args.push('--rtp-files=' + JSON.stringify(paths))
-    await run(python, [...args, input], dir, signal)
+    // The official CLI accepts additional input files beside the main file.
+    // Unique basenames keep two definitions named alike from colliding.
+    const extras = []
+    for (const file of definitions.values()) {
+      const dest = path.join(dir, 'definition-' + extras.length + '.json')
+      await fs.writeFile(dest, file.bytes)
+      extras.push(dest)
+    }
+    try { await run(python, [...args, input, ...extras], dir, signal) }
+    catch (error) {
+      signal.throwIfAborted()
+      const missing = missingDefinitions(error.message)
+      if (missing.length) return {missing,detail:error.message}
+      throw error
+    }
     signal.throwIfAborted()
     const result = JSON.parse(await fs.readFile(output, 'utf8'))
     if (!['ok','parameter-value-required'].includes(result.result)) {
-      const error = result.errors?.[0]
-      throw Error(error?.detail || error?.message || error?.errorType || 'Protocol analysis failed.')
+      const missing = missingDefinitions(result.errors)
+      const detail = (result.errors ?? []).map(error=>{
+        const text = error?.detail || error?.message || error?.errorType || error
+        return typeof text === 'string' ? text : JSON.stringify(text)
+      }).join('\n') || 'Protocol analysis failed.'
+      if (missing.length) return {missing,detail}
+      throw Error(detail)
     }
     if (!['OT-3 Standard','Flex','OT-3'].includes(result.robotType))
       throw Error('Only Flex protocols are supported.')
     const parameters = result.runTimeParameters ?? []
     // Ignore generated UUIDs and analysis dates when matching a saved variant.
-    const key = hash(JSON.stringify([source.digest, parameters.map(p => [
+    const identity = [source.digest, parameters.map(p => [
       p.variableName, p.value, files.get(p.variableName)?.digest,
-    ])]))
+    ])]
+    if (definitions.size) identity.push(Array.from(definitions, ([id,file]) => [id,file.digest]).sort())
+    const key = hash(JSON.stringify(identity))
     return { result, key }
   } finally {
     await fs.rm(dir, {recursive:true, force:true, maxRetries:3})

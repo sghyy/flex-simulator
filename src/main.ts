@@ -1,3 +1,4 @@
+import { desktopUpdates } from './app/desktopUpdates'
 import { createPreferences } from './settings'
 import { setLocale, t } from './i18n'
 import { button, item, modal, settings } from './app/controls'
@@ -49,7 +50,8 @@ function home() {
     document.title = t('Flex Simulator · 三维模拟器', 'Flex Simulator · 3D simulator')
     launchpad.replaceChildren()
     launchpad.inert = false
-    const version = document.querySelector('.signature')!.textContent!.trim()
+    const desktop = import.meta.env.MODE === 'desktop' && window.flexDesktop
+    const version = desktop ? 'v'+desktop.version : document.querySelector('.signature')!.textContent!.trim()
     const backdrop = item(launchpad,'div','','backdrop')
     backdrop.ariaHidden='true'
     const header = item(launchpad, 'header')
@@ -93,6 +95,11 @@ function home() {
     button(foot, t('关于','About'), () => {
       const dialog = modal(t('关于','About'), () => {})
       item(dialog,'p','Flex Simulator  ·  ' + version)
+      if (desktop) {
+        item(dialog,'p',t('独立三维模拟器，仅供可视化。配置和回放保存在本机。','An independent 3D simulator for visualization. Layouts and recordings stay on this computer.'))
+        desktopUpdates(dialog)
+        return
+      }
       item(dialog,'p',t('独立的三维模拟器。仅供可视化展示，无法控制真实设备。布局和回放文件保存在当前浏览器。',
         'An independent 3D simulator for visualization. It cannot control hardware. Layouts and recordings stay in this browser.'))
       button(dialog,t('返回','Back'),()=>dialog.close(),'primary')

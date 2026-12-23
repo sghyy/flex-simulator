@@ -1,4 +1,5 @@
 // Imported only by the desktop launcher. Scene frames never receive a Python bridge.
+import { definitionPicker, type Definitions, type Missing } from './desktopDefinitions'
 import { t } from '../i18n'
 import { button, item, modal } from './controls'
 import { openLibraryStore } from '../flex/playback/libraryStore'
@@ -27,8 +28,12 @@ type Entry = ProtocolEntry & {sourceDigest?:string}
 declare global {
   interface Window {
     flexDesktop: {
+      version:string
+      checkUpdates():Promise<{state:'available'|'ahead'|'current';latest:string}>
+      openReleases():Promise<void>
       pick():Promise<Source|null>
-      analyze(id:string, values:Record<string,Value>, csv:string[]):Promise<Report>
+      definitions(id:string,remove?:string):Promise<Definitions|null>
+      analyze(id:string, values:Record<string,Value>, csv:string[]):Promise<Report|Missing>
       csv(id:string, name:string):Promise<string|null>
       release(id:string):Promise<void>
     }
@@ -91,6 +96,21 @@ export async function prepareProtocol(previous:Entry|undefined, saved:(entry:Ent
   const name = item(panel,'strong',previous?.filename ?? t('本地 Python 协议','Local Python protocol'))
   const body = item(panel,'form')
   body.onsubmit = e=>e.preventDefault()
+  const definitions=definitionPicker(panel,async remove=>{
+    if(busy || !source)return
+    busy=true
+    update()
+    try {
+      const result=await api.definitions(source.id,remove)
+      if(!result || !panel.open)return
+      if(definitions.selected(result)){
+        dirty=true
+        info.classList.remove('error')
+        info.textContent=t('耗材定义已更改，请重新分析。','Labware changed. Analyze again to verify the definitions.')
+      }
+    } catch(error){failure(error)}
+    finally {busy=false;update()}
+  })
   const info = item(panel,'p','','result')
   info.role = 'status'
   const actions = item(panel,'div','','foot')
@@ -121,6 +141,7 @@ export async function prepareProtocol(previous:Entry|undefined, saved:(entry:Ent
       : t('重新分析','Analyze again')
     panel.setAttribute('aria-busy',String(busy))
     body.inert = busy
+    definitions.busy(busy)
   }
   function failure(error:unknown) {
     info.classList.add('error')
@@ -145,6 +166,7 @@ export async function prepareProtocol(previous:Entry|undefined, saved:(entry:Ent
         throw Error(t('脚本内容已变化，请作为新协议导入。','File changed. Import it as a new protocol.'))
       }
       source = selected
+      definitions.show()
       name.textContent = selected.name
       body.replaceChildren()
       if (previous) {
@@ -233,9 +255,17 @@ export async function prepareProtocol(previous:Entry|undefined, saved:(entry:Ent
     update()
     info.classList.remove('error')
     info.textContent=t('正在本机分析…','Analyzing locally…')
+    definitions.clear()
     try {
       const next = await api.analyze(source.id,Object.fromEntries(values),[...files])
       if (!panel.open) return
+      if ('missing' in next) {
+        dirty=true
+        definitions.failed(next)
+        info.classList.add('error')
+        info.textContent=t('请核对耗材定义，补充文件后重新分析。','Check the missing definitions, add files and analyze again.')
+        return
+      }
       report = next
       parameters = next.result.runTimeParameters ?? []
       dirty = false
@@ -245,7 +275,7 @@ export async function prepareProtocol(previous:Entry|undefined, saved:(entry:Ent
       } else {
         info.textContent = t('分析完成 · ','Analysis complete · ') + next.result.commands.length + t(' 步',' steps')
       }
-    } catch(error) { failure(error) }
+    } catch(error) { dirty=true;failure(error) }
     finally { busy=false; update() }
   }
 

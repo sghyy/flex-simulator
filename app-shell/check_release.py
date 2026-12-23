@@ -9,7 +9,29 @@ import zipfile
 from package import DIST, PORTABLE, ROOT, VERSION, digest
 
 
+def check_compatibility():
+    desktop = json.loads((ROOT / 'app-shell/compatibility.json').read_bytes())
+    upstream = json.loads((ROOT / 'data/upstream.lock.json').read_bytes())
+    replay = json.loads((ROOT / 'data/compatibility/replay.json').read_bytes())
+    if desktop['opentrons'] != upstream['version'] or any(
+        replay[key] != upstream[key] for key in ('version', 'commit')
+    ):
+        raise ValueError('Review analyzer, robot and replay baselines together')
+    for target in ('linux', 'windows'):
+        requirements = (ROOT / f'app-shell/requirements-{target}.txt').read_text(encoding='utf-8')
+        for name in ('opentrons', 'opentrons-shared-data'):
+            versions = re.findall(r'^' + name + r'==([^ ]+) --hash=sha256:[a-f0-9]{64}$', requirements, re.M)
+            if versions != [desktop['opentrons']]:
+                raise ValueError(f'Check {name} pin and hash for {target}')
+    for file in ('README.md', 'src/app/pythonGuide.ts'):
+        if f"opentrons=={desktop['opentrons']}" not in (ROOT / file).read_text(encoding='utf-8'):
+            raise ValueError(f'Check the analyzer version in {file}')
+    if 'API Level ' + desktop['maxApiLevel'] not in (ROOT / 'README.md').read_text(encoding='utf-8'):
+        raise ValueError('Check API level in README.md')
+
+
 def check_version(version, ref):
+    check_compatibility()
     if not re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}', version):
         raise ValueError('Use a three-part package version')
     if ref.startswith('refs/tags/'):

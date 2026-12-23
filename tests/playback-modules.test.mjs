@@ -186,3 +186,21 @@ test('状态键按已有结果查阅，未知操作不生成伪动作，未登�
   assert.equal(track.decode(command('temperatureModule/unsupported','t'),500),undefined)
   assert.throws(()=>track.decode(command('temperatureModule/deactivate','missing'),600))
 })
+
+test('API 2.31 vacuum events report status only, with deterministic backward seeking',()=>{
+  const track=createModuleTrack({modules:new Map([['v','A3']]),assembly:{A3:{part:'vacuum'}}})
+  const read=ms=>track.sample(ms).modules.get('v')
+  const cases=[
+    ['openVent','ventOpen',true],['closeVent','ventOpen',false],
+    ['startRunProfile','pump','profile'],['startSetVacuumPower','pump','power'],
+    ['startSetVacuumPressure','pump','pressure'],['stopVacuum','pump','off'],
+  ]
+  cases.forEach(([type],i)=>assert.ok(track.decode(command('vacuumModule/'+type,'v'),(i+1)*1000)>0))
+  for(let i=cases.length-1;i>=0;i--){
+    const [,field,value]=cases[i]
+    assert.equal(read((i+1)*1000)[field],value)
+    assert.match(track.summary((i+1)*1000,true),/Vent status|status only/)
+  }
+  assert.equal(read(0).pump,undefined)
+  assert.equal(read(0).ventOpen,undefined)
+})

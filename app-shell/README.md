@@ -10,6 +10,12 @@ For a **Windows ZIP**, extract the entire archive to a short writable folder suc
 
 **Only select Python files you trust.** Analysis runs Python locally with your account's permissions. It can read files and access the network. The app does not connect to instruments. Keep your original files. Saved analyses and parameter values stay in this app's local storage.
 
+### Updates and local attachments (0.33.0)
+
+**About → Check for updates** contacts GitHub only when requested. It compares stable desktop tags and offers to open the release in your browser. Choose the appropriate package yourself. Startup stays offline, and the app never installs a download automatically. Preview builds can update to the final release of the same version.
+
+Under **Run parameters → Custom labware**, attach local JSON files for this import. If analysis stops on a missing definition, check the reported name, namespace and version. Add files and analyze again. The list includes only missing definitions reported so far. Keep the original attachments if you plan to edit parameters later.
+
 ## 桌面版
 
 **Windows x64 单文件版**可直接双击 **Flex-X.Y.Z-win64.exe**。每次启动都会在临时目录展开约 1 GB 文件，正常退出后清理程序副本，设置和记录仍保存在用户资料目录。经常使用可选 MSI，避免重复解压。
@@ -19,6 +25,12 @@ For a **Windows ZIP**, extract the entire archive to a short writable folder suc
 **压缩包版**请完整解压到短路径。若 Windows 提示文件名太长，请将解压目标直接设为 `C:\Flex` 等可写目录，避免使用下载文件夹下自动生成的多层目录。Windows x64 双击 **Flex Simulator.exe**，Linux x64 请解压 tar.gz 后启动 **flex-simulator**。无需安装 Python 或联网。
 
 **仅选择你信任的脚本。** 官方分析器会以当前用户的权限执行 Python，脚本可以读取文件和访问网络。模拟器不连接仪器。分析结果及参数值保存在本机，请自行保留原始文件。
+
+### 检查更新和本地附件（0.33.0）
+
+「关于 → 检查更新」只在点击后向 GitHub 查询桌面正式版。有新版时可打开对应发布页，自行选择安装包或免安装版。启动无需联网，不会自动下载安装。预览版可识别同版本号的正式版。
+
+在「运行参数 → 自定义耗材」可为本次导入添加多个 JSON 文件。分析器提示缺少定义时，核对命名空间、名称和版本，补选后重新分析。分析器可能停在首个错误，清单只包含已报告的缺项。请保留原文件，便于之后调整参数时重新选择。
 
 ## Build from source
 
