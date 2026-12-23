@@ -1,0 +1,33 @@
+name: Desktop smoke test
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - 'app-shell/**'
+      - 'src/app/desktop.*'
+      - 'tests/desktop*'
+      - 'tests/desktop/**'
+      - '.github/workflows/desktop.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm run build:desktop -- --unpacked
+      - run: npm run test:desktop
