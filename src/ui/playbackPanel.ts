@@ -1,4 +1,5 @@
 import { night, segment, type SymbolName } from './consoleTheme.ts'
+import { viewerBar } from './viewerBar.ts'
 import { replayControls } from './replayControls.ts'
 import { locale, t } from '../i18n.ts'
 import type { FilePlayback } from '../flex/playback/player.ts'
@@ -288,6 +289,11 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     return
   }
   const {clock,query,browser}=active
+  const quality = s.playbackSettings
+  if (quality && !player.controlsVisible) {
+    btn(t('显示播放控制','Show controls'),t('显示控制','Controls'),w-112,h-52,96,()=>player.showControls(true))
+    return
+  }
   if(player.toolsOpen){ replayControls(player,s,w,h,p);return }
   const controls=prefs?.graphics.platform.panel
   const general=prefs?.getSettings().general
@@ -319,13 +325,14 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     if(warning)text(warning,w/2,cy-18,12,amber,650,'center',len)
     return {x:cx+68,y:cy+23,width:span,height:24}
   }
-  const railWidth=Math.min(w-24,808)
+  const railWidth=Math.min(w-24,quality?1120:808)
   const x=(w-railWidth)/2, y=h-(h<450?110:127)
   // On a short touchscreen the open list occupies the upper toolbar area.
   // Remove its underlying hit targets as well as its paint while browsing.
   const shortReport=!!player.report && h<450
   const fullList=shortReport || (browser.open&&h<(warning?430:380))
-  if (!fullList) {
+  if (!fullList && quality) viewerBar(s,w,p,query.title,badge)
+  else if (!fullList) {
     const tiny=w<416
     const size=tiny?44:65
     const at=controls?135:77
@@ -359,7 +366,8 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const offset=overview.markers.length?32:0
   const top=y-offset
   waitingButton(top)
-  surfaceBox(x,top,railWidth,102+offset,17,true)
+  if (quality) box(x,top,railWidth,102+offset,15,'#091825f5','#294457')
+  else surfaceBox(x,top,railWidth,102+offset,17,true)
   const end=clock.atLimit??clock.ended
   const waiting=pause&&!clock.reversed&&!clock.playing&&!end&&clock.time===startMs
   const status=warning?t('已停止','Stopped'):end?clock.reversed?t('起点','Start'):t('已结束','End'):waiting?t('等待继续','Waiting'):clock.playing?clock.reversed?t('倒放中','Reverse'):t('播放中','Playing'):t('已暂停','Paused')
@@ -422,19 +430,22 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     query.moduleSummary(english) || (part?(english?part.en:part.label):
       timing==='recorded'?t('记录时长','Recorded'):
       timing==='state'?t('状态变化','State only'):t('视觉时长','Visual timing'))
-  const actionWidth=small?62:86
-  const infoWidth=railWidth-3*bw-actionWidth-120
+  const qualityWidth=quality?(small?56:114):0
+  const actionWidth=small?(quality?52:62):86
+  const infoWidth=railWidth-3*bw-actionWidth-120-qualityWidth
   const infoX=x+3*bw+38
-  if(stroke && clock.time>=stroke.start && clock.time<=stroke.end && stroke.end>stroke.start) {
+  if(infoWidth>32 && stroke && clock.time>=stroke.start && clock.time<=stroke.end && stroke.end>stroke.start) {
     const fraction=(clock.time-stroke.start)/(stroke.end-stroke.start)
     const percent=(stroke.estimated?'≈':'')+Math.floor(fraction*100)+'%'
     const caption=infoWidth<120?percent:percent+'  ·  '+cut(info,infoWidth-62,12)
     text(caption,infoX,at+12,12,aqua,600,'left',infoWidth)
     box(infoX,at+25,infoWidth,3,1.5,'#42596b')
     if(fraction>0)box(infoX,at+25,infoWidth*fraction,3,1.5,aqua)
-  } else text(cut(info,infoWidth,12),infoX,at+18,12,dim,500,'left',infoWidth)
-  btn(t('回放索引','Timeline'),t('索引','Timeline'),x+railWidth-78-actionWidth,at,actionWidth,
+  } else if(infoWidth>32) text(cut(info,infoWidth,12),infoX,at+18,12,dim,500,'left',infoWidth)
+  btn(t('回放索引','Timeline'),t('索引','Timeline'),x+railWidth-78-actionWidth-qualityWidth,at,actionWidth,
     ()=>player.browse(browser.open?undefined:'commands'),browser.open)
+  if(quality) btn(t('回放画质','Playback quality'),(small?'':t('画质 · ','Quality · '))+quality.label(),
+    x+railWidth-72-qualityWidth,at,qualityWidth-6,quality.open)
   btn(t('切换倍速','Playback speed'),(clock.reversed?'−':'')+clock.speed+'×',x+railWidth-72,at,62,player.speed)
   const showWarning=warning&&!fullList&&!player.report&&!browser.optionsOpen
   if(handoff && !warning && !browser.open && !player.report && !browser.optionsOpen){

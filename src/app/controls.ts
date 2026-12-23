@@ -118,6 +118,9 @@ export function settings(prefs: Preferences, closed: () => void) {
           v=>draft.setGeneral({showFps:v!=='off',fpsDetail:v==='detail'}))
         break
       case 'graphics': {
+        if (session?.mode === 'replay') item(panel,'small',t(
+          '这里修改全局画质。回放可在时间轴旁单独选择画质。',
+          'These defaults apply across modes. Set replay quality separately on the timeline.'))
         const choices: Preset[] = ['low','balanced','high','ultra']
         if(q.preset==='custom') choices.push('custom')
         const preset = select(panel,t('画质','Quality'),choices,q.preset,presetLabel,v=>{

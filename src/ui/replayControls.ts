@@ -1,6 +1,6 @@
 import { night } from './consoleTheme.ts'
 import type { FilePlayback } from '../flex/playback/player.ts'
-import type { DirectorMode } from '../world/replayDirector.ts'
+import { cameras } from './viewerBar.ts'
 import { t } from '../i18n.ts'
 import type { Menu } from './hudTypes.ts'
 import type { PlaybackTools as Tools } from './hudTypes.ts'
@@ -34,25 +34,26 @@ export function replayControls(player:FilePlayback,s:Menu,w:number,h:number,p:To
   if (p.glyph) p.glyph('close',x+width-31,y+23,19,hot?green:white)
   else text('×',x+width-31,y+23,23,hot?green:white)
   label(t('观察机位','Camera')+(d?.fallback?t('   ·   当前无目标，暂用甲板视角','   ·   No target, using deck view'):''),0)
-  const modes:[DirectorMode,string][]=[
-    ['auto',t('自动导演','Auto')],['robot',t('整机','Wide')],['deck',t('甲板','Deck')],['target',t('目标','Target')],
-    ['pipette',t('移液器','Pipette')],['gripper',t('夹爪','Gripper')],['module',t('模块','Module')],
-  ]
+  const viewer = !!s.playbackSettings
+  const modes = cameras().filter(([mode])=>viewer || mode!=='onboard')
   modes.forEach(([mode,title],i)=>button(t('播放机位 · ','Camera · ')+title,title,1+Math.floor(i/4),i%4,4,
     ()=>{ d?.choose(mode);player.showTools(false) },d?.mode===mode,d?.available(mode)??false))
-  button(t('空间信息','3D labels'),t('空间信息','3D labels'),2,3,4,()=>d?.setInfo(!d.info),d?.info)
+  button(t('空间信息','3D labels'),t('空间信息','3D labels'),viewer?7:2,3,4,()=>d?.setInfo(!d.info),d?.info)
   const a=player.pointA
   label(t('时间轴','Timeline')+'  '+player.magnification+'×     A  '+stamp(a)+'    B  '+stamp(clock.loop?.end),3)
-  button(t('倒放','Reverse'),t('倒放','Reverse'),4,0,4,player.reverse,clock.reversed)
-  button(t('切换倍速','Playback speed'),clock.speed+'×',4,1,4,player.speed)
-  button(t('缩小时间轴','Zoom out'),'−',4,2,4,()=>player.zoom(-1),false,player.magnification>1)
-  button(t('放大时间轴','Zoom in'),'+',4,3,4,()=>player.zoom(1),false,player.magnification<32)
+  const cols=viewer?5:4
+  button(t('倒放','Reverse'),t('倒放','Reverse'),4,0,cols,player.reverse,clock.reversed)
+  button(t('切换倍速','Playback speed'),clock.speed+'×',4,1,cols,player.speed)
+  const quality=s.playbackSettings
+  if (quality) button(t('回放画质','Playback quality'),quality.label(),4,2,cols,quality.open)
+  button(t('缩小时间轴','Zoom out'),'−',4,cols-2,cols,()=>player.zoom(-1),false,player.magnification>1)
+  button(t('放大时间轴','Zoom in'),'+',4,cols-1,cols,()=>player.zoom(1),false,player.magnification<32)
   button(t('设起点 A','Set A'),t('设起点 A','Set A'),5,0,3,()=>{player.mark('A');player.showTools(false)},a!==undefined,clock.time<clock.duration)
   button(t('设终点 B','Set B'),t('设终点 B','Set B'),5,1,3,()=>{player.mark('B');player.showTools(false)},!!clock.loop,a!==undefined&&clock.time>a)
   button(t('清除循环','Clear loop'),t('清除循环','Clear loop'),5,2,3,()=>player.mark('clear'),false,a!==undefined)
   label(t('显示','Display'),6)
-  button(t('高亮目标','Highlight target'),t('高亮目标','Highlight'),7,0,3,()=>d?.setHighlight(!d.highlight),d?.highlight)
+  button(t('高亮目标','Highlight target'),t('高亮目标','Highlight'),7,0,viewer?4:3,()=>d?.setHighlight(!d.highlight),d?.highlight)
   const fold=player.compact?t('展开时间轴','Expand timeline'):t('精简模式','Compact')
-  button(fold,fold,7,1,3,player.collapse,player.compact)
-  button(t('隐藏播放控制','Hide controls'),t('收起  H','Hide  H'),7,2,3,()=>player.showControls(false))
+  button(fold,fold,7,1,viewer?4:3,player.collapse,player.compact)
+  button(t('隐藏播放控制','Hide controls'),t('收起  H','Hide  H'),7,2,viewer?4:3,()=>player.showControls(false))
 }

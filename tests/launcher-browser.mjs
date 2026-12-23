@@ -82,6 +82,7 @@ try {
     assert.equal(state.contexts,1)
     assert.ok(state.title.endsWith(({show:'Showroom',lab:'Laboratory',replay:'Protocol Replay'})[mode]))
     if(mode!=='replay')assert.ok(!paths.some(p=>p.includes('/replayDirector-')))
+    if (mode==='replay') assert.ok(!paths.some(p=>/\.hdr$|\/showroom-|\/lab-/.test(p)), 'Replay must skip both room environments')
     if(mode==='show')assert.ok(!paths.some(p=>p.includes('/player-')))
     if (mode!=='show') assert.ok(!paths.some(p=>p.includes('/showroom-')))
     await page.keyboard.press('e')
@@ -89,6 +90,9 @@ try {
     const hudAction = name => child.locator('#actions').getByText(name, {exact:true})
     assert.equal(await hudAction('Settings').count(),0)
     assert.equal(await hudAction('Close settings').count(),0)
+    for (const title of ['Onboard camera','Playback quality']) {
+      assert.equal(await hudAction(title).count(),mode==='replay'?1:0,title)
+    }
     assert.equal(await hudAction('Exit replay').count(), mode === 'replay' ? 1 : 0)
     if (mode === 'show') {
       assert.ok(!paths.some(p=>p.includes('/lab-')))

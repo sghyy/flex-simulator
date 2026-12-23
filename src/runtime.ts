@@ -61,7 +61,7 @@ function localizePage(language: Locale, enabled: boolean) {
     canvas.ariaLabel = {
       show:t('展厅。拖动旋转，滚轮缩放，C 打开配置，Esc 暂停。','Showroom. Drag to orbit, scroll to zoom, C for setup, Esc to pause.'),
       lab:t('实验室。WASD 移动，4 接近屏幕，Esc 释放鼠标或暂停。','Laboratory. WASD to walk, 4 for screen, Esc to release the pointer or pause.'),
-      replay:t('协议回放。空格播放或暂停，H 切换自由观察。','Protocol Replay. Space to play or pause, H for free observation.'),
+      replay:t('协议回放。空格播放或暂停，H 显示或隐藏控制。','Protocol Replay. Space to play or pause, H to show or hide controls.'),
     }[session.mode]
     document.title = 'Flex Simulator · ' + modeTitle(session.mode)
     return
@@ -128,7 +128,7 @@ async function start() {
     const note = document.createElement('div')
     note.role = 'status'
     note.id = 'quality-advice'
-    note.textContent = t('帧率持续偏低。可在设置 → 图形中降低画质。','Low frame rate. Try a lower preset in Settings → Graphics.')
+    note.textContent = viewer ? t('帧率持续偏低，可在时间轴旁降低回放画质。','Low frame rate. Try a lower playback quality on the timeline.') : t('帧率持续偏低。可在设置 → 图形中降低画质。','Low frame rate. Try a lower preset in Settings → Graphics.')
     document.body.append(note)
     setTimeout(() => note.remove(), 7000)
   }
@@ -166,6 +166,7 @@ async function start() {
     view.halt()
     invalidate()
   }
+  const viewer = session?.mode === 'replay' ? await import('./app/replay.ts') : undefined
   const gallery = session?.mode === 'show' ? await import('./ui/showroom.ts') : undefined
   let showroom: ReturnType<NonNullable<typeof gallery>['mountShowroom']> | undefined
   let configuring: import('./world/camera.ts').ProductView | undefined
@@ -215,7 +216,7 @@ async function start() {
       const focus = camera.position.distanceTo(view.controls.target)
       // More depth precision at normal viewing distances separates coplanar
       // transfers from their carriers. Retain the close limit inside the case.
-      const near = T.MathUtils.clamp((focus - 0.97) * 0.16, 0.007, 0.16)
+      const near = menu.director?.mode === 'onboard' ? .009 : T.MathUtils.clamp((focus - 0.97) * 0.16, 0.007, 0.16)
       if (near !== camera.near) {
         camera.near = near
         camera.updateProjectionMatrix()
@@ -271,7 +272,7 @@ async function start() {
     }
     fps.sample(performance.now(), showFps && !arriving && !menu.hidden && !menu.switching &&
       !menu.settingsPage && !menu.selected && !menu.tray && !menu.installation && !menu.wizard &&
-      !menu.playback?.controlsVisible, detailed ? describeFrame : undefined)
+      !viewer && !menu.playback?.controlsVisible, detailed ? describeFrame : undefined)
     frames++
   }
   function viewport() {
@@ -321,13 +322,13 @@ async function start() {
     graphics.resize(viewport())
     if (ready && !displayZoom?.open && !entry.active) guide.reframe()
   }
-  const studio = makeStudio(scene, renderer)
+  const studio = makeStudio(scene, renderer, viewer?.replaySet)
   const display = createScreen()
   const machine = buildMachine(invalidate, async (candidate) => {
     if (ready) await pass.prepare(scene, camera, candidate)
   }, display)
   scene.add(machine.root)
-  const bench = createBench(scene, renderer, machine)
+  const bench = createBench(scene, renderer, machine, !!viewer)
   const menu: Menu = {
     mode: session?.mode,
     settingsPage: null,
@@ -665,9 +666,11 @@ async function start() {
       chute: on => studio.setChute(on),
     })
     display.bindPlayback(menu.playback.onboard)
+    if (viewer) menu.playbackSettings = viewer.playbackSettings(graphics, menu.playback, canvas, actions.announce)
     if (session?.mode !== 'lab') {
       const { replayDirector } = await import('./world/replayDirector.ts')
       menu.director = replayDirector({
+        onboard: viewer && (() => viewer.deckPreviewCamera(machine.root)),
         port: menu.playback.presentation, camera, view, canvas, invalidate, changed: update,
         name: partName, toWorld: point => machine.root.localToWorld(point),
         diagnostics() {
@@ -701,7 +704,7 @@ async function start() {
         e.lengthComputable && e.total ? '' : (e.loaded / 1e6).toFixed(1) + ' MB')
     }),
   ])
-  studio.brandPodium(machine.root)
+  if (!viewer) studio.brandPodium(machine.root)
   graphics.setLaboratory(menu.environment === 'lab')
   machine.screen.setShowroom(menu.environment === 'show')
   menu.index = view.enter(menu.environment, menu.index, menu.index)
@@ -744,7 +747,7 @@ async function start() {
     hands,
     work,
   )
-  if (!gallery) displayZoom = createDisplayZoom({
+  if (!gallery && !viewer) displayZoom = createDisplayZoom({
     screen: machine.screen, canvas, menu, guide, view, work, update,
     clearInputs: () => clearObservationInputs(),
     transitioning: () => !loading.hidden || !!menu.switching,

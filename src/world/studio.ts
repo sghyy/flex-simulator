@@ -197,7 +197,8 @@ function workSurface(bake: T.Texture, grain: T.Texture, show: boolean, p: Preset
   return mesh
 }
 
-export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
+export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer,
+  replaySet?: typeof import('./replaySet.ts').replaySet) {
   const groups = new Map<Environment, ReturnType<typeof prepare>>()
   const rooms = new Map<Environment, Awaited<ReturnType<typeof prepare>>>()
   let quality: StudioQuality = { shadow: 2048, reflection: true, exposure: 100 }
@@ -209,39 +210,50 @@ export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
   const plan = makeBenchPlan()
   scene.add(bin, plan.root)
   function setChute(value: boolean) {
+    if (replaySet) return
     bin.visible = value
     if (value && !bin.children.length) bin.add(receptacle())
   }
   let active: Environment | undefined
   let pmrem = new T.PMREMGenerator(renderer)
-  const surfaceGrain = texture('finish-powder.png').then((t) => {
-    t.wrapS = t.wrapT = T.RepeatWrapping
-    t.anisotropy = 4
-    return t
-  })
-
-  async function prepare(id: Environment) {
-    const p = settings[id],
-      show = id === 'show'
-    const [map, bake, grain, room] = await Promise.all([
+  let surfaceGrain: Promise<T.Texture> | undefined
+  async function furnished(group:T.Group, id:Environment, p:Preset) {
+    const show = id === 'show'
+    surfaceGrain ??= texture('finish-powder.png').then(t=>{
+      t.wrapS = t.wrapT = T.RepeatWrapping
+      t.anisotropy = 4
+      return t
+    })
+    const [map,bake,grain,room] = await Promise.all([
       hdr(show ? 'gallery.hdr' : 'lab.hdr'),
       hdr(id + '-light.hdr'),
       surfaceGrain,
       show ? gallery() : laboratory(surfaceGrain),
     ])
-    map.mapping = T.EquirectangularReflectionMapping
-    map.wrapS = T.RepeatWrapping
-    const reflection = pmrem.fromEquirectangular(map)
-    const group = new T.Group()
-    group.position.copy(benchOrigin)
     group.name = show ? 'Gallery' : 'Laboratory'
     const sky = backdrop(map, show, p)
-    group.add(sky, workSurface(bake, grain, show, p))
-    group.add(room)
+    group.add(sky, workSurface(bake, grain, show, p), room)
     if (show) group.add(branding)
     const drawer = furniture(group, show)
     const mirror = renderer.extensions.has('EXT_color_buffer_float') ? coating(show) : null
     if (mirror) group.add(mirror)
+    return {map,sky,drawer,mirror}
+  }
+
+  async function prepare(id: Environment) {
+    const show = id === 'show'
+    const p: Preset = replaySet ? {
+      ...settings.show, exposure:1.08, ambient:.78, power:8.2, edge:10, interior:37,
+      key:[-.87,2.18,1.83], rim:[1.27,2.1,-1.25],
+    } : settings[id]
+    const group = new T.Group()
+    group.position.copy(benchOrigin)
+    const {map,sky,drawer,mirror} = replaySet
+      ? {...replaySet(group),drawer:undefined,mirror:null}
+      : await furnished(group,id,p)
+    map.mapping = T.EquirectangularReflectionMapping
+    map.wrapS = T.RepeatWrapping
+    const reflection = pmrem.fromEquirectangular(map)
     const key = new T.SpotLight(show ? 0xffedda : 0xeff6ff, p.power, 0, show ? 0.429 : 0.89, 0.84, 2)
     key.position.fromArray(p.key)
     key.target.position.set(0, 0.18, 0)

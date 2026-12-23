@@ -37,7 +37,7 @@ export function bindPause(session: Session, prefs: Preferences, host: PauseHost)
       item(help,'p', {
         show:t('按 C 配置，完成后拖动或缩放观察。数字 1–4 选择机位，H 隐藏或显示界面。','Press C to configure. Select Done to orbit or zoom. Keys 1–4 select a view. H toggles the interface.'),
         lab:t('WASD 走动，V 切换鼠标接管，4 靠近屏幕，Esc 释放鼠标。','Walk with WASD, press V for mouse look, 4 for the screen and Esc to release the pointer.'),
-        replay:t('空格播放或暂停，方向键逐步查看，H 切换自由观察。','Space plays or pauses, arrow keys step, H toggles free observation.'),
+        replay:t('空格播放或暂停，方向键逐步查看，H 隐藏或显示播放控制。','Space plays or pauses, arrow keys step, H hides or shows the controls.'),
       }[session.mode])
       button(help,t('返回','Back'),()=>help.close(),'primary')
     })

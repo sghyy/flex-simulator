@@ -11,6 +11,7 @@ export function createBench(
   scene: T.Scene,
   renderer: T.WebGLRenderer,
   machine: ReturnType<typeof buildMachine>,
+  instrumentOnly = false,
 ) {
   const items = makeBenchItems(machine, renderer)
   scene.add(items.root)
@@ -46,6 +47,8 @@ export function createBench(
     return spotAt(room, hit.x, hit.z)?.id
   }
   async function prepare({ state, stock }: Snapshot, room: Room) {
+    // The standalone viewer never shows a workbench or its external looms.
+    if (instrumentOnly) return { commit() {}, discard() {} }
     const plan = planWiring(state)
     const nextKey = room + JSON.stringify(plan)
     const { placed } = project(stock, room)

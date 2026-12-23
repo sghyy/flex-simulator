@@ -20,6 +20,8 @@ export const palette = (dark: boolean) => dark ? night : day
 // All symbols use a 24-unit view box. Paths are constructed lazily so that
 // headless replay and layout tests can import panel code without a browser.
 const strokes = {
+  camera: 'M3 5H15V19H3ZM15 10L21 6V18L15 14',
+  lens: 'M2 9V4H7M17 4H22V9M22 15V20H17M7 20H2V15M7 12A5 5 0 1 0 17 12A5 5 0 1 0 7 12Z',
   studio: 'M12 2L21 7V17L12 22L3 17V7ZM3 7L12 12L21 7M12 12V22',
   lab: 'M8 3H16M10 3V9L3.8 19Q3 21 5.5 21H18.5Q21 21 20.2 19L14 9V3M7 14H17',
   tools: 'M4 6H20Q22 6 22 8V19H2V8Q2 6 4 6M8 6V3H16V6M2 11H22M9 10V13H15V10',

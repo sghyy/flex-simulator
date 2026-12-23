@@ -98,6 +98,16 @@ export function filePlayback(host: Host) {
     if (menu.mode === 'lab') return
     if(!preview||loading||host.switching?.()||show===controlsVisible)return
     controlsVisible=show
+    // Standalone playback can hide chrome without releasing the camera,
+    // resetting a loop or changing direction.
+    if (menu.mode === 'replay') {
+      toolsOpen = reporting = false
+      inputs.blur()
+      preview.browser.close()
+      tooltip = undefined
+      host.refresh()
+      return
+    }
     if(!show){
       const {clock}=preview
       pointA=undefined
@@ -491,15 +501,16 @@ export function filePlayback(host: Host) {
     tooltip=undefined
     host.repaint()
   }
-  function speed() {
+  const rates: readonly number[] = [0.25,0.5,1,2,4,8]
+  function speed(rate?: number) {
     if (!preview || loading) return
-    const rates = [0.25,0.5,1,2,4,8]
-    preview.clock.setSpeed(rates[(rates.indexOf(preview.clock.speed)+1)%rates.length])
+    if (rate !== undefined && !rates.includes(rate)) return
+    preview.clock.setSpeed(rate ?? rates[(rates.indexOf(preview.clock.speed)+1)%rates.length])
     presentation.publish('rate')
     host.repaint()
   }
   return {
-    library, onboard, showLibrary, previewEntry, repaint:host.repaint,
+    rates, library, onboard, showLibrary, previewEntry, repaint:host.repaint,
     skipWait, mark, reverse, zoom, windowMs, showTools, suspendForScrub, finishScrub,
     get magnification(){return magnification},
     get pointA(){return pointA??preview?.clock.loop?.start},
@@ -507,7 +518,7 @@ export function filePlayback(host: Host) {
     get compact(){return compact},
     collapse(){compact=!compact;toolsOpen=false;host.repaint()},
     get catalog(){return catalog},
-    get observation(){return preview&&controlsVisible?'director':menu.environment==='show'?'orbit':'operator'},
+    get observation(){return preview&&(controlsVisible||menu.mode==='replay')?'director':menu.environment==='show'?'orbit':'operator'},
     get controlsVisible(){return controlsVisible || !!catalog},
     showControls,
     get active() { return !!preview || loading || stage.occupied },

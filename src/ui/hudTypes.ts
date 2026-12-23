@@ -11,6 +11,7 @@ import type { InstrumentOverlay } from './instrumentOverlay'
 export type Menu = {
   mode?: import('../app/session').Mode
   playback?: FilePlayback
+  playbackSettings?: { label(): string; open(): void }
   director?: import('../world/replayDirector.ts').ReplayDirector
   installation?: InstallOverlay | InstrumentOverlay
   settingsPage: 'general' | 'compare' | 'workbench' | 'camera' | 'graphics' | 'replay' | 'about' | null

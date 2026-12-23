@@ -3,13 +3,14 @@ import type { ReplayPresentation, PresentationFrame } from '../flex/playback/obs
 import type { viewController } from './camera.ts'
 import { replayLabel, describeLabel } from './replayLabel.ts'
 
-const modes = ['auto', 'robot', 'deck', 'pipette', 'gripper', 'module', 'target'] as const
+const modes = ['auto', 'robot', 'deck', 'pipette', 'gripper', 'module', 'target', 'onboard'] as const
 export type DirectorMode = typeof modes[number]
 type Host = {
   port: ReplayPresentation
   view: Pick<ReturnType<typeof viewController>, 'bookmark' | 'halt' | 'controls'>
   canvas: Pick<HTMLCanvasElement, 'clientWidth' | 'clientHeight'>
   camera: PerspectiveCamera
+  onboard?(): PerspectiveCamera
   invalidate(): void
   changed(): void
   diagnostics(): boolean
@@ -43,6 +44,7 @@ export function replayDirector(host: Host) {
   let label: ReturnType<typeof replayLabel> | undefined
   let marked: string | undefined, disposed = false
   let restore: (() => void) | undefined
+  let lens: PerspectiveCamera | undefined
   let cut = true
   let context: { action: PresentationFrame['action']; subject: PresentationFrame['action'] } | undefined
   let transition: Transition | undefined, previous = 0
@@ -53,6 +55,7 @@ export function replayDirector(host: Host) {
     if (disposed || !restore || !modes.includes(which)) return false
     const q = frame?.query
     if (!q) return false
+    if (which === 'onboard') return !!host.onboard
     if (which === 'pipette') return !!(q.getHardwareId('left') || q.getHardwareId('right'))
     if (which === 'gripper') return !!q.getHardwareId('extension')
     if (which === 'module') return q.moduleIds.length > 0
@@ -83,6 +86,7 @@ export function replayDirector(host: Host) {
     if (!restore) return
     const back = restore
     restore = undefined
+    lens = undefined
     transition = target = context = undefined
     info = highlight = fallback = false
     mode = 'auto'
@@ -105,6 +109,13 @@ export function replayDirector(host: Host) {
 
   function choose(next: DirectorMode) {
     if (next === mode || !available(next)) return
+    // Never interpolate through the cabinet when switching to a physical lens.
+    if (next === 'onboard' || mode === 'onboard') {
+      if (next === 'onboard') lens ??= host.onboard!()
+      transition = undefined
+      fallback = false
+      cut = true
+    }
     mode = next
     if (!cut) transition = { from: current() }
     host.changed()
@@ -226,6 +237,23 @@ export function replayDirector(host: Host) {
     view.controls.dispatchEvent({ type: 'change' })
   }
   function animate(t: number, f: PresentationFrame) {
+    if (mode === 'onboard' && lens) {
+      // Match the device preview's vertical FOV and roll. Keep the main
+      // camera's up vector intact for orbit controls and the next shot.
+      const zoom = Math.tan(MathUtils.degToRad(camera.fov / 2)) /
+        Math.tan(MathUtils.degToRad(lens.fov / 2)) * Math.min(1, camera.aspect / lens.aspect)
+      if (cut || !camera.position.equals(lens.position) || !camera.quaternion.equals(lens.quaternion) || camera.zoom !== zoom) {
+        camera.position.copy(lens.position)
+        camera.quaternion.copy(lens.quaternion)
+        lens.getWorldDirection(view.controls.target).add(lens.position)
+        camera.zoom = zoom
+        camera.updateProjectionMatrix()
+        camera.updateMatrixWorld()
+        view.controls.dispatchEvent({ type: 'change' })
+      }
+      cut = false
+      return
+    }
     const goal = destination(f)
     let next = goal
     if (!cut && !reduced()) {
@@ -256,11 +284,11 @@ export function replayDirector(host: Host) {
     // Center the optical axis in the unobstructed area. Keep the camera's
     // actual look-at point on the recorded object, including after a resize.
     const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight)
-    const shift = Math.min((timelinePx - toolbarPx) / 2, h * .14)
+    const shift = mode === 'onboard' ? 0 : Math.min((timelinePx - toolbarPx) / 2, h * .14)
     const window = camera.view
     if (!window?.enabled || window.fullWidth !== w || window.fullHeight !== h || window.offsetY !== shift)
       camera.setViewOffset(w, h, 0, shift, w, h)
-    if (!info && !highlight && (mode === 'robot' || mode === 'deck')) {
+    if (!info && !highlight && (mode === 'robot' || mode === 'deck' || mode === 'onboard')) {
       target = undefined
       animate(t, frame)
       return

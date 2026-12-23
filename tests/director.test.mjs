@@ -11,7 +11,7 @@ import { replayPresentation } from '../src/flex/playback/observers.ts'
 import { setLocale } from '../src/i18n.ts'
 
 // Deliberately expose only the projection and the read-only presentation port.
-function fixture(mode = 'show') {
+function fixture(mode = 'show', onboard) {
   setLocale('zh-CN')
   globalThis.window = new EventTarget()
   globalThis.document = new EventTarget()
@@ -64,7 +64,7 @@ function fixture(mode = 'show') {
     locate: (id, well) => sample.subject ?? sample.modules[id] ?? (id === 'box'
       ? { x: .16 + clock.time / 1000, y: well ? .05 : 0, z: -.245 } : undefined),
   }), invalidate, e => { throw e })
-  const director = replayDirector({ view, camera, canvas, port, invalidate,
+  const director = replayDirector({ onboard, view, camera, canvas, port, invalidate,
     changed: () => view.lock(director.active), diagnostics: () => diagnostics,
     name: id => id === 'box' ? 'Specimen' : id, toWorld: v => v.add(new Vector3(.01, 0, 0)) })
   let t = 0
@@ -385,4 +385,34 @@ test('director framing keeps the point of interest clear of the timeline and rel
   d.leave()
   assert.deepEqual(camera.view, previous)
   d.dispose()
+})
+
+test('onboard is a fixed cut, retains lens roll on seek and restores the previous camera', () => {
+  const lens = new PerspectiveCamera(46,16/9,.009,5)
+  lens.position.set(-.05,.52,-.15)
+  lens.up.set(0,0,-1)
+  lens.lookAt(.21,.01,-.23)
+  const {director:d,run,camera,jump,canvas} = fixture('show', () => lens)
+  const home = camera.position.clone()
+  const up = camera.up.clone()
+  d.enter()
+  run()
+  d.choose('onboard')
+  run(1)
+  assert.ok(camera.position.equals(lens.position) && camera.quaternion.equals(lens.quaternion))
+  assert.equal(camera.view.offsetY,0)
+  d.setHighlight(true)
+  jump(250)
+  canvas.clientWidth = 390
+  run()
+  assert.ok(camera.position.equals(lens.position) && camera.quaternion.equals(lens.quaternion))
+  assert.ok(camera.up.equals(up))
+  d.choose('robot')
+  run(1)
+  assert.ok(camera.position.z > 1)
+  d.leave()
+  near(camera.position,home.toArray())
+  const other = fixture().director
+  other.enter()
+  assert.equal(other.available('onboard'),false)
 })

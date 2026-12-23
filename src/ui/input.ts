@@ -999,7 +999,7 @@ export function listen(
       }
       if(key==='h'||(e.key==='Tab' && (mouse.owns()||e.target===canvas))){
         if(!e.repeat)player.showControls(!player.controlsVisible)
-      }else if(!player.controlsVisible){
+      }else if(!player.controlsVisible && s.mode !== 'replay'){
         if(!s.mode && key==='e'){if(!e.repeat)actions.environment(lab?'show':'lab')}
         else if(lab && key==='v'){if(!e.repeat)mouse.captureIfFree()}
         else if(lab && e.key==='4'){if(!e.repeat)actions.camera(3)}

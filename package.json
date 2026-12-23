@@ -1,9 +1,10 @@
 {
   "name": "flex-simulator",
-  "version": "0.28.1",
+  "version": "0.29.0",
   "private": true,
   "type": "module",
   "scripts": {
+    "test:viewer": "node tests/replay-viewer-browser.mjs",
     "dev": "vite --host 127.0.0.1",
     "upstream:fetch": "python -B tools/upstream/cli.py fetch",
     "upstream:inventory": "python -B tools/upstream/cli.py inventory",
