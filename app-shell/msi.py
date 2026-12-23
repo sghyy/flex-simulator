@@ -28,7 +28,8 @@ def manifest(app, payload, chinese=False):
                  'Flex-LICENSE.txt', 'Flex-Models.txt', 'THIRD_PARTY_NOTICES.md', 'LICENSE'):
         if not (app / name).is_file():
             raise ValueError(f'Missing {name}')
-    if json.loads((app / 'resources/app/package.json').read_bytes())['version'] != VERSION:
+    metadata = json.loads((app / 'resources/app/package.json').read_bytes())
+    if metadata['version'] != VERSION:
         raise ValueError('Wrong application version')
 
     tree = ET.Element('Wix', xmlns='http://wixtoolset.org/schemas/v4/wxs',
@@ -51,7 +52,7 @@ def manifest(app, payload, chinese=False):
     ET.SubElement(package, 'Property', Id='WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT',
                   Value='启动 Flex Simulator' if chinese else 'Launch Flex Simulator')
     ET.SubElement(package, 'Property', Id='WIXUI_EXITDIALOGOPTIONALTEXT',
-                  Value=('版本 ' if chinese else 'Version ') + VERSION)
+                  Value=('版本 ' if chinese else 'Version ') + metadata.get('release', VERSION))
     launch = ET.SubElement(package, 'CustomAction', Id='OpenFlex', ExeCommand='', Return='asyncNoWait')
     ui = ET.SubElement(package, 'UI')
     ET.SubElement(ui, 'Publish', Dialog='ExitDialog', Control='Finish', Event='DoAction', Value='OpenFlex',

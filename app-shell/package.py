@@ -123,7 +123,9 @@ def build(target, cache, unpacked):
         # Installer versions are numeric. Preserve preview identity for the update UI.
         tag = os.environ.get('GITHUB_REF', '')
         preview = re.fullmatch(r'refs/tags/desktop-v' + re.escape(VERSION) + r'(-preview\.[1-9][0-9]*)', tag)
-        release = VERSION + (preview[1] if preview else '' if tag.startswith('refs/tags/') else '-preview.1')
+        release = VERSION if tag == 'refs/tags/desktop-v' + VERSION else VERSION + '-preview.1'
+        if preview:
+            release = VERSION + preview[1]
         (app_dir / 'package.json').write_text(json.dumps(dict(
             name='flex-simulator', productName='Flex Simulator', version=VERSION, release=release, license='MIT', main='main.cjs')))
         # Electron ships its own LICENSE. Preserve that file under its upstream name.

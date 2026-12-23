@@ -4,8 +4,8 @@ RequestExecutionLevel user
 Name "Flex Simulator"
 Icon "brand\flex.ico"
 VIAddVersionKey "CompanyName" "Flex Simulator contributors"
-VIAddVersionKey "ProductVersion" "${VERSION}"
-Caption "Flex Simulator ${VERSION}"
+VIAddVersionKey "ProductVersion" "${RELEASE}"
+Caption "Flex Simulator ${RELEASE}"
 OutFile "${OUTPUT}"
 SetCompressor /FINAL zlib
 CRCCheck force

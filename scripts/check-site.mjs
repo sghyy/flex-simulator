@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { appendFileSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 
@@ -31,3 +31,9 @@ for (const path of ['Flex-MIT.txt', 'Flex-Models.txt', 'Three-MIT.txt','Public-S
   assert.ok(statSync(join(root,'licenses',path)).size, path)
 assert.ok(!readdirSync(root).some(n => /^Flex-.*\.html$/.test(n)))
 console.log('Verified', target, language, 'entry, cover, licenses and',assets.length,'asset paths')
+const {version} = JSON.parse(readFileSync('package.json','utf8'))
+assert.ok(html.split(/\s+/).includes('v'+version), 'Incorrect launcher version')
+const release = html.match(/"release":"([a-f0-9]{20})"/)?.[1]
+assert.ok(release && worker.includes('const RELEASE = "' + release + '"'), 'Worker fingerprint mismatch')
+console.log(target,version,release)
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'release='+release+'\n')

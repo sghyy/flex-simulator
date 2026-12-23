@@ -1,5 +1,9 @@
 # Flex Simulator Desktop
 
+> **1.0 compatibility baseline** · Back up original files before switching from 0.x. Settings may start at defaults. Migration of older profiles is not guaranteed.
+>
+> **兼容性从 1.0 开始**　从 0.x 切换前请备份原始文件。设置可能恢复为默认值，旧版资料不保证自动迁移。
+
 On **Windows x64**, double-click **Flex-X.Y.Z-win64.exe** for a portable session. It unpacks about 1 GB to a temporary folder on every launch and removes this copy on normal exit. Preferences and recordings stay in the user profile. The MSI avoids repeated extraction.
 
 The **-zh-CN.msi** wizard is in Simplified Chinese. **-x64.msi** uses English. For the **Windows x64 MSI**, close any running copy and open the installer. On **Custom Setup**, select **Flex Simulator → Browse** to choose a dedicated, writable folder or keep `%LOCALAPPDATA%\Flex Simulator`. Use a short path for deep Python data files. It installs for your account and adds a Start menu shortcut. To also add a desktop icon, select the icon next to **Desktop shortcut** and choose **Will be installed on local hard drive**. This option is off by default. To remove it, use **Settings → Apps → Installed apps → Flex Simulator → Uninstall**. Saved data in your user profile remains. The installer and portable packages are unsigned.
@@ -12,7 +16,7 @@ For a **Windows ZIP**, extract the entire archive to a short writable folder suc
 
 ### Updates and local attachments (1.0.0)
 
-**About → Check for updates** contacts GitHub only when requested. It compares stable desktop tags and offers to open the release in your browser. Choose the appropriate package yourself. Startup stays offline, and the app never installs a download automatically. Preview builds can update to the final release of the same version.
+**About → Check for updates** requests stable release information from GitHub. An optional daily startup check is off by default. When enabled, a menu badge opens the release summary. Choose **Remind me later** or **Skip this version** to dismiss it. Manual checks always work independently. It compares stable desktop tags and offers to open the release in your browser. Choose the appropriate package yourself. No connection is required to start, and the app never installs a download automatically. Preview builds can update to the final release of the same version.
 
 Under **Run parameters → Custom labware**, attach local JSON files for this import. If analysis stops on a missing definition, check the reported name, namespace and version. Add files and analyze again. The list includes only missing definitions reported so far. Keep the original attachments if you plan to edit parameters later.
 
@@ -28,7 +32,7 @@ Under **Run parameters → Custom labware**, attach local JSON files for this im
 
 ### 检查更新和本地附件（1.0.0）
 
-「关于 → 检查更新」只在点击后向 GitHub 查询桌面正式版。有新版时可打开对应发布页，自行选择安装包或免安装版。启动无需联网，不会自动下载安装。预览版可识别同版本号的正式版。
+「关于 → 检查更新」可随时向 GitHub 查询桌面正式版。可在「关于」另行开启启动检查（默认关闭，每 24 小时最多一次）。点击主菜单更新提示可查看摘要、选择以后提醒或跳过此版本。手动检查仍可查看已跳过的版本。有新版时可打开对应发布页，自行选择安装包或免安装版。启动无需联网，不会自动下载安装。预览版可识别同版本号的正式版。
 
 在「运行参数 → 自定义耗材」可为本次导入添加多个 JSON 文件。分析器提示缺少定义时，核对命名空间、名称和版本，补选后重新分析。分析器可能停在首个错误，清单只包含已报告的缺项。请保留原文件，便于之后调整参数时重新选择。
 
@@ -74,6 +78,14 @@ keeps downloads separate from the source repository.
 
 ## 发布桌面版
 
-同步更新 package.json、package-lock.json 与 index.html 的版本号。在包含桌面工作流的目标提交上推送 `desktop-vX.Y.Z-preview.N` 标签会自动发布预览版，推送 `desktop-vX.Y.Z` 会发布正式版。普通 develop 提交和手动运行会验证 ZIP、EXE 与 MSI，不创建 Release。手动传入旧版长文件名 ZIP 的 SHA-256 时，仅重新封装并测试当前版本的短路径 ZIP 与单文件 EXE，生成临时构建产物。发布前应复核签名状态、依赖许可和内置数据的分发范围。已发布的标签不重复使用。
+同步更新 package.json、package-lock.json 与 index.html 的版本号。满足下方同一提交与渠道检查条件后，推送 `desktop-vX.Y.Z-preview.N` 标签会自动发布预览版，推送 `desktop-vX.Y.Z` 会发布正式版。普通 develop 提交和手动运行会验证 ZIP、EXE 与 MSI，不创建 Release。手动传入旧版长文件名 ZIP 的 SHA-256 时，仅重新封装并测试当前版本的短路径 ZIP 与单文件 EXE，生成临时构建产物。发布前应复核签名状态、依赖许可和内置数据的分发范围。已发布的标签不重复使用。
 
 下载后可用 PowerShell 的 `Get-FileHash .\文件名.msi -Algorithm SHA256` 与同名 .sha256 文件比对。
+
+### Release sequence / 发布顺序
+
+A branch build identifies itself as a preview. Before a release, update the numeric version in the package, lockfile, launcher, user guides, signing policy and changelog. Run `python -B app-shell/check_release.py` and push the candidate to develop. The Windows job tests clean installations, switching installer languages within 1.0, profile storage and removal. The other job verifies both web targets and the desktop update UI.
+
+After both jobs pass, fast-forward main to that exact commit for Pages. Stage CloudBase from the same commit and verify its production build before deploying. Create a new stable desktop tag only after both websites have the expected version and worker fingerprints. A preview tag also requires a successful develop build, but does not require a production deployment. Never move a published tag. The wizard bitmaps and icon can be rebuilt with Bash, ImageMagick 6 and DejaVu Sans using `bash app-shell/brand/build.sh`.
+
+分支构建标为预览版。版本、锁文件、启动器、用户文档、签名说明及更新日志经检查后，在 develop 运行双站与 Windows 验收。正式发布时将 main 快进到通过验收的同一提交，并用该提交构建和部署腾讯云站点。确认两站版本与缓存指纹后再创建正式桌面标签。预览标签也会公开发布，但无需提前更新正式站点。发布过的标签不可移动。

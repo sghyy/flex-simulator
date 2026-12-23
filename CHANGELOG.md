@@ -2,6 +2,10 @@
 
 ## 1.0.0
 
+> **1.0 compatibility baseline** · Back up original files before switching from 0.x. Settings may start at defaults. Migration of older profiles is not guaranteed.
+>
+> **兼容性从 1.0 开始**　从 0.x 切换前请备份原始文件。设置可能恢复为默认值，旧版资料不保证自动迁移。
+
 This section describes the source version. See [GitHub Releases](https://github.com/sghyy/flex-simulator/releases/latest) for the currently published stable downloads.
 
 - Explore the showroom, practice assembly in the lab, or open the replay library. Auto camera framing favors close views for detailed actions and steadier views during travel.

@@ -1,5 +1,9 @@
 # Flex Simulator
 
+> **1.0 compatibility baseline** · Back up original files before switching from 0.x. Settings may start at defaults. Migration of older profiles is not guaranteed.
+>
+> **兼容性从 1.0 开始**　从 0.x 切换前请备份原始文件。设置可能恢复为默认值，旧版资料不保证自动迁移。
+
 **[Open in English](https://sghyy.github.io/flex-simulator/)** · **[国内站 · 简体中文](https://flex.qpcr.online/)** · [Windows x64](https://github.com/sghyy/flex-simulator/releases/latest) · [Release notes](CHANGELOG.md) · [中文说明](#中文说明) · [使用与开发指南](docs/guide.zh-CN.md)
 
 Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis in your browser. Source version **1.0.0** uses Flex robot software 10.1.0 as its reference. Use a desktop browser with WebGL 2 and hardware acceleration enabled.
@@ -21,7 +25,7 @@ The [desktop application](app-shell/README.md) bundles its own Python runtime an
 
 **Compatibility** · The bundled Opentrons 10.1.0 desktop analyzer accepts Flex protocols up to **API Level 2.31**. [3D replay coverage](docs/replay-coverage.md) varies by command. Vacuum Module playback reports pump and vent states. It does not predict physical pressure or validate every dock movement.
 
-**Desktop updates** · Choose **About → Check for updates** to compare with the latest stable GitHub release. You choose whether to open the release page. Under **Run parameters → Custom labware**, you can attach several local definition JSON files. Missing definitions reported during analysis appear here, with their names, namespaces and versions. Built-in and embedded definitions require no extra files.
+**Desktop updates** · Choose **About → Check for updates** to compare with the latest stable GitHub release. Optional startup checks run at most once a day. You choose whether to open the release page. Under **Run parameters → Custom labware**, you can attach several local definition JSON files. Missing definitions reported during analysis appear here, with their names, namespaces and versions. Built-in and embedded definitions require no extra files.
 
 ## Try it in the browser
 
@@ -99,7 +103,7 @@ Imported records stay in this browser, normally in IndexedDB. Clearing site data
 
 **兼容范围**　桌面版随附 Opentrons 10.1.0，Flex 协议分析最高支持 **API Level 2.31**。[三维回放按命令区分](docs/replay-coverage.md)。真空模块目前展示泵和通气阀状态，不预测实际压力，停靠动作尚未逐项验证。
 
-**桌面更新**　从「关于 → 检查更新」手动查询 GitHub 正式版，按需打开发布页。导入时，「运行参数 → 自定义耗材」可一次选择多个定义 JSON。分析器报告缺失时会列出命名空间、名称和版本。已内置或已内嵌的定义无需另选。
+**桌面更新**　从「关于 → 检查更新」手动查询 GitHub 正式版，也可开启每日启动检查，按需打开发布页。导入时，「运行参数 → 自定义耗材」可一次选择多个定义 JSON。分析器报告缺失时会列出命名空间、名称和版本。已内置或已内嵌的定义无需另选。
 
 **[国内站](https://flex.qpcr.online/)** · [国际站](https://sghyy.github.io/flex-simulator/) · [版本记录](CHANGELOG.md) · [完整使用与开发指南](docs/guide.zh-CN.md)
 
@@ -163,3 +167,9 @@ Run `npm test` for unit tests and `npm run test:replay-library` for the browser 
 Original code is available under the [MIT License](LICENSE). The [model license](public/licenses/Flex-Models.txt) covers our original 3D work under the same terms. Preserve the copyright and permission notices when redistributing. See [third-party notices](THIRD_PARTY_NOTICES.md) for dependencies, data and brand assets. This independent project is unaffiliated with Opentrons.
 
 原创代码采用 [MIT 许可证](LICENSE)，原创三维模型的适用范围见[模型许可](public/licenses/Flex-Models.txt)。再分发时请保留版权与许可声明。依赖、数据和品牌标识详见[第三方说明](THIRD_PARTY_NOTICES.md)。本项目独立开发，与 Opentrons 无隶属关系。
+
+## Support / 反馈
+
+[Report a problem](https://github.com/sghyy/flex-simulator/issues) with the version from About, platform, and steps to reproduce. For a security issue, ask [the maintainer](https://github.com/sghyy) for a private contact channel first. Do not post confidential protocols, personal data, credentials or exploit details in public issues.
+
+[提交问题](https://github.com/sghyy/flex-simulator/issues)时请附上「关于」中的版本、使用平台和复现步骤。安全问题请先向[维护者](https://github.com/sghyy)询问私密联系方式，勿公开敏感脚本、个人资料、凭据或漏洞细节。

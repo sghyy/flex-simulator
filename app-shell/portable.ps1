@@ -2,6 +2,9 @@
 $ErrorActionPreference = 'Stop'
 $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
 $source = (Resolve-Path "$env:RUNNER_TEMP/portable/Flex").Path
+$release = (Get-Content -Raw "$source/resources/app/package.json" | ConvertFrom-Json).release
+if (!$release) { $release = $version }
+if ($release -notmatch '^\d+\.\d+\.\d+(-preview\.\d+)?$') { throw 'Invalid product version' }
 $dist = (Resolve-Path app-shell/dist).Path
 $exe = Join-Path $dist "Flex-$version-win64.exe"
 $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
@@ -9,7 +12,7 @@ if (!(Test-Path $nsis)) {
     choco install nsis --version=3.11 -y --no-progress
     if ($LASTEXITCODE) { throw 'Could not install NSIS' }
 }
-& $nsis /V2 "/DVERSION=$version" "/DSOURCE=$source" "/DOUTPUT=$exe" app-shell/portable.nsi
+& $nsis /V2 "/DRELEASE=$release" "/DVERSION=$version" "/DSOURCE=$source" "/DOUTPUT=$exe" app-shell/portable.nsi
 if ($LASTEXITCODE -or !(Test-Path $exe)) { throw 'Portable EXE build failed' }
 $hash = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText("$exe.sha256", "$hash  $([IO.Path]::GetFileName($exe))`n", [Text.Encoding]::ASCII)

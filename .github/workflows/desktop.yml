@@ -9,27 +9,6 @@ on:
   push:
     branches: [develop]
     tags: ['desktop-v*']
-    paths:
-      - 'README.md'
-      - 'CHANGELOG.md'
-      - 'docs/**'
-      - 'index.html'
-      - 'app-shell/**'
-      - 'data/upstream.lock.json'
-      - 'data/compatibility/replay.json'
-      - 'src/app/pythonGuide.ts'
-      - 'src/app/desktop*.ts'
-      - 'LICENSE'
-      - 'public/licenses/**'
-      - 'THIRD_PARTY_NOTICES.md'
-      - 'src/app/desktop.css'
-      - 'src/flex/playback/continuity.ts'
-      - 'src/flex/playback/library*.ts'
-      - 'tests/desktop*'
-      - 'tests/desktop/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/desktop.yml'
 
 permissions:
   contents: read
@@ -38,6 +17,9 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      pages: ${{ steps.pages.outputs.release }}
+      cloudbase: ${{ steps.cloudbase.outputs.release }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -50,12 +32,24 @@ jobs:
       - run: npm test
       - run: python3 -B app-shell/check_release.py
       - run: python3 -B app-shell/test_distribution.py
-      - run: npm run build:pages
-      - run: npm run build:cloudbase
+      - run: python3 -B app-shell/test_promotion.py
+      - id: pages
+        run: npm run build:pages
+      - name: Exercise English site
+        run: npm run test:site-language -- pages && npm run test:launcher && npm run test:replay-cache
+      - id: cloudbase
+        run: npm run build:cloudbase
+      - name: Exercise Chinese site
+        run: npm run test:site-language -- cloudbase && npm run test:launcher && npm run test:replay-cache
+      - name: Test desktop update UI
+        run: npm run build:base -- --mode desktop --outDir app-shell/dist/web && node tests/desktop-ui-browser.mjs
+      - name: Record candidate website fingerprints
+        run: |
+          echo "Commit $GITHUB_SHA · Pages ${{ steps.pages.outputs.release }} · CloudBase ${{ steps.cloudbase.outputs.release }}" >> "$GITHUB_STEP_SUMMARY"
 
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -106,13 +100,15 @@ jobs:
           & "$env:RUNNER_TEMP/wix/wix.exe" extension add -g WixToolset.UI.wixext/4.0.6
           if ($LASTEXITCODE) { throw 'WiX UI extension installation failed' }
           python app-shell/msi.py --wix "$env:RUNNER_TEMP/wix/wix.exe"
+      - name: Verify localized wizard controls
+        if: ${{ !inputs.repack_sha256 }}
+        run: ./app-shell/check_wizard.ps1
       - name: Install, compare, launch and uninstall
         if: ${{ !inputs.repack_sha256 }}
         run: ./app-shell/test_msi.ps1
         env:
-          GH_TOKEN: ${{ github.token }}
           FLEX_CI_HOST: ${{ runner.environment }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !inputs.repack_sha256 }}
         with:
           name: installer-windows-x64
@@ -122,7 +118,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-windows-x64
           path: |
@@ -141,13 +137,23 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read
     concurrency: desktop-release-${{ github.ref }}
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Require verified candidate and matching production websites for stable tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_RELEASE: ${{ needs.checks.outputs.pages }}
+          CLOUDBASE_RELEASE: ${{ needs.checks.outputs.cloudbase }}
+        run: python3 -B app-shell/promotion.py desktop
+      - uses: actions/download-artifact@v8
         with:
           name: desktop-windows-x64
           path: release
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: installer-windows-x64
           path: release
@@ -176,7 +182,8 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-preview.* ]]; then
             options+=(--prerelease)
           fi
-          cat > notes.md <<'NOTES'
+          sed -n '/^## /,$p' ../CHANGELOG.md | awk '/^## / && chapter++ {exit} {print}' > notes.md
+          cat >> notes.md <<'NOTES'
           **Installer language / 安装语言** · English `-x64.msi` · 简体中文 `-zh-CN.msi`
 
           **Windows x64** · Explore a virtual Flex, configure equipment and replay analyses. Run the portable EXE directly (it unpacks on each launch and cleans up on normal exit). Choose the MSI for a per-user installation with a Start menu shortcut, or extract the portable ZIP to a short path and open **Flex Simulator.exe**. Remove the installed version in Windows Settings → Apps. All packages are unsigned and include Python. Only import trusted scripts, as they run with your account permissions.

@@ -1,4 +1,4 @@
-// Use an isolated persistent profile across launches of the old and new apps.
+// Use an isolated persistent profile across launches of the two localized installers.
 import { _electron } from 'playwright-core'
 import assert from 'node:assert/strict'
 import path from 'node:path'
