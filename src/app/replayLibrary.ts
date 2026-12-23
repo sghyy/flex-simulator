@@ -4,10 +4,14 @@ import { directory as titles, clipInfo } from '../flex/playback/directory'
 import { downloadLink } from './downloadLink'
 import { catalogue } from './catalogue'
 import { modeTitle, type Session } from './session'
-import { defaultLook, ownLook, saveLook, lookControls, previewURL } from './replayLook'
+import { defaultLook, ownLook, saveLook, lookControls } from './replayLook'
 import { identity, parseReplayJSON, validatedRecordingData } from '../flex/playback/replayFile'
 import type { ProtocolEntry } from '../flex/playback/libraryEntry'
 import css from './replayLibrary.css?inline'
+
+// Vite resolves fingerprinted URLs. Only the selected image is requested.
+const highlight=(id:string)=>new URL(`./highlights/still-${id}.webp`,import.meta.url).href
+const fallback=highlight('universal')
 
 type Row = ProtocolEntry & {approximate?:number; wareCount?:number; stopStep?:number; file?:File}
 type Start = (id:string,file:File|undefined,summary:Session['summary'],look:Session['look'])=>void
@@ -24,19 +28,46 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
   dialog.replaceChildren()
   item(dialog,'style',css)
   const bar=item(dialog,'header')
-  button(bar,t('← 主菜单','← Main menu'),()=>dialog.close())
+  button(bar,t('← 主菜单','← Main menu'),()=>dialog.close(),'main-menu')
+  const backToList=button(bar,t('← 返回列表','← Back to list'),()=>showList(),'back-list')
   item(bar,'h2',modeTitle('replay'))
+  const importToggle=button(bar,t('＋ 导入','＋ Import'),()=>{
+    importToggle.ariaExpanded=String(importToggle.ariaExpanded!=='true')
+  },'toggle-import')
+  importToggle.ariaExpanded='false'
   const imports=item(bar,'div','','imports')
+  imports.id='replay-imports'
+  importToggle.setAttribute('aria-controls',imports.id)
+  const status=item(dialog,'small',t('打开本地协议库…','Opening local library…'),'library-status')
+  status.role='status'
   const sidebar=item(dialog,'section','','catalog')
   const heading=item(sidebar,'div','','catalog-heading')
   item(heading,'h3',t('协议库','Library'))
   const count=item(heading,'span')
-  const status=item(sidebar,'small',t('打开本地协议库…','Opening local library…'))
-  status.role='status'
   const detail=item(dialog,'section','','recording')
   const backdrop=item(detail,'img')
   backdrop.alt=''
+  backdrop.loading='lazy'
+  backdrop.decoding='async'
+  backdrop.onerror=()=>{
+    if(backdrop.getAttribute('src')!==fallback)backdrop.src=fallback
+    else backdrop.hidden=true
+  }
   const info=item(detail,'div','','recording-info')
+  function showList() {
+    dialog.classList.remove('show-recording')
+    sidebar.querySelector<HTMLElement>('.protocol-row[aria-pressed=true]')?.focus({preventScroll:true})
+  }
+  dialog.oncancel=e=>{
+    if(backToList.offsetWidth){
+      e.preventDefault()
+      showList()
+    } else if(importToggle.offsetWidth && importToggle.ariaExpanded==='true'){
+      e.preventDefault()
+      importToggle.ariaExpanded='false'
+      importToggle.focus()
+    }
+  }
   try {
     const list=await catalogue()
     const desktop=import.meta.env.MODE==='desktop'?await import('./desktop'):null
@@ -47,7 +78,7 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
     let pending=0
     status.textContent=list.available?'':t('无法持久保存记录','Storage unavailable. Recordings may not persist.')
     let browsing=!!clipInfo(last)
-    let selectedTitle=''
+    let lastOfficial=''
     const tabs=item(sidebar,'nav')
     const playable=button(tabs,t('快捷访问','Quick access'),()=>switchList(false))
     const official=button(tabs,t('官方目录','Official library')+' · '+titles.length,()=>switchList(true))
@@ -57,9 +88,16 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
       render()
       rows.scrollTop=0
     }
-    const search=item(sidebar,'input')
+    const query=item(sidebar,'div','','catalog-query')
+    const search=item(query,'input')
     search.type='search'
+    const toggle=button(query,t('筛选','Filters'),()=>{
+      toggle.ariaExpanded=String(toggle.ariaExpanded!=='true')
+    },'toggle-filters')
+    toggle.ariaExpanded='false'
     const tools=item(sidebar,'div','','filters')
+    tools.id='replay-filters'
+    toggle.setAttribute('aria-controls',tools.id)
     const sources={all:t('全部','All'),demo:t('内置演示','Built-in'),official:t('官方目录','Official library'),json:'JSON',python:'Python'}
     const sorts={recent:t('最近使用','Recent'),title:t('名称','Title'),steps:t('步骤数','Steps')}
     const filter=select(tools,t('来源','Source'),['all','demo','official','json','python'] as const,'all',id=>sources[id],()=>render())
@@ -67,6 +105,12 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
     const rows=item(sidebar,'div','','catalog-rows')
     rows.ariaLabel=t('协议列表','Protocols')
     search.oninput=()=>render()
+    function openDetails() {
+      importToggle.ariaExpanded='false'
+      dialog.classList.add('show-recording')
+      detail.scrollTop=0
+      if(backToList.offsetWidth)backToList.focus({preventScroll:true})
+    }
     function play(row:Row,look:Session['look']) {
       started=true
       dialog.close()
@@ -90,6 +134,7 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
       sort.value='recent'
       render()
       rows.scrollTop=0
+      openDetails()
     }
     function remove(row:Row) {
       const confirm=modal(t('移除这份记录？','Remove recording?'),()=>{})
@@ -102,11 +147,16 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
           if(!row.file) { await list.remove(row.id); saveLook(row.id) }
           entries.splice(entries.indexOf(row),1)
           render()
+          showList()
         } catch { status.textContent=t('移除失败','Could not remove this recording') }
       },'primary')
     }
     function details(row:Row) {
       active=row.id
+      if(browsing)lastOfficial=active
+      backdrop.hidden=false
+      const url=row.builtin?highlight(row.id):fallback
+      if(backdrop.src!==url)backdrop.src=url
       for(const b of rows.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.id===active))
       info.replaceChildren()
       item(info,'div',sources[source(row)],'eyebrow')
@@ -135,11 +185,9 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
       let personal=!!ownLook(active)
       let draft=ownLook(active)??defaultLook()
       function save() {
-        backdrop.src=previewURL(draft.style,draft.opaque)
         if(!saveLook(personal?row.id:'',draft))status.textContent=t('偏好仅本次生效','Preferences apply to this session only')
       }
       function controls() {
-        backdrop.src=previewURL(draft.style,draft.opaque)
         options.replaceChildren()
         select(options,t('渲染设置','Rendering'),[false,true],personal,
           own=>own?t('仅此协议','This protocol'):t('回放默认','Playback defaults'),own=>{
@@ -159,11 +207,10 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
       button(item(info,'div','','start-bar'),row.stopStep?t('回放有效前段','Play available steps'):t('开始回放','Start replay'),()=>play(row,{personal,value:draft}),'primary start-replay')
       detail.scrollTop=0
     }
-    function showTitle(ref:typeof titles[number]) {
-      selectedTitle=ref.title
-      details(byId.get(ref.id)!)
-    }
     function render() {
+      dialog.classList.remove('show-recording')
+      toggle.hidden=browsing
+      toggle.classList.toggle('active',filter.value!=='all'||sort.value!=='recent')
       const term=search.value.trim().toLowerCase()
       playable.setAttribute('aria-pressed',String(!browsing))
       official.setAttribute('aria-pressed',String(browsing))
@@ -174,16 +221,16 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
         const results=titles.filter(ref=>ref.title.toLowerCase().includes(term))
         count.textContent=results.length+' / '+titles.length
         for(const ref of results) {
-          const b=button(rows,'',()=>showTitle(ref),'protocol-row')
+          const row=byId.get(ref.id)!
+          const b=button(rows,'',()=>{details(row);openDetails()},'protocol-row')
           b.dataset.title=ref.title
           b.dataset.id=ref.id
           item(b,'strong',ref.title)
-          const row=byId.get(ref.id)!
           item(b,'small',[t(row.steps+' 步',row.steps+' steps'),duration(row.durationMs),
             row.stopStep?t('仅前段','Partial replay'):t('可回放','Playable')].join(' · '))
         }
-        const selected=results.find(r=>r.title===selectedTitle)??results.find(r=>r.id===active)??results[0]
-        if(selected)return showTitle(selected)
+        const selected=results.find(r=>r.id===lastOfficial)??results.find(r=>r.id===active)??results[0]
+        if(selected)return details(byId.get(selected.id)!)
         return empty()
       }
       const matches=entries.filter(r=>(filter.value==='all'||filter.value===source(r)) &&
@@ -192,7 +239,7 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
       if(sort.value==='steps')matches.sort((a,b)=>b.steps-a.steps)
       count.textContent=matches.length+' / '+entries.length
       for(const row of matches){
-        const b=button(rows,'',()=>details(row),'protocol-row')
+        const b=button(rows,'',()=>{details(row);openDetails()},'protocol-row')
         b.dataset.id=row.id
         item(b,'strong',row.title)
         item(b,'span',row.durationMs?duration(row.durationMs):'—')
@@ -204,8 +251,17 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
     }
     function empty(){
       info.replaceChildren()
-      item(info,'h3',t('没有匹配的协议','No matching protocols'))
-      button(info,t('清除筛选','Clear filters'),()=>{filter.value='all';search.value='';render()})
+      backdrop.hidden=true
+      const message=item(rows,'div','','empty-list')
+      for(const parent of [info,message]){
+        item(parent,'h3',t('没有匹配的协议','No matching protocols'))
+        button(parent,t('清除筛选','Clear filters'),()=>{
+          filter.value='all'
+          search.value=''
+          render()
+          search.focus()
+        })
+      }
     }
     async function python(){
       if(desktop)return prepare()
@@ -240,6 +296,7 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
     button(imports,t('导入分析文件','Import analysis JSON'),()=>picker.click())
     button(imports,t('导入 Python 协议','Import Python protocol'),python)
     if(!desktop)downloadLink(imports,'desktop-download')
+    imports.onclick=()=>{importToggle.ariaExpanded='false'}
     dialog.ondragover=e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault()}
     dialog.ondrop=e=>{
       e.preventDefault()

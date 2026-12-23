@@ -12,13 +12,31 @@ const server=await preview({base,preview:{host:'127.0.0.1',port:4853}})
 const index=JSON.parse(readFileSync('src/flex/playback/directory.json','utf8'))
 const first=index.find(row=>row.title==='Learn Python').id
 const second=index.find(row=>row.title==='Learn Python with Protocol Designer').id
-const files=[]
+const files=[],covers=[]
 server.httpServer.prependListener('request',req=>{
   const match=req.url.match(/\/assets\/(clip-[a-f0-9]{10}|pickup|reader|kapa|pierce|universal)-[\w-]+\.js$/)
   if(match)files.push(match[1])
+  const cover=req.url.match(/\/assets\/still-(clip-[a-f0-9]{10}|pickup|reader|kapa|pierce|universal)-[\w-]+\.webp$/)
+  if(cover)covers.push(cover[1])
 })
 const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL??'chrome'})
 try {
+  const phone=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}})
+  await phone.goto(server.resolvedUrls.local[0])
+  await phone.waitForFunction(()=>!!navigator.serviceWorker.controller)
+  await phone.locator('[data-mode=replay]').tap()
+  await phone.locator('.catalog nav button').last().tap()
+  await phone.locator('.protocol-row').last().scrollIntoViewIfNeeded()
+  assert.deepEqual(covers,[])
+  for(const id of [first,second,first]){
+    await phone.locator('[data-id='+id+']').tap()
+    await phone.locator('.recording > img').evaluate(async img=>{await img.decode()})
+    await phone.locator('.back-list').tap()
+  }
+  assert.deepEqual(covers,[first,second])
+  assert.deepEqual(files,[])
+  await phone.close()
+  console.log('Only selected stills requested on mobile. Returning to a recording reused its still.')
   const page=await browser.newPage({reducedMotion:'reduce'})
   await uiOnly(page)
   page.setDefaultTimeout(90000)

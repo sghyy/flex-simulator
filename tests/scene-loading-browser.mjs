@@ -68,7 +68,10 @@ try {
       await capture('landscape')
     }
     await page.locator('[data-mode='+mode+']').click()
-    if(i===2) await page.locator('.start-replay').click()
+    if(i===2) {
+      await page.locator('.protocol-row').first().click()
+      await page.locator('.start-replay').click()
+    }
     const frame=page.frameLocator('#session')
     const loader=frame.locator('#load.cinematic')
     await loader.waitFor()
@@ -139,7 +142,10 @@ try {
   await page.locator('[data-mode=show]').click()
   for(const mode of ['show','lab','replay']){
     if(mode!=='show') await page.locator('[data-mode='+mode+']').click()
-    if(mode==='replay') await page.locator('.start-replay').click()
+    if(mode==='replay') {
+      await page.locator('.protocol-row').first().click()
+      await page.locator('.start-replay').click()
+    }
     const frame=page.frameLocator('#session')
     const art=frame.locator('.scene-art')
     await art.waitFor()

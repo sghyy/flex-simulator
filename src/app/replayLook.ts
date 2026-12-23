@@ -31,7 +31,7 @@ export function saveLook(id:string,value?:Look) {
 }
 export function lookControls(root:HTMLElement,draft:Look,change:()=>void,personal=false) {
   if(personal) select(root,t('画质档位','Quality preset'),['inherit','low','balanced','high','ultra'] as const,
-    draft.tier??'inherit',id=>id==='inherit'?t('跟随回放画质','Use playback quality'):presetLabel(id),
+    draft.tier??'inherit',id=>id==='inherit'?t('跟随回放画质','Use default'):presetLabel(id),
     id=>{draft.tier=isTier(id)?id:undefined;change()})
   const styles={original:t('原始材质','Original'),white:t('白模','White'),studio:t('灰模棚灯','Studio clay'),flat:t('简约色块','Flat colors')}
   const grid=item(root,'div','','looks')
@@ -67,4 +67,4 @@ export function lookControls(root:HTMLElement,draft:Look,change:()=>void,persona
 }
 
 const previews={original:[originalClear,originalSolid],white:[whiteClear,whiteSolid],studio:[studioClear,studioSolid],flat:[flatClear,flatSolid]}
-export const previewURL=(style:Look['style'],opaque:boolean)=>previews[style][opaque?1:0]
+const previewURL=(style:Look['style'],opaque:boolean)=>previews[style][opaque?1:0]
