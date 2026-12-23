@@ -1,12 +1,16 @@
 # Flex Simulator Desktop · Preview
 
-Extract the entire archive to a writable local folder. On Windows x64, open **Flex Simulator.exe**. On Linux x64, start **flex-simulator**. A separate Python installation and a network connection are not required. This preview is unsigned.
+For the **Windows x64 MSI**, close any running copy and open the installer. It installs for your account in `%LOCALAPPDATA%\Flex Simulator` and adds a Start menu shortcut. To remove it, use **Settings → Apps → Installed apps → Flex Simulator → Uninstall**. Saved data in your user profile remains. The installer and portable packages are unsigned.
+
+For a **portable build**, extract the entire archive to a writable local folder. On Windows x64, open **Flex Simulator.exe**. On Linux x64, start **flex-simulator**. A separate Python installation and a network connection are not required.
 
 **Only select Python files you trust.** Analysis runs Python locally with your account's permissions. It can read files and access the network. The app does not connect to instruments. Keep your original files. Saved analyses and parameter values stay in this app's local storage.
 
 ## 桌面预览版
 
-请将压缩包完整解压到本地目录。Windows x64 双击 **Flex Simulator.exe**，Linux x64 启动 **flex-simulator**。无需安装 Python 或联网。当前预览版未签名。
+**Windows x64 安装版**请先退出应用，再打开 MSI。安装目录为当前用户的 `%LOCALAPPDATA%\Flex Simulator`，安装后可从开始菜单启动。在「设置 → 应用 → 已安装的应用」中选择 Flex Simulator 即可卸载。卸载保留用户配置和分析记录。两种包均未签名。
+
+**免安装版**请将压缩包完整解压到本地目录。Windows x64 双击 **Flex Simulator.exe**，Linux x64 启动 **flex-simulator**。无需安装 Python 或联网。
 
 **仅选择你信任的脚本。** 官方分析器会以当前用户的权限执行 Python，脚本可以读取文件和访问网络。模拟器不连接仪器。分析结果及参数值保存在本机，请自行保留原始文件。
 
@@ -17,12 +21,24 @@ From the repository root, install Node 22, Python 3.12 with pip, then run
 `npm run build:desktop -- --target linux` for Linux x64. Use `--unpacked`
 to omit the archive. Generated files are in `app-shell/dist/`.
 
+To also build the Windows installer, use Windows x64 with the .NET 8 SDK.
+After building the portable package, run these commands from the repository root in PowerShell.
+
+```powershell
+dotnet tool install wix --version 4.0.6 --tool-path app-shell/.cache/wix
+python app-shell/msi.py --wix "$PWD/app-shell/.cache/wix/wix.exe"
+```
+
+Build from a clean staging directory. The MSI contains the complete application and the bundled Python runtime. Keep the portable copy outside the installer directory. Windows Installer compares the three numeric version fields. A package with the same version can replace another preview or final build of that version. Install only the intended build.
+
 ## Windows builds and GitHub Releases
 
 The desktop workflow checks the version in package.json, package-lock.json and
 index.html, builds the Windows x64 ZIP, verifies its SHA-256, extracts it to a
-fresh directory and tests that copy. Only a push of a matching desktop tag
-publishes the archive and checksum after both jobs pass. A manual workflow
+fresh directory and tests that copy. It builds a self-contained MSI, installs it,
+checks every file against the staged tree, runs the desktop tests again and
+uninstalls it. Only a push of a matching desktop tag publishes both packages
+and their checksums after both jobs pass. A manual workflow
 run or a develop push only tests the build.
 
 | Git tag pattern | Result |
@@ -37,6 +53,6 @@ keeps downloads separate from the source repository.
 
 ## 发布桌面版
 
-同步更新 package.json、package-lock.json 与 index.html 的版本号。在包含桌面工作流的目标提交上推送 `desktop-vX.Y.Z-preview.N` 标签会自动发布预览版，推送 `desktop-vX.Y.Z` 会发布正式版。普通 develop 提交和手动运行只验证构建。发布前应复核签名状态、依赖许可和内置数据的分发范围。已发布的标签不重复使用。
+同步更新 package.json、package-lock.json 与 index.html 的版本号。在包含桌面工作流的目标提交上推送 `desktop-vX.Y.Z-preview.N` 标签会自动发布预览版，推送 `desktop-vX.Y.Z` 会发布正式版。普通 develop 提交和手动运行会验证 ZIP 与 MSI，并短暂保留 MSI 测试产物，不创建 Release。发布前应复核签名状态、依赖许可和内置数据的分发范围。已发布的标签不重复使用。
 
-下载后可用 PowerShell 的 `Get-FileHash .\文件名.zip -Algorithm SHA256` 与同名 .sha256 文件比对。
+下载后可用 PowerShell 的 `Get-FileHash .\文件名.msi -Algorithm SHA256` 与同名 .sha256 文件比对。

@@ -87,7 +87,10 @@ def build(target, cache, unpacked):
         for file in ['main.cjs', 'preload.cjs', 'analysis.cjs']:
             shutil.copyfile(SHELL / file, app_dir / file)
         (app_dir / 'package.json').write_text(json.dumps(dict(
-            name='flex-simulator', productName='Flex Simulator', version=VERSION, main='main.cjs')))
+            name='flex-simulator', productName='Flex Simulator', version=VERSION, license='MIT', main='main.cjs')))
+        # Electron ships its own LICENSE. Preserve that file under its upstream name.
+        shutil.copyfile(ROOT / 'LICENSE', stage / 'Flex-LICENSE.txt')
+        shutil.copyfile(ROOT / 'public/licenses/Flex-Models.txt', stage / 'Flex-Models.txt')
         for file in ['THIRD_PARTY_NOTICES.md', 'README.md']:
             shutil.copyfile(ROOT / file, stage / file)
         shutil.copyfile(SHELL / 'README.md', stage / 'Desktop.md')

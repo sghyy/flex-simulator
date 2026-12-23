@@ -10,7 +10,7 @@ import { uiOnly } from './support/ui-only.mjs'
 const {version} = JSON.parse(await readFile('package.json','utf8'))
 const windows = process.platform === 'win32'
 const target = windows ? 'windows' : 'linux'
-const executablePath = path.resolve(process.env.FLEX_DESKTOP_DIST || 'app-shell/dist','Flex-Simulator-'+version+'-'+target+'-x64',
+const executablePath = process.env.FLEX_DESKTOP_EXE || path.resolve(process.env.FLEX_DESKTOP_DIST || 'app-shell/dist','Flex-Simulator-'+version+'-'+target+'-x64',
   windows ? 'Flex Simulator.exe' : 'flex-simulator')
 const home = await mkdtemp(path.join(tmpdir(),'flex desktop 测试 '))
 const source = path.join(home,'文字 display.py')

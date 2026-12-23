@@ -17,7 +17,7 @@ async function snapshot(file, extension) {
 function run(python, args, cwd, signal) {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted()
-    const proc = spawn(python, ['-I', '-X', 'utf8', '-m', 'opentrons.cli', 'analyze', ...args], {
+    const proc = spawn(python, ['-I', '-B', '-X', 'utf8', '-m', 'opentrons.cli', 'analyze', ...args], {
       cwd, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
       env: { ...process.env, HOME: cwd, USERPROFILE: cwd, TMP: cwd, TEMP: cwd, TMPDIR: cwd },
     })

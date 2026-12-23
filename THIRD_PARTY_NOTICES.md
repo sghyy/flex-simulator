@@ -47,3 +47,9 @@ The following display data is derived from public, completed Flex analyses in th
 ## 场景与烘焙资源
 
 展厅和实验室的环境图、房间几何、光照及材质贴图由项目制作。加载画面 `gallery-cover.webp` 和 `studio-*.webp` 由项目的三维场景和界面渲染生成，`occlusion.bin` 和 `equipment.bin` 由设备及配件模型烘焙生成。这些衍生资源中的原创部分适用模型许可。再分发时须保留适用的版权和许可声明，并另行核对画面中的第三方内容。
+
+## Desktop runtime / 桌面运行时
+
+The desktop packages include the project license in `Flex-LICENSE.txt` and the model notice in `Flex-Models.txt`. The top-level `LICENSE` inside a desktop package belongs to Electron. Chromium notices are in `LICENSES.chromium.html`. CPython and Python package licenses are distributed with their respective components under `resources/python/`. Web notices are under `resources/app/web/licenses/`. The MIT grant for original work does not change these licenses.
+
+桌面包根目录的 `LICENSE` 属于 Electron，项目代码与模型许可分别见 `Flex-LICENSE.txt` 和 `Flex-Models.txt`。Python 依赖清单见 [Windows](app-shell/requirements-windows.txt) 和 [Linux](app-shell/requirements-linux.txt)。其中 [zipstream-ng 1.9.3](https://pypi.org/project/zipstream-ng/1.9.3/#files) 采用 LGPL-3.0-only。运行时和第三方库各自适用上游条款。

@@ -36,6 +36,9 @@ def extract(folder, destination):
     for asset in ['Flex Simulator.exe', 'resources/python/python.exe', 'resources/app/web/index.html']:
         if not (app / asset).is_file():
             raise ValueError(f'Incomplete portable app, missing {asset}')
+    for file, source in [('Flex-LICENSE.txt', 'LICENSE'), ('Flex-Models.txt', 'public/licenses/Flex-Models.txt')]:
+        if (app / file).read_bytes() != (ROOT / source).read_bytes():
+            raise ValueError(f'License mismatch for {file}')
     if json.loads((app / 'resources/app/package.json').read_bytes())['version'] != VERSION:
         raise ValueError('Packaged application version mismatch')
 
@@ -43,10 +46,23 @@ def extract(folder, destination):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--extract', action='store_true')
+    parser.add_argument('--installed', type=Path)
     args = parser.parse_args()
     check_version(VERSION, os.environ.get('GITHUB_REF', ''))
     if args.extract:
         extract(DIST, Path(os.environ['RUNNER_TEMP']) / 'portable')
+    elif args.installed:
+        reference = DIST / f'Flex-Simulator-{VERSION}-windows-x64'
+        def inventory(root):
+            return {p.relative_to(root) for p in root.rglob('*') if p.is_file()}
+        files = inventory(reference)
+        actual = inventory(args.installed)
+        if not files or files != actual:
+            raise ValueError(f'Installed file list mismatch: {list(files ^ actual)[:10]}')
+        for name in files:
+            if digest(reference / name) != digest(args.installed / name):
+                raise ValueError(f'Installed file mismatch: {name}')
+        print(f'Verified {len(files)} installed files')
     elif 'GITHUB_OUTPUT' in os.environ:
         with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             print(f'version={VERSION}', file=output)
