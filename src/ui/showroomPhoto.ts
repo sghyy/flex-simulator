@@ -1,7 +1,7 @@
 import { deckAspect } from '../flex/visual/deckPreview.ts'
 import type { Assembly } from '../flex/runtime/assembly.ts'
 import { t } from '../i18n.ts'
-import { partName, slotTitle } from './sceneText.ts'
+import { partName, layerTitle } from './sceneText.ts'
 import { configurationRows, showroomFrame } from './showroomLayout.ts'
 
 // Called synchronously between the scene pass and HUD. Copy once, without
@@ -13,7 +13,7 @@ export function showroomPhoto(scene: HTMLCanvasElement, state?: Assembly, onboar
   const sw = onboard ? Math.min(scene.width,Math.round(scene.height*deckAspect)) : Math.round(scene.width * area.width / w)
   const sh = onboard ? Math.min(scene.height,Math.round(scene.width/deckAspect)) : Math.round(scene.height * area.height / h)
   const rows = state ? configurationRows(state).map(({ part, positions }) => ({
-    name:partName(part), count:positions.length, location:positions.map(slotTitle).join('  ·  '),
+    name:partName(part), count:positions.length, location:positions.map(layerTitle).join('  ·  '),
   })) : []
   const width = state ? 1440 : sw
   const photoHeight = state ? Math.round(Math.min(1140, width * sh / sw)) : sh

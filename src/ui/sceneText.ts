@@ -14,6 +14,13 @@ const slots: Record<string, string> = {
 }
 export const slotTitle = (slot: string) => t(slotName(slot), slots[slot] ?? slotName(slot))
 
+// A layer number belongs to the product configuration, not the physical
+// deck address used for camera framing or lab controls.
+export function layerTitle(slot: string) {
+  const level = slot.split('+').length
+  return slotTitle(slot) + (level > 1 ? t(' · 第 ' + level + ' 层', ' · Layer ' + level) : '')
+}
+
 const groups: Record<string, string> = {
   工具: 'Tools',
   枪头盒: 'Tip racks',

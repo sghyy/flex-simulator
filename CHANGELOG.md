@@ -2,6 +2,11 @@
 
 ## 1.0.1
 
+- The showroom now opens the next compatible layer after a selection. Review each slot’s stack and edit individual layers.
+- 展厅选配支持按层查看和编辑。装好模块或适配器后会自动列出下一层可选部件。
+- Protocol Replay now starts at Balanced (30 FPS cap) and keeps saved settings.
+- 协议回放默认使用「均衡」画质，帧率上限为 30 FPS。保留已有设置。
+
 - New installations and upgrades create a desktop shortcut by default. To skip it, select the red X beside **Desktop shortcut** in Custom Setup.
 - 新装和升级默认创建桌面快捷方式。如需取消，请在「自定义安装」中点击「桌面快捷方式」左侧图标，选择红色叉号。
 - Windows upgrades check access to key files before removing the previous installation. The wizard requests cancellation on MSI permission error 1926 and groups repeated notices. Wait for Windows to finish cleanup. Both installers remain unsigned.

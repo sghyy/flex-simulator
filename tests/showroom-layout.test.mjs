@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { showroomFrame, configurationRows, sideSpace } from '../src/ui/showroomLayout.ts'
-import { change, openingAssembly, presets } from '../src/flex/runtime/assembly.ts'
+import { showroomFrame, configurationRows, sideSpace, stackLayers } from '../src/ui/showroomLayout.ts'
+import { change, openingAssembly, presets, serialize } from '../src/flex/runtime/assembly.ts'
 
 test('showroom and exported crop share the unobscured rectangle', () => {
   for (const [w,h] of [[360,740],[320,568],[568,320],[720,360],[960,600],[1920,1080],[800,1024]]) {
@@ -28,4 +28,31 @@ test('showroom checklist lists every instance once, including stacked items and 
     assert.deepEqual(rows.flatMap(r=>r.positions).sort(), Object.keys(state).sort())
     for (const {part,positions} of rows) for(const pos of positions) assert.equal(state[pos].part,part)
   }
+})
+
+test('showroom follows compatible layers and exports each fitted seat, without a phantom layer above a lid',()=>{
+  let state = {}
+  const parts = ['temperature','opentrons_96_well_aluminum_block',
+    'opentrons_96_wellplate_200ul_pcr_full_skirt','opentrons_tough_universal_lid']
+  const seats = ['C1','C1+','C1++','C1+++']
+  for (const [i,part] of parts.entries()) {
+    assert.deepEqual(stackLayers(state,'C1'),seats.slice(0,i+1))
+    state=change(state,{kind:'set',slot:seats[i],part})
+  }
+  const saved = change({}, {kind:'restore',value:serialize(state)})
+  assert.deepEqual(stackLayers(saved,'C1++'),seats)
+  assert.deepEqual(configurationRows(saved).map(row=>row.part),parts)
+  const replaced=change(saved,{kind:'set',slot:'C1+',part:'opentrons_96_deep_well_temp_mod_adapter'})
+  assert.equal(replaced.C1,saved.C1)
+  assert.equal(replaced['C1++'],undefined)
+  assert.equal(replaced['C1+++'],undefined)
+  assert.deepEqual(stackLayers(replaced,'C1'),seats.slice(0,3))
+})
+
+test('shared footprints use the primary stack and separate extension seats',()=>{
+  const state=change({},{kind:'preset',name:'full'})
+  assert.deepEqual(stackLayers(state,'A1'),['B1','B1+'])
+  assert.deepEqual(stackLayers(state,'A4'),['A4','A4+'])
+  assert.deepEqual(stackLayers(state,'A3'),['A3','A3+'])
+  assert.deepEqual(stackLayers(state,'D1'),['D1'])
 })

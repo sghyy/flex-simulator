@@ -16,6 +16,8 @@ test('profiles, budgets, and constraints are isolated across modes and resize',(
   const p=preferences('replay')
   const g=p.graphics
   assert.equal(g.getSettings().fps,30)
+  assert.equal(g.getSettings().preset,'balanced')
+  assert.equal(g.getEffectiveSettings().msaa,2)
   assert.equal(p.forMode('show').getSettings().preset,'ultra')
   assert.equal(p.forMode('lab').getSettings().fps,60)
   g.set('fps',90)
@@ -80,7 +82,7 @@ test('migrate both previous stores, save replay only and reject partial profile 
   q.reset()
   assert.equal(q.graphics.getSettings().fps,30)
   assert.equal(q.forMode('lab').getSettings().fps,60)
-  assert.equal(q.forMode('replay').getSettings().preset,'high')
+  assert.equal(q.forMode('replay').getSettings().preset,'balanced')
 })
 test('standalone backdrop and light probe are generated without assets',()=>{
   const group=new Group()

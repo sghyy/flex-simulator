@@ -200,6 +200,12 @@ export function commands(
           ? primary(command.slot, command.part)
           : (parentOf(command.slot) ?? command.slot)
         if (!command.part) message = '部件已移除'
+        else if (s.mode === 'show') {
+          // Advance only after the projection and the assembly have committed.
+          // A retained child is already fitted, so keep its support selected.
+          const above = s.selected + '+'
+          if (!next[above] && options(above, next).length) s.selected = above
+        }
       } else if (command.kind === 'restore' || command.kind === 'resumeLab') message = '已恢复保存的配置'
       else if (command.kind === 'runSetup') s.selected = null
       else if (command.kind !== 'install' && command.kind !== 'set' && command.kind !== 'replace')

@@ -6,8 +6,8 @@ import {
 import { locale, t } from '../i18n.ts'
 import { assetURL } from '../world/assetURL.ts'
 import type { Command, Menu } from './hudTypes.ts'
-import { groupTitle, partName, presetTitle, sceneMessage, shortName, slotTitle } from './sceneText.ts'
-import { configurationRows, showroomFrame, sideSpace } from './showroomLayout.ts'
+import { groupTitle, layerTitle, partCaption, partName, presetTitle, sceneMessage, shortName, slotTitle } from './sceneText.ts'
+import { configurationRows, showroomFrame, sideSpace, stackLayers } from './showroomLayout.ts'
 import { showroomPhoto } from './showroomPhoto.ts'
 import css from './showroom.css?inline'
 
@@ -180,7 +180,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     for (const {part,positions} of installed) {
       const row = item(list,'div','','sr-line')
       const title = item(row,'div',partName(part))
-      item(title,'small',positions.map(slotTitle).join(' · '))
+      item(title,'small',positions.map(layerTitle).join(' · '))
       item(row,'strong','× '+positions.length)
     }
     button(right,t('查看清单与出图','Review & export')+'  →',()=>navigate('summary'),'sr-review')
@@ -224,7 +224,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     }
     row(t('Flex 主机','Flex instrument'), t('基础设备','Base system'),1)
     for (const {part,positions} of rows)
-      row(partName(part),positions.map(slotTitle).join(' · '),positions.length)
+      row(partName(part),positions.map(layerTitle).join(' · '),positions.length)
     const files = item(parent,'div','','sr-files')
     button(files,t('保存到浏览器','Save layout'),()=>actions.file('save'))
     button(files,t('导出配置文件','Export JSON'),()=>actions.file('export'))
@@ -242,31 +242,58 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
       b.setAttribute('aria-pressed', String((owner ?? key) === base(slot)))
       const detail = owner ? t('联占','Shared') : part ? shortName(part) : b.disabled ? '—' : '＋'
       item(b,'small',detail)
-      b.title = slotTitle(key) + (part ? ' · '+partName(part) : '')
+      const stack = part && !tool ? stackLayers(s.state,key).filter(id=>s.state[id]) : []
+      if (stack.length > 1) {
+        item(b,'span',String(stack.length),'sr-depth').ariaLabel =
+          t(stack.length+' 层',stack.length+' layers')
+      }
+      const fitted = stack.length ? stack.map(id=>partName(s.state[id]!.part)) : part ? [partName(part)] : []
+      b.title = [slotTitle(key),...fitted].join(' · ')
     }
-    const layers = [base(slot)]
-    while (s.state[layers.at(-1)!] && options(layers.at(-1)!+'+',s.state).length)
-      layers.push(layers.at(-1)!+'+')
-    if (layers.length > 1) {
-      const tabs = item(parent,'div','','sr-files')
-      layers.forEach((key,i)=>{
-        const b = button(tabs, s.state[key] ? (i+1)+' · '+shortName(s.state[key]!.part) : t('＋ 叠放','＋ Stack'),()=>select(key))
-        b.setAttribute('aria-pressed',String(key===slot))
-        b.dataset.layer = key
-      })
+    if (tool) return
+    const layers = stackLayers(s.state, slot)
+    if (layers.length < 2) return
+    const group = item(parent,'section','','sr-stack')
+    const header = item(group,'div','','sr-stack-head')
+    const title = slotTitle(slot) + ' · ' + t('装配层级','Stack')
+    group.ariaLabel = title
+    item(header,'strong',title)
+    button(header,t('切换位置 ↑','Change slot ↑'),()=>{
+      parent.scrollTop = 0
+      grid.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({preventScroll:true})
+    })
+    for (const [index,key] of layers.entries()) {
+      const part = s.state[key]?.part
+      const b = button(group,'',()=>select(key))
+      b.dataset.layer = key
+      b.setAttribute('aria-pressed',String(key===slot))
+      item(b,'span',String(index+1),'sr-level')
+      if (part) {
+        item(b,'span',partCaption(part))
+        b.title = partName(part)
+      } else {
+        const groups = [...new Set(options(key,s.state).map(category))]
+        const label = groups.length === 1 ? groupTitle(groups[0]) : t('兼容部件','compatible parts')
+        item(b,'span',t('＋ 添加'+label,'＋ Add '+label.toLowerCase()))
+        b.classList.add('sr-open-layer')
+      }
+      item(b,'span',key===slot?'●':'›').ariaHidden = 'true'
     }
   }
 
   function catalogue(parent: HTMLElement, slot: string) {
     const part = s.state[slot]?.part
     const heading = item(parent,'div','','sr-heading')
-    item(heading,'strong',slotTitle(slot)+'  /  '+(part ? partName(part) : t('未选配','Empty')))
-    if (part) button(heading,t('移除','Remove'),()=>choose(null)).dataset.remove = ''
     const choices = options(slot,s.state)
+    const upper = slot.endsWith('+')
+    const showAll = upper && choices.length <= 12
+    const empty = upper ? t('选择兼容部件','Choose a compatible part') : t('未选配','Empty')
+    item(heading,'strong',layerTitle(slot)+'  /  '+(part ? partName(part) : empty))
+    if (part) button(heading,t('移除','Remove'),()=>choose(null)).dataset.remove = ''
     const groups = Array.from(new Set(choices.map(category)))
     const current = s.group && groups.includes(s.group) ? s.group :
       part ? category(part) : groups.includes('模块') ? '模块' : groups[0]
-    if (groups.length > 1) {
+    if (!showAll && groups.length > 1) {
       const field = item(parent,'select')
       field.ariaLabel = t('类别','Category')
       for (const group of groups) {
@@ -277,7 +304,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
       field.onchange = () => actions.browse(field.value,0)
     }
     const cards = item(parent,'div','','sr-cards')
-    for (const key of choices.filter(k=>category(k)===current)) {
+    for (const key of choices.filter(k=>showAll || category(k)===current)) {
       const b = button(cards,'',()=>choose(key))
       b.dataset.part = key
       b.setAttribute('aria-pressed', String(part===key))
@@ -285,6 +312,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
       img.alt = ''
       img.loading = 'lazy'
       img.src = assetURL('cards/'+key+'.webp')
+      if (showAll && groups.length > 1) item(b,'small',groupTitle(category(key)))
       item(b,'span',partName(key))
       if (wares.get(key)?.approximate) item(b,'small',t('近似外观','Approximate model'))
     }
@@ -354,12 +382,27 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     content.replaceChildren()
     if (s.selected) configure()
     else observe()
-    const body = content.querySelector('.sr-body')
-    if (body) body.scrollTop = top
+    const body = content.querySelector<HTMLElement>('.sr-body')
+    if (body) {
+      body.scrollTop = top
+      const stack = body.querySelector<HTMLElement>('.sr-stack')
+      if (stack && (previous?.querySelector('[data-layer][aria-pressed=true]') as HTMLElement | null)?.dataset.layer !== s.selected) {
+        // Keep the selected layer and its choices in view even after a pick
+        // far down the catalogue. The grid remains reachable above the stack.
+        const active = stack.querySelector<HTMLElement>('[aria-pressed=true]')!
+        const first = body.querySelector<HTMLElement>('[data-part]')
+        const start = stack.getBoundingClientRect().top - 4
+        const end = first?.getBoundingClientRect().bottom ?? start
+        const limit = active.getBoundingClientRect().top - 4
+        const target = Math.min(limit, Math.max(start, end - body.clientHeight + 4))
+        body.scrollTop += target - body.getBoundingClientRect().top
+      }
+    }
     if (focusKey) {
       const matching = Array.from(content.querySelectorAll<HTMLElement>('button,select')).find(el=>
         JSON.stringify([el.tagName,el.dataset,el.ariaLabel,el.innerText])===focusKey)
-      const fallback = content.querySelector<HTMLElement>('[data-slot][aria-pressed=true]')
+      const fallback = content.querySelector<HTMLElement>('[data-layer][aria-pressed=true]') ??
+        content.querySelector<HTMLElement>('[data-slot][aria-pressed=true]')
       ;(matching ?? fallback)?.focus({preventScroll:true})
     }
   }

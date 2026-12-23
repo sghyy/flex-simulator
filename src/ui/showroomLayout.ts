@@ -1,4 +1,4 @@
-import { base, slots, type Assembly } from '../flex/runtime/assembly.ts'
+import { base, options, reservedBy, slots, type Assembly } from '../flex/runtime/assembly.ts'
 
 // The same physical rectangle drives camera projection, CSS and image cropping.
 export function showroomFrame(w: number, h: number) {
@@ -30,4 +30,18 @@ export function configurationRows(state: Assembly) {
     parts.set(item.part, positions)
   }
   return Array.from(parts, ([part, positions]) => ({ part, positions }))
+}
+
+// Keep column 4 separate from the adjacent shared fixture. Only '+' denotes
+// a vertical seat. Offer one open seat, never an unconnected upper layer.
+export function stackLayers(state: Assembly, slot: string) {
+  const root = reservedBy(state,base(slot)) ?? base(slot)
+  const layers = [root]
+  let key = root
+  while (state[key]) {
+    key += '+'
+    if (!state[key] && !options(key,state).length) break
+    layers.push(key)
+  }
+  return layers
 }

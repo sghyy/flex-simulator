@@ -61,7 +61,7 @@ try {
   await click('Close controls')
   assert.equal(await labels(),true)
   assert.ok(!first.playing && first.active)
-  assert.equal(first.quality,'high')
+  assert.equal(first.quality,'balanced')
   assert.ok(await frame.evaluate(()=>!!flexDebug.scene.getObjectByName('Playback backdrop')))
   await click('Onboard camera')
   const controls=frame.locator('dialog.deck-controls')
@@ -95,13 +95,13 @@ try {
   await quality.selectOption('low')
   await page.keyboard.press('Escape')
   await panel.waitFor({state:'detached'})
-  assert.equal((await state()).quality,'high')
+  assert.equal((await state()).quality,'balanced')
   await click('Playback quality')
-  await quality.selectOption('balanced')
+  await quality.selectOption('high')
   await rate.selectOption('2')
   await panel.getByText('Apply',{exact:true}).click()
   await panel.waitFor({state:'detached'})
-  assert.deepEqual(await state(),{...step,quality:'balanced',speed:2})
+  assert.deepEqual(await state(),{...step,quality:'high',speed:2})
   console.log('Onboard lens matches the model. Cancel/apply preserve playback and global settings.')
   for(const [width,height] of [[360,740],[720,360],[1120,700]]){
     await page.setViewportSize({width,height})
@@ -200,7 +200,7 @@ try {
   await page.locator('.protocol-row').filter({hasText:/Universal Lab Demo/}).waitFor()
   const next=await enter(/KAPA · Library Quantification/)
   assert.deepEqual(await next.evaluate(()=>[flexDebug.graphics.getSettings().preset,flexDebug.preferences.forMode('lab').getSettings().preset,
-    flexDebug.playback.current.clock.speed,flexDebug.director.mode]),['balanced','high',1,'auto'])
+    flexDebug.playback.current.clock.speed,flexDebug.director.mode]),['high','high',1,'auto'])
   for (const [label,id] of [[null,'kapa'],[/Pierce · BCA Protein Assay/,'pierce'],[/Partial Tip Pickup/,'pickup'],[/Plate Reader Demo/,'reader']]) {
     const selected=label?await enter(label):next
     const info=await selected.evaluate(()=>{

@@ -9,7 +9,7 @@ export function modeDefaults(): ModeSettings {
   return {
     show: {...presets.ultra, preset:'ultra', fps:30},
     lab: {...defaults},
-    replay: {...defaults, fps:30},
+    replay: {...presets.balanced, preset:'balanced', fps:30},
   }
 }
 
