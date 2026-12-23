@@ -19,6 +19,18 @@ seen = set()
 end = time.monotonic()+30
 
 @c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+def finish(hwnd, unused):
+    label = c.create_unicode_buffer(256)
+    user.GetWindowTextW(w.HWND(hwnd),label,256)
+    if user.IsWindowVisible(w.HWND(hwnd)) and user.IsWindowEnabled(w.HWND(hwnd)):
+        if hwnd not in seen:
+            print('Final control:',ascii(label.value))
+            seen.add(hwnd)
+        if label.value.replace('&','').startswith(('完成','Finish')):
+            user.PostMessageW(hwnd, 0xf5, 0, 0)  # BM_CLICK
+    return True
+
+@c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 def visit(hwnd, unused):
     global count
     pid = w.DWORD()
@@ -44,7 +56,7 @@ def visit(hwnd, unused):
             if not fresh:
                 user.PostMessageW(hwnd, 0x10, 0, 0)
         elif count and pid.value == proc.pid:
-            user.PostMessageW(w.HWND(hwnd), 0x10, 0, 0)  # Close final cancellation page
+            user.EnumChildWindows(w.HWND(hwnd),finish,0)
     return True
 
 while proc.poll() is None and time.monotonic()<end:
