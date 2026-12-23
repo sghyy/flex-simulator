@@ -716,7 +716,8 @@ async function start() {
       menu.director = replayDirector({
         onboard: viewer && (() => deckPreviewCamera(machine.root)),
         onboardZoom: () => display.preferences.data.zoom,
-        unobstructed: () => !menu.playback?.controlsVisible,
+        viewer: !!viewer,
+        unobstructed: () => !!viewer && !menu.playback?.controlsVisible,
         port: menu.playback.presentation, camera, view, canvas, invalidate, changed: update,
         name: partName, toWorld: point => machine.root.localToWorld(point),
         diagnostics() {

@@ -11,7 +11,7 @@ import { replayPresentation } from '../src/flex/playback/observers.ts'
 import { setLocale } from '../src/i18n.ts'
 
 // Deliberately expose only the projection and the read-only presentation port.
-function fixture(mode = 'show', onboard) {
+function fixture(mode = 'show', onboard, viewer=false) {
   setLocale('zh-CN')
   globalThis.window = new EventTarget()
   globalThis.document = new EventTarget()
@@ -64,7 +64,7 @@ function fixture(mode = 'show', onboard) {
     locate: (id, well) => sample.subject ?? sample.modules[id] ?? (id === 'box'
       ? { x: .16 + clock.time / 1000, y: well ? .05 : 0, z: -.245 } : undefined),
   }), invalidate, e => { throw e })
-  const director = replayDirector({ onboard, view, camera, canvas, port, invalidate,
+  const director = replayDirector({ onboard, viewer, view, camera, canvas, port, invalidate,
     changed: () => view.lock(director.active), diagnostics: () => diagnostics,
     name: id => id === 'box' ? 'Specimen' : id, toWorld: v => v.add(new Vector3(.01, 0, 0)) })
   let t = 0
@@ -424,7 +424,7 @@ test('fixed replay angles clear the closed enclosure and keep the working area b
   doorPoses(device)(false)
   device.position.x=.01
   device.updateMatrixWorld(true)
-  const {director:d,camera,run,canvas,jump,clock}=fixture('show',()=>new PerspectiveCamera())
+  const {director:d,camera,run,canvas,jump,clock}=fixture('show',()=>new PerspectiveCamera(),true)
   const axes={top:[0,-1,0],front:[0,0,-1],left:[1,0,0],right:[-1,0,0]}
   const ray=new Raycaster()
   d.enter()
@@ -465,5 +465,40 @@ test('fixed replay angles clear the closed enclosure and keep the working area b
   d.choose('deck')
   run(1)
   assert.equal(d.sectionNear,undefined)
+  d.dispose()
+})
+
+test('viewer enables labels, widens auto shots and suppresses small reversals without affecting seeks',()=>{
+  const {director:d,run,jump,publish,camera,clock,view,sample}=fixture('show',undefined,true)
+  d.enter()
+  run(1)
+  assert.ok(d.info && d.caption)
+  const eye=camera.position.clone(), aim=view.controls.target.clone(), zoom=camera.zoom
+  clock.playing=true
+  for(const dx of [.005,-.012,.018,-.009,.003]){
+    sample.subject=aim.clone().add(new Vector3(dx,0,0))
+    publish('tick')
+    run(5)
+    near(camera.position,eye.toArray())
+    near(view.controls.target,aim.toArray())
+  }
+  const point=sample.subject=aim.clone().add(new Vector3(.21,.01,.01))
+  publish('tick')
+  run(1)
+  const moved=aim.distanceTo(view.controls.target)
+  assert.ok(moved>0 && moved<.025)
+  run(160)
+  assert.ok(point.distanceTo(view.controls.target)<.036)
+  jump(860)
+  run(1)
+  near(view.controls.target,point.toArray())
+  d.setInfo(false)
+  d.choose('target')
+  sample.subject=aim
+  jump(20)
+  run(1)
+  near(view.controls.target,aim.toArray())
+  assert.ok(Math.abs(zoom/camera.zoom-.8)<1e-8)
+  assert.equal(d.info,false)
   d.dispose()
 })

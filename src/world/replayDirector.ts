@@ -12,6 +12,7 @@ type Host = {
   camera: PerspectiveCamera
   onboard?(): PerspectiveCamera
   onboardZoom?(): number
+  viewer?:boolean
   unobstructed?(): boolean
   invalidate(): void
   changed(): void
@@ -69,7 +70,8 @@ export function replayDirector(host: Host) {
     if (disposed || !restore || !modes.includes(which)) return false
     const q = frame?.query
     if (!q) return false
-    if (which === 'onboard' || section(which)) return !!host.onboard
+    if (which === 'onboard') return !!host.onboard
+    if (section(which)) return !!host.viewer
     if (which === 'pipette') return !!(q.getHardwareId('left') || q.getHardwareId('right'))
     if (which === 'gripper') return !!q.getHardwareId('extension')
     if (which === 'module') return q.moduleIds.length > 0
@@ -92,6 +94,7 @@ export function replayDirector(host: Host) {
       back()
     }
     mode = 'auto'
+    info = !!host.viewer
     cut = true
     host.changed()
     host.invalidate()
@@ -214,7 +217,7 @@ export function replayDirector(host: Host) {
 
     animate(t, f)
     mark(highlight ? target?.id : undefined)
-    if (info && target) {
+    if (info && target && !host.unobstructed?.()) {
       label ??= replayLabel()
       const content = describeLabel(f, target, spatial().getInstance(target.id), host.diagnostics(), host.name)
       label.show(camera, canvas, target.point, content)
@@ -238,6 +241,16 @@ export function replayDirector(host: Host) {
     if (missing !== fallback) { fallback = missing; host.changed() }
     if (!track || !target) return overview(mode !== 'robot', f.query.getHardwarePart('B1') === 'cycler')
     const focus = target.point.clone()
+    const automatic = host.viewer && mode === 'auto'
+    if (automatic && !cut && !transition) {
+      // Keep the label on the true target. Small reversals inside this region
+      // do not need a pan. Beyond it, move just enough to follow the subject.
+      const aim = view.controls.target
+      const radius = MathUtils.clamp(camera.position.distanceTo(aim)*.045,.018,.035)
+      const displacement = aim.distanceTo(focus)
+      if (displacement <= radius) focus.copy(aim)
+      else focus.lerp(aim,radius/displacement)
+    }
     const origin = world(new Vector3())
     const along = focus.x - origin.x - center.x
     // The display housing begins at x=.434, y=.267 and extends to z=.099
@@ -249,7 +262,9 @@ export function replayDirector(host: Host) {
     const rise = (grip ? .183 : tool ? .107 : .222) * (1 - .36 * right)
     const module = f.query.moduleIds.includes(target.id)
     const distance = Math.max(grip ? .628 : module ? .71 : .52, origin.z + .29 - focus.z)
-    return shot(focus, new Vector3(offsetX, rise, distance), grip ? 1.19 : tool ? 1.16 : module ? 1.25 : 1.15)
+    const pose = shot(focus, new Vector3(offsetX, rise, distance), grip ? 1.19 : tool ? 1.16 : module ? 1.25 : 1.15)
+    if (automatic) pose.zoom *= .8
+    return pose
   }
   function apply(pose: Pose) {
     camera.position.copy(pose.eye)
@@ -297,7 +312,8 @@ export function replayDirector(host: Host) {
         const now = current()
         if (!settled(now, goal)) {
           // Follow small motions closely, ease into a distant new subject.
-          const tau = MathUtils.lerp(62, 175, MathUtils.smoothstep(now.focus.distanceTo(goal.focus), .035, .25))
+          const span = MathUtils.smoothstep(now.focus.distanceTo(goal.focus), .035, .25)
+          const tau = host.viewer && mode==='auto' ? MathUtils.lerp(125,210,span) : MathUtils.lerp(62,175,span)
           next = blend(now, goal, 1 - Math.exp(-MathUtils.clamp(t - previous, 1, 64) / tau))
         }
       }
