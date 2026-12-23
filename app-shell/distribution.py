@@ -25,7 +25,12 @@ Use only trusted Python files. Scripts run with your permissions.
 """, encoding='utf-8')
     for source, target in [('docs/privacy.md','Privacy.md'), ('docs/code-signing.md','Verification.md'),
                            ('CHANGELOG.md','CHANGELOG.md')]:
-        (stage / target).write_bytes((ROOT / source).read_bytes())
+        content = (ROOT / source).read_text(encoding='utf-8')
+        if target == 'Verification.md':
+            content = content.replace('](privacy.md)', '](Privacy.md)').replace(
+                '](../THIRD_PARTY_NOTICES.md)', '](THIRD_PARTY_NOTICES.md)').replace(
+                '](../.github/', f'](https://github.com/sghyy/flex-simulator/blob/{revision}/.github/')
+        (stage / target).write_text(content, encoding='utf-8')
 
     def localize(match):
         url = match[1]
