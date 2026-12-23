@@ -6,7 +6,7 @@ Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis 
 
 ## Windows desktop
 
-[Desktop releases](https://github.com/sghyy/flex-simulator/releases) · For Windows x64, choose the **MSI** to install for your account, or extract the **ZIP** to run without installing. The automatic source archives contain only the repository files.
+[Desktop releases](https://github.com/sghyy/flex-simulator/releases) · On Windows x64, open the **portable EXE** directly or install the **MSI** for regular use. For manual extraction, choose the shorter **Flex-…-win64.zip** and extract it to a short folder such as `C:\Flex`. The automatic source archives contain only the repository files.
 
 **0.32.1 is unsigned.** [Code signing policy](docs/code-signing.md) · [Privacy policy](docs/privacy.md)
 
@@ -70,7 +70,7 @@ Imported records stay in this browser, normally in IndexedDB. Clearing site data
 
 ## 中文说明
 
-[桌面版发布页](https://github.com/sghyy/flex-simulator/releases) · 在 Assets 中选择 **MSI** 安装到当前用户，或完整解压 **ZIP** 后打开 **Flex Simulator.exe**。GitHub 自动生成的 Source code 压缩包仅含源码。
+[桌面版发布页](https://github.com/sghyy/flex-simulator/releases) · Windows x64 可直接运行 **单文件 EXE**，经常使用建议安装 **MSI**。如需手动解压，优先下载 **Flex-…-win64.zip**，完整解压到 `C:\Flex` 这样的短路径后打开 **Flex Simulator.exe**。GitHub 自动生成的 Source code 压缩包仅含源码。
 
 **0.32.1 尚未签名。** [代码签名政策](docs/code-signing.md) · [隐私说明](docs/privacy.md)
 
