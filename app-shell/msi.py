@@ -76,8 +76,7 @@ def build(app, wix):
     with TemporaryDirectory(dir=DIST) as folder:
         source = Path(folder) / 'Flex.wxs'
         manifest(app.resolve()).write(source, encoding='utf-8', xml_declaration=True)
-        # ICE91 only warns about per-user paths in per-machine installs. This MSI is per-user only.
-        subprocess.run([wix, 'build', '-arch', 'x64', '-sice:ICE91', '-o', str(output), str(source)],
+        subprocess.run([wix, 'build', '-arch', 'x64', '-o', str(output), str(source)],
                        cwd=folder, check=True)
     output.with_suffix('.msi.sha256').write_text(f'{digest(output)}  {output.name}\n', encoding='ascii', newline='\n')
     print(output, output.stat().st_size, 'bytes')

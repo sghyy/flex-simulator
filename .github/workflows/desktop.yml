@@ -68,7 +68,7 @@ jobs:
       - name: Install, compare, launch and uninstall
         run: ./app-shell/test_msi.ps1
         env:
-          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          FLEX_CI_HOST: ${{ runner.environment }}
       - uses: actions/upload-artifact@v4
         with:
           name: installer-windows-x64
