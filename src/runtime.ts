@@ -3,7 +3,9 @@ import { createDisplayZoom } from './ui/displayZoom'
 import { createScreen } from './flex/display/screen.ts'
 import { interaction, displayedAssembly } from './ui/interaction.ts'
 import { partName } from './ui/sceneText.ts'
-import { renderDeckPreview } from './flex/visual/deckPreview'
+import { imageGains, panelKey } from './flex/display/panelPreferences.ts'
+import { deckControls } from './app/deckCamera.ts'
+import { deckAspect, deckPreviewCamera, renderDeckPreview } from './flex/visual/deckPreview'
 import { createDevice } from './app/device'
 import { createBench } from './world/bench'
 import { restoreSnapshot, sample } from './bench/stock'
@@ -61,7 +63,7 @@ function localizePage(language: Locale, enabled: boolean) {
   const shortcut = enabled && !session ? t('G 图形设置，', 'G for graphics, ') : ''
   if (session) {
     canvas.ariaLabel = {
-      show:t('展厅。拖动旋转，滚轮缩放，C 打开配置，Esc 暂停。','Showroom. Drag to orbit, scroll to zoom, C for setup, Esc to pause.'),
+      show:t('展厅。拖动旋转，滚轮缩放，C 打开配置，5 切换机内摄像头，Esc 返回或暂停。','Showroom. Drag to orbit, scroll to zoom, C for setup, 5 for onboard camera, Esc to return or pause.'),
       lab:t('实验室。WASD 移动，4 接近屏幕，Esc 释放鼠标或暂停。','Laboratory. WASD to walk, 4 for screen, Esc to release the pointer or pause.'),
       replay:t('协议回放。空格播放或暂停，H 显示或隐藏控制。','Protocol Replay. Space to play or pause, H to show or hide controls.'),
     }[session.mode]
@@ -137,6 +139,7 @@ async function start() {
   }
   function dispose() {
     ready = false
+    window.removeEventListener('storage',syncCamera)
     look?.dispose()
     display.dispose()
     renderer.dispose()
@@ -174,6 +177,7 @@ async function start() {
   const viewer = session?.mode === 'replay' ? await import('./app/replay.ts') : undefined
   const look = viewer?.appearance()
   const gallery = session?.mode === 'show' ? await import('./ui/showroom.ts') : undefined
+  let showLens:T.PerspectiveCamera|undefined
   let showroom: ReturnType<NonNullable<typeof gallery>['mountShowroom']> | undefined
   let configuring: import('./world/camera.ts').ProductView | undefined
   let displayZoom: ReturnType<typeof createDisplayZoom> | undefined
@@ -228,8 +232,21 @@ async function start() {
         camera.updateProjectionMatrix()
       }
       if(!look || look.value.style==='original')machine.projectLabware(scene, renderer)
-      if(look)look.render(machine.root,look.value,()=>pass.render(scene,camera,dirty,focus))
-      else pass.render(scene,camera,dirty,focus)
+      const settings=display.preferences.data
+      const sensor=showLens || menu.director?.mode==='onboard'
+        ? {gains:imageGains(settings),aspect:deckAspect} : undefined
+      if(showLens){
+        // Keep the product orbit untouched. A single render replaces the
+        // outside view and a fixed 16:9 gate matches the device preview.
+        const zoom=settings.zoom*Math.min(1,camera.aspect/deckAspect)
+        if(showLens.aspect!==camera.aspect || showLens.zoom!==zoom){
+          showLens.aspect=camera.aspect
+          showLens.zoom=zoom
+          showLens.updateProjectionMatrix()
+        }
+      }
+      if(look)look.render(machine.root,look.value,()=>pass.render(scene,camera,dirty,focus,sensor))
+      else pass.render(scene,showLens??camera,dirty,focus,sensor)
       showroom?.afterRender(view.transitioning)
       menu.director?.render(renderer)
     } finally {
@@ -396,7 +413,7 @@ async function start() {
     display.syncAssembly(displayedAssembly(menu))
     menu.wizard = !!display.instrumentStep
     const editing = menu.selected ? showroom?.area() : undefined
-    view.lock(!!editing || (!!gallery && !!menu.settingsPage) || menu.wizard || !!menu.installation || !!menu.director?.active)
+    view.lock(!!showLens || !!editing || (!!gallery && !!menu.settingsPage) || menu.wizard || !!menu.installation || !!menu.director?.active)
     if (editing !== configuring) {
       configuring = editing
       if (editing) {
@@ -696,7 +713,8 @@ async function start() {
     } else {
       const { replayDirector } = await import('./world/replayDirector.ts')
       menu.director = replayDirector({
-        onboard: viewer && (() => viewer.deckPreviewCamera(machine.root)),
+        onboard: viewer && (() => deckPreviewCamera(machine.root)),
+        onboardZoom: () => display.preferences.data.zoom,
         port: menu.playback.presentation, camera, view, canvas, invalidate, changed: update,
         name: partName, toWorld: point => machine.root.localToWorld(point),
         diagnostics() {
@@ -705,6 +723,24 @@ async function start() {
         },
       })
     }
+  }
+  function syncCamera(event:StorageEvent) {
+    if(event.key!==panelKey && event.key!==null)return
+    display.preferences.sync()
+    if(menu.deckCamera)menu.deckCamera.sync()
+    else display.refreshPreferences()
+  }
+  window.addEventListener('storage',syncCamera)
+  if(gallery || viewer){
+    menu.deckCamera=deckControls(display.preferences,canvas,
+      ()=>!!showLens || menu.director?.mode==='onboard',
+      visible=>{
+        if(gallery){
+          showLens=visible?deckPreviewCamera(machine.root):undefined
+          update()
+          invalidate()
+        }else menu.director?.choose(visible?'onboard':'auto')
+      },()=>{display.refreshPreferences();invalidate()})
   }
   view.controls.addEventListener('start', () => {
     if (menu.environment === 'lab' && !menu.installation && menu.index >= 0 && menu.index < benchCamera) {
@@ -878,7 +914,7 @@ async function start() {
     })
     if (session) bindPause(session, preferences, {
       canPause: () => ready && !document.querySelector('dialog[open]') && (!menu.busy || !!menu.playback?.current) && !menu.installation && !menu.switching && !menu.playback?.loading,
-      canEscape: () => !inFullscreen() && !mouse.owns() && !mouse.justReleased() &&
+      canEscape: () => !showLens && !inFullscreen() && !mouse.owns() && !mouse.justReleased() &&
         !menu.settingsPage && !menu.wizard && !menu.tray && !menu.selected && !displayZoom?.open &&
         !work?.inspecting && !work?.carrying && !menu.playback?.catalog && !menu.playback?.searching &&
         !menu.playback?.toolsOpen && !menu.playback?.report && !menu.playback?.current?.browser.open &&

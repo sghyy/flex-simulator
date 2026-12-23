@@ -1,5 +1,7 @@
 import * as T from 'three'
 
+export const deckAspect=16/9
+
 // The authored lens and pupil centers in device.glb determine the optical
 // axis. FOV and roll are presentation choices, not measured camera intrinsics.
 export function deckPreviewCamera(root: T.Object3D) {
@@ -16,7 +18,7 @@ export function deckPreviewCamera(root: T.Object3D) {
   const position = center('_detail_mesh_3')
   const direction = position.clone().sub(center('_detail_mesh_2'))
   if (direction.lengthSq() < 1e-12) throw new Error('Undefined camera axis')
-  const camera = new T.PerspectiveCamera(46, 16/9, 0.009, 5)
+  const camera = new T.PerspectiveCamera(46, deckAspect, 0.009, 5)
   camera.position.copy(position)
   camera.up.set(0, 0, -1).transformDirection(root.matrixWorld)
   camera.lookAt(direction.normalize().add(position))

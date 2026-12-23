@@ -11,6 +11,7 @@ type Host = {
   canvas: Pick<HTMLCanvasElement, 'clientWidth' | 'clientHeight'>
   camera: PerspectiveCamera
   onboard?(): PerspectiveCamera
+  onboardZoom?(): number
   invalidate(): void
   changed(): void
   diagnostics(): boolean
@@ -241,7 +242,7 @@ export function replayDirector(host: Host) {
       // Match the device preview's vertical FOV and roll. Keep the main
       // camera's up vector intact for orbit controls and the next shot.
       const zoom = Math.tan(MathUtils.degToRad(camera.fov / 2)) /
-        Math.tan(MathUtils.degToRad(lens.fov / 2)) * Math.min(1, camera.aspect / lens.aspect)
+        Math.tan(MathUtils.degToRad(lens.fov / 2)) * Math.min(1, camera.aspect / lens.aspect) * (host.onboardZoom?.() ?? 1)
       if (cut || !camera.position.equals(lens.position) || !camera.quaternion.equals(lens.quaternion) || camera.zoom !== zoom) {
         camera.position.copy(lens.position)
         camera.quaternion.copy(lens.quaternion)

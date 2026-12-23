@@ -21,6 +21,8 @@ Choose a mode from the main menu to load its 3D assets. **Esc** or **☰** opens
 3. For a replay without a file, open **Protocol Replay → Flex · Universal Lab Demo → Start replay**. Press **Space** to play or pause. Drag along the timeline to inspect a step. Select **Onboard** for a fixed view from the camera inside the simulated Flex. Use the camera menu for other angles, labels and looping. **H** hides the controls without changing the shot. Choose quality next to playback speed. The browser remembers this preset for replay alone.
 4. **Settings → Graphics** offers four fixed presets and advanced controls. Each mode remembers its own graphics settings. Showroom starts at Ultra (30 FPS), Laboratory at High (60 FPS) and Protocol Replay at High (30 FPS). These are caps. The player uses the replay preset from Settings unless a recording has its own override. **General → FPS meter** offers Off, Simple and Detailed. Select **Save settings** to keep your preferences. The meter shows FPS and average frame interval in milliseconds. A dash means the scene is idle or still collecting frames.
 
+**Onboard camera** · In Showroom, choose **Onboard** or press **5**. Enable the virtual camera on first use. **Camera settings** shares zoom, brightness, contrast, saturation and usage preferences with the Laboratory touchscreen and the Replay viewer on the same site or desktop profile. **Photo** exports the 16∶9 view without controls. Press **5** again to return.
+
 The GitHub Pages build starts in English and the CloudBase build in Simplified Chinese. Switch languages on the main menu or select **Settings → General → Language → Browser**. Each site remembers its own preference.
 
 Hover or focus a mode to preview it. Selecting a scene requests fullscreen when supported. To opt out, turn off **Settings → General → Fullscreen on launch**. You can also switch from the pause menu. If fullscreen is unavailable, the scene opens in the current window.
@@ -88,6 +90,7 @@ Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装�
 
 - **界面语言**　GitHub Pages 版首次默认英文，腾讯云 CloudBase 版首次默认简体中文。主菜单可切换语言，设置里也可以选择跟随浏览器。两站分别记住偏好，设备语言默认跟随界面，也能单独设置。
 - **展厅配置**　宽屏两侧常驻选配入口和清单，拖动或缩放时自动隐去。点「开始配置」或按 **C**。镜头跟随选配区域，拖动可临时查看其他角度，松手复位。选择工具或甲板配件后实时显示装配。打开「清单」保存方案、导出 JSON 或下载带配置和数量的整机图。点「完成」后可环绕、缩放和切换机位。点「拍照」可保存当前视角的无界面图片。
+- **机内摄像头**　在展厅点「机内摄像头」或按 **5**，首次使用时启用。图像和使用偏好与实验室机载屏、回放播放器共用，保存在当前站点或桌面应用内。「拍照」导出不含界面的 16∶9 图片。再按 **5** 返回。
 - **实验室**　打开「实验室 → 实验室引导」，选择 **Flex · Universal Lab Demo**。按清单跟随机载向导完成工具和甲板装配，回到引导点「查看运行准备」，在机载屏上启动模拟。也可以从「☰ → 载入保存的装配」接续展厅存档。用 **WASD** 走动，按 **4** 查看机载屏。
 - **观看回放**　打开「协议回放 → Flex · Universal Lab Demo → 开始回放」。空格播放或暂停，拖动时间轴查看步骤。点顶部「机内摄像头」切到机内固定视角，展开机位菜单可切镜头、显示标签或设置循环。按 H 收起控制时保留当前机位。时间轴旁可选倍速和画质，回放画质单独记忆。体验内置演示无需安装 Python。
 - **设置**　在「图形」中选择固定档位或高级选项，三个模式分别保存画质和帧率上限。展厅默认极致 30 FPS，实验室高 60 FPS，协议回放高 30 FPS。未单独设置的协议使用设置中心的回放画质。「常规」提供关闭、简洁和详细三种帧率显示。默认显示 FPS 和平均帧间隔，单位为毫秒。静止或样本不足时显示横线。修改后点「保存设置」可在下次访问时恢复偏好。

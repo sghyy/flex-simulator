@@ -12,6 +12,7 @@ export type Menu = {
   mode?: import('../app/session').Mode
   labGuide?: { open(): void; status(): string }
   playback?: FilePlayback
+  deckCamera?: import('../app/deckCamera.ts').CameraControls
   playbackSettings?: { label(): string; open(): void }
   director?: import('../world/replayDirector.ts').ReplayDirector
   installation?: InstallOverlay | InstrumentOverlay

@@ -139,3 +139,10 @@ body.sr-rotating #showroom *, body.sr-rotating #pause-trigger { pointer-events:n
   background:#0b2034c9; color:#d0e2eb; text-align:center; font-size:12px;
 }
 .sr-bottom .sr-drag-tip { left:50%; bottom:calc(var(--panel) + 8px); max-width:95% }
+@media (min-width:761px) and (max-width:920px) {
+  #showroom .sr-bar button { padding-inline:8px; font-size:13px }
+}
+@media (max-width:420px) {
+  #showroom .sr-bar .sr-views button { padding-inline:3px; font-size:12px }
+  #showroom .sr-bar button[data-camera-settings],#showroom .sr-bar button[data-exit-camera] { padding-inline:5px }
+}

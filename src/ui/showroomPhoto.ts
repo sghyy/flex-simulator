@@ -1,3 +1,4 @@
+import { deckAspect } from '../flex/visual/deckPreview.ts'
 import type { Assembly } from '../flex/runtime/assembly.ts'
 import { t } from '../i18n.ts'
 import { partName, slotTitle } from './sceneText.ts'
@@ -5,12 +6,12 @@ import { configurationRows, showroomFrame } from './showroomLayout.ts'
 
 // Called synchronously between the scene pass and HUD. Copy once, without
 // enabling preserveDrawingBuffer or keeping a second WebGL context around.
-export function showroomPhoto(scene: HTMLCanvasElement, state?: Assembly) {
+export function showroomPhoto(scene: HTMLCanvasElement, state?: Assembly, onboard=false) {
   const image = document.createElement('canvas')
   const w = scene.clientWidth, h = scene.clientHeight
   const area = state ? showroomFrame(w,h) : { width:w, height:h }
-  const sw = Math.round(scene.width * area.width / w)
-  const sh = Math.round(scene.height * area.height / h)
+  const sw = onboard ? Math.min(scene.width,Math.round(scene.height*deckAspect)) : Math.round(scene.width * area.width / w)
+  const sh = onboard ? Math.min(scene.height,Math.round(scene.width/deckAspect)) : Math.round(scene.height * area.height / h)
   const rows = state ? configurationRows(state).map(({ part, positions }) => ({
     name:partName(part), count:positions.length, location:positions.map(slotTitle).join('  ·  '),
   })) : []
@@ -23,7 +24,7 @@ export function showroomPhoto(scene: HTMLCanvasElement, state?: Assembly) {
   const c = image.getContext('2d', {alpha:false})!
   c.fillStyle = '#081828'
   c.fillRect(0, 0, image.width, image.height)
-  c.drawImage(scene, 0, 0, sw, sh, (width - photoWidth) / 2, 0, photoWidth, photoHeight)
+  c.drawImage(scene, onboard?(scene.width-sw)/2:0, onboard?(scene.height-sh)/2:0, sw, sh, (width - photoWidth) / 2, 0, photoWidth, photoHeight)
   if (state) {
     c.translate(0,photoHeight)
     c.fillStyle = '#f3f7f8'
@@ -56,7 +57,7 @@ export function showroomPhoto(scene: HTMLCanvasElement, state?: Assembly) {
     if (!blob) return reject(new Error('PNG encoding failed'))
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
-    link.download = state ? 'Flex-configuration.png' : 'Flex-showroom.png'
+    link.download = onboard ? 'Flex-onboard.png' : state ? 'Flex-configuration.png' : 'Flex-showroom.png'
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href),3000)
     image.width = image.height = 0

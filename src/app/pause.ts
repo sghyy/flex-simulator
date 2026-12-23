@@ -65,7 +65,7 @@ export function bindPause(session: Session, prefs: Preferences, host: PauseHost)
     route(t('操作帮助','Controls'),()=>{
       const help = modal(t('操作帮助','Controls'),()=>{})
       item(help,'p', {
-        show:t('按 C 配置，完成后拖动或缩放观察。数字 1–4 选择机位，H 隐藏或显示界面。','Press C to configure. Select Done to orbit or zoom. Keys 1–4 select a view. H toggles the interface.'),
+        show:t('按 C 配置，完成后拖动或缩放观察。数字 1–4 选择机位，5 切换机内摄像头，H 隐藏或显示界面。','Press C to configure. Select Done to orbit or zoom. Keys 1–4 select a view. Press 5 for the onboard camera. H toggles the interface.'),
         lab:t('点「实验室引导」选择练习，依照提示完成装配并在机载屏核对。WASD 走动，V 切换鼠标接管，4 靠近屏幕，Esc 释放鼠标。','Use Lab guide to choose a recording and review its hardware on the display. Walk with WASD, press V for mouse look, 4 for the screen and Esc to release the pointer.'),
         replay:t('空格播放或暂停，方向键逐步查看，H 隐藏或显示播放控制。','Space plays or pauses, arrow keys step, H hides or shows the controls.'),
       }[session.mode])

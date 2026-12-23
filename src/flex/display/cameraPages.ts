@@ -1,5 +1,5 @@
 import { BLUE, INK, MUTED, PALE, PANEL, WHITE, type Painter } from './protocolPaint.ts'
-import { cameraDefaults, zoomLevels, type PanelPrefs } from './panelPreferences.ts'
+import { cameraDefaults, imageGains, imageLevels, zoomLevels, type PanelPrefs } from './panelPreferences.ts'
 import { levelTiles, radio, toggle } from './settingComponents.ts'
 
 type Adjustment = 'brightness'|'contrast'|'saturation'
@@ -106,7 +106,8 @@ export function createCameraPages(prefs: PanelPrefs, refresh:()=>void, capture:(
           ctx.beginPath()
           ctx.rect(112,100,800,450)
           ctx.clip()
-          ctx.filter='brightness('+(data.brightness+50)+'%) contrast('+(data.contrast+50)+'%) saturate('+(data.saturation*2)+'%)'
+          const [brightness,contrast,saturation]=imageGains(data)
+          ctx.filter=`brightness(${brightness}) contrast(${contrast}) saturate(${saturation})`
           ctx.drawImage(image,512-image.width*scale/2,325-image.height*scale/2,image.width*scale,image.height*scale)
           ctx.restore()
         } else p.label(modal==='waiting'?t('Capturing…','正在获取图像…'):t('Preview unavailable','预览不可用'),512,324,30,MUTED,400,760,'center')
@@ -121,7 +122,7 @@ export function createCameraPages(prefs: PanelPrefs, refresh:()=>void, capture:(
         const subtext={ brightness:t('Adjust image brightness.','调整图像亮度。'),
           contrast:t('Adjust image contrast.','调整图像对比度。'), saturation:t('Adjust color saturation.','调整图像色彩饱和度。') }
         p.label(subtext[field],40,154,26,MUTED,400)
-        levelTiles(p,4,0,data[field]/25,n=>prefs.change({[field]:n*25}))
+        levelTiles(p,imageLevels.length-1,0,imageLevels.indexOf(data[field]),n=>prefs.change({[field]:imageLevels[n]}))
       }
     }
   }

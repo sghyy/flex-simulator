@@ -37,7 +37,7 @@ export function replayControls(player:FilePlayback,s:Menu,w:number,h:number,p:To
   const viewer = !!s.playbackSettings
   const modes = cameras().filter(([mode])=>viewer || mode!=='onboard')
   modes.forEach(([mode,title],i)=>button(t('播放机位 · ','Camera · ')+title,title,1+Math.floor(i/4),i%4,4,
-    ()=>{ d?.choose(mode);player.showTools(false) },d?.mode===mode,d?.available(mode)??false))
+    ()=>{ player.showTools(false);if(mode==='onboard'&&s.deckCamera)s.deckCamera.enter();else d?.choose(mode) },d?.mode===mode,d?.available(mode)??false))
   button(t('空间信息','3D labels'),t('空间信息','3D labels'),viewer?7:2,3,4,()=>d?.setInfo(!d.info),d?.info)
   const a=player.pointA
   label(t('时间轴','Timeline')+'  '+player.magnification+'×     A  '+stamp(a)+'    B  '+stamp(clock.loop?.end),3)

@@ -45,6 +45,8 @@ export function createScreen(onChange?: () => void) {
   void loadDisplayFonts().then(refresh)
   return {
     canvas,
+    preferences:app.preferences,
+    refreshPreferences:refresh,
     onPaint(listener: () => void) {
       listeners.add(listener)
       return () => listeners.delete(listener)

@@ -9,7 +9,6 @@ import { t } from '../i18n.ts'
 import { button, item, modal, select } from './controls.ts'
 
 export { replaySet } from '../world/replaySet.ts'
-export { deckPreviewCamera } from '../flex/visual/deckPreview.ts'
 
 export function appearance() {
   const id=route?.recording??''

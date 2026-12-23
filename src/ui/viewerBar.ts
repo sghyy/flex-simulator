@@ -38,9 +38,13 @@ export function viewerBar(s: Menu, w: number, p: PlaybackTools, title: string, b
   }
   const source = cameras().find(([id])=>id===director.mode)![1]
   tool(t('播放控制台','Playback controls'),'camera',()=>player.showTools(true),false,
-    (director.fallback ? t('甲板 · 备用','Deck · fallback') : source)+'  ▾',narrow?120:144)
-  tool(t('机内摄像头','Onboard camera'),'lens',()=>director.choose(onboard?'auto':'onboard'),
-    onboard,narrow?'':t('机内摄像头','Onboard'),narrow?44:136)
+    (director.fallback ? t('甲板 · 备用','Deck · fallback') : source)+'  ▾',narrow?(onboard?80:120):144)
+  tool(t('机内摄像头','Onboard camera'),'lens',()=>{
+    if(!s.deckCamera)director.choose(onboard?'auto':'onboard')
+    else if(onboard)s.deckCamera.leave()
+    else s.deckCamera.enter()
+  },onboard,narrow?'':t('机内摄像头','Onboard'),narrow?44:onboard?100:136)
+  if(onboard&&s.deckCamera)tool(t('摄像头设置','Camera settings'),'adjust',s.deckCamera.settings,false,'',narrow?40:36)
   tool(t('回放报告','Replay report'),'file',()=>player.showReport(!player.report),!!player.report)
   tool(t('回放与观察','Replay options'),'adjust',()=>{
     const open=browser.optionsOpen

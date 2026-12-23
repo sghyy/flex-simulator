@@ -26,7 +26,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
   const notice = item(root, 'div', '', 'sr-note')
   const content = item(root, 'div')
   let summary = false
-  let capture: 'sheet' | 'photo' | undefined
+  let capture: 'sheet' | 'photo' | 'onboard' | undefined
   let saving = false
   let last = ''
   let assembly = s.state
@@ -38,7 +38,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     document.body.classList.remove('sr-rotating')
   }
   function inspecting() {
-    if (s.selected || s.settingsPage || s.hidden || saving) return
+    if (s.deckCamera?.active() || s.selected || s.settingsPage || s.hidden || saving) return
     document.body.classList.add('sr-rotating')
     clearTimeout(restoreTimer)
     restoreTimer = window.setTimeout(reveal, 850)
@@ -138,7 +138,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
   }
   function requestPhoto(sheet: boolean) {
     if (saving || s.busy) return
-    capture = sheet ? 'sheet' : 'photo'
+    capture = sheet ? 'sheet' : s.deckCamera?.active() ? 'onboard':'photo'
     saving = true
     update()
     redraw()
@@ -146,12 +146,13 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
   function afterRender(moving: boolean) {
     if (!capture || moving) return
     const sheet = capture === 'sheet'
+    const onboard = capture === 'onboard'
     capture = undefined
     const done = (ok: boolean) => {
       saving = false
       actions.announce(ok ? t('PNG 已生成','PNG ready') : t('图片生成失败，请重试','Image export failed. Try again.'))
     }
-    try { showroomPhoto(canvas, sheet ? s.state : undefined).then(()=>done(true),()=>done(false)) }
+    try { showroomPhoto(canvas, sheet ? s.state : undefined, onboard).then(()=>done(true),()=>done(false)) }
     catch { done(false) }
   }
 
@@ -186,13 +187,20 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
   }
 
   function observe() {
-    sides()
+    const onboard=s.deckCamera?.active()
+    if(!onboard)sides()
     const brand = item(content,'div','','sr-brand')
     item(brand,'strong','Opentrons Flex')
-    item(brand,'span',t('产品展厅','Showroom'))
+    item(brand,'span',onboard?t('机内摄像头','Onboard camera'):t('产品展厅','Showroom'))
     if (canFullscreen()) button(content,inFullscreen()
       ? t('退出全屏','Exit full screen') : t('全屏','Full screen'),actions.immersive,'sr-full')
     const bar = item(content,'div','','sr-bar')
+    if(onboard){
+      button(bar,t('返回展厅','Exit camera'),s.deckCamera!.leave).dataset.exitCamera=''
+      button(bar,t('摄像头设置','Camera settings'),s.deckCamera!.settings).dataset.cameraSettings=''
+      button(bar,t('拍照','Photo'),()=>requestPhoto(false),'sr-primary').dataset.photo='onboard'
+      return
+    }
     const views = item(bar,'div','','sr-views')
     const names = [t('整机','Overview'),t('舱内','Interior'),t('甲板','Deck'),t('屏幕','Display')]
     names.forEach((name,i)=>{
@@ -200,6 +208,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
       b.dataset.view = String(i)
       b.setAttribute('aria-pressed', String(i === camera))
     })
+    if(s.deckCamera)button(views,t('机内摄像头','Onboard'),s.deckCamera.enter).dataset.view='onboard'
     button(bar,t('拍照','Photo'),()=>requestPhoto(false),'sr-photo').dataset.photo = 'scene'
     button(bar,t('配置清单','Summary'),()=>navigate('summary')).dataset.summary = ''
     button(bar,t('开始配置','Configure')+'  →',()=>navigate('tools'),'sr-primary').dataset.configure = ''
@@ -331,7 +340,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     notice.hidden = !message
     content.inert = saving || s.busy
     root.classList.toggle('sr-editing',!!s.selected)
-    const current = [locale(),s.selected,summary,s.group,s.index,s.canUndo,s.canRedo,inFullscreen()].join('|')
+    const current = [locale(),s.deckCamera?.active(),s.selected,summary,s.group,s.index,s.canUndo,s.canRedo,inFullscreen()].join('|')
     if (last===current && s.state===assembly) return
     const previous = content.querySelector('.sr-body')
     const top = lastStep === step() ? previous?.scrollTop ?? 0 : 0
@@ -368,9 +377,15 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
       return
     }
     if (s.busy || (e.target instanceof HTMLSelectElement && key !== 'escape')) return
+    if(s.deckCamera?.active()){
+      if(key==='escape'||key==='5') { e.preventDefault(); e.stopImmediatePropagation(); s.deckCamera.leave() }
+      else if(key==='h') actions.hide()
+      return
+    }
     if (s.selected) {
       if (key==='escape' || key==='c') finish()
     } else if (key==='c') navigate('tools')
+    else if(key==='5')s.deckCamera?.enter()
     else if (/^[1-4]$/.test(key)) actions.camera(Number(key)-1)
     else if (key==='h') actions.hide()
   })

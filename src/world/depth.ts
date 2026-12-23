@@ -2,6 +2,8 @@ import * as T from 'three'
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 
+// Display-space image adjustments run before the HUD, including for PNG captures.
+type Lens = {gains:readonly [number,number,number]; aspect:number}
 type Quality = { msaa: number; fxaa: boolean; ao: boolean; dof: boolean; renderScale?: number }
 
 const vertexShader = /* glsl */ `
@@ -227,6 +229,8 @@ export function depthPass(renderer: T.WebGLRenderer) {
       tDiffuse: { value: display.texture },
       resolution: { value: pixel },
       enableFXAA: { value: quality.fxaa },
+      cameraGains: { value: new T.Vector3(1,1,1) },
+      sensorSize: { value: new T.Vector2(0,0) },
     },
     // Use the r187 FXAA edge search. A single output path gives the LCD an
     // explicit bypass, even on ANGLE with strict branch initialization.
@@ -236,6 +240,8 @@ export function depthPass(renderer: T.WebGLRenderer) {
         .replace('texture( tex2D, uv )', 'textureLod( tex2D, uv, 0. )') +
       /* glsl */ `
       uniform bool enableFXAA;
+      uniform vec3 cameraGains;
+      uniform vec2 sensorSize;
       void main() {
         vec2 at = vUv;
         vec4 centre = textureLod(tDiffuse, at, 0.);
@@ -249,11 +255,31 @@ export function depthPass(renderer: T.WebGLRenderer) {
             at += edge.isHorizontal ? vec2(0., shift) : vec2(shift, 0.);
           }
         }
-        gl_FragColor = vec4(textureLod(tDiffuse, at, 0.).rgb, 1.);
+        vec3 rgb = textureLod(tDiffuse, at, 0.).rgb;
+        if (sensorSize.x > 0.) {
+          // Match brightness(), contrast(), saturate() on the virtual touchscreen.
+          rgb = clamp(rgb * cameraGains.x, 0., 1.);
+          rgb = clamp((rgb - 0.5) * cameraGains.y + 0.5, 0., 1.);
+          rgb = mix(vec3(dot(rgb,vec3(0.213,0.715,0.072))),rgb,cameraGains.z);
+          if (any(greaterThan(abs(vUv-0.5)*2.,sensorSize))) rgb = vec3(0.025,0.055,0.085);
+        }
+        gl_FragColor = vec4(rgb, 1.);
       }
     `,
   })
   const quad = new FullScreenQuad(estimate)
+  let nativeFrame:T.FramebufferTexture|undefined
+  function output(texture:T.Texture, lens?:Lens) {
+    const u=smooth.uniforms
+    u.tDiffuse.value=texture
+    u.enableFXAA.value=caps.hdr && quality.fxaa
+    if(lens){
+      u.cameraGains.value.set(...lens.gains)
+      u.sensorSize.value.set(Math.min(1,lens.aspect*size.y/size.x),Math.min(1,size.x/size.y/lens.aspect))
+    }else u.sensorSize.value.set(0,0)
+    quad.material=smooth
+    quad.render(renderer)
+  }
   function configure(q: Quality) {
     const samples = samplesFor(q.msaa)
     if (samples !== target.samples) {
@@ -278,6 +304,8 @@ export function depthPass(renderer: T.WebGLRenderer) {
     quad.dispose()
     estimate.dispose()
     composite.dispose()
+    nativeFrame?.dispose()
+    nativeFrame=undefined
     smooth.dispose()
     display.dispose()
     ao.dispose()
@@ -343,12 +371,28 @@ export function depthPass(renderer: T.WebGLRenderer) {
     configure,
     prepare,
     warm,
-    render(scene: T.Scene, camera: T.PerspectiveCamera, redraw = true, focus = 0) {
+    render(scene: T.Scene, camera: T.PerspectiveCamera, redraw = true, focus = 0, lens?:Lens) {
       if (!caps.hdr) {
         // Use native canvas antialiasing and tone mapping without float targets.
         renderer.setRenderTarget(null)
         renderer.clear()
         renderer.render(scene, camera)
+        // Devices without floating-point targets use the native presentation.
+        // Copy only while the onboard lens is active, without CPU readback.
+        if(lens){
+          renderer.getDrawingBufferSize(size)
+          if(!size.x||!size.y)return
+          if(nativeFrame?.image.width!==size.x||nativeFrame.image.height!==size.y){
+            nativeFrame?.dispose()
+            nativeFrame=new T.FramebufferTexture(size.x,size.y)
+          }
+          renderer.copyFramebufferToTexture(nativeFrame)
+          output(nativeFrame,lens)
+        } else if(nativeFrame){
+          nativeFrame.dispose()
+          nativeFrame=undefined
+          smooth.uniforms.tDiffuse.value=display.texture
+        }
         return
       }
       renderer.getDrawingBufferSize(size)
@@ -371,6 +415,7 @@ export function depthPass(renderer: T.WebGLRenderer) {
         const m = camera.projectionMatrix.elements
         frustum.set(1 / m[0], 1 / m[5], m[8], m[9])
         clipRange.set(camera.near, camera.far)
+        composite.uniforms.enableDOF.value = quality.dof && !lens
         composite.uniforms.focalDistance.value = focus
         renderer.setRenderTarget(target)
         renderer.clear()
@@ -387,8 +432,7 @@ export function depthPass(renderer: T.WebGLRenderer) {
       }
       renderer.setRenderTarget(null)
       renderer.clear()
-      quad.material = smooth
-      quad.render(renderer)
+      output(display.texture,lens)
     },
     dispose() {
       renderer.domElement.removeEventListener('webglcontextlost', release)
