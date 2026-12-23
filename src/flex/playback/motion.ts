@@ -167,6 +167,10 @@ export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
       if(incoming)actions.introduce(incoming.map(({id,location,offsetId,stored})=>({
         id,mount:decodeMount(layout,location),offsetId,stored,
       })))
+      // A fixture has no rack seats. Keep the recorded drop endpoint and
+      // display the falling tips through the ordinary non-rack animation.
+      if(c.commandType==='dropTip' && layout.legacyTrash && c.params.labwareId===layout.legacyTrash)
+        c={...c,params:{...c.params,labwareId:undefined,wellName:undefined}}
       checkReferences(c,layout,actions.objects())
       ordinal++
       const stroke=fluidTime(c)

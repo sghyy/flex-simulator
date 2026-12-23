@@ -1,6 +1,7 @@
 import { t } from '../i18n'
 import { button, item, modal, select } from './controls'
-import titles from './flexIndex.json'
+import { directory as titles, clipInfo } from '../flex/playback/directory'
+import { downloadLink } from './downloadLink'
 import { catalogue } from './catalogue'
 import { modeTitle, type Session } from './session'
 import { defaultLook, ownLook, saveLook, lookControls, previewURL } from './replayLook'
@@ -8,9 +9,9 @@ import { identity, parseReplayJSON, validatedRecordingData } from '../flex/playb
 import type { ProtocolEntry } from '../flex/playback/libraryEntry'
 import css from './replayLibrary.css?inline'
 
-type Row = ProtocolEntry & {approximate?:number; file?:File}
+type Row = ProtocolEntry & {approximate?:number; wareCount?:number; stopStep?:number; file?:File}
 type Start = (id:string,file:File|undefined,summary:Session['summary'],look:Session['look'])=>void
-const source = (row:Row)=>row.builtin?'demo':row.id.startsWith('desktop-')?'python':'json'
+const source = (row:Row)=>row.builtin?(clipInfo(row.id)?'official':'demo'):row.id.startsWith('desktop-')?'python':'json'
 const duration = (ms:number)=>{
   const seconds=Math.round(ms/1000)
   return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,'0')).join(':')
@@ -41,14 +42,15 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
     const desktop=import.meta.env.MODE==='desktop'?await import('./desktop'):null
     if(!dialog.open)return
     const entries:Row[]=list.entries
+    const byId=new Map<string,Row>([...entries,...list.extras].map(row=>[row.id,row]))
     let active=last
     let pending=0
     status.textContent=list.available?'':t('无法持久保存记录','Storage unavailable. Recordings may not persist.')
-    let browsing=false
+    let browsing=!!clipInfo(last)
     let selectedTitle=''
     const tabs=item(sidebar,'nav')
-    const playable=button(tabs,t('可回放','Playable'),()=>switchList(false))
-    const official=button(tabs,t('官方目录','Official index'),()=>switchList(true))
+    const playable=button(tabs,t('快捷访问','Quick access'),()=>switchList(false))
+    const official=button(tabs,t('官方目录','Official library')+' · '+titles.length,()=>switchList(true))
     function switchList(index:boolean) {
       browsing=index
       search.value=''
@@ -58,9 +60,9 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
     const search=item(sidebar,'input')
     search.type='search'
     const tools=item(sidebar,'div','','filters')
-    const sources={all:t('全部','All'),demo:t('内置演示','Built-in'),json:'JSON',python:'Python'}
+    const sources={all:t('全部','All'),demo:t('内置演示','Built-in'),official:t('官方目录','Official library'),json:'JSON',python:'Python'}
     const sorts={recent:t('最近使用','Recent'),title:t('名称','Title'),steps:t('步骤数','Steps')}
-    const filter=select(tools,t('来源','Source'),['all','demo','json','python'] as const,'all',id=>sources[id],()=>render())
+    const filter=select(tools,t('来源','Source'),['all','demo','official','json','python'] as const,'all',id=>sources[id],()=>render())
     const sort=select(tools,t('排序','Sort'),['recent','title','steps'] as const,'recent',id=>sorts[id],()=>render())
     const rows=item(sidebar,'div','','catalog-rows')
     rows.ariaLabel=t('协议列表','Protocols')
@@ -111,11 +113,13 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
       item(info,'h3',row.title)
       const summary=[t(row.steps+' 步',row.steps+' steps')]
       if(row.durationMs)summary.push(duration(row.durationMs))
-      if(row.labware.length)summary.push(t(row.labware.length+' 件耗材',row.labware.length+' labware'))
+      const count=row.wareCount??row.labware.length
+      if(count)summary.push(t(count+' 件耗材',count+' labware'))
       if(row.hasParameters)summary.push(t('包含参数','Parameters'))
       item(info,'p',summary.join('  ·  '))
       if(row.author || row.description)item(info,'small',[row.author,row.description].filter(Boolean).join(' · ').slice(0,200))
       if(row.approximate)item(info,'small',t('部分耗材使用近似模型','Includes approximate labware models'))
+      if(row.stopStep)item(info,'small',t('仅前段可回放。原分析在第 '+row.stopStep+' 步记录了失败。','Partial replay. The source records a failure at step '+row.stopStep+'.'),'notice')
       if(row.stop)item(info,'small',t('回放中断于第 '+row.stop.step+' 步','Replay stops at step '+row.stop.step),'notice')
       if(row.builtin && !desktop)item(info,'small',t('开始回放时按需加载本条数据。','Replay data loads on demand when you start.'))
       const actions=item(info,'div','','record-actions')
@@ -152,22 +156,12 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
           t('修改将同步到所有使用默认设置的协议。','Changes apply to all protocols using defaults.'))
       }
       controls()
-      button(item(info,'div','','start-bar'),t('开始回放','Start replay'),()=>play(row,{personal,value:draft}),'primary start-replay')
+      button(item(info,'div','','start-bar'),row.stopStep?t('回放有效前段','Play available steps'):t('开始回放','Start replay'),()=>play(row,{personal,value:draft}),'primary start-replay')
       detail.scrollTop=0
     }
     function showTitle(ref:typeof titles[number]) {
       selectedTitle=ref.title
-      const row=entries.find(r=>r.builtin && r.id===ref.id)
-      if(row)return details(row)
-      for(const b of rows.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.title===selectedTitle))
-      info.replaceChildren()
-      backdrop.src=previewURL('original',false)
-      item(info,'div','Opentrons Protocol Library · Flex','eyebrow')
-      item(info,'h3',ref.title)
-      item(info,'p',t('仅目录，暂未收录回放数据。可导入已有的分析 JSON 在本机查看。',
-        'Index only. No recording is included. Import an existing analysis JSON to view it locally.'))
-      button(info,t('导入分析文件','Import analysis JSON'),()=>picker.click(),'primary')
-      detail.scrollTop=0
+      details(byId.get(ref.id)!)
     }
     function render() {
       const term=search.value.trim().toLowerCase()
@@ -182,9 +176,11 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
         for(const ref of results) {
           const b=button(rows,'',()=>showTitle(ref),'protocol-row')
           b.dataset.title=ref.title
-          if(ref.id)b.dataset.id=ref.id
+          b.dataset.id=ref.id
           item(b,'strong',ref.title)
-          item(b,'small',ref.id?t('可回放','Playable'):t('仅目录','Index only'))
+          const row=byId.get(ref.id)!
+          item(b,'small',[t(row.steps+' 步',row.steps+' steps'),duration(row.durationMs),
+            row.stopStep?t('仅前段','Partial replay'):t('可回放','Playable')].join(' · '))
         }
         const selected=results.find(r=>r.title===selectedTitle)??results.find(r=>r.id===active)??results[0]
         if(selected)return showTitle(selected)
@@ -243,6 +239,7 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
     picker.onchange=()=>{const file=picker.files?.[0];picker.value='';if(file)void stage(file)}
     button(imports,t('导入分析文件','Import analysis JSON'),()=>picker.click())
     button(imports,t('导入 Python 协议','Import Python protocol'),python)
+    if(!desktop)downloadLink(imports,'desktop-download')
     dialog.ondragover=e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault()}
     dialog.ondrop=e=>{
       e.preventDefault()
@@ -254,5 +251,6 @@ export async function replayLibrary(last:string,back:()=>void,enter:Start) {
       else status.textContent=t('请选择 .json 或 .py 文件','Choose a .json or .py file')
     }
     render()
+    rows.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'})
   } catch {status.textContent=t('无法打开协议库，请稍后重试','Unable to open the library. Try again later.')}
 }

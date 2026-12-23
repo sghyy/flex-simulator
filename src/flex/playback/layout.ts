@@ -41,6 +41,7 @@ export type ReplayLayout = {
   offsets: Map<string, PointMm>
   moduleParts: Map<string, string>
   top: number
+  legacyTrash?: string
   approximated: string[]
 }
 
@@ -197,6 +198,14 @@ export function buildLayout(commands:readonly AnalysisCommand[],analysis:Data):R
   }
   for (const r of sequence(analysis.pipettes)) tool(r.id,r.pipetteName,r.mount)
   for (const r of sequence(analysis.modules)) module(r.id,r.model,r.location)
+  // Older analyses describe the trash fixture in the final inventory,
+  // with no separate labware declaration. Require the actual slot and model.
+  const bin=sequence(analysis.labware).find(r=>r.id==='fixedTrash' && r.loadName==='opentrons_1_trash_3200ml_fixed')
+  const binSlot=address(bin?.location)
+  if(bin && binSlot && /^[A-D][13]$/.test(binSlot) && !seen.has(bin.id)){
+    layout.legacyTrash=bin.id
+    note('movableTrash'+binSlot)
+  }
   for (const loc of areas) {
     if (/^[A-D]4$/.test(loc)) {
       const slot=loc[0]+'3'

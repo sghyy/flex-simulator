@@ -107,3 +107,19 @@ dialog.replay-library section { margin:0; min-height:0 }
   .replay-library .start-bar { padding-bottom:max(8px,env(safe-area-inset-bottom)) }
   .replay-library .catalog-rows { overscroll-behavior:contain; }
 }
+.replay-library .desktop-download { color:var(--accent); text-decoration:none; white-space:nowrap; padding:8px 0 }
+.replay-library .desktop-download:hover { color:white; text-decoration:underline }
+@media(max-width:960px) {
+  .replay-library header { flex-wrap:wrap; gap:8px; }
+  .replay-library .desktop-download { position:absolute; right:16px; top:max(12px,env(safe-area-inset-top)); font-size:13px }
+  .replay-library .imports { width:100%; }
+}
+@media(max-width:525px) {
+  .replay-library header:has(.desktop-download) h2 { display:none }
+}
+@media(max-height:500px) {
+  .replay-library .desktop-download { position:static; }
+  .replay-library header { font-size:12px; padding:6px 12px }
+  .replay-library .imports { width:auto; gap:8px }
+  .replay-library .imports button { padding:6px; }
+}

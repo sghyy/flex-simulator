@@ -5,6 +5,7 @@ import { identity, parseReplayJSON } from './replayFile.ts'
 import { protocolDetails, type ProtocolDetails } from './protocolDetails.ts'
 import { checkPreparation, requirements, verifiedProjection, type Preparation } from './requirements.ts'
 import { describe, type ProtocolEntry } from './libraryEntry.ts'
+import { clipInfo, readClip } from './directory.ts'
 import { builtins, loadBuiltin } from './builtins.ts'
 import { makeRecording, type Recording } from './timeline.ts'
 export type { Preparation } from './requirements.ts'
@@ -52,7 +53,7 @@ export function createLibrary(changed: () => void = () => {}) {
   }
 
   async function source(entry: ProtocolEntry) {
-    if (entry.builtin) return loadBuiltin(entry.id)
+    if (entry.builtin) return clipInfo(entry.id)?readClip(entry.id):loadBuiltin(entry.id)
     const text = memory.get(entry.id) ?? await store?.source(entry.id)
     if (!text) throw missing()
     return parseReplayJSON(text)
@@ -107,6 +108,14 @@ export function createLibrary(changed: () => void = () => {}) {
     },
     async recording(id: string, state?: Assembly): Promise<Recording> {
       await ready
+      // Only explicit viewer selections load directory data. The lab keeps
+      // its separate assembly requirements and starter list.
+      if(!state && clipInfo(id)){
+        const raw=await readClip(id)
+        const movie=makeRecording(raw,id+'.json')
+        rows.set(id,Object.freeze({...describe(movie,raw,id+'.json',id,0),builtin:true}))
+        return movie
+      }
       const entry = requireEntry(id)
       const movie = makeRecording(await source(entry), entry.filename)
       // Older entries may still describe a truncated movie. Refresh on open,

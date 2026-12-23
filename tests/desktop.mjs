@@ -51,6 +51,7 @@ try {
   await writeFile(data,'title\nhello\n')
   await start()
   await page.getByText('Import analysis JSON').waitFor()
+  assert.equal(await page.locator('.desktop-download').count(),0)
   await click('Import Python protocol')
   await click('Choose .py file')
   assert.match(await analyze('Analyze protocol'),/required/)

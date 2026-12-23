@@ -10,7 +10,7 @@ try {
   page.setDefaultTimeout(10000)
   const errors=[], downloads=[]
   page.on('request',r=>{
-    if(/recordings\/(?!index).+\.(ts|json)/.test(r.url()))downloads.push(r.url())
+    if(/clips\/clip-|recordings\/(?!index).+\.(ts|json)/.test(r.url()))downloads.push(r.url())
   })
   page.on('pageerror', e=>errors.push(e.message))
   await page.addInitScript(()=>{
@@ -19,6 +19,19 @@ try {
   await page.goto(server.resolvedUrls.local[0])
   await page.locator('[data-mode=replay]').click()
   await page.getByText('Import analysis JSON',{exact:true}).waitFor()
+  const download=page.locator('.replay-library header a.desktop-download')
+  assert.equal(await download.getAttribute('href'),'https://github.com/sghyy/flex-simulator/releases/latest')
+  assert.equal(await download.getAttribute('target'),'_blank')
+  assert.equal(await page.locator('#launch a.desktop-download').count(),0)
+  assert.ok(await download.isVisible())
+  for(const [width,height] of [[1366,768],[768,1024],[740,360],[320,640],[375,690]]){
+    await page.setViewportSize({width,height})
+    assert.ok(await download.evaluate(a=>{
+      const rect=a.getBoundingClientRect()
+      return rect.left>=0 && rect.right<=innerWidth &&
+        document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)===a
+    }),'Download is reachable at '+width)
+  }
   const panel=page.locator('.recording')
   const start=panel.locator('.start-replay')
   const box=await start.boundingBox()
@@ -45,10 +58,18 @@ try {
   assert.equal(await panel.locator('.looks [aria-pressed=true]').getAttribute('data-style'),'studio')
   await page.locator('.catalog nav button').last().click()
   assert.equal(await page.locator('.protocol-row').count(),64)
+  const missing=await page.locator('.protocol-row').evaluateAll(rows=>rows.filter(row=>{
+    row.click()
+    return row.getAttribute('aria-pressed')!=='true' || !document.querySelector('button.start-replay')
+  }).map(row=>row.dataset.id))
+  assert.deepEqual(missing,[])
   const search=page.getByRole('searchbox')
   await search.fill('learn python')
   assert.equal(await page.locator('.protocol-row').count(),2)
-  assert.equal(await start.count(),0)
+  assert.equal(await start.count(),1)
+  await search.fill('IDT xGen')
+  await panel.getByText(/failure at step 1365/).waitFor()
+  assert.equal(await start.textContent(),'Play available steps')
   await search.fill('partial tip')
   await start.waitFor()
   assert.match(await panel.locator('h3').innerText(),/Partial Tip/)

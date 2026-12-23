@@ -38,6 +38,14 @@ export async function openLibraryStore(){
     close:()=>db.close(),
     entries:()=>read<ProtocolEntry[]>('entries'),
     recent:(id:string)=>read<number|undefined>('recent',id),
+    recentMany(ids:string[]){
+      const store=db.transaction('recent').objectStore('recent')
+      return Promise.all(ids.map(id=>new Promise<number|undefined>((resolve,reject)=>{
+        const req=store.get(id)
+        req.onsuccess=()=>resolve(req.result)
+        req.onerror=()=>reject(req.error)
+      })))
+    },
     source:(id:string)=>read<string|undefined>('files',id),
     save:(entry:ProtocolEntry,text:string)=>write(['entries','files'],tx=>{
       tx.objectStore('entries').put(entry,entry.id)

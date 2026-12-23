@@ -9,9 +9,12 @@ import { uiOnly } from './support/ui-only.mjs'
 const html=readFileSync('dist/index.html','utf8')
 const base=JSON.parse(html.match(/const \{entry, cover, release\} = (.+)/)[1]).entry.split('assets/')[0]
 const server=await preview({base,preview:{host:'127.0.0.1',port:4853}})
+const index=JSON.parse(readFileSync('src/flex/playback/directory.json','utf8'))
+const first=index.find(row=>row.title==='Learn Python').id
+const second=index.find(row=>row.title==='Learn Python with Protocol Designer').id
 const files=[]
 server.httpServer.prependListener('request',req=>{
-  const match=req.url.match(/\/assets\/(pickup|reader|kapa|pierce|universal)-[\w-]+\.js$/)
+  const match=req.url.match(/\/assets\/(clip-[a-f0-9]{10}|pickup|reader|kapa|pierce|universal)-[\w-]+\.js$/)
   if(match)files.push(match[1])
 })
 const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL??'chrome'})
@@ -20,7 +23,7 @@ try {
   await uiOnly(page)
   page.setDefaultTimeout(90000)
   const cdp=await page.context().newCDPSession(page)
-  for(const [i,id] of ['pickup','pickup','reader'].entries()){
+  for(const [i,id] of [first,first,second].entries()){
     await cdp.send('Network.clearBrowserCache')
     await page.goto(server.resolvedUrls.local[0])
     await page.waitForFunction(()=>!!navigator.serviceWorker.controller)
@@ -34,13 +37,13 @@ try {
       await styles.locator('[data-style=flat]').click()
       await styles.locator('select').last().selectOption('true')
     }
-    assert.deepEqual(files,i?['pickup']:[])
+    assert.deepEqual(files,i?[first]:[])
     await page.locator('.start-replay').click()
     await page.locator('#session').waitFor()
     const child=page.frames()[1]
     await child.waitForFunction(()=>performance.getEntriesByName('flex:interactive').length || document.querySelector('#retry:not([hidden])'))
     assert.equal(await child.locator('#retry').isVisible(),false,await child.locator('#status').innerText())
-    assert.deepEqual(files,i===2?['pickup','reader']:['pickup'])
+    assert.deepEqual(files,i===2?[first,second]:[first])
     const look=await page.locator('#session').evaluate(frame=>frame.flexSession.look.value)
     assert.deepEqual([look.style,look.opaque,look.tier],i===2?['original',false,undefined]:['flat',true,'low'])
     console.log(id,'origin downloads to date:',files)

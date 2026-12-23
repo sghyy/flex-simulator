@@ -46,7 +46,9 @@ The following display data is derived from public, completed Flex analyses in th
 | [Demo 96-ch pipette Partial Tip Pickup Test](https://library.opentrons.com/p/96-partial-tip-test) | 41 | 0 |
 | [Plate Reading On Deck (absorbance)](https://library.opentrons.com/p/plate_read_abs) | 21 | 1 |
 
-The searchable Flex index contains public titles from the same library. Only the five rows above have bundled display data. Material thumbnails are rendered from the Universal Lab Demo in the simulator.
+The five starter recordings above also appear on the instrument. The [replay directory](src/flex/playback/directory.json) identifies 59 additional display clips by title, Protocol Library slug and analysis number. Each slug identifies a record at `https://library.opentrons.com/p/{slug}`. The simulator uses compressed visual events derived from public completed analyses, omitting source scripts, instructions, inputs, temperature profiles and measurement output. Liquid labels are anonymized. Playback timing and geometry are illustrative. The IDT xGen EZ 48x clip ends at the first failure in the published analysis. Material thumbnails are rendered from the Universal Lab Demo in the simulator.
+
+新增 59 条回放的标题、来源标识和分析编号见[目录](src/flex/playback/directory.json)。展示数据经过筛选、匿名化和压缩，仅供可视化，不能直接用于设备运行。原记录与第三方标识的权利仍归各自权利人。
 
 ## 场景与烘焙资源
 

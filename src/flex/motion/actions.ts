@@ -257,25 +257,25 @@ export function createActions(layout: MotionLayout) {
   function transfer(p:Transfer) {
     const ware=wareOf(p.id)
     const old=frame.objects.get(ware.id)!
-    const chute=p.mount.kind==='chute'
+    const disposal=p.mount.kind==='chute' || (p.mount.kind==='area' && /^movableTrash[A-D][13]$/.test(p.mount.name))
     const to=resolvePlacement(layout,ware,p.mount,frame.objects,p.offsetId)
     if(p.via==='gripper') {
-      if(old.offDeck||(to.offDeck&&!chute))throw Error(t('缺少夹取位置','Missing gripper location'))
+      if(old.offDeck||(to.offDeck&&!disposal))throw Error(t('缺少夹取位置','Missing gripper location'))
       if(!layout.assembly.extension)throw Error(t('缺少夹爪模型','Missing gripper mesh'))
       park('retract')
       const pickup=plus(ware.grip,p.pickUpMm??zero)
       const plan=planGripperTransfer({
-        start:frame.pose, source:old.position,destination:chute?minus(to.position,ware.grip):to.position,
-        pickup, drop:plus(ware.grip,p.dropMm??zero), holdThroughSeat:!chute,
+        start:frame.pose, source:old.position,destination:disposal?minus(to.position,ware.grip):to.position,
+        pickup, drop:plus(ware.grip,p.dropMm??zero), holdThroughSeat:!disposal,
         widthMm:ware.width,initialJawWidthMm:frame.jawWidthMm,hasHead:linked,
       })
       const release=plan.stages.find(s=>s.phase==='release')?.endMs??plan.duration
-      const phases=transferPhases(plan.stages,chute?release:undefined)
-      const preview=carryDifferences(ware,old.position,chute?undefined:to.position,pickup,plan,phases.events)
+      const phases=transferPhases(plan.stages,disposal?release:undefined)
+      const preview=carryDifferences(ware,old.position,disposal?undefined:to.position,pickup,plan,phases.events)
       append(plan.duration,(base,ms)=>{
         const v=plan.at(ms)
         const carried:Place={position:v.positionMm,offDeck:false,held:true}
-        const next=v.hold==='carried'||(chute && ms<release)?carried:to
+        const next=v.hold==='carried'||(disposal && ms<release)?carried:to
         return {pose:v.pose,jawWidthMm:v.jawWidthMm,carryPreview:preview?.(v,ms),
           objects:v.hold==='source'?base.objects:placed(base.objects,ware.id,next)}
       },undefined,undefined,phases)

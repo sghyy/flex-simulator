@@ -25,7 +25,7 @@ The GitHub Pages build starts in English and the CloudBase build in Simplified C
 
 Hover or focus a mode to preview it. Selecting a scene requests fullscreen when supported. To opt out, turn off **Settings → General → Fullscreen on launch**. You can also switch from the pause menu. If fullscreen is unavailable, the scene opens in the current window.
 
-**Built-in recordings** come from the [Opentrons Protocol Library](https://library.opentrons.com/). Try **Universal Lab Demo** for gripper and module motion, **KAPA** for library quantification or **Pierce** for a protein assay. Two short equipment demos show partial tip pickup and plate reader motion. The official index lists 64 titles, including the five playable recordings. Browsing, filtering and changing materials load no analysis files. Start replay to load just the selected recording. Some items use approximate geometry. These are visual replays with generic liquid labels. See [sources and adaptations](THIRD_PARTY_NOTICES.md#protocol-library).
+**Built-in recordings** come from the [Opentrons Protocol Library](https://library.opentrons.com/). Try **Universal Lab Demo** for gripper and module motion, **KAPA** for library quantification or **Pierce** for a protein assay. Two short equipment demos show partial tip pickup and plate reader motion. Open **Protocol Replay → Official library** to choose from 64 prepared replays. 63 play to the end. **IDT xGen EZ 48x** stops at the first failed event in its published analysis (step 1,365). Quick access shows five starters, your imports and recently viewed recordings. The Windows download link is on the web preparation screen. Browsing, filtering and changing materials load no analysis files. Start replay to load just the selected recording. Some items use approximate geometry. These are visual replays with generic liquid labels. See [sources and adaptations](THIRD_PARTY_NOTICES.md#protocol-library).
 
 **Before playback** choose Original for surface details, White for shape, Studio clay for soft shading or Flat colors for simpler lighting. All previews use the same sample scene. Turn off transparency to tint mounted tips by liquid color. You can save a separate look and quality for each recording. Change speed and quality in the player, or return to the library for materials and transparency.
 
@@ -96,7 +96,7 @@ Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装�
 
 **回放准备**　原始材质保留表面细节，白模便于看结构，灰模棚灯以柔和明暗突出动作，简约色块减少光照计算。预览图来自同一示例场景。关闭透明效果时，已装枪头以颜色表示液体。可为单个协议保存材质、透明效果和画质。播放中可以调画质与倍速，更换材质或透明效果需返回协议库。
 
-**内置回放**取自 [Opentrons Protocol Library](https://library.opentrons.com/)。想看夹爪搬运和模块联动，可以选 **Universal Lab Demo**。另外两条是 **KAPA 文库定量**和 **Pierce BCA 蛋白定量**。还可以看部分取枪头和读板模块两个短演示。官方目录共收录 64 个标题，其中 5 条可直接播放。浏览、筛选、切换材质都不会加载分析文件，点击「开始回放」时才加载对应记录。画面使用通用液体标签，部分耗材采用近似模型。见[来源与改动](THIRD_PARTY_NOTICES.md#protocol-library)。
+**内置回放**取自 [Opentrons Protocol Library](https://library.opentrons.com/)。想看夹爪搬运和模块联动，可以选 **Universal Lab Demo**。另外两条是 **KAPA 文库定量**和 **Pierce BCA 蛋白定量**。还可以看部分取枪头和读板模块两个短演示。在「协议回放 → 官方目录」可打开 64 条预先准备好的回放。63 条可以播到结束。**IDT xGen EZ 48x** 的原始分析在第 1365 步首次记录失败，仅可回放此前的有效片段。「快捷访问」展示 5 条常用演示、本机导入和最近看过的记录。网页版准备页顶部提供 Windows 桌面版下载入口。浏览、筛选、切换材质都不会加载分析文件，点击「开始回放」时才加载对应记录。画面使用通用液体标签，部分耗材采用近似模型。见[来源与改动](THIRD_PARTY_NOTICES.md#protocol-library)。
 
 主菜单为每个模式加载一张封面。等待时可淡入当前模式的另外两个画面，准备好即可进入。选择模式后，加载页按阶段显示进度，百分比只代表当前下载任务。点左上角箭头可返回菜单，在系统中开启「减少动态效果」可跳过换景和入场运镜。
 

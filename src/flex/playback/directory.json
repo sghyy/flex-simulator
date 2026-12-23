@@ -1,0 +1,613 @@
+[
+  {
+    "title": "KAPA Library Quantification 48x",
+    "id": "kapa"
+  },
+  {
+    "title": "Protein Quantification and Normalization - Part 1: Pierce BCA Protein Assay",
+    "id": "pierce"
+  },
+  {
+    "title": "Universal Lab Demo Protocol for Flex robot",
+    "id": "universal"
+  },
+  {
+    "title": "Demo 96-ch pipette Partial Tip Pickup Test",
+    "id": "pickup"
+  },
+  {
+    "title": "Plate Reading On Deck (absorbance)",
+    "id": "reader"
+  },
+  {
+    "id": "clip-f275157b79",
+    "title": "AMPure XP 48x",
+    "slug": "AMPure-XP-48x",
+    "number": 0,
+    "steps": 600,
+    "durationMs": 1472122,
+    "wareCount": 6,
+    "approximate": 2
+  },
+  {
+    "id": "clip-20c3378f13",
+    "title": "Applied Biosystems MagMAX-96 Total RNA Isolation Kit",
+    "slug": "Magmax_RNA_Flex_96-Cells",
+    "number": 0,
+    "steps": 1201,
+    "durationMs": 5271500,
+    "wareCount": 15,
+    "approximate": 1
+  },
+  {
+    "id": "clip-353286c8b1",
+    "title": "BCA Peptide Assay",
+    "slug": "bca_peptide_assay",
+    "number": 0,
+    "steps": 1228,
+    "durationMs": 3214852,
+    "wareCount": 10,
+    "approximate": 4
+  },
+  {
+    "id": "clip-77940ef1c7",
+    "title": "BCA Protein Assay",
+    "slug": "bca_protein_assay",
+    "number": 0,
+    "steps": 1224,
+    "durationMs": 4105937,
+    "wareCount": 10,
+    "approximate": 4
+  },
+  {
+    "id": "clip-6e4deb35ab",
+    "title": "Bicinchoninic Acid Kit for Protein Determination",
+    "slug": "bca_ms",
+    "number": 0,
+    "steps": 1189,
+    "durationMs": 4442066,
+    "wareCount": 13,
+    "approximate": 4
+  },
+  {
+    "id": "clip-30eb44a98c",
+    "title": "Bradford Protein Assay",
+    "slug": "bradford_protein_assay",
+    "number": 0,
+    "steps": 1033,
+    "durationMs": 2370781,
+    "wareCount": 8,
+    "approximate": 3
+  },
+  {
+    "id": "clip-7b892c260b",
+    "title": "Cherrypicking Protocol with Custom Parameters",
+    "slug": "flex-custom-parameters-cherrypicking",
+    "number": 0,
+    "steps": 25,
+    "durationMs": 56609,
+    "wareCount": 11,
+    "approximate": 5
+  },
+  {
+    "id": "clip-2daf0e6c79",
+    "title": "Cherrypicking via CSV RTP on Flex",
+    "slug": "cherry",
+    "number": 0,
+    "steps": 85,
+    "durationMs": 257325,
+    "wareCount": 10,
+    "approximate": 4
+  },
+  {
+    "id": "clip-fe6674f596",
+    "title": "Customizable Serial Dilution for Flex",
+    "slug": "customizable_serial_dilution_flex",
+    "number": 0,
+    "steps": 1461,
+    "durationMs": 1244655,
+    "wareCount": 4,
+    "approximate": 2
+  },
+  {
+    "id": "clip-8614585706",
+    "title": "Digested Sample Clean-up for LC-MS",
+    "slug": "peptide_cleanup_lcms",
+    "number": 0,
+    "steps": 1281,
+    "durationMs": 3273444,
+    "wareCount": 12,
+    "approximate": 2
+  },
+  {
+    "id": "clip-274340439e",
+    "title": "Dynabeads for Immunoprecipitation",
+    "slug": "immunoprecipitation-by-dynabeads-on-flex",
+    "number": 0,
+    "steps": 1152,
+    "durationMs": 3372427,
+    "wareCount": 11,
+    "approximate": 3
+  },
+  {
+    "id": "clip-742678dbd0",
+    "title": "Dynabeads for Immunoprecipitation - Reagents in 15 mL tubes",
+    "slug": "immunoprecipitation-by-dynabeads-on-flex-reagents-in-15-ml-tubes",
+    "number": 0,
+    "steps": 1585,
+    "durationMs": 4479587,
+    "wareCount": 11,
+    "approximate": 3
+  },
+  {
+    "id": "clip-ae4ed01876",
+    "title": "Evercode Whole Transcriptome (WT) kit Parse Biosciences Protocol 1",
+    "slug": "evercode-whole-transcriptomeWT-kit-Parse-Biosciences-protocol1",
+    "number": 0,
+    "steps": 2538,
+    "durationMs": 4128483,
+    "wareCount": 16,
+    "approximate": 3
+  },
+  {
+    "id": "clip-b07c77da17",
+    "title": "Evercode Whole Transcriptome (WT) kit Parse Biosciences Protocol 3",
+    "slug": "evercode-whole-transcriptomeWT-kit-Parse-Biosciences-protocol3",
+    "number": 0,
+    "steps": 3698,
+    "durationMs": 12933738,
+    "wareCount": 11,
+    "approximate": 1
+  },
+  {
+    "id": "clip-cac4e6607d",
+    "title": "Evercode Whole Transcriptome WT kit Parse Biosciences Protocol 2",
+    "slug": "evercode-whole-transcriptomeWT-kit-Parse-Biosciences-protocol2",
+    "number": 0,
+    "steps": 868,
+    "durationMs": 8704530,
+    "wareCount": 11,
+    "approximate": 2
+  },
+  {
+    "id": "clip-9d841b9794",
+    "title": "Flex Flow Rate and Volume Test Protocol with CSV input",
+    "slug": "flexflowratevolumetestprotocol_v3_csv",
+    "number": 0,
+    "steps": 75,
+    "durationMs": 82782,
+    "wareCount": 3,
+    "approximate": 0
+  },
+  {
+    "id": "clip-4b05d9b8d2",
+    "title": "IDT xGen EZ 48x",
+    "slug": "IDT-xGen-EZ-48x",
+    "number": 0,
+    "steps": 3635,
+    "durationMs": 1815638,
+    "wareCount": 17,
+    "approximate": 1,
+    "stopStep": 1365
+  },
+  {
+    "id": "clip-cd75bd26f1",
+    "title": "Illumina DNA PCR-Free Prep",
+    "slug": "Illumina-DNA-Prep-PCR-Free",
+    "number": 0,
+    "steps": 718,
+    "durationMs": 3569379,
+    "wareCount": 8,
+    "approximate": 1
+  },
+  {
+    "id": "clip-cd22aa4c3e",
+    "title": "Illumina DNA Prep 48x",
+    "slug": "Illumina-DNA-Prep-48x",
+    "number": 0,
+    "steps": 1409,
+    "durationMs": 4555078,
+    "wareCount": 11,
+    "approximate": 2
+  },
+  {
+    "id": "clip-bfe4a73fe2",
+    "title": "Illumina DNA Prep 96x",
+    "slug": "Illumina-DNA-Prep-96x",
+    "number": 0,
+    "steps": 4072,
+    "durationMs": 9887518,
+    "wareCount": 16,
+    "approximate": 1
+  },
+  {
+    "id": "clip-9bc9316b56",
+    "title": "Illumina Stranded Total RNA Prep Ligation with Ribo-Zero Plus",
+    "slug": "Illumina-Stranded_total_RNA_Ribo-Zero",
+    "number": 0,
+    "steps": 1520,
+    "durationMs": 5827128,
+    "wareCount": 13,
+    "approximate": 2
+  },
+  {
+    "id": "clip-63990f8af2",
+    "title": "IMAC by Ni-NTA Magnetic Agarose Beads on Flex",
+    "slug": "imac-by-ni-nta-magnetic-agarose-beads-on-flex",
+    "number": 0,
+    "steps": 1660,
+    "durationMs": 4616873,
+    "wareCount": 10,
+    "approximate": 2
+  },
+  {
+    "id": "clip-f1218348b6",
+    "title": "IMAC by Ni-NTA Magnetic Agarose Beads on Flex - plate preparation",
+    "slug": "imac-by-ni-nta-magnetic-agarose-beads-on-flex-plate-preparation",
+    "number": 0,
+    "steps": 336,
+    "durationMs": 625816,
+    "wareCount": 10,
+    "approximate": 3
+  },
+  {
+    "id": "clip-e727c6038e",
+    "title": "Immunoprecipitation by Dynabeads on Flex with 96 Channel Pipette",
+    "slug": "immunoprecipitation-by-dynabeads-on-flex-96ch",
+    "number": 0,
+    "steps": 562,
+    "durationMs": 5910845,
+    "wareCount": 11,
+    "approximate": 3
+  },
+  {
+    "id": "clip-804dd7958d",
+    "title": "Invitrogen Uncoated ELISA on Flex (1/3) - Capture Antibody Coating (up to 6 targets)",
+    "slug": "invitrogen_elisa_captureabcoating",
+    "number": 0,
+    "steps": 72,
+    "durationMs": 102538,
+    "wareCount": 5,
+    "approximate": 2
+  },
+  {
+    "id": "clip-a8ea10e014",
+    "title": "Invitrogen Uncoated ELISA on Flex (2/3) - Target Capture (up to 6 targets)",
+    "slug": "invitrogen_elisa_targetcapture",
+    "number": 0,
+    "steps": 679,
+    "durationMs": 5232800,
+    "wareCount": 10,
+    "approximate": 4
+  },
+  {
+    "id": "clip-861b1fb56a",
+    "title": "Invitrogen Uncoated ELISA on Flex (3/3) - Signal Development (up to 6 targets)",
+    "slug": "invitrogen_elisa_signaldevelopment",
+    "number": 0,
+    "steps": 1318,
+    "durationMs": 9370411,
+    "wareCount": 9,
+    "approximate": 3
+  },
+  {
+    "id": "clip-98a12f5612",
+    "title": "KAPA HyperPlus Library Prep",
+    "slug": "kapahyperplus",
+    "number": 0,
+    "steps": 751,
+    "durationMs": 2766579,
+    "wareCount": 8,
+    "approximate": 1
+  },
+  {
+    "id": "clip-9d314ffacd",
+    "title": "Learn Python",
+    "slug": "learn-python-flex",
+    "number": 0,
+    "steps": 794,
+    "durationMs": 1391088,
+    "wareCount": 4,
+    "approximate": 0
+  },
+  {
+    "id": "clip-0bbe2fc2ad",
+    "title": "Learn Python with Protocol Designer",
+    "slug": "learn-python-pd-flex",
+    "number": 0,
+    "steps": 1496,
+    "durationMs": 1615483,
+    "wareCount": 4,
+    "approximate": 0
+  },
+  {
+    "id": "clip-debe0ddb2e",
+    "title": "MACHEREY-NAGEL NucleoMag RNA Kit",
+    "slug": "MN_RNA_Flex_Multi",
+    "number": 0,
+    "steps": 484,
+    "durationMs": 6055222,
+    "wareCount": 11,
+    "approximate": 3
+  },
+  {
+    "id": "clip-b3c02c8887",
+    "title": "MACHEREY-NAGEL NucleoMag Tissue DNA Extraction Kit - Mammalian Cells",
+    "slug": "MN_DNA_Flex_Multi-Cells",
+    "number": 0,
+    "steps": 1111,
+    "durationMs": 9246639,
+    "wareCount": 12,
+    "approximate": 3
+  },
+  {
+    "id": "clip-6eaaeba346",
+    "title": "Macherey-Nagel Nucleomag Tissue DNA Extraction Kit- Mammalian Cells",
+    "slug": "MN_DNA_Flex_96-Cells",
+    "number": 0,
+    "steps": 1081,
+    "durationMs": 7554690,
+    "wareCount": 14,
+    "approximate": 2
+  },
+  {
+    "id": "clip-e7e44363cd",
+    "title": "neoSwitch 96-channel Magnetic Ni-NTA Protein Purification",
+    "slug": "neoSwitch_96-channel_Ni-NTA_protein_purification",
+    "number": 0,
+    "steps": 590,
+    "durationMs": 2349906,
+    "wareCount": 11,
+    "approximate": 4
+  },
+  {
+    "id": "clip-f5fd530dbf",
+    "title": "Omega Bio-tek Mag-Bind Blood & Tissue DNA HDQ 96 Kit- Bacteria",
+    "slug": "HDQ_DNA_Flex_96-Bacteria",
+    "number": 0,
+    "steps": 1357,
+    "durationMs": 5915993,
+    "wareCount": 14,
+    "approximate": 1
+  },
+  {
+    "id": "clip-56ec281dde",
+    "title": "Omega Bio-tek Mag-Bind Blood & Tissue DNA HDQ 96 Kit- Mammalian Cells",
+    "slug": "HDQ_DNA_Flex_96-Cells",
+    "number": 0,
+    "steps": 1091,
+    "durationMs": 4900566,
+    "wareCount": 13,
+    "approximate": 2
+  },
+  {
+    "id": "clip-61970c16e3",
+    "title": "Oxford Nanopore Genomic Ligation",
+    "slug": "ligseq",
+    "number": 0,
+    "steps": 522,
+    "durationMs": 4328001,
+    "wareCount": 8,
+    "approximate": 2
+  },
+  {
+    "id": "clip-22c04f79a5",
+    "title": "PacBio WGS Hifi Library Preparation",
+    "slug": "pacbio-hifi-prep",
+    "number": 0,
+    "steps": 1196,
+    "durationMs": 8655087,
+    "wareCount": 11,
+    "approximate": 2
+  },
+  {
+    "id": "clip-25d6bb1693",
+    "title": "Protein Quantification and Normalization",
+    "slug": "protein_quant_normal",
+    "number": 0,
+    "steps": 481,
+    "durationMs": 2741756,
+    "wareCount": 13,
+    "approximate": 3
+  },
+  {
+    "id": "clip-5ed3f011b5",
+    "title": "Protein Quantification and Normalization - Part 2: Normalized Sample Preparation",
+    "slug": "protein_normal",
+    "number": 0,
+    "steps": 91,
+    "durationMs": 16750,
+    "wareCount": 6,
+    "approximate": 2
+  },
+  {
+    "id": "clip-37ca118ef2",
+    "title": "QIAcuity ddPCR Nanoplate loading protocol",
+    "slug": "qiacuitynanoplateprep",
+    "number": 0,
+    "steps": 2386,
+    "durationMs": 2536515,
+    "wareCount": 18,
+    "approximate": 1
+  },
+  {
+    "id": "clip-11cfa6df57",
+    "title": "QIAseq FX 48x",
+    "slug": "QIAseq-FX-48x",
+    "number": 0,
+    "steps": 1927,
+    "durationMs": 6242342,
+    "wareCount": 14,
+    "approximate": 2
+  },
+  {
+    "id": "clip-947207a07f",
+    "title": "QIAseq FX with Normalizer Workflow B 48x",
+    "slug": "QIAseq-FX-Normalizer-Workflow-B-48x",
+    "number": 0,
+    "steps": 2232,
+    "durationMs": 8117815,
+    "wareCount": 13,
+    "approximate": 1
+  },
+  {
+    "id": "clip-50c45cfcca",
+    "title": "QIAseq miRNA",
+    "slug": "QIAseq-miRNA-48x",
+    "number": 0,
+    "steps": 1722,
+    "durationMs": 5378007,
+    "wareCount": 12,
+    "approximate": 1
+  },
+  {
+    "id": "clip-6f11aa961c",
+    "title": "QIAseq Normalizer Workflow A 48x",
+    "slug": "QIAseq-Normalizer-Workflow-A-48x",
+    "number": 0,
+    "steps": 1195,
+    "durationMs": 3553908,
+    "wareCount": 13,
+    "approximate": 2
+  },
+  {
+    "id": "clip-4685fcb3bc",
+    "title": "QIAseq Targeted DNA Pro 48x",
+    "slug": "QIAseq-Targeted-DNA-Pro-48x",
+    "number": 0,
+    "steps": 1210,
+    "durationMs": 2946778,
+    "wareCount": 11,
+    "approximate": 1
+  },
+  {
+    "id": "clip-ba24c59c68",
+    "title": "QIAseq Targeted DNA Pro 8x",
+    "slug": "QIAseq-Targeted-DNA-Pro-8x",
+    "number": 0,
+    "steps": 2699,
+    "durationMs": 3794572,
+    "wareCount": 8,
+    "approximate": 1
+  },
+  {
+    "id": "clip-e591daadf8",
+    "title": "QUiCKR V2 assay - part 1",
+    "slug": "quickr_1",
+    "number": 0,
+    "steps": 396,
+    "durationMs": 443247,
+    "wareCount": 4,
+    "approximate": 1
+  },
+  {
+    "id": "clip-80a0618730",
+    "title": "QUiCKR V2 assay - part 2",
+    "slug": "quickr_2",
+    "number": 0,
+    "steps": 364,
+    "durationMs": 444163,
+    "wareCount": 16,
+    "approximate": 1
+  },
+  {
+    "id": "clip-4191038ee6",
+    "title": "Sample Clean-up by Evotips",
+    "slug": "evotips_96ch_2",
+    "number": 0,
+    "steps": 66,
+    "durationMs": 166782,
+    "wareCount": 11,
+    "approximate": 2
+  },
+  {
+    "id": "clip-907260720c",
+    "title": "Sample Prep for MS (EasyPep Cleanup)",
+    "slug": "easypep_cleanup",
+    "number": 0,
+    "steps": 595,
+    "durationMs": 5532409,
+    "wareCount": 9,
+    "approximate": 4
+  },
+  {
+    "id": "clip-33c0d12188",
+    "title": "Sample Prep for MS (EasyPep Digestion and TMT Labeling)",
+    "slug": "easypep_digest_tmt",
+    "number": 0,
+    "steps": 1275,
+    "durationMs": 16254687,
+    "wareCount": 11,
+    "approximate": 1
+  },
+  {
+    "id": "clip-abd580e60d",
+    "title": "seqWell ExpressPlex Library Preparation Part 1 of 2",
+    "slug": "seqwell-expressplex-library-prep",
+    "number": 0,
+    "steps": 322,
+    "durationMs": 245010,
+    "wareCount": 8,
+    "approximate": 1
+  },
+  {
+    "id": "clip-e0b31fe92a",
+    "title": "seqWell ExpressPlex Library Preparation Part 2 of 2",
+    "slug": "seqwell-expressplex-pooling",
+    "number": 0,
+    "steps": 1008,
+    "durationMs": 3138623,
+    "wareCount": 12,
+    "approximate": 2
+  },
+  {
+    "id": "clip-d573df0dda",
+    "title": "Trypsin Digestion for LC-MS",
+    "slug": "protein_digest_lcms",
+    "number": 0,
+    "steps": 2065,
+    "durationMs": 8151568,
+    "wareCount": 8,
+    "approximate": 1
+  },
+  {
+    "id": "clip-88e685282a",
+    "title": "Twist BioScience Library Preparation EF 2.0 with Enzymatic Fragmentation and Twist Universal Adapter System",
+    "slug": "Twist-EF-2_0",
+    "number": 0,
+    "steps": 708,
+    "durationMs": 2856094,
+    "wareCount": 8,
+    "approximate": 2
+  },
+  {
+    "id": "clip-5837669650",
+    "title": "Zymo Magbead Quick-RNA- Mammalian Cells",
+    "slug": "Zymo_Quick-RNA_Flex_96-Cells",
+    "number": 0,
+    "steps": 1541,
+    "durationMs": 8072167,
+    "wareCount": 15,
+    "approximate": 1
+  },
+  {
+    "id": "clip-64c3549a7e",
+    "title": "Zymo Research ZymoBIOMICS 96 MagBead DNA Kit- Mammalian Cells (48 samples)",
+    "slug": "Zymo_Magbead_DNA_Flex_Multi-Cells",
+    "number": 0,
+    "steps": 365,
+    "durationMs": 5589866,
+    "wareCount": 10,
+    "approximate": 3
+  },
+  {
+    "id": "clip-9813f2e29a",
+    "title": "Zymo Research ZymoBIOMICS 96 MagBead DNA Kit- Mammalian Cells (96 samples)",
+    "slug": "Zymo_Magbead_DNA_Flex_96-Cells",
+    "number": 0,
+    "steps": 1253,
+    "durationMs": 6315438,
+    "wareCount": 14,
+    "approximate": 1
+  }
+]

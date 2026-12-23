@@ -1,3 +1,4 @@
+import { downloadLink } from './downloadLink'
 import { t } from '../i18n'
 import { button, item, modal } from './controls'
 
@@ -9,10 +10,7 @@ export function pythonGuide() {
   const panel = modal(t('导入 Python 协议','Import Python protocol'),()=>{})
   panel.classList.add('python-guide')
   item(panel,'p',t('网页只读取分析结果。使用桌面版可在本机分析 .py 文件并调整运行参数。','The web viewer reads analysis results. Use the desktop app to analyze .py files and adjust parameters locally.'))
-  const link = item(panel,'a',t('下载 Windows 桌面版 ↗','Get the Windows app ↗'),'primary')
-  link.href='https://github.com/sghyy/flex-simulator/releases/latest'
-  link.target='_blank'
-  link.rel='noopener noreferrer'
+  downloadLink(panel,'primary')
   const help=item(panel,'details')
   item(help,'summary',t('使用 Windows CMD 生成 JSON','Generate JSON in Windows CMD'))
   item(help,'p',t('安装 Python 3.12。把可信脚本保存为 protocol.py，在其文件夹打开 CMD。命令会在本机执行脚本。','Install Python 3.12. Save a trusted script as protocol.py and open CMD in its folder. Analysis runs the script locally.'))
