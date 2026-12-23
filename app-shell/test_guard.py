@@ -13,20 +13,28 @@ user = c.WinDLL('user32')
 log = Path(sys.argv[1]).with_suffix('.log')
 proc = subprocess.Popen(['msiexec.exe','/i',sys.argv[1],'/qf','/norestart','/L*v',str(log)])
 count = 0
-end = time.monotonic()+65
+seen = set()
+end = time.monotonic()+30
 
 @c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 def visit(hwnd, unused):
     global count
     pid = w.DWORD()
     user.GetWindowThreadProcessId(w.HWND(hwnd), c.byref(pid))
-    if pid.value == proc.pid and user.IsWindowVisible(w.HWND(hwnd)):
+    if user.IsWindowVisible(w.HWND(hwnd)):
         title = c.create_unicode_buffer(256)
         user.GetWindowTextW(w.HWND(hwnd),title,256)
+        if 'Flex Simulator' not in title.value:
+            return True
+        if hwnd not in seen:
+            print('MSI dialog:',pid.value,ascii(title.value))
+            seen.add(hwnd)
+        # Windows can run the embedded UI in a different msiexec host.
+        # This exact caption is exclusive to the guard on the clean CI VM.
         if title.value == 'Flex Simulator (1926)':
             count += 1
             user.PostMessageW(w.HWND(hwnd), 0x111, 1, 0)  # WM_COMMAND IDOK
-        elif 'Flex Simulator' in title.value:
+        elif count and pid.value == proc.pid:
             user.PostMessageW(w.HWND(hwnd), 0x10, 0, 0)  # Close final cancellation page
     return True
 
