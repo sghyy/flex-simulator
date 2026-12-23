@@ -1,12 +1,12 @@
 # Flex Simulator 使用与开发指南
 
-[在线体验](https://sghyy.github.io/flex-simulator/) · [English / 中文](../README.md)
+[国内站](https://flex.qpcr.online/) · [国际站](https://sghyy.github.io/flex-simulator/) · [English / 中文](../README.md)
 
 Flex Simulator 是运行在浏览器中的三维模拟器。展厅用于选择硬件和观察配置，实验室提供第一人称交互，协议回放使用独立播放器。
 
 网页版启动时先选择「展厅」「实验室」或「协议回放」。主菜单可以切换语言和设置。场景中点左上角菜单或在空闲时按 Esc 暂停。退出会话前请保存装配。
 
-**0.33.0** 以 Flex 机器人软件 10.1.0 为参考。可以直接体验展厅配置、实验室装拆和分析文件回放。「协议回放」收录 64 条来自 Opentrons Protocol Library 的可视化记录，其中 5 条常用演示也可以在实验室机载屏查看。建议使用启用了硬件加速和 WebGL 2 的桌面版 Chrome 或 Edge。
+**1.0.0** 以 Flex 机器人软件 10.1.0 为参考。可以直接体验展厅配置、实验室装拆和分析文件回放。「协议回放」收录 64 条来自 Opentrons Protocol Library 的可视化记录，其中 5 条常用演示也可以在实验室机载屏查看。建议使用启用了硬件加速和 WebGL 2 的桌面版 Chrome 或 Edge。
 
 **展厅**用于现场讲解和配置展示。切换选配区域时镜头自动就位，选配实时生效。「完成」收起面板并回到整机自由观察。**实验室**保留第一人称和机载交互。
 

@@ -1,20 +1,27 @@
 # Flex Simulator
 
-**[Open the 3D simulator](https://sghyy.github.io/flex-simulator/)** · [中文说明](#中文说明) · [使用与开发指南](docs/guide.zh-CN.md)
+**[Open in English](https://sghyy.github.io/flex-simulator/)** · **[国内站 · 简体中文](https://flex.qpcr.online/)** · [Windows x64](https://github.com/sghyy/flex-simulator/releases/latest) · [Release notes](CHANGELOG.md) · [中文说明](#中文说明) · [使用与开发指南](docs/guide.zh-CN.md)
 
-Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis in your browser. Development version **0.33.0** uses Flex robot software 10.1.0 as its reference. Use a desktop browser with WebGL 2 and hardware acceleration enabled.
+Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis in your browser. Source version **1.0.0** uses Flex robot software 10.1.0 as its reference. Use a desktop browser with WebGL 2 and hardware acceleration enabled.
+
+![Flex Simulator showroom / 展厅整机预览](public/models/local/gallery-cover.webp)
+
+The hosted sites and downloads may trail this branch. Check **About** for the running version.
+线上站点和下载版本可能与当前分支不同，请在「关于」确认运行版本。
 
 ## Windows desktop
 
+For an installation wizard in Simplified Chinese choose **-zh-CN.msi**. The other MSI uses English. Both install the same app.
+
 [Desktop releases](https://github.com/sghyy/flex-simulator/releases) · On Windows x64, open the **portable EXE** directly or install the **MSI** for regular use. For manual extraction, choose the shorter **Flex-…-win64.zip** and extract it to a short folder such as `C:\Flex`. The automatic source archives contain only the repository files.
 
-**0.32.1 is unsigned.** [Code signing policy](docs/code-signing.md) · [Privacy policy](docs/privacy.md)
+**Windows packages are unsigned.** [Code signing policy](docs/code-signing.md) · [Privacy policy](docs/privacy.md)
 
 The [desktop application](app-shell/README.md) bundles its own Python runtime and the Opentrons 10.1.0 analyzer. Choose **Protocol Replay → Import Python protocol** to select a trusted .py file. Review the parameters, analyze any changes and choose **Save only** or **Save and replay**. The web builds continue to import completed JSON records. Desktop analysis executes Python with your account permissions. Only open files from a trusted source.
 
 **Compatibility** · The bundled Opentrons 10.1.0 desktop analyzer accepts Flex protocols up to **API Level 2.31**. [3D replay coverage](docs/replay-coverage.md) varies by command. Vacuum Module playback reports pump and vent states. It does not predict physical pressure or validate every dock movement.
 
-**Desktop development build (0.33.0)** · Choose **About → Check for updates** to compare with the latest stable GitHub release. You choose whether to open the release page. Under **Run parameters → Custom labware**, you can attach several local definition JSON files. Missing definitions reported during analysis appear here, with their names, namespaces and versions. Built-in and embedded definitions require no extra files.
+**Desktop updates** · Choose **About → Check for updates** to compare with the latest stable GitHub release. You choose whether to open the release page. Under **Run parameters → Custom labware**, you can attach several local definition JSON files. Missing definitions reported during analysis appear here, with their names, namespaces and versions. Built-in and embedded definitions require no extra files.
 
 ## Try it in the browser
 
@@ -25,7 +32,7 @@ Choose a mode from the main menu to load its 3D assets. **Esc** or **☰** opens
 3. For a replay without a file, open **Protocol Replay → Flex · Universal Lab Demo → Start replay**. Press **Space** to play or pause. Drag along the timeline to inspect a step. Select **Onboard** for a fixed view from the camera inside the simulated Flex. Open the camera menu for **Top**, **Front**, **Left side** or **Right side**. These fixed views cut away the near side of the enclosure. **3D labels** start on and can be turned off in the camera menu. **H** temporarily hides labels and controls without switching cameras. Choose quality next to playback speed. The browser remembers this preset for replay alone.
 4. **Settings → Graphics** offers four fixed presets and advanced controls. Each mode remembers its own graphics settings. Showroom starts at Ultra (30 FPS), Laboratory at High (60 FPS) and Protocol Replay at High (30 FPS). These are caps. The player uses the replay preset from Settings unless a recording has its own override. **General → FPS meter** offers Off, Simple and Detailed. Select **Save settings** to keep your preferences. The meter shows FPS and average frame interval in milliseconds. A dash means the scene is idle or still collecting frames.
 
-**Auto camera (0.33.0 development build)** · Auto frames the moving part and its destination together when both can be located. It looks ahead and changes angle only for a sustained visibility gain during playback. Auto holds a closer view through fine movements and short pauses. A localized alert brings the main camera closer even on narrow screens. Open the camera selector for **Playback controls** to change views, switch labels and highlighting, or set an A–B loop. The top bar has a separate fullscreen button. In the desktop development build, **F11** also toggles fullscreen. Related steps can share a headline. The timeline keeps each original step and accepts the original command name in search. With **3D labels** and scene diagnostics enabled, a second overhead view can appear for a localized warning or error when there is room. Hide labels or select a manual view to dismiss it. Visibility estimates use bounding boxes and can miss partial obstructions.
+**Auto camera** · Auto frames the moving part and its destination together when both can be located. It looks ahead and changes angle only for a sustained visibility gain during playback. Auto holds a closer view through fine movements and short pauses. A localized alert brings the main camera closer even on narrow screens. Open the camera selector for **Playback controls** to change views, switch labels and highlighting, or set an A–B loop. The top bar has a separate fullscreen button. In the desktop app, **F11** also toggles fullscreen. Related steps can share a headline. The timeline keeps each original step and accepts the original command name in search. With **3D labels** and scene diagnostics enabled, a second overhead view can appear for a localized warning or error when there is room. Hide labels or select a manual view to dismiss it. Visibility estimates use bounding boxes and can miss partial obstructions.
 
 **Onboard camera** · In Showroom, choose **Onboard** or press **5**. Enable the virtual camera on first use. **Camera settings** shares zoom, brightness, contrast, saturation and usage preferences with the Laboratory touchscreen and the Replay viewer on the same site or desktop profile. **Photo** exports the 16∶9 view without controls. Press **5** again to return.
 
@@ -82,19 +89,21 @@ Imported records stay in this browser, normally in IndexedDB. Clearing site data
 
 ## 中文说明
 
+简体中文安装向导请选择 **-zh-CN.msi**，英文向导请选择 **-x64.msi**。应用内语言可单独切换。
+
 [桌面版发布页](https://github.com/sghyy/flex-simulator/releases) · Windows x64 可直接运行 **单文件 EXE**，经常使用建议安装 **MSI**。如需手动解压，优先下载 **Flex-…-win64.zip**，完整解压到 `C:\Flex` 这样的短路径后打开 **Flex Simulator.exe**。GitHub 自动生成的 Source code 压缩包仅含源码。
 
-**0.32.1 尚未签名。** [代码签名政策](docs/code-signing.md) · [隐私说明](docs/privacy.md)
+**Windows 发行包尚未签名。** [代码签名政策](docs/code-signing.md) · [隐私说明](docs/privacy.md)
 
 [桌面版](app-shell/README.md) 自带 Python 和 Opentrons 10.1.0 分析器。在「协议回放 → 导入 Python 协议」选择可信的 .py 文件，查看运行参数，修改后重新分析，选择「仅保存」或「保存并回放」。网页仍导入已完成的分析 JSON。桌面分析会以当前用户权限运行脚本，请确认来源可信。
 
 **兼容范围**　桌面版随附 Opentrons 10.1.0，Flex 协议分析最高支持 **API Level 2.31**。[三维回放按命令区分](docs/replay-coverage.md)。真空模块目前展示泵和通气阀状态，不预测实际压力，停靠动作尚未逐项验证。
 
-**桌面开发版（0.33.0）**　从「关于 → 检查更新」手动查询 GitHub 正式版，按需打开发布页。导入时，「运行参数 → 自定义耗材」可一次选择多个定义 JSON。分析器报告缺失时会列出命名空间、名称和版本。已内置或已内嵌的定义无需另选。
+**桌面更新**　从「关于 → 检查更新」手动查询 GitHub 正式版，按需打开发布页。导入时，「运行参数 → 自定义耗材」可一次选择多个定义 JSON。分析器报告缺失时会列出命名空间、名称和版本。已内置或已内嵌的定义无需另选。
 
-**[打开网页版](https://sghyy.github.io/flex-simulator/)** · [完整使用与开发指南](docs/guide.zh-CN.md)
+**[国内站](https://flex.qpcr.online/)** · [国际站](https://sghyy.github.io/flex-simulator/) · [版本记录](CHANGELOG.md) · [完整使用与开发指南](docs/guide.zh-CN.md)
 
-Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装配和回放分析记录的三维模拟器。开发版 **0.33.0** 参考 Flex 机器人软件 10.1.0。建议使用开启硬件加速、支持 WebGL 2 的桌面浏览器。
+Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装配和回放分析记录的三维模拟器。源码版本 **1.0.0** 参考 Flex 机器人软件 10.1.0。建议使用开启硬件加速、支持 WebGL 2 的桌面浏览器。
 
 从主菜单选择模式后，模拟器会加载对应的三维资源。按 **Esc** 或点 **☰** 暂停，返回主菜单前请保存更改。
 
@@ -107,7 +116,7 @@ Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装�
 
 在主菜单悬停或用键盘聚焦可预览对应模式。选择场景时会尝试全屏。可在「设置 → 常规」关闭自动全屏，或在暂停菜单手动切换。浏览器未允许全屏时仍可在窗口内使用。
 
-**自动导演（0.33.0 开发版）**　能定位移动部件和目标时，自动导演会预判运动方向，尽量让两者同框。播放中只有其他角度持续更清楚时才换机位。精细动作和短暂停顿之间会保持近景。能定位的异常会让主镜头靠近，窄屏也能看到。点击顶部机位打开「播放控制台」，可切换机位、空间信息和高亮，或设置 A–B 循环。顶部另有全屏按钮，桌面开发版也可按 **F11** 切换全屏。相关步骤可共用动作标题，时间轴保留每个原始步骤，仍可用原指令名搜索。开启空间信息和场景差异提示后，遇到能定位的警告或错误，画面有足够空间时会出现俯视近景。关闭空间信息或手动选机位即可收起。遮挡判断基于包围盒，可能漏掉局部遮挡。
+**自动导演**　能定位移动部件和目标时，自动导演会预判运动方向，尽量让两者同框。播放中只有其他角度持续更清楚时才换机位。精细动作和短暂停顿之间会保持近景。能定位的异常会让主镜头靠近，窄屏也能看到。点击顶部机位打开「播放控制台」，可切换机位、空间信息和高亮，或设置 A–B 循环。顶部另有全屏按钮，桌面版也可按 **F11** 切换全屏。相关步骤可共用动作标题，时间轴保留每个原始步骤，仍可用原指令名搜索。开启空间信息和场景差异提示后，遇到能定位的警告或错误，画面有足够空间时会出现俯视近景。关闭空间信息或手动选机位即可收起。遮挡判断基于包围盒，可能漏掉局部遮挡。
 
 **回放准备**　原始材质保留表面细节，白模便于看结构，灰模棚灯以柔和明暗突出动作，简约色块减少光照计算。预览图来自同一示例场景。关闭透明效果时，已装枪头以颜色表示液体。可为单个协议保存材质、透明效果和画质。播放中可以调画质与倍速，更换材质或透明效果需返回协议库。
 

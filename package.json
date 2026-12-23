@@ -1,6 +1,6 @@
 {
   "name": "flex-simulator",
-  "version": "0.33.0",
+  "version": "1.0.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -96,6 +96,7 @@
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "playwright-core": "^1.56.0",
+    "resedit": "3.1.1",
     "typescript": "~5.9.3",
     "vite": "^7.3.0"
   }

@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import zipfile
 
+from distribution import check_docs
 from package import DIST, PORTABLE, ROOT, VERSION, digest
 
 
@@ -44,6 +45,15 @@ def check_version(version, ref):
     if f'v{version}' not in (ROOT / 'index.html').read_text(encoding='utf-8').split():
         raise ValueError('Update the launcher version in index.html')
 
+    for name, label in [('README.md', f'Source version **{version}**'),
+                        ('README.md', f'源码版本 **{version}**'),
+                        ('docs/guide.zh-CN.md', f'**{version}**'),
+                        ('docs/code-signing.md', f'Windows {version}'),
+                        ('app-shell/README.md', f'Updates and local attachments ({version})'),
+                        ('CHANGELOG.md', f'## {version}\n')]:
+        if label not in (ROOT / name).read_text(encoding='utf-8'):
+            raise ValueError(f'Update {name} to match {version}')
+
 
 def check_paths(package, stem):
     # Reserve 50 UTF-16 units for the download directory, including its separator.
@@ -70,6 +80,8 @@ def extract(folder, destination):
         check_paths(package, archive.stem)
         package.extractall(destination)
     app = destination / 'Flex'
+    if not os.environ.get('LEGACY_REPACK'):
+        check_docs(app)
     for asset in ['Flex Simulator.exe', 'resources/python/python.exe', 'resources/app/web/index.html']:
         if not (app / asset).is_file():
             raise ValueError(f'Incomplete portable app, missing {asset}')

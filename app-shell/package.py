@@ -1,5 +1,6 @@
 """Build an unpack-and-run x64 app. Run after the desktop Vite build."""
 import argparse
+from distribution import write_docs
 from hashlib import sha256
 import json
 import os
@@ -122,15 +123,19 @@ def build(target, cache, unpacked):
         # Installer versions are numeric. Preserve preview identity for the update UI.
         tag = os.environ.get('GITHUB_REF', '')
         preview = re.fullmatch(r'refs/tags/desktop-v' + re.escape(VERSION) + r'(-preview\.[1-9][0-9]*)', tag)
-        release = VERSION + (preview[1] if preview else '')
+        release = VERSION + (preview[1] if preview else '' if tag.startswith('refs/tags/') else '-preview.1')
         (app_dir / 'package.json').write_text(json.dumps(dict(
             name='flex-simulator', productName='Flex Simulator', version=VERSION, release=release, license='MIT', main='main.cjs')))
         # Electron ships its own LICENSE. Preserve that file under its upstream name.
         shutil.copyfile(ROOT / 'LICENSE', stage / 'Flex-LICENSE.txt')
         shutil.copyfile(ROOT / 'public/licenses/Flex-Models.txt', stage / 'Flex-Models.txt')
-        for file in ['THIRD_PARTY_NOTICES.md', 'README.md']:
-            shutil.copyfile(ROOT / file, stage / file)
-        shutil.copyfile(SHELL / 'README.md', stage / 'Desktop.md')
+        revision = os.environ.get('GITHUB_SHA', 'main')
+        if not re.fullmatch(r'[a-f0-9]{40}|main', revision):
+            raise ValueError('Invalid source revision')
+        write_docs(stage, release, revision)
+        if windows:
+            subprocess.run(['node', str(SHELL / 'brand/windows.mjs'), str(stage / 'Flex Simulator.exe'),
+                            VERSION, release], check=True)
         if app.exists():
             shutil.rmtree(app)
         stage.rename(app)

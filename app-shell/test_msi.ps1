@@ -69,3 +69,41 @@ foreach ($root in @($default, $custom)) {
     }
     Write-Host "MSI install, file verification, desktop launch and uninstall passed for $root"
 }
+
+# Validate an authentic previous release, followed by a same-version language switch.
+$en = $msi
+$zh = (Resolve-Path "app-shell/dist/$name-zh-CN.msi").Path
+$hash = (Get-FileHash -Algorithm SHA256 $zh).Hash.ToLowerInvariant()
+if ((Get-Content -Raw "$zh.sha256").Trim() -cne "$hash  $name-zh-CN.msi") { throw 'Chinese MSI checksum mismatch' }
+$previous = Join-Path $env:RUNNER_TEMP 'previous.msi'
+gh release download desktop-v0.32.1 -R sghyy/flex-simulator -p 'Flex-Simulator-0.32.1-windows-x64.msi' -O $previous
+if ($LASTEXITCODE -or (Get-FileHash $previous).Hash -ne '185e4f8e95e7419a0e68e8cfda8c4b204721340112d4c284d1b9a01c6dddf41c') {
+    throw 'Unverified previous MSI'
+}
+$root = Join-Path $env:RUNNER_TEMP 'Upgrade Flex'
+$env:FLEX_DESKTOP_EXE = Join-Path $root 'Flex Simulator.exe'
+$msi = $previous
+Invoke-FlexInstaller '/i' 'previous' "INSTALLFOLDER=`"$root`" ADDLOCAL=Complete,DesktopShortcut"
+node tests/desktop-upgrade.mjs seed
+if ($LASTEXITCODE) { throw 'Old version profile could not be prepared' }
+foreach ($msi in @($en, $zh)) {
+    Invoke-FlexInstaller '/i' "upgrade-$([IO.Path]::GetFileName($msi))"
+    Test-FlexRegistration 'installed'
+    Test-FlexShortcut $link
+    Test-FlexShortcut $desktop
+    python app-shell/check_release.py --installed "$root"
+    if ($LASTEXITCODE) { throw 'Upgrade payload mismatch' }
+    $info = (Get-Item $env:FLEX_DESKTOP_EXE).VersionInfo
+    if ($info.ProductName -ne 'Flex Simulator' -or $info.ProductVersion.Split('-')[0] -ne $version) {
+        throw "Invalid EXE metadata $($info.ProductName) $($info.ProductVersion)"
+    }
+    node tests/desktop-upgrade.mjs verify
+    if ($LASTEXITCODE) { throw 'Profile not preserved' }
+}
+$proc = Start-Process msiexec.exe -ArgumentList "/i `"$previous`" /qn /norestart /L*v `"$env:RUNNER_TEMP/downgrade.log`"" -PassThru -Wait
+if ($proc.ExitCode -notin @(1603,1638)) { throw "Expected downgrade refusal, got $($proc.ExitCode)" }
+Test-FlexRegistration 'installed'
+Invoke-FlexInstaller '/x' 'uninstall-upgraded'
+Test-FlexRegistration 'absent'
+if ((Test-Path $root) -or (Test-Path $link) -or (Test-Path $desktop)) { throw 'Upgraded app left files behind' }
+Write-Host 'Upgrade, language switch, preserved data, downgrade refusal and uninstall passed'

@@ -2,6 +2,9 @@
 Unicode true
 RequestExecutionLevel user
 Name "Flex Simulator"
+Icon "brand\flex.ico"
+VIAddVersionKey "CompanyName" "Flex Simulator contributors"
+VIAddVersionKey "ProductVersion" "${VERSION}"
 Caption "Flex Simulator ${VERSION}"
 OutFile "${OUTPUT}"
 SetCompressor /FINAL zlib

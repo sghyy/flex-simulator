@@ -10,6 +10,10 @@ on:
     branches: [develop]
     tags: ['desktop-v*']
     paths:
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - 'docs/**'
+      - 'index.html'
       - 'app-shell/**'
       - 'data/upstream.lock.json'
       - 'data/compatibility/replay.json'
@@ -44,6 +48,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: python3 -B app-shell/check_release.py
+      - run: npm run build:pages
+      - run: npm run build:cloudbase
 
   windows:
     runs-on: windows-latest
@@ -79,6 +86,8 @@ jobs:
           python app-shell/package.py --repackage "$env:RUNNER_TEMP/$zip" "$env:EXPECTED"
       - name: Verify checksum and extract the portable ZIP to a short path
         run: python app-shell/check_release.py --extract
+        env:
+          LEGACY_REPACK: ${{ inputs.repack_sha256 }}
       - name: Verify packaged versions, API ceiling and local attachments
         if: ${{ !inputs.repack_sha256 }}
         run: node tests/desktop-attachments.mjs "$env:RUNNER_TEMP/portable/Flex/resources/python/python.exe"
@@ -100,6 +109,7 @@ jobs:
         if: ${{ !inputs.repack_sha256 }}
         run: ./app-shell/test_msi.ps1
         env:
+          GH_TOKEN: ${{ github.token }}
           FLEX_CI_HOST: ${{ runner.environment }}
       - uses: actions/upload-artifact@v4
         if: ${{ !inputs.repack_sha256 }}
@@ -112,7 +122,6 @@ jobs:
           compression-level: 0
           retention-days: 1
       - uses: actions/upload-artifact@v4
-        if: inputs.repack_sha256 || startsWith(github.ref, 'refs/tags/desktop-v')
         with:
           name: desktop-windows-x64
           path: |
@@ -156,6 +165,9 @@ jobs:
           msi="Flex-Simulator-${VERSION}-windows-x64.msi"
           test -s "$msi"
           sha256sum --check "$msi.sha256"
+          zh="Flex-Simulator-${VERSION}-windows-x64-zh-CN.msi"
+          test -s "$zh"
+          sha256sum --check "$zh.sha256"
           test -s "$zip"
           sha256sum --check "$zip.sha256"
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
@@ -164,10 +176,12 @@ jobs:
             options+=(--prerelease)
           fi
           cat > notes.md <<'NOTES'
+          **Installer language / 安装语言** · English `-x64.msi` · 简体中文 `-zh-CN.msi`
+
           **Windows x64** · Explore a virtual Flex, configure equipment and replay analyses. Run the portable EXE directly (it unpacks on each launch and cleans up on normal exit). Choose the MSI for a per-user installation with a Start menu shortcut, or extract the portable ZIP to a short path and open **Flex Simulator.exe**. Remove the installed version in Windows Settings → Apps. All packages are unsigned and include Python. Only import trusted scripts, as they run with your account permissions.
 
           **Windows x64** · 可浏览虚拟设备、配置硬件和回放分析记录。单文件 EXE 可直接运行，每次启动自动解压，正常退出后清理临时文件。MSI 为当前用户安装并添加开始菜单快捷方式，可在 Windows 设置的「应用」中卸载。ZIP 版请完整解压到短路径后运行 **Flex Simulator.exe**。所有包均未签名且内置 Python，脚本以当前账户权限执行，请仅导入可信文件。
           NOTES
-          gh release create "$GITHUB_REF_NAME" "$exe" "$exe.sha256" "$zip" "$zip.sha256" "$msi" "$msi.sha256" \
+          gh release create "$GITHUB_REF_NAME" "$exe" "$exe.sha256" "$zip" "$zip.sha256" "$msi" "$msi.sha256" "$zh" "$zh.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag "${options[@]}" \
             --title "Flex Simulator Desktop ${GITHUB_REF_NAME#desktop-v}" --notes-file notes.md

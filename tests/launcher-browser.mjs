@@ -35,7 +35,9 @@ try {
     await page.setViewportSize({width,height})
     assert.equal(await page.locator('#launch').evaluate(l=>l.scrollWidth<=l.clientWidth+1),true)
   }
-  await page.getByText('简体中文').click()
+  const language = html.match(/<html lang="([^"]+)"/)[1]
+  assert.equal(await page.locator('html').getAttribute('lang'),language)
+  if (language==='en-US') await page.getByText('简体中文').click()
   assert.match(await show.innerText(),/展厅/)
   await page.getByText('English',{exact:true}).click()
   await page.getByText('Settings',{exact:true}).click()
