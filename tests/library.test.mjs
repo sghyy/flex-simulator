@@ -1,3 +1,4 @@
+import { showcase } from './fixtures/showcase.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createLibrary } from '../src/flex/playback/library.ts'
@@ -93,7 +94,7 @@ test('shared fixtures expose logical components and flag only the mismatched one
 
 test('usable deck surfaces include later transfer destinations, independent of initial staging',async()=>{
   const library=createLibrary()
-  const e=library.get('showcase')
+  const e=(await library.importFile(new File([JSON.stringify(showcase.source)],showcase.filename))).entry
   assert.deepEqual(e.deckSlots,['D2','B2'])
   assert.equal(e.labware.some(w=>w.slot==='B2'),false)
   const state=mounted({extension:'grip',B2:'magnetic',B3:'staging',C2:'magnetic'})
@@ -123,11 +124,11 @@ test('the exhibition is separate from an empty import list and uses the default 
   const library = createLibrary()
   await library.ready
   assert.deepEqual(library.entries.filter(e=>!e.builtin),[])
-  const demo = library.get('showcase')
-  assert.ok(demo.builtin)
+  const demo = (await library.importFile(new File([JSON.stringify(showcase.source)],showcase.filename))).entry
+  assert.ok(!demo.builtin)
   assert.equal(demo.lastUsed,undefined)
   assert.equal(demo.hasParameters,false)
-  assert.equal(await library.remove(demo.id),false)
+  for(const e of library.entries.filter(e=>e.builtin)) assert.equal(await library.remove(e.id),false)
   assert.deepEqual(library.check(demo.id,{}).problems,[{
     slot:'extension', expected:'grip', actual:undefined, kind:'missing',
   }])
@@ -187,7 +188,7 @@ test('imported file metadata stays local, parameters reduce to presence only and
   assert.ok(library.entries[0].lastUsed>0)
   await assert.rejects(library.importFile(file({commands:[]})))
   await assert.rejects(library.importFile(new File(['{'],'bad.json')))
-  assert.equal(library.entries.length,3)
+  assert.equal(library.entries.length,5)
   assert.equal(await library.remove(entry.id),true)
   assert.equal(library.get(entry.id),undefined)
   assert.equal(await library.remove(entry.id),false)

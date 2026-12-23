@@ -1,3 +1,4 @@
+import { showcase } from './fixtures/showcase.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createLibrary } from '../src/flex/playback/library.ts'
@@ -59,9 +60,10 @@ test('setup inventory counts later arrivals but its initial diagram omits them a
   assert.deepEqual(deck.items.map(i=>[i.id,i.slot]),[['x','C3'],['y','C3'],['z','offDeck']])
   assert.deepEqual(deck.items.map(i=>[i.stack,i.depth]),[['x',0],['x',1],['z',0]])
   assert.ok(deckSnapshot(movie,movie.duration).items.some(i=>i.id==='w'&&i.slot==='C2'))
-  const demo=await library.recording('showcase')
-  await library.ensureDetails('showcase')
-  assert.equal(library.detail('showcase').deck.items[0].slot,'D2')
+  const {id}=(await library.importFile(new File([JSON.stringify(showcase.source)],showcase.filename))).entry
+  const demo=await library.recording(id)
+  await library.ensureDetails(id)
+  assert.equal(library.detail(id).deck.items[0].slot,'D2')
   assert.equal(deckSnapshot(demo,demo.duration).items[0].slot,'B2')
   assert.equal(deckSnapshot(demo,0).items[0].slot,'D2')
 })

@@ -47,7 +47,7 @@ try {
   }
   const saved = await inspect()
   await click('协议库')
-  await click('Flex · Motion Showcase')
+  await click('Flex · Universal Lab Demo')
   await click('临时预览')
   await until(() => flexDebug.playback.current && !flexDebug.playback.loading)
   await click('隐藏播放控制')

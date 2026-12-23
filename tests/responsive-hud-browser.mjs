@@ -70,7 +70,7 @@ try {
   await resize(portrait)
   await tap('Close setup')
   await tap('Library')
-  await tap('Flex · Motion Showcase')
+  await tap('Flex · Universal Lab Demo')
   await resize({ width: 320, height: 568 })
   await tap('Simulate setup')
   await page.waitForFunction(() => flexDebug.playback.current && !flexDebug.playback.loading)

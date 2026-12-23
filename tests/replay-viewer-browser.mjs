@@ -13,13 +13,14 @@ try {
   const errors=[], paths=[]
   page.on('pageerror',e=>{ errors.push(e.message); console.error(e.message) })
   page.on('response',r=>{paths.push(new URL(r.url()).pathname);if(r.status()>=400) errors.push(r.url())})
-  async function enter(){
+  async function enter(label=/Universal Lab Demo/){
     await page.goto(server.resolvedUrls.local[0])
     await page.locator('[data-mode=replay]').click()
-    await page.getByText(/Motion Showcase/).click()
+    await page.getByText(label).click()
     await page.locator('#session').waitFor()
     const frame=page.frames()[1]
-    await frame.waitForFunction(()=>performance.getEntriesByName('flex:interactive').length)
+    await frame.waitForFunction(()=>performance.getEntriesByName('flex:interactive').length || document.querySelector('#retry:not([hidden])'))
+    assert.equal(await frame.locator('#retry').isVisible(),false,await frame.locator('#status').innerText())
     return frame
   }
   const frame=await enter()
@@ -37,13 +38,13 @@ try {
     const {director,playback,graphics,camera,preferences}=flexDebug
     const clock=playback.current.clock
     return {mode:director.mode,active:director.active,time:clock.time,speed:clock.speed,
-      quality:graphics.getReplayQuality(),global:preferences.exportJSON(),playing:clock.playing,
+      quality:graphics.getSettings().preset,global:preferences.forMode('show').getSettings(),playing:clock.playing,
       pose:[...camera.position.toArray(),...camera.quaternion.toArray()]}
   })
   const first=await state()
   assert.equal(first.mode,'auto')
   assert.ok(!first.playing && first.active)
-  assert.equal(first.quality,'inherit')
+  assert.equal(first.quality,'high')
   assert.ok(await frame.evaluate(()=>!!flexDebug.scene.getObjectByName('Playback backdrop')))
   await click('Onboard camera')
   await frame.waitForFunction(()=>flexDebug.camera.near===.009)
@@ -70,7 +71,7 @@ try {
   await quality.selectOption('low')
   await page.keyboard.press('Escape')
   await panel.waitFor({state:'detached'})
-  assert.equal((await state()).quality,'inherit')
+  assert.equal((await state()).quality,'high')
   await click('Playback quality')
   await quality.selectOption('balanced')
   await rate.selectOption('2')
@@ -100,11 +101,8 @@ try {
   await click('Playback speed')
   assert.equal((await state()).speed,4)
   await click('Play')
-  // The showcase deliberately stops for manual confirmation before its long motion.
-  await frame.waitForFunction(t=>{
-    const {clock,query}=flexDebug.playback.current
-    return clock.time>t && !clock.playing && query.getCurrentAction().pause
-  },step.time)
+  await frame.waitForFunction(t=>flexDebug.playback.current.clock.time>t,step.time)
+  if ((await state()).playing) await click('Pause replay')
   assert.deepEqual((await state()).pose,lens)
   const scrubY=await frame.evaluate(()=>{
     for(let y=innerHeight-40;y>0;y--)if(flexDebug.hud.scrubAt(innerWidth/2,y))return y-10
@@ -147,10 +145,24 @@ try {
   assert.deepEqual(await loop(),[section,true,true])
   assert.deepEqual((await state()).pose,lens)
   await click('Exit replay')
-  await page.getByText(/Motion Showcase/).waitFor()
-  const next=await enter()
-  assert.deepEqual(await next.evaluate(()=>[flexDebug.graphics.getReplayQuality(),flexDebug.graphics.getSettings().preset,
+  await page.getByText(/Universal Lab Demo/).waitFor()
+  const next=await enter(/KAPA · Library Quantification/)
+  assert.deepEqual(await next.evaluate(()=>[flexDebug.graphics.getSettings().preset,flexDebug.preferences.forMode('lab').getSettings().preset,
     flexDebug.playback.current.clock.speed,flexDebug.director.mode]),['balanced','high',1,'auto'])
+  for (const [label,id] of [[null,'kapa'],[/Pierce · BCA Protein Assay/,'pierce']]) {
+    const selected=label?await enter(label):next
+    const info=await selected.evaluate(()=>{
+      const player=flexDebug.playback
+      const duration=player.query.durationMs
+      player.jump(duration)
+      const end=player.current.clock.time
+      player.jump(0)
+      return {id:player.current.id,duration,end,start:player.current.clock.time}
+    })
+    assert.equal(info.id,id)
+    assert.ok(info.duration>0 && info.duration===info.end && info.start===0)
+    console.log(id,'verified seek to end and beginning')
+  }
   assert.deepEqual(paths.filter(p=>p.endsWith('.hdr')),[])
   assert.deepEqual(errors,[])
   console.log('Fresh session retained playback quality only. No room HDR requests.')

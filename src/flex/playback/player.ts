@@ -1,3 +1,4 @@
+import { defaultRecording } from './builtins.ts'
 import { replayPresentation,type FrameReason } from './observers.ts'
 import { interventionReader } from './interventions.ts'
 import { replayQuery, type ReplayQuery } from './query.ts'
@@ -59,7 +60,7 @@ export function filePlayback(host: Host) {
   let lastStatus='',screenAt=0
   let noteTimer:ReturnType<typeof setTimeout>|undefined
   const strategy=():Strategy=>'verify'
-  let labSelection = 'showcase'
+  let labSelection = defaultRecording
   function stopNoteTimer(){
     clearTimeout(noteTimer)
     noteTimer=undefined

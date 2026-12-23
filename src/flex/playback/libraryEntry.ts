@@ -1,5 +1,4 @@
 import { requirements, type Requirements } from './requirements.ts'
-import { showcase } from './showcase.ts'
 import { recordingData } from './source.ts'
 import type { Recording } from './timeline.ts'
 
@@ -39,7 +38,7 @@ export function describe(movie: Recording, input: unknown, filename: string, id:
   const created = label(data.createdAt)
   const last = movie.cues.at(-1)
   return Object.freeze({
-    id, filename, builtin: id === showcase.id, importedAt,
+    id, filename, builtin: false, importedAt,
     title: label(movie.title) ?? filename,
     author: label(metadata.author), description: label(metadata.description),
     createdAt: created && Number.isFinite(Date.parse(created)) ? created : undefined,

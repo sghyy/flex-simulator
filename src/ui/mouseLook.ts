@@ -1,3 +1,4 @@
+import { inFullscreen, toggleFullscreen } from './fullscreen.ts'
 import { interaction } from './interaction.ts'
 import { t } from '../i18n'
 import type { Menu } from './hudTypes'
@@ -12,8 +13,7 @@ export function mouseLook(
   notify: (message: string) => void,
 ) {
   let fullPending = false
-  const fullscreen = () => document.fullscreenElement === document.documentElement
-  let wasFull = fullscreen()
+  let wasFull = inFullscreen()
   let touch = false
   canvas.addEventListener(
     'pointerdown',
@@ -23,8 +23,8 @@ export function mouseLook(
     true,
   )
   document.addEventListener('fullscreenchange', () => {
-    if (wasFull && !fullscreen()) release()
-    wasFull = fullscreen()
+    if (wasFull && !inFullscreen()) release()
+    wasFull = inFullscreen()
     update()
   })
   // Pointer lock and fullscreen need the same user gesture. Request the
@@ -33,17 +33,13 @@ export function mouseLook(
     if (fullPending) return
     fullPending = true
     try {
-      if (fullscreen()) {
-        release()
-        await document.exitFullscreen()
-      } else {
-        if (withMouse && !touch && !matchMedia('(pointer: coarse)').matches && allowed()) capture()
-        await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
-      }
+      if (inFullscreen()) release()
+      else if (withMouse && !touch && !matchMedia('(pointer: coarse)').matches && allowed()) capture()
+      await toggleFullscreen()
     } catch {
       release()
       notify(
-        fullscreen()
+        inFullscreen()
           ? t('请用浏览器退出全屏', 'Use the browser to exit full screen')
           : t('浏览器未允许全屏，可继续在窗口中操作', 'Full screen unavailable. Continue in this window.'),
       )

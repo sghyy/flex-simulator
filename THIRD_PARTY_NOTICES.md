@@ -32,6 +32,18 @@
 
 `data/` 中的硬件、坐标、装配定义及分析记录格式依据来自 [Opentrons v10.1.0](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5)。保留[上游许可证](public/licenses/opentrons-data/LICENSE)与[上游声明](public/licenses/opentrons-data/NOTICE)。来源文件及摘要见[版本锁](data/upstream.lock.json)。模拟器提取、筛选并转换了相关字段，加入本地型号、引用关系、模型配准和验证状态。相关记录仅反映模拟器支持范围。上游许可证不替代其他来源的模型、标识和字体各自的授权。
 
+## Protocol Library
+
+The following display data is derived from public, completed Flex analyses in the [Opentrons Protocol Library](https://library.opentrons.com/). These independent visualizations are not endorsed by the authors. No source protocols are included.
+
+下表记录官网 2025-10-21 生成的第 0 号分析结果。内置文件提取了显示所需的命令结果、几何和设备状态。项目缩短了标题，以色号代替液体说明，移除了脚本、作者信息、自由文本和运行时输入。步数包括状态事件。几何近似数按耗材类型统计。画面和模拟时间仅供演示。
+
+| Official record / 官网记录 | Steps / 步数 | Approximate models / 近似类型 |
+| --- | ---: | ---: |
+| [Universal Lab Demo Protocol for Flex robot](https://library.opentrons.com/p/flexuniversaldemo) | 826 | 2 |
+| [KAPA Library Quantification 48x](https://library.opentrons.com/p/KAPA-Library-Quant-48x) | 672 | 1 |
+| [Protein Quantification and Normalization – Part 1, Pierce BCA Protein Assay](https://library.opentrons.com/p/protein_quant) | 1,189 | 4 |
+
 ## 场景与烘焙资源
 
-展厅和实验室的环境图、房间几何、光照及材质贴图由项目制作。加载封面 `gallery-cover.webp` 来自模拟器画面，`occlusion.bin` 和 `equipment.bin` 由设备及配件模型烘焙生成。公开发布源码、网站或离线包时，应将这些衍生资源及其中包含的模型外观一并纳入权限核查，并随包保留适用的版权和许可声明。
+展厅和实验室的环境图、房间几何、光照及材质贴图由项目制作。加载画面 `gallery-cover.webp` 和 `studio-*.webp` 由项目的三维场景和界面渲染生成，`occlusion.bin` 和 `equipment.bin` 由设备及配件模型烘焙生成。公开发布源码、网站或离线包时，应将这些衍生资源及其中包含的模型外观一并纳入权限核查，并随包保留适用的版权和许可声明。

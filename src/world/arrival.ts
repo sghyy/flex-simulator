@@ -7,10 +7,10 @@ const smooth = (x: number) => {
 }
 
 /** Display time only. All offsets settle at zero, including the short replay handoff. */
-export function arrivalPose(room: Room, playback: boolean, body: boolean, ms: number) {
-  const duration = playback ? 400 : room === 'show' ? 1380 : 1680
+export function arrivalPose(room: Room, playback: boolean, body: boolean, ms: number, viewer = false) {
+  const duration = viewer ? 850 : playback ? 400 : room === 'show' ? 1380 : 1680
   const t = Math.min(1, Math.max(0, ms / duration))
-  const push = room === 'show' ? (playback ? .028 : .135) * (1 - smooth(t)) : 0
+  const push = room === 'show' ? (viewer ? .105 : playback ? .028 : .135) * (1 - smooth(t)) : 0
   let rise = 0, glance = 0
   if (room === 'lab') {
     if (playback) rise = .028 * (1 - smooth(t))
@@ -38,7 +38,7 @@ export function roomArrival(camera: PerspectiveCamera, invalidate: () => void,
   lighting: (ambient: number, cabin: number) => void) {
   const position = camera.position.clone(), rotation = camera.quaternion.clone(), direction = new Vector3()
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  let shot: { room: Room; playback: boolean; start: number; last?: number; elapsed: number; resolve(): void } | undefined
+  let shot: { room: Room; playback: boolean; viewer: boolean; start: number; resolve(): void } | undefined
   let borrowed = false
   function restore() {
     if (!borrowed) return
@@ -70,26 +70,23 @@ export function roomArrival(camera: PerspectiveCamera, invalidate: () => void,
   reduced.addEventListener('change', finish)
   return {
     get active() { return !!shot },
-    start(room: Room, playback: boolean) {
+    start(room: Room, playback: boolean, viewer = false) {
       finish()
       if (document.hidden || reduced.matches) return Promise.resolve()
       return new Promise<void>(resolve => {
-        shot = { room, playback, start: performance.now(), elapsed: 0, resolve }
+        shot = { room, playback, viewer, start: performance.now(), resolve }
         invalidate()
       })
     },
     apply(t: number, target: Vector3, body: boolean) {
       if (!shot) return 0
-      // Cold shader compilation can block the very first draw for longer
-      // than the shot itself. Advance only on presented frames for normal
-      // entry. During replay always hand back on wall time.
-      const dt = shot.last === undefined ? 0 : Math.max(0, t - shot.last)
-      shot.elapsed = shot.playback ? t - shot.start : shot.elapsed + Math.min(90, dt)
-      shot.last = t
-      const pose = arrivalPose(shot.room, shot.playback, body, shot.elapsed)
+      // The intro must not take extra seconds when a frame stalls. The render
+      // loop can skip samples without advancing the replay's own clock.
+      const elapsed = Math.max(0, t - shot.start)
+      const pose = arrivalPose(shot.room, shot.playback, body, elapsed, shot.viewer)
       if (pose.done) { finish(); return 0 }
       if (shot.room === 'show' && !shot.playback) {
-        const { ambient, cabin } = entranceLight(shot.elapsed)
+        const { ambient, cabin } = entranceLight(elapsed)
         lighting(ambient, cabin)
       }
       position.copy(camera.position)

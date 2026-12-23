@@ -1,3 +1,4 @@
+import { inFullscreen } from './ui/fullscreen.ts'
 import { createDisplayZoom } from './ui/displayZoom'
 import { createScreen } from './flex/display/screen.ts'
 import { interaction, displayedAssembly } from './ui/interaction.ts'
@@ -12,6 +13,7 @@ import { frameMeter } from './ui/frameMeter'
 import { locale, setLocale, t, type Locale } from './i18n'
 import { frameGate } from './graphics/timing'
 import { session, profile, modeTitle } from './app/session'
+import { stopSceneLoading } from './app/scenes'
 import { bindPause } from './app/pause'
 import type { Effective } from './graphics/settings'
 import { depthPass } from './world/depth'
@@ -40,7 +42,7 @@ const stage = document.getElementById('phase')!
 const amount = document.getElementById('amount')!
 // Values are local to a measurable task. The byte total never estimates GPU work.
 function phase(index: number, label: string, done?: number, total?: number, detail = '') {
-  stage.textContent = '0' + index + '/04'
+  stage.textContent = session ? '0' + (index+1) + '/06' : '0' + index + '/04'
   if (status.textContent !== label) status.textContent = label
   amount.textContent = detail
   if (done !== undefined && total && total >= done) {
@@ -77,6 +79,7 @@ function localizePage(language: Locale, enabled: boolean) {
 }
 localizePage(locale(), false)
 function fail(error: unknown) {
+  stopSceneLoading()
   console.error(error)
   const fallback = t(
     '加载失败。请检查 WebGL 2 和模型文件。',
@@ -160,9 +163,10 @@ async function start() {
     return menu.playback?.onboard.run()?.status === 'waiting'
   }
   async function enterRoom() {
-    if (!ready || menu.index >= 3 || menu.director?.active || waitingForUser()) return
+    const replay = session?.mode === 'replay'
+    if (!ready || (!replay && (menu.index >= 3 || menu.director?.active)) || waitingForUser()) return
     clearObservationInputs()
-    await entry.start(menu.environment, !!menu.playback?.active)
+    await entry.start(menu.environment, replay || !!menu.playback?.active, replay)
     view.halt()
     invalidate()
   }
@@ -447,7 +451,7 @@ async function start() {
     viewport(),
     applyQuality,
     applyGeneral,
-    navigator.language,
+    navigator.language, undefined, session?.mode,
   )
   const { graphics } = preferences
   const startup = preferences.getEffectiveSettings().general
@@ -666,7 +670,7 @@ async function start() {
       chute: on => studio.setChute(on),
     })
     display.bindPlayback(menu.playback.onboard)
-    if (viewer) menu.playbackSettings = viewer.playbackSettings(graphics, menu.playback, canvas, actions.announce)
+    if (viewer) menu.playbackSettings = viewer.playbackSettings(preferences, menu.playback, canvas, actions.announce)
     if (session?.mode === 'lab') {
       const { labGuide } = await import('./app/lab.ts')
       const player = menu.playback
@@ -703,7 +707,9 @@ async function start() {
     }
   })
   performance.mark('flex:load')
-  phase(1, t('加载机身与环境', 'Loading Flex and lighting'))
+  phase(1, viewer ? t('加载设备与回放背景','Loading instrument and backdrop') :
+    menu.environment==='lab' ? t('加载实验室与设备','Loading laboratory and instrument') :
+    t('加载机身与环境', 'Loading Flex and lighting'))
   await Promise.all([
     studio.select(menu.environment).catch(async (error) => {
       if (session || menu.environment === 'show') throw error
@@ -735,7 +741,9 @@ async function start() {
   syncReceptacle()
   studio.setPlan(menu.zones, locale())
   performance.mark('flex:assembled')
-  phase(3, t('准备场景', 'Preparing the scene'))
+  phase(3, viewer ? t('准备回放视图','Preparing playback view') :
+    menu.environment==='lab' ? t('准备交互与照明','Preparing controls and lighting') :
+    t('准备展台与照明','Preparing podium and lighting'))
   await pass.prepare(scene, camera)
   if (menu.environment === 'lab') await prepareHands()
   performance.mark('flex:prepared')
@@ -836,16 +844,22 @@ async function start() {
     }
   }
   if (session?.mode === 'replay' && menu.playback) {
+    phase(4,t('打开回放记录','Opening recording'))
     if (session.file) await menu.playback.open(session.file)
     else await menu.playback.previewEntry(session.recording!, 'simulate')
     if (!menu.playback.current) throw new Error(menu.message || t('无法打开回放', 'Could not open the recording'))
   }
+  if (session) phase(5,t('进入场景','Entering scene'))
   requestAnimationFrame(async () => {
     if (!ready) return
+    stopSceneLoading()
+    const arrival = enterRoom()
+    performance.mark('flex:reveal')
     loading.classList.add('done')
-    await enterRoom()
+    await arrival
     if (!ready) return
     loading.hidden = true
+    loading.querySelector('.scene-art')?.remove()
     displayZoom?.sync()
     canvas.focus({ preventScroll: true })
     if (gallery) showroom = gallery.mountShowroom(canvas, menu, actions, invalidate, {
@@ -858,7 +872,7 @@ async function start() {
     })
     if (session) bindPause(session, preferences, {
       canPause: () => ready && !document.querySelector('dialog[open]') && (!menu.busy || !!menu.playback?.current) && !menu.installation && !menu.switching && !menu.playback?.loading,
-      canEscape: () => !document.fullscreenElement && !mouse.owns() && !mouse.justReleased() &&
+      canEscape: () => !inFullscreen() && !mouse.owns() && !mouse.justReleased() &&
         !menu.settingsPage && !menu.wizard && !menu.tray && !menu.selected && !displayZoom?.open &&
         !work?.inspecting && !work?.carrying && !menu.playback?.catalog && !menu.playback?.searching &&
         !menu.playback?.toolsOpen && !menu.playback?.report && !menu.playback?.current?.browser.open &&

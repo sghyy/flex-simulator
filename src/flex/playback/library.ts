@@ -5,7 +5,7 @@ import { parseReplayJSON } from './replayFile.ts'
 import { protocolDetails, type ProtocolDetails } from './protocolDetails.ts'
 import { checkPreparation, requirements, verifiedProjection, type Preparation } from './requirements.ts'
 import { describe, type ProtocolEntry } from './libraryEntry.ts'
-import { showcase } from './showcase.ts'
+import { builtins, loadBuiltin } from './builtins.ts'
 import { makeRecording, type Recording } from './timeline.ts'
 export type { Preparation } from './requirements.ts'
 
@@ -28,8 +28,7 @@ export type ProtocolLibrary = ReturnType<typeof createLibrary>
 /** Only local recordings. The list is a compact projection, not a queue of
  * live sessions. A fresh movie is made on demand and owned by the player. */
 export function createLibrary(changed: () => void = () => {}) {
-  const demo = describe(makeRecording(showcase.source), showcase.source, showcase.filename, showcase.id, 0)
-  const rows = new Map<string, ProtocolEntry>([[demo.id, demo]])
+  const rows = new Map<string, ProtocolEntry>(builtins.map(entry=>[entry.id,entry]))
   const memory = new Map<string, string>()
   // Keep the list and the existing IndexedDB schema small. Read detailed
   // values from the original file only when opening its onboard page.
@@ -40,9 +39,11 @@ export function createLibrary(changed: () => void = () => {}) {
   const ready = (async () => {
     try {
       const db = await openLibraryStore()
-      const [saved, lastUsed] = await Promise.all([db.entries(), db.recent(demo.id)])
+      const [saved, lastUsed] = await Promise.all([db.entries(), Promise.all(builtins.map(entry=>db.recent(entry.id)))])
       for (const entry of saved) if (!entry.builtin) rows.set(entry.id, Object.freeze(entry))
-      if (lastUsed) rows.set(demo.id, Object.freeze({ ...demo, lastUsed }))
+      builtins.forEach((entry,i)=>{
+        if (lastUsed[i]) rows.set(entry.id, Object.freeze({ ...entry, lastUsed:lastUsed[i] }))
+      })
       store = db
       persistent = true
     } catch {
@@ -59,7 +60,7 @@ export function createLibrary(changed: () => void = () => {}) {
   }
 
   async function source(entry: ProtocolEntry) {
-    if (entry.builtin) return structuredClone(showcase.source)
+    if (entry.builtin) return loadBuiltin(entry.id)
     const text = memory.get(entry.id) ?? await store?.source(entry.id)
     if (!text) throw missing()
     return parseReplayJSON(text)

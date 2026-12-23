@@ -18,6 +18,7 @@ import {
   type Viewport,
   type Tier,
 } from './settings.ts'
+import type { GraphicsMode } from './modes.ts'
 import { slowFrames } from './timing.ts'
 
 export function createGraphics(
@@ -26,36 +27,29 @@ export function createGraphics(
   view: Viewport,
   apply: (value: Effective) => void,
   initial: Settings = defaults,
+  mode?: GraphicsMode,
 ) {
   const platform = policy(profile)
   const history = slowFrames()
   let caps = capabilities
   let installing = false
-  let inLab = false
-  let replay: Tier | 'inherit' | undefined
+  let inLab = mode === 'lab'
   let tier = initialTier(caps)
   let settings: Settings = { ...initial }
-  let effective = resolveSettings(settings, platform, caps, view, tier)
-  // A playback override is local to the viewer. Saving or exporting global
-  // preferences must never copy the effective replay preset into the profile.
-  function resolve(next:Settings, choice = replay) {
-    const intent = choice && choice !== 'inherit' ? {...next,preset:choice} : next
-    const e = resolveSettings(intent, platform, caps, view, tier)
-    if (choice) {
-      e.reflection = false
-      e.peripherals = false
+  let effective = resolve(settings)
+  function resolve(next:Settings) {
+    const e = resolveSettings(next, platform, caps, view, tier)
+    // Rendering constraints never overwrite the user's saved intent.
+    if (mode === 'replay') {
+      e.reflection = e.peripherals = e.dof = false
+    } else if (inLab) {
       e.dof = false
+      e.peripherals = true
     }
     return e
   }
   function install(next: Settings) {
     const e = resolve(next)
-    // Lab equipment stays visible during every interaction. Keep these
-    // overrides out of the user's saved showroom preferences.
-    if (inLab) {
-      e.dof = false
-      e.peripherals = true
-    }
     const previous = settings,
       old = effective
     effective = e
@@ -77,20 +71,10 @@ export function createGraphics(
   }
   return {
     platform,
-    getReplayQuality: () => replay,
-    previewReplayQuality: (choice: Tier | 'inherit') => resolve(settings,choice),
-    setReplayQuality(choice: Tier | 'inherit') {
-      if (choice !== 'inherit' && (!platform.panel || !isTier(choice))) throw Error('Invalid playback quality')
-      if (choice === replay) return
-      const before = replay
-      replay = choice
-      try { install(settings) }
-      catch (error) { replay = before; throw error }
-      history.clear()
-    },
+    previewPreset(id: Tier) { return resolve({...presetValues(id,settings),preset:id}) },
     isLaboratory: () => inLab,
     setLaboratory(active: boolean) {
-      if (inLab === active) return
+      if (mode || inLab === active) return
       inLab = active
       history.clear()
       try {

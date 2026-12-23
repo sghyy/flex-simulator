@@ -80,7 +80,7 @@ try {
   const list = await key()
   assert.equal(JSON.parse(list)[1], 'Protocols')
   const library = (await paint()).join(' ')
-  assert.match(library, /Flex · Motion Showcase/)
+  assert.match(library, /Flex · Universal Lab Demo/)
   assert.doesNotMatch(library, /Legacy|Universal Demo|interrupted/i)
   await capture('local-list')
   await tap(360, 250)
@@ -147,7 +147,7 @@ try {
   await capture('local-canceled')
   await tap(240, 450)
   assert.equal(JSON.parse(await key())[1], 'Opentrons Flex')
-  assert.match((await paint()).join(' '), /Flex · Motion Showcase/)
+  assert.match((await paint()).join(' '), /Flex · Universal Lab Demo/)
   assert.equal(await p.evaluate(() => JSON.stringify(flexDebug.state)), baseline)
   // Reopening from the recent list returns to preparation. The default strategy
   // verifies the existing configuration before starting a fresh projection.

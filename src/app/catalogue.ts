@@ -1,29 +1,26 @@
 import { openLibraryStore } from '../flex/playback/libraryStore'
-import { showcase } from '../flex/playback/showcase'
+import { builtins } from '../flex/playback/builtins'
+import type { ProtocolEntry } from '../flex/playback/libraryEntry'
 
 // The launcher's list needs metadata only. Leave replay parsing and the
 // recording source in the session, and never keep an idle DB handle open.
 export async function catalogue() {
-  const demo = {
-    id:showcase.id, title:showcase.source.metadata.protocolName, filename:showcase.filename,
-    builtin:true, importedAt:0, lastUsed:0,
-  }
-  const entries: {id:string;title:string;filename:string;builtin:boolean;importedAt:number;lastUsed?:number}[] = [demo]
+  const entries: (ProtocolEntry & {approximate?:number})[] = [...builtins]
   let available = false
   try {
     const db = await openLibraryStore()
     try {
-      const [rows,recent] = await Promise.all([db.entries(),db.recent(demo.id)])
-      demo.lastUsed = recent ?? 0
+      const [rows,recent] = await Promise.all([db.entries(),Promise.all(builtins.map(e=>db.recent(e.id)))])
+      for (const [i,lastUsed] of recent.entries()) if(lastUsed) entries[i]={...entries[i],lastUsed}
       entries.push(...rows.filter(r=>!r.builtin))
       entries.sort((a,b)=>(b.lastUsed ?? 0)-(a.lastUsed ?? 0)||b.importedAt-a.importedAt)
       available = true
     } finally { db.close() }
-  } catch { /* The built-in demo and file chooser still work in private browsing. */ }
+  } catch { /* The built-in demos and file chooser still work in private browsing. */ }
   return {
     entries, available,
     async remove(id: string) {
-      if (id === demo.id) return
+      if (builtins.some(entry=>entry.id===id)) return
       const db = await openLibraryStore()
       try { await db.remove(id) } finally { db.close() }
     },

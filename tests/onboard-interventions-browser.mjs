@@ -24,7 +24,7 @@ try {
     await read(async zh => {
       const { createScreen } = await import('/src/flex/display/screen.ts')
       const { loadDisplayFonts } = await import('/src/flex/display/displayFonts.ts')
-      const { showcase } = await import('/src/flex/playback/showcase.ts')
+      const { showcase } = await import('/tests/fixtures/showcase.ts')
       const { makeRecording } = await import('/src/flex/playback/timeline.ts')
       const { replayQuery } = await import('/src/flex/playback/query.ts')
       const { interventionReader } = await import('/src/flex/playback/interventions.ts')

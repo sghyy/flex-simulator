@@ -1,3 +1,4 @@
+import { inFullscreen, canFullscreen } from './fullscreen.ts'
 import { button, item, modal } from '../app/controls.ts'
 import {
   base, category, deck, displaced, options, presets, reservedBy, tools, wares, type Preset,
@@ -189,7 +190,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     const brand = item(content,'div','','sr-brand')
     item(brand,'strong','Opentrons Flex')
     item(brand,'span',t('产品展厅','Showroom'))
-    if (document.fullscreenEnabled) button(content,document.fullscreenElement
+    if (canFullscreen()) button(content,inFullscreen()
       ? t('退出全屏','Exit full screen') : t('全屏','Full screen'),actions.immersive,'sr-full')
     const bar = item(content,'div','','sr-bar')
     const views = item(bar,'div','','sr-views')
@@ -330,7 +331,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     notice.hidden = !message
     content.inert = saving || s.busy
     root.classList.toggle('sr-editing',!!s.selected)
-    const current = [locale(),s.selected,summary,s.group,s.index,s.canUndo,s.canRedo,!!document.fullscreenElement].join('|')
+    const current = [locale(),s.selected,summary,s.group,s.index,s.canUndo,s.canRedo,inFullscreen()].join('|')
     if (last===current && s.state===assembly) return
     const previous = content.querySelector('.sr-body')
     const top = lastStep === step() ? previous?.scrollTop ?? 0 : 0

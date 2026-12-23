@@ -11,6 +11,11 @@ assert.ok(entry?.startsWith(base + 'assets/'), 'Invalid Pages entry URL')
 const js = readFileSync(join(root,entry.slice(base.length)), 'utf8')
 assert.ok(js.includes(base), 'Runtime asset base is missing')
 assert.ok(html.includes(base + files['models/local/gallery-cover.webp']), 'Invalid cover URL')
+const views = ['lab','replay','lab-2','lab-3','replay-2','replay-3','show-2','show-3-en-US','show-3-zh-CN']
+for (const view of views) {
+  const url = files['models/local/studio-'+view+'.webp']
+  assert.ok(url && /\.[a-f0-9]{20}\.webp$/.test(url), 'Missing versioned scene image '+view)
+}
 const assets = Object.values(files).flat()
 const worker = readFileSync(join(root,'sw.js'), 'utf8')
 assert.ok(html.includes("register('./sw.js?v='"))

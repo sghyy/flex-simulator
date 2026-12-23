@@ -1,3 +1,4 @@
+import { canFullscreen, inFullscreen, toggleFullscreen } from '../ui/fullscreen.ts'
 import { button, item, modal, settings } from './controls'
 import { modeTitle, type Session } from './session'
 import type { Preferences } from '../settings'
@@ -29,6 +30,16 @@ export function bindPause(session: Session, prefs: Preferences, host: PauseHost)
     })
     const route = (label: string, action: () => void) => button(dialog,label,action,'route')
     route(t('继续','Resume'),()=>dialog.close()).focus()
+    if (canFullscreen()) {
+      const caption=()=>inFullscreen() ? t('退出全屏','Exit fullscreen') : t('进入全屏','Enter fullscreen')
+      const full=route(caption(),async()=>{
+        try { await toggleFullscreen() }
+        catch { full.textContent=t('浏览器未允许全屏','Fullscreen unavailable') }
+      })
+      const sync=()=>{full.textContent=caption()}
+      document.addEventListener('fullscreenchange',sync)
+      dialog.addEventListener('close',()=>document.removeEventListener('fullscreenchange',sync),{once:true})
+    }
     if (session.mode === 'show') route(t('保存当前装配','Save layout'),()=>{ host.save(); dialog.close() })
     if (session.mode === 'show') route(t('配置比较','Compare layouts'),()=>{ dialog.close(); host.openTool('compare') })
     const layout = host.labLayout

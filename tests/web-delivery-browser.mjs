@@ -101,26 +101,38 @@ async function visit(label, expected) {
     // Keep optional idle traffic separate from the navigation budget.
     await page.addInitScript(() => Object.defineProperty(navigator,'connection',{value:{saveData:true}}))
     const errors = []
-    page.on('pageerror', error => errors.push(error.message))
+    page.on('pageerror', error => { errors.push(error.message); console.error(error.message) })
+    page.on('console', msg => { if (msg.type()==='error') console.error(msg.text().slice(0,350)) })
     page.on('response', r => { if (r.status() >= 400) errors.push(r.url()) })
     page.setDefaultTimeout(30000)
     await page.goto(url,{waitUntil:'domcontentloaded',timeout:120000})
     await page.locator('[data-mode=show]').waitFor()
-    await page.waitForFunction(()=>performance.getEntriesByType('resource').some(r=>r.name.includes('/gallery-cover.')))
+    const covers = await page.locator('#launch img').evaluateAll(async images=>{
+      await Promise.all(images.map(img=>img.decode()))
+      return images.map(img=>new URL(img.currentSrc).pathname)
+    })
+    assert.equal(new Set(covers).size,3)
+    assert.ok(covers.every(path=>/\.[a-f0-9]{20}\.webp$/.test(path)))
     const menuBytes = requests.reduce((sum,r)=>sum+r.bytes,0)
     assert.ok(menuBytes < 2_000_000)
+    assert.ok(!requests.some(r=>/studio-(show|lab|replay)-[23]/.test(r.path)))
     assert.ok(!requests.some(r=>r.path.endsWith('.glb')))
     console.log('Menu bytes',menuBytes)
     await page.locator('[data-mode=show]').click()
     await page.locator('#session').waitFor()
     const scene = page.frames()[1]
-    await scene.waitForFunction(() => performance.getEntriesByName('flex:interactive').length,undefined,{timeout:240000})
+    await scene.waitForFunction(() => performance.getEntriesByName('flex:interactive').length ||
+      document.querySelector('#retry:not([hidden])'),undefined,{timeout:240000})
+    assert.equal(await scene.locator('#retry').isVisible(),false,await scene.locator('#status').innerText())
     assert.deepEqual(errors,[])
     const release = (overrides.get('index.html')?.toString() ?? html).match(/"release":"([a-f0-9]+)"/)[1]
     await page.waitForFunction(id => navigator.serviceWorker.controller?.scriptURL.endsWith('?v='+id),release)
-    const resources = await scene.evaluate(() => performance.getEntriesByType('resource')
+    const scenePaths = await scene.evaluate(() => performance.getEntriesByType('resource')
       .filter(r=>r.name.startsWith(location.origin + '/')).map(r=>new URL(r.name).pathname))
-    assert.equal(resources.filter(p=>p.endsWith('.glb')).length,10)
+    // Two menu covers are never requested by the showroom iframe itself.
+    const resources = [...new Set([...scenePaths,...covers])]
+    assert.equal(scenePaths.filter(p=>p.endsWith('.glb')).length,10)
+    assert.ok(!scenePaths.some(p=>/studio-(show|lab|replay)-[23]/.test(p)), 'Save Data must not fetch additional views')
     assert.equal(resources.filter(p=>p.includes('/occlusion.')).length,4)
     assert.ok(resources.some(p=>p.includes('/mod-trash.')))
     assert.ok(!resources.some(p=>/\/(lab[-.]|mould-|cards\/)/.test(p)))

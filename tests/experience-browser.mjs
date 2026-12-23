@@ -43,7 +43,7 @@ try{
     const start=async()=>{
       await click('协议库')
       await shot('catalog')
-      await click('Flex · Motion Showcase')
+      await click('Flex · Universal Lab Demo')
       await shot('setup')
       await click('临时预览')
       await until(()=>flexDebug.playback.query&&!flexDebug.playback.loading)

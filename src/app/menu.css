@@ -1,10 +1,4 @@
 /* Shared, keyboard-navigable controls for the launcher and pause screen. */
-#load.home { overflow:auto; overflow-x:hidden; display:flex; align-items:center; padding: max(26px,6vh) 7vw; }
-#load.home::before { position:fixed; left:70%; width:min(116vw,170vh); }
-#load.home::after { content:""; z-index:-1; position:fixed; inset:0;
-  background:linear-gradient(90deg,#061321 1%,#071523ef 22%,#08162755 46%,transparent 66%); }
-.home .identity, .home .preparation { display:none }
-#launch { margin:auto 0; width:min(430px,40vw); }
 .flex-ui { color:#f3f9fc; font: 400 15px/1.5 system-ui,sans-serif; }
 .flex-ui :is(button,select),#pause-trigger { font:inherit; color:inherit; background:none;
   border:0; cursor:pointer; padding:10px 0; text-align:left; touch-action:manipulation; }
@@ -12,8 +6,6 @@
 .flex-ui button:hover, .flex-ui button:focus-visible { color:#80ead6; }
 .flex-ui .eyebrow { font:600 12px/1.5 ui-monospace,monospace; color:#83ead6; letter-spacing:.12em; text-transform:uppercase; }
 .flex-ui h2 { font-size:clamp(26px,4vw,38px); font-weight:500; letter-spacing:-.04em; margin:12px 0 22px; line-height:1.15 }
-#launch h2 { font-size:clamp(35px,min(5.2vw,9vh),82px); font-weight:300; margin:10px 0 min(5vh,52px) }
-#launch h2 strong { font-weight:700; }
 .flex-ui .route { width:100%; display:grid; grid-template-columns:1fr auto; align-items:center; padding:clamp(10px,2vh,22px) 0;
   border-top:1px solid #c0dbe233; font-size:clamp(18px, min(2vw,4vh),26px); font-weight:530; letter-spacing:-.025em; }
 .route::after { content:'→'; grid-area:1/2/3/3; color:#87dccf; font-weight:300; padding:0 5px 0 14px; }
@@ -31,25 +23,9 @@ dialog.flex-ui::backdrop { background:#030d1abb; backdrop-filter:blur(7px) }
 .flex-ui select { padding:7px 9px; background:#1b354a; border:1px solid #40576b; border-radius:7px; max-width:60% }
 .flex-ui [role=status] { color:#ffdb99; }
 #session { position:fixed; inset:0; width:100%; height:100%; background:#071322; border:none; z-index:11; }
+#session::backdrop { background:transparent }
 #pause-trigger { position:fixed; top:max(12px,env(safe-area-inset-top)); left:max(12px,env(safe-area-inset-left)); z-index:12; border-radius:12px;
   padding:0; width:44px; height:44px; text-align:center; font:500 20px/1 system-ui; background:#0c1d30ed; border:1px solid #63798c70; color:#fff }
-@media(max-width:720px),(max-aspect-ratio:1/1){
-  #load.home { align-items:flex-end; padding-top:30vh; }
-  #load.home::before { left:50%; top:22vh; width:min(140vw,88vh); }
-  #load.home::after { background:linear-gradient(0deg,#061321 20%,#061321ed 54%,transparent 82%) }
-  #launch { width:100%; margin:0; }
-  #launch h2 { margin:5px 0 18px }
-  .flex-ui .route { padding:10px 0; }
-}
-@media(max-height:500px){
-  #load.home { align-items:flex-start; padding-top:16px; padding-bottom:12px }
-  #load.home::after { background:linear-gradient(90deg,#061321 0%,#061321e0 45%,#06132133) }
-  #load.home::before { left:76%; top:50%; width:min(110vw,175vh) }
-  #launch { width:max(45vw,260px) }
-  #launch h2 { margin:4px 0 12px; font-size:30px }
-  #launch .route { padding:7px 0; }
-  #launch .route small { display:none }
-}
 dialog.flex-ui.options { width:min(94vw,650px); }
 .flex-ui nav { display:flex; gap:4px 16px; flex-wrap:wrap; border-bottom:1px solid #c0dbe233; }
 .flex-ui nav button { color:#adc2cf; font-size:14px }
@@ -69,3 +45,168 @@ dialog.flex-ui.options { width:min(94vw,650px); }
 #pause-trigger.watching { top:max(64px,calc(env(safe-area-inset-top) + 64px)); }
 .flex-ui button.remove { font-size:13px; color:#ebc2a6; padding:4px 0 12px }
 .flex-ui .route { overflow-wrap:anywhere; }
+.mode-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:16px 0 10px }
+.flex-ui .mode-tabs button { border-radius:10px; border:1px solid #354c60; padding:10px 6px;
+  font-weight:600; text-align:center; line-height:1.3; color:#d4e2eb }
+.flex-ui .mode-tabs button[aria-pressed=true] { background:#124044; border-color:#76e4ce; color:#99ffeb }
+.mode-tabs button small { font-size:12px; margin-top:4px; color:inherit }
+.mode-actions { display:flex; flex-wrap:wrap; gap:4px 24px; justify-content:space-between; margin:8px 0 }
+.flex-ui .mode-actions button { color:#93e8db; padding:6px 0; font-size:14px }
+@media(max-width:520px) {
+  dialog.flex-ui.options { padding:15px; }
+  .flex-ui .mode-tabs button {font-size:13px; padding:9px 3px}
+  .mode-tabs button small {font-size:11px}
+  .mode-actions {gap:4px 12px}
+}
+
+/* The instrument fills the stage. Keyboard focus previews the same shot as hover. */
+#load.home {
+  --side:max(5.4vw,env(safe-area-inset-left),24px);
+  overflow:auto; overflow-x:hidden; background:#050f1c;
+}
+#load.home::before, .home .identity, .home .preparation { display:none }
+#launch { min-height:100%; display:flex; flex-direction:column; position:relative; isolation:isolate; }
+#launch .backdrop, #launch .backdrop::after { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:-1 }
+#launch .backdrop::after { content:''; z-index:1;
+  background:linear-gradient(90deg,#050f1c 5%,#071320eb 25%,#09162688 39%,transparent 63%),
+    linear-gradient(180deg,#040f20b3,transparent 24%,transparent 77%,#030d1e9e) }
+.backdrop img { position:absolute; top:0; left:19%; width:96%; height:100%; object-fit:cover;
+  mask-image:linear-gradient(90deg,transparent,#000 26%); opacity:0; transform:scale(1.035);
+  transition:opacity .35s,transform .8s cubic-bezier(.16,.58,.28,1) }
+#launch[data-preview=show] .show, #launch[data-preview=lab] .lab, #launch[data-preview=replay] .replay {
+  opacity:1; transform:scale(1)
+}
+#launch header { display:flex; align-items:center; justify-content:space-between; gap:16px;
+  padding:max(4vh,env(safe-area-inset-top),18px) var(--side) 0; }
+#launch h2 { font-size:clamp(24px,2.15vw,40px); margin:0; font-weight:330; white-space:nowrap; }
+#launch h2 svg { width:1.05em; color:#81efda; margin-right:.4em; vertical-align:-.16em }
+#launch h2 strong { font-weight:700 }
+#launch h2 small { display:inline-block; margin-left:15px; font:500 12px/1.3 monospace; color:#b2c8d7; vertical-align:.28em }
+#launch .foot { border:0; padding:0; gap:8px; flex-wrap:nowrap; font-size:14px }
+#launch .foot button { display:flex; gap:9px; align-items:center; white-space:nowrap; padding:10px 16px;
+  border-radius:999px; border:1px solid #d9faff38; background:#081623ac; backdrop-filter:blur(10px) }
+#launch .foot button:hover, #launch .foot button:focus-visible { background:#12394a; border-color:#85efdc; }
+#launch :is(.foot,.modes) svg { width:18px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+#launch .mode-picker { width:clamp(350px,35vw,530px); margin:auto 0 auto var(--side); padding:6vh 0 11vh }
+#launch .eyebrow { display:flex; align-items:center; gap:14px; margin:0 0 22px 4px; font-size:13px; letter-spacing:.18em }
+#launch .eyebrow::before { content:''; width:30px; height:2px; background:currentColor }
+.modes { display:grid; gap:clamp(9px,1.9vh,24px) }
+#launch .mode-card {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; column-gap:clamp(12px,1.4vw,28px);
+  align-items:center; padding:clamp(14px,2.6vh,34px) clamp(16px,1.6vw,34px);
+  border-radius:14px; border:1px solid #c3e5ff2e; color:#f3f7ff;
+  background:linear-gradient(110deg,#152a40d6,#0b1c30b8); backdrop-filter:blur(14px);
+}
+#launch .mode-card svg { grid-row:1/3; color:#bacee1; width:clamp(23px,2vw,36px); stroke-width:1.5 }
+#launch .mode-card svg:last-child { grid-column:3; width:23px; opacity:.6; transition:transform .2s }
+.mode-card .name { font-size:clamp(22px,2.05vw,36px); line-height:1.18; letter-spacing:-.03em; font-weight:570; }
+.mode-card small { grid-column:2; margin-top:5px; font-size:clamp(13px,1.04vw,17px); line-height:1.35; }
+#launch button { transition:background-color .2s, border-color .2s, color .2s, transform .2s, box-shadow .2s; }
+#launch .mode-card.preview { border-color:#77e8d2bd; background:linear-gradient(108deg,#164744ed,#102d3bdb);
+  box-shadow:inset 4px 0 #83ead6,0 14px 42px #01091345 }
+#launch .preview svg, #launch .preview small { color:#aaebdf; opacity:1 }
+#launch .mode-card:is(:hover,:focus-visible) { border-color:#8cf9e2; transform:translateX(5px) }
+#launch .mode-card:is(:hover,:focus-visible) svg:last-child { transform:translateX(4px); opacity:1; color:#9ef8e7 }
+#launch button:active { transform:scale(.98); filter:brightness(1.17) }
+@media(pointer:fine) and (forced-colors:none) {
+  #launch,dialog.flex-ui {
+    cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='28'%3E%3Cpath d='M2 2L22 17L13 18L8 26Z' fill='%23ddfff7' stroke='%2307182b' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") 2 2, auto;
+  }
+  .flex-ui :is(button,select,summary,input[type=checkbox]),#pause-trigger {
+    cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='30'%3E%3Cpath d='M9 15V4a2 2 0 0 1 4 0v6a2 2 0 0 1 4 0v1a2 2 0 0 1 4 1v1a2 2 0 0 1 4 1v5q0 4-4 8H11L3 16q-1-4 3-3Z' fill='%2384ffe0' stroke='%2307182b' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") 11 3,pointer;
+  }
+}
+@media(min-aspect-ratio:2/1) {
+  .backdrop img { width:178vh; left:auto; right:2%; mask-image:linear-gradient(90deg,transparent,#000 14%,#000 89%,transparent); }
+}
+@media(max-width:850px) {
+  #launch .foot button { font-size:13px; padding:8px 12px; gap:6px }
+  #launch h2 small { display:none }
+}
+@media(max-aspect-ratio:1/1),(max-width:570px) {
+  #load.home { --side:max(18px,5vw,env(safe-area-inset-left)) }
+  #launch header { padding-top:max(18px,env(safe-area-inset-top)); flex-wrap:wrap; gap:12px }
+  #launch h2 { font-size:clamp(21px,5vw,30px) }
+  #launch .foot { gap:6px }
+  #launch .foot button { padding:8px 12px }
+  #launch .mode-picker { margin:auto auto 0; width:min(100% - 2 * var(--side),520px); padding:32vh 0 max(4vh,env(safe-area-inset-bottom)); }
+  .backdrop img { width:100%; height:57%; left:0; top:2%; mask-image:linear-gradient(transparent,#000 18%,#000 80%,transparent); }
+  #launch .backdrop::after { background:linear-gradient(0deg,#06101d 41%,transparent 63%,transparent 84%,#050e1dcc); }
+  #launch .eyebrow { margin:0 0 13px 2px; font-size:11px }
+  .modes { gap:10px }
+  #launch .mode-card { padding:clamp(12px,1.95vh,20px) 16px; }
+  .mode-card .name { font-size:clamp(19px,4.8vw,26px) }
+}
+@media(max-width:600px) {
+  #launch .foot button { width:40px; height:40px; padding:0; justify-content:center; font-size:0; gap:0 }
+  #launch .foot button:last-child { font-size:12px; width:auto; padding:0 10px }
+  #launch .foot button:last-child svg { display:none }
+  #launch .foot { gap:4px }
+  #launch h2 { font-size:20px }
+}
+@media(max-height:530px) and (min-aspect-ratio:1/1) {
+  #load.home { --side:max(4vw,env(safe-area-inset-left),18px) }
+  #launch header { padding-top:12px }
+  #launch .mode-picker { padding:14px 0; width:min(45%,350px); margin:auto 0 auto var(--side); }
+  #launch .mode-card { padding:12px 14px; border-radius:10px }
+  #launch .eyebrow { margin:0 0 10px; font-size:11px }
+  .modes { gap:8px }
+  .mode-card .name { font-size:19px }
+  .mode-card small { display:none }
+}
+#load.cinematic::before { content:none }
+.scene-art img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
+#load.cinematic .scene-art {
+  position:absolute; z-index:-2; inset:0 auto 0 16%; width:98%; height:100%;
+  mask-image:linear-gradient(90deg,transparent,#000 24%);
+  animation:drift 24s ease-out both;
+}
+/* Leave space for the whole configuration panel, including its right edge. */
+@media(min-aspect-ratio:1/1) {
+  #load .scene-art .setup-view { width:83%; height:92%; top:4%; object-fit:contain; background:#071322 }
+}
+@keyframes drift { to { transform:scale(1.07) } }
+#load.cinematic::after { content:''; position:absolute; inset:0; z-index:-1;
+  background:linear-gradient(90deg,#03101feb,transparent 62%),linear-gradient(0deg,#051222ed,transparent 41%) }
+.cinematic .identity { top:auto; bottom:48%; width:84%; }
+#load.cinematic h1 { font-size:clamp(38px,min(6vw,11vh),108px); font-weight:600; letter-spacing:-.045em; }
+.cinematic .recording { max-width:37vw; margin:.8em 0 0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:clamp(15px,1.5vw,23px) }
+#load[data-scene=replay] h1 { max-width:7.1em; line-height:1.05 }
+.cinematic .preparation { width:min(84%,540px); bottom:max(env(safe-area-inset-bottom),9vh) }
+.scene-tip { color:#d2dfeb; margin:16px 0 0; font:400 clamp(14px,1.1vw,18px)/1.55 system-ui,sans-serif; min-height:3.1em }
+.cinematic .preparation:has(#retry:not([hidden])) .scene-tip { display:none }
+@media(min-aspect-ratio:2/1) {
+  #load.cinematic .scene-art { width:178vh; left:auto; right:0; }
+}
+@media(max-aspect-ratio:1/1) {
+  #load.cinematic .scene-art {
+    inset:17% 0 auto; width:100%; height:64%;
+    mask-image:linear-gradient(transparent,black 15%,black 82%,transparent)
+  }
+  #load .scene-art .setup-view { object-position:25% center }
+  #load.cinematic[data-scene=lab] img { object-position:56% center }
+  #load.cinematic::after { background:linear-gradient(0deg,#051222d9,transparent 34%) }
+  .cinematic .identity { top:max(70px,10vh); bottom:auto; }
+  .cinematic .preparation { bottom:5vh }
+  .cinematic .recording { max-width:100%; }
+  #load[data-scene=replay] h1 { max-width:none }
+}
+@media(max-width:700px) {
+  #load.cinematic h1 { font-size:clamp(33px,9vw,58px) }
+}
+@media(max-height:500px) {
+  .cinematic .identity { top:auto; bottom:44%; left:12%; }
+  .cinematic .preparation { bottom:4vh; left:12%; width:78% }
+  .scene-tip { margin:6px 0 0; min-height:0; font-size:12px }
+}
+@media(prefers-reduced-motion:reduce) {
+  #launch button, #launch .backdrop img, #launch .mode-card svg:last-child { transition:none; transform:none }
+  #load.cinematic .scene-art { animation:none }
+}
+dialog.flex-ui .route:is(:hover,:focus-visible) { background:linear-gradient(90deg,#18405180,transparent); }
+dialog.flex-ui .route:is(:hover,:focus-visible)::after { color:#c1fff5; transform:translateX(3px) }
+dialog.flex-ui select:hover,dialog.flex-ui .mode-tabs button:hover { border-color:#85e7d5; }
+dialog.flex-ui button:active { filter:brightness(1.25) }
+@media(prefers-reduced-motion:no-preference) {
+  dialog.flex-ui .route::after { transition:transform .18s }
+}

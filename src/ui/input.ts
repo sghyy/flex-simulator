@@ -1,3 +1,4 @@
+import { inFullscreen } from './fullscreen.ts'
 import { displayedAssembly, interaction } from './interaction.ts'
 import {
   project,
@@ -1060,7 +1061,7 @@ export function listen(
       mouse.release()
       return
     }
-    if (e.key === 'Escape' && document.fullscreenElement) return
+    if (e.key === 'Escape' && inFullscreen()) return
     if (!e.altKey && !e.ctrlKey && !e.metaKey && s.environment === 'lab') {
       if (e.key.toLowerCase() === 'v') {
         if (!e.repeat) mouse.capture()

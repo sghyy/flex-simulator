@@ -1,3 +1,4 @@
+import { decodeModes, modeDefaults, migrateModes, modeFormat, modes, type GraphicsMode, type ModeSettings } from './graphics/modes.ts'
 import { createGraphics } from './graphics/controller.ts'
 import {
   decode as decodeLegacy,
@@ -55,6 +56,7 @@ export type General = typeof cameraDefaults &
     eyeHeight: number
     headBob: boolean
     mouseLook: 'capture' | 'drag'
+    autoFullscreen: boolean
     showFps: boolean
     fpsDetail: boolean
   }
@@ -71,6 +73,7 @@ const initial: General = {
   eyeHeight: 157,
   headBob: true,
   mouseLook: 'capture',
+  autoFullscreen: true,
   showFps: true,
   fpsDetail: false,
 }
@@ -106,6 +109,7 @@ function validate(g: General & { installationView?: string; runStrategy?: string
     ('eyeHeight' in g && (!Number.isInteger(g.eyeHeight) || g.eyeHeight < 140 || g.eyeHeight > 185)) ||
     ('headBob' in g && typeof g.headBob !== 'boolean') ||
     ('fpsDetail' in g && typeof g.fpsDetail !== 'boolean') ||
+    ('autoFullscreen' in g && typeof g.autoFullscreen !== 'boolean') ||
     ('showFps' in g && typeof g.showFps !== 'boolean') ||
     ('mouseLook' in g && !['capture', 'drag'].includes(g.mouseLook)) ||
     !['auto', 'zh-CN', 'en-US'].includes(g.language) ||
@@ -142,6 +146,7 @@ function validate(g: General & { installationView?: string; runStrategy?: string
     eyeHeight: g.eyeHeight ?? initial.eyeHeight,
     headBob: g.headBob ?? initial.headBob,
     mouseLook: g.mouseLook ?? initial.mouseLook,
+    autoFullscreen: g.autoFullscreen ?? initial.autoFullscreen,
     showFps: g.showFps ?? initial.showFps,
     fpsDetail: g.fpsDetail ?? initial.fpsDetail,
   }
@@ -152,22 +157,23 @@ export function resolveGeneral(g: General, browser: string) {
   return { ...g, language, deviceLanguage: g.deviceLanguage === 'follow' ? language : g.deviceLanguage }
 }
 
-function decode(text: string, current: General, advanced: boolean) {
+function decode(text: string, current: General, advanced: boolean, mode?: GraphicsMode) {
   if (text.length > maxSettingsBytes) throw new Error('Settings file too large')
   const doc = JSON.parse(text)
   const legacy = doc?.format === oldFormat
   if (
     !legacy &&
-    (doc?.format !== format ||
+    ((doc?.format !== format && doc?.format !== modeFormat) ||
       Object.keys(doc).length !== 2 ||
       !doc.settings ||
       Object.keys(doc.settings).length !== 2)
   )
     throw new Error('Invalid settings')
   const general = legacy ? { ...current } : validate(doc.settings.general)
-  const graphics = legacy ? decodeLegacy(text) : decodeValues(doc.settings.graphics)
+  const profiles = doc.format === modeFormat ? decodeModes(doc.settings.graphics) : undefined
+  const graphics = profiles ? profiles[mode ?? 'show'] : legacy ? decodeLegacy(text) : decodeValues(doc.settings.graphics)
   if (!advanced && graphics.preset === 'custom') throw new Error('Unsupported preset')
-  return { general, graphics, legacy }
+  return { general, graphics, legacy, profiles }
 }
 
 export type Notice =
@@ -199,9 +205,11 @@ export function createPreferences(
   applyGeneral: (g: ReturnType<typeof resolveGeneral>) => void,
   browser: string,
   storage: () => Store = () => window.localStorage,
+  mode?: GraphicsMode,
 ) {
   const platform = policy(profile)
-  const key = 'flex-simulator.settings.v1.' + profile
+  const previousKey = 'flex-simulator.settings.v1.' + profile
+  const key = mode ? 'flex-simulator.settings.v2.' + profile : previousKey
   const oldKey = 'flex-simulator.graphics.v1.' + profile
   let general = { ...initial }
   let saved = ''
@@ -209,20 +217,31 @@ export function createPreferences(
   let noticeAt = ''
   function read() {
     if (!platform.panel) return
-    let text
+    let text, oldReplay
     try {
       const store = storage()
-      text = store.getItem(key) ?? store.getItem(oldKey)
+      text = store.getItem(key)
+      if (mode && text === null) {
+        text = store.getItem(previousKey)
+        oldReplay = store.getItem('flex-simulator.replay-quality.v1.' + profile)
+      }
+      text ??= store.getItem(oldKey)
     } catch {
       notice = 'readError'
       return
+    }
+    if (text === null && oldReplay) {
+      const profiles = migrateModes(undefined,oldReplay)
+      return {general:{...initial},graphics:profiles[mode!],legacy:false,profiles}
     }
     if (text === null) {
       notice = 'empty'
       return
     }
     try {
-      return decode(text, general, platform.advanced)
+      const parsed = decode(text, general, platform.advanced, mode)
+      if (mode && !parsed.profiles) parsed.profiles = migrateModes(parsed.graphics,oldReplay)
+      return parsed
     } catch {
       notice = 'badStorage'
       return
@@ -231,9 +250,20 @@ export function createPreferences(
   const starting = read()
   if (starting) general = starting.general
   if (notice === 'empty') notice = undefined
-  const graphics = createGraphics(profile, caps, view, applyGraphics, starting?.graphics)
+  // Web sessions instantiate only one renderer. Inactive profiles are pure
+  // editors, so changing another tab cannot allocate targets in the active scene.
+  const profiles = starting?.profiles ?? modeDefaults()
+  function controller(id:GraphicsMode) {
+    return createGraphics(profile,caps,view,id===mode ? applyGraphics : ()=>{},profiles[id],id)
+  }
+  const editors = mode ? {show:controller('show'),lab:controller('lab'),replay:controller('replay')} : undefined
+  const graphics = mode && editors ? editors[mode] : createGraphics(profile,caps,view,applyGraphics,starting?.graphics)
   const getSettings = (): Settings => ({ general: { ...general }, graphics: graphics.getSettings() })
-  const exportJSON = () => encode(getSettings())
+  const snapshot = ():ModeSettings => ({
+    show:editors!.show.getSettings(),lab:editors!.lab.getSettings(),replay:editors!.replay.getSettings(),
+  })
+  const encodeModes = (general:General,graphics:ModeSettings) => JSON.stringify({format:modeFormat,settings:{general,graphics}})
+  const exportJSON = () => editors ? encodeModes(general,snapshot()) : encode(getSettings())
   const effective = () => resolveGeneral(general, browser)
   const report = (message: Notice) => {
     notice = message
@@ -242,18 +272,22 @@ export function createPreferences(
   if (starting?.legacy) report('migrated')
   else if (starting) saved = exportJSON()
   else if (notice) noticeAt = exportJSON()
-  function apply(next: Settings) {
+  function apply(next: Settings & {profiles?:ModeSettings}) {
     if (!platform.panel) throw new Error('Settings are managed')
     const previous = getSettings()
     // Validate the complete file before entering this commit. Keep the previous
     // language and startup choices if a render target cannot be allocated.
-    graphics.replace(next.graphics)
+    const nextModes = next.profiles ?? migrateModes(next.graphics)
+    const value = mode ? nextModes[mode] : next.graphics
+    const changed = !mode || JSON.stringify(value)!==JSON.stringify(previous.graphics)
+    if (changed) graphics.replace(value)
     try {
       general = next.general
       applyGeneral(effective())
+      if (editors) for (const id of modes) if (id!==mode) editors[id].replace(nextModes[id])
     } catch (e) {
       general = previous.general
-      graphics.replace(previous.graphics)
+      if (changed) graphics.replace(previous.graphics)
       applyGeneral(effective())
       throw e
     }
@@ -273,7 +307,11 @@ export function createPreferences(
     }
   }
   return {
-    graphics,
+    graphics, mode,
+    forMode(id:GraphicsMode) {
+      if (!editors) throw Error('No mode profiles in direct view')
+      return editors[id]
+    },
     getSettings,
     exportJSON,
     setGeneral,
@@ -283,7 +321,8 @@ export function createPreferences(
       const now = exportJSON()
       if (notice && noticeAt === now) return notice
       if (now === saved) return 'saved'
-      return !saved && now === encode({ general: initial, graphics: defaults }) ? 'default' : 'changed'
+      const factory = mode ? encodeModes(initial,modeDefaults()) : encode({general:initial,graphics:defaults})
+      return !saved && now === factory ? 'default' : 'changed'
     },
     setDeviceLanguage(language: Locale) {
       // A selection made on the virtual screen is an explicit override,
@@ -292,6 +331,22 @@ export function createPreferences(
         general = { ...general, deviceLanguage: language }
         applyGeneral(effective())
       } else setGeneral({ deviceLanguage: language })
+    },
+    // A quick change on the timeline saves only replay graphics. Unrelated
+    // live toggles (including device language) still require an explicit save.
+    saveReplay() {
+      if (mode!=='replay' || !platform.panel) return false
+      const previous = read()
+      if (!previous && notice!=='empty') return false
+      const choices = previous?.profiles ?? modeDefaults()
+      choices.replay = graphics.getSettings()
+      try {
+        const next = encodeModes(previous?.general ?? initial,choices)
+        storage().setItem(key,next)
+        saved = next
+        notice = undefined
+        return true
+      } catch { report('writeError'); return false }
     },
     save() {
       if (!platform.panel) return false
@@ -323,11 +378,11 @@ export function createPreferences(
       }
     },
     reset() {
-      apply({ general: { ...initial }, graphics: { ...defaults } })
+      apply({ general: { ...initial }, graphics: { ...defaults }, profiles:modeDefaults() })
       report('reset')
     },
     importJSON(text: string) {
-      const next = decode(text, general, platform.advanced)
+      const next = decode(text, general, platform.advanced, mode)
       apply(next)
       report(next.legacy ? 'graphicsOnly' : 'imported')
     },

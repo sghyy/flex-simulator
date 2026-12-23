@@ -2,16 +2,22 @@
 
 **[Open the 3D simulator](https://sghyy.github.io/flex-simulator/)** · [中文说明](#中文说明) · [使用与开发指南](docs/guide.zh-CN.md)
 
-Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis in your browser. Version **0.30.0** uses Flex robot software 10.1.0 as its reference. Use a desktop browser with WebGL 2 and hardware acceleration enabled.
+Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis in your browser. Version **0.31.0** uses Flex robot software 10.1.0 as its reference. Use a desktop browser with WebGL 2 and hardware acceleration enabled.
 
 ## Try it in the browser
 
 On the development branch, choose a mode before loading 3D assets. **Esc** or **☰** opens the pause menu. Save changes before returning to the launcher. The public link above runs the stable release.
 
 1. In **Showroom**, wide screens keep component shortcuts and a live parts list beside the instrument. Drag or zoom to hide the controls temporarily. Select **Configure** or press **C** to edit. The camera frames each section. Drag to inspect another angle and release to return. The 3D model updates after each selection. Choose **Summary** to save your layout, export JSON or download a PNG with the installed parts and quantities. Choose **Done** to orbit, zoom or switch views. **Photo** captures just the current view.
-2. Open **Laboratory → Lab guide** and select **Flex · Motion Showcase**. Follow the display prompts to fit the virtual gripper. Reopen the guide, choose **Review setup**, then start the simulation on the device display. To bring in a saved showroom layout, choose **☰ → Load saved layout**. Walk with **WASD** and press **4** to inspect the touchscreen.
-3. For a replay without a file, open **Protocol Replay → Flex · Motion Showcase**. Press **Space** to play or pause. Drag along the timeline to inspect a step. Select **Onboard** for a fixed view from the camera inside the simulated Flex. Use the camera menu for other angles, labels and looping. **H** hides the controls without changing the shot. Choose quality next to playback speed. The browser remembers this preset for replay alone.
-4. **Settings → Graphics** offers four fixed presets and advanced controls. New users start on High with a 60 FPS cap. **General → FPS meter** offers Off, Simple and Detailed. Select **Save settings** to keep your preferences. The meter shows FPS and average frame interval in milliseconds. A dash means the scene is idle or still collecting frames.
+2. Open **Laboratory → Lab guide** and select **Flex · Universal Lab Demo**. Follow the device prompts to match the listed instruments and deck modules. Reopen the guide, choose **Review setup**, then start the simulation on the device display. To bring in a saved showroom layout, choose **☰ → Load saved layout**. Walk with **WASD** and press **4** to inspect the touchscreen.
+3. For a replay without a file, open **Protocol Replay → Flex · Universal Lab Demo**. Press **Space** to play or pause. Drag along the timeline to inspect a step. Select **Onboard** for a fixed view from the camera inside the simulated Flex. Use the camera menu for other angles, labels and looping. **H** hides the controls without changing the shot. Choose quality next to playback speed. The browser remembers this preset for replay alone.
+4. **Settings → Graphics** offers four fixed presets and advanced controls. Each mode remembers its own graphics settings. Showroom starts at Ultra (30 FPS), Laboratory at High (60 FPS) and Protocol Replay at High (30 FPS). These are caps. The player and Settings share one replay preset. **General → FPS meter** offers Off, Simple and Detailed. Select **Save settings** to keep your preferences. The meter shows FPS and average frame interval in milliseconds. A dash means the scene is idle or still collecting frames.
+
+Hover or focus a mode to preview it. Selecting a scene requests fullscreen when supported. To opt out, turn off **Settings → General → Fullscreen on launch**. You can also switch from the pause menu. If fullscreen is unavailable, the scene opens in the current window.
+
+**Built-in recordings** come from the [Opentrons Protocol Library](https://library.opentrons.com/). Try **Universal Lab Demo** for gripper and module motion, **KAPA** for library quantification or **Pierce** for a protein assay. Only the selected analysis loads. Some items use approximate geometry. These are visual replays with generic liquid labels. See [sources and adaptations](THIRD_PARTY_NOTICES.md#protocol-library).
+
+The menu loads one cover per mode. During longer waits, two more views of the selected mode can fade in. The scene opens as soon as it is ready. The percentage tracks the current download. Scene setup and drawing use a stage indicator. Choose the back arrow to cancel, or enable reduced motion in your system to skip camera moves and image changes.
 
 ## Get a protocol analysis JSON
 
@@ -56,15 +62,21 @@ Imported records stay in this browser, normally in IndexedDB. Clearing site data
 
 **[打开网页版](https://sghyy.github.io/flex-simulator/)** · [完整使用与开发指南](docs/guide.zh-CN.md)
 
-Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装配和回放分析记录的三维模拟器。当前版本 **0.30.0** 参考 Flex 机器人软件 10.1.0。建议使用开启硬件加速、支持 WebGL 2 的桌面浏览器。
+Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装配和回放分析记录的三维模拟器。当前版本 **0.31.0** 参考 Flex 机器人软件 10.1.0。建议使用开启硬件加速、支持 WebGL 2 的桌面浏览器。
 
 开发分支从主菜单选择模式后加载三维资源。按 **Esc** 或点 **☰** 暂停，返回主菜单前请保存更改。上方公开网址运行稳定版。
 
 - **切换中文**　首次进入默认英文。在主菜单点 **简体中文**。设备语言默认跟随界面，也能单独设置。
 - **展厅配置**　宽屏两侧常驻选配入口和清单，拖动或缩放时自动隐去。点「开始配置」或按 **C**。镜头跟随选配区域，拖动可临时查看其他角度，松手复位。选择工具或甲板配件后实时显示装配。打开「清单」保存方案、导出 JSON 或下载带配置和数量的整机图。点「完成」后可环绕、缩放和切换机位。点「拍照」可保存当前视角的无界面图片。
-- **实验室**　打开「实验室 → 实验室引导」，选择 **Flex · Motion Showcase**。跟随机载向导安装虚拟夹爪，回到引导点「查看运行准备」，在机载屏上启动模拟。也可以从「☰ → 载入保存的装配」接续展厅存档。用 **WASD** 走动，按 **4** 查看机载屏。
-- **观看回放**　打开「协议回放 → Flex · Motion Showcase」。空格播放或暂停，拖动时间轴查看步骤。点顶部「机内摄像头」切到机内固定视角，展开机位菜单可切镜头、显示标签或设置循环。按 H 收起控制时保留当前机位。时间轴旁可选倍速和画质，回放画质单独记忆。体验内置演示无需安装 Python。
-- **设置**　在「图形」中选择固定档位或高级选项，默认高画质、帧率上限 60 FPS。「常规」提供关闭、简洁和详细三种帧率显示。默认显示 FPS 和平均帧间隔，单位为毫秒。静止或样本不足时显示横线。修改后点「保存设置」可在下次访问时恢复偏好。
+- **实验室**　打开「实验室 → 实验室引导」，选择 **Flex · Universal Lab Demo**。按清单跟随机载向导完成工具和甲板装配，回到引导点「查看运行准备」，在机载屏上启动模拟。也可以从「☰ → 载入保存的装配」接续展厅存档。用 **WASD** 走动，按 **4** 查看机载屏。
+- **观看回放**　打开「协议回放 → Flex · Universal Lab Demo」。空格播放或暂停，拖动时间轴查看步骤。点顶部「机内摄像头」切到机内固定视角，展开机位菜单可切镜头、显示标签或设置循环。按 H 收起控制时保留当前机位。时间轴旁可选倍速和画质，回放画质单独记忆。体验内置演示无需安装 Python。
+- **设置**　在「图形」中选择固定档位或高级选项，三个模式分别保存画质和帧率上限。展厅默认极致 30 FPS，实验室高 60 FPS，协议回放高 30 FPS。时间轴和设置中心共用一份回放画质。「常规」提供关闭、简洁和详细三种帧率显示。默认显示 FPS 和平均帧间隔，单位为毫秒。静止或样本不足时显示横线。修改后点「保存设置」可在下次访问时恢复偏好。
+
+在主菜单悬停或用键盘聚焦可预览对应模式。选择场景时会尝试全屏。可在「设置 → 常规」关闭自动全屏，或在暂停菜单手动切换。浏览器未允许全屏时仍可在窗口内使用。
+
+**内置回放**取自 [Opentrons Protocol Library](https://library.opentrons.com/)。想看夹爪搬运和模块联动，可以选 **Universal Lab Demo**。另外两条是 **KAPA 文库定量**和 **Pierce BCA 蛋白定量**。仅在选中后加载对应分析数据。画面使用通用液体标签，部分耗材采用近似模型。见[来源与改动](THIRD_PARTY_NOTICES.md#protocol-library)。
+
+主菜单为每个模式加载一张封面。等待时可淡入当前模式的另外两个画面，准备好即可进入。选择模式后，加载页按阶段显示进度，百分比只代表当前下载任务。点左上角箭头可返回菜单，在系统中开启「减少动态效果」可跳过换景和入场运镜。
 
 ### 获取协议分析结果
 

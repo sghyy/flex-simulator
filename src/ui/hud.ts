@@ -1,3 +1,4 @@
+import { inFullscreen, canFullscreen } from './fullscreen.ts'
 import { glyph, night, day, palette, segment, type SymbolName } from './consoleTheme'
 import { safeArea, setSceneInsets } from './safeFrame'
 import { interaction } from './interaction.ts'
@@ -811,8 +812,8 @@ export function makeHud(
           active: s.zones,
           symbol: 'zones', action: actions.zones,
         })
-      const full = document.fullscreenElement === document.documentElement
-      if (full || (!workbench && document.fullscreenEnabled)) {
+      const full = inFullscreen()
+      if (full || (!workbench && canFullscreen())) {
         tools.push({
           title: full
             ? t('退出全屏', 'Exit full screen')

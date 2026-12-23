@@ -26,7 +26,7 @@ try {
     await settle()
   }
   await tap('协议库')
-  await tap('Flex · Motion Showcase')
+  await tap('Flex · Universal Lab Demo')
   await tap('临时预览')
   await p.waitForFunction(()=>!!flexDebug.playback.current&&!flexDebug.playback.loading)
   await tap('隐藏播放控制')

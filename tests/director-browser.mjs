@@ -62,7 +62,9 @@ try {
   }
   const start = async (initial = false) => page.evaluate(async initial => {
     const { playback: p } = flexDebug
-    await p.previewEntry('showcase', 'simulate')
+    const {showcase}=await import('/tests/fixtures/showcase.ts')
+    const {entry}=await p.library.importFile(new File([JSON.stringify(showcase.source)],showcase.filename))
+    await p.previewEntry(entry.id,'simulate')
     if (!p.query) throw Error(p.error || flexDebug.menu.message)
     if (!p.controlsVisible || !flexDebug.director.active || p.current.clock.playing || p.current.clock.time !== 0)
       throw Error('External preview should open a paused director shot at zero')

@@ -27,3 +27,40 @@ test('showroom lights the enclosure first and restores normal exposure before ha
   assert.ok(entranceLight(900).ambient > entranceLight(355).ambient)
   assert.deepEqual(entranceLight(1380), { ambient: 1, cabin: 1 })
 })
+
+test('viewer push-in settles on the director framing without moving the operator', () => {
+  const pose = ms => arrivalPose('show',true,false,ms,true)
+  assert.ok(pose(0).push > pose(400).push && pose(400).push > 0)
+  assert.equal(pose(849).done,false)
+  assert.deepEqual(pose(850),{push:0,rise:0,glance:0,done:true})
+})
+
+test('a slow frame finishes the entrance and leaves the live camera unchanged',async()=>{
+  const {PerspectiveCamera,Vector3}=await import('three')
+  const {roomArrival}=await import('../src/world/arrival.ts')
+  globalThis.window=new EventTarget()
+  globalThis.document=new EventTarget()
+  globalThis.matchMedia=()=>new EventTarget()
+  try {
+    const camera=new PerspectiveCamera()
+    camera.position.set(1,2,3)
+    const before=camera.position.clone()
+    const entry=roomArrival(camera,()=>{},()=>{})
+    for (const [room,replay] of [['show',false],['lab',false],['show',true]]) {
+      const end=entry.start(room,replay,replay)
+      const now=performance.now()
+      entry.apply(now,new Vector3(),true)
+      assert.notDeepEqual(camera.position,before)
+      entry.restore()
+      assert.deepEqual(camera.position,before)
+      entry.apply(now+2000,new Vector3(),true)
+      assert.equal(entry.active,false)
+      await end
+      assert.deepEqual(camera.position,before)
+    }
+  } finally {
+    delete globalThis.window
+    delete globalThis.document
+    delete globalThis.matchMedia
+  }
+})

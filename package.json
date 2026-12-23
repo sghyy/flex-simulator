@@ -1,6 +1,6 @@
 {
   "name": "flex-simulator",
-  "version": "0.30.0",
+  "version": "0.31.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -73,6 +73,7 @@
     "test:display": "node tests/deck-editor-browser.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:graphics": "node tests/graphics-browser.mjs",
+    "test:scenes": "node tests/scene-loading-browser.mjs",
     "test:launcher": "node tests/launcher-browser.mjs",
     "test:showroom-ui": "node tests/showroom-ui-browser.mjs",
     "test:delivery": "node tests/web-delivery-browser.mjs",

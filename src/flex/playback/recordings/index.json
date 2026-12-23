@@ -1,0 +1,1283 @@
+[
+  {
+    "id": "universal",
+    "filename": "universal.json",
+    "builtin": true,
+    "importedAt": 0,
+    "title": "Flex · Universal Lab Demo",
+    "createdAt": "2025-10-21T14:38:42.924570Z",
+    "steps": 826,
+    "durationMs": 1731906.414717052,
+    "hasParameters": false,
+    "liquids": [
+      {
+        "name": "Color 1",
+        "color": "#FF0000"
+      },
+      {
+        "name": "Color 2",
+        "color": "#0000FF"
+      },
+      {
+        "name": "Color 3",
+        "color": "#008000"
+      },
+      {
+        "name": "Color 4",
+        "color": "#FFFF00"
+      },
+      {
+        "name": "Color 5",
+        "color": "#FFC0CB"
+      },
+      {
+        "name": "Color 6",
+        "color": "#800080"
+      },
+      {
+        "name": "Color 7",
+        "color": "#FFA500"
+      },
+      {
+        "name": "Color 8",
+        "color": "#808080"
+      },
+      {
+        "name": "Color 9",
+        "color": "#00FFFF"
+      },
+      {
+        "name": "Color 10",
+        "color": "#FF00FF"
+      },
+      {
+        "name": "Color 11",
+        "color": "#00FF00"
+      },
+      {
+        "name": "Color 12",
+        "color": "#000080"
+      },
+      {
+        "name": "Color 13",
+        "color": "#800000"
+      },
+      {
+        "name": "Color 14",
+        "color": "#808000"
+      },
+      {
+        "name": "Color 15",
+        "color": "#008080"
+      },
+      {
+        "name": "Color 16",
+        "color": "#C0C0C0"
+      },
+      {
+        "name": "Color 17",
+        "color": "#FF6347"
+      },
+      {
+        "name": "Color 18",
+        "color": "#4682B4"
+      },
+      {
+        "name": "Color 19",
+        "color": "#D2691E"
+      },
+      {
+        "name": "Color 20",
+        "color": "#FF4500"
+      },
+      {
+        "name": "Color 21",
+        "color": "#8A2BE2"
+      },
+      {
+        "name": "Color 22",
+        "color": "#A52A2A"
+      },
+      {
+        "name": "Color 23",
+        "color": "#DEB887"
+      },
+      {
+        "name": "Color 24",
+        "color": "#5F9EA0"
+      },
+      {
+        "name": "Color 25",
+        "color": "#808000"
+      },
+      {
+        "name": "Color 26",
+        "color": "#FFA500"
+      },
+      {
+        "name": "Color 27",
+        "color": "#FF8C00"
+      },
+      {
+        "name": "Color 28",
+        "color": "#000080"
+      },
+      {
+        "name": "Color 29",
+        "color": "#8A2BE2"
+      },
+      {
+        "name": "Color 30",
+        "color": "#DEB887"
+      },
+      {
+        "name": "Color 31",
+        "color": "#8B008B"
+      },
+      {
+        "name": "Color 32",
+        "color": "#8B008B"
+      },
+      {
+        "name": "Color 33",
+        "color": "#8B008B"
+      },
+      {
+        "name": "Color 34",
+        "color": "#006400"
+      },
+      {
+        "name": "Color 35",
+        "color": "#6495ED"
+      },
+      {
+        "name": "Color 36",
+        "color": "#FF6347"
+      },
+      {
+        "name": "Color 37",
+        "color": "#BDB76B"
+      },
+      {
+        "name": "Color 38",
+        "color": "#00008B"
+      },
+      {
+        "name": "Color 39",
+        "color": "#008000"
+      },
+      {
+        "name": "Color 40",
+        "color": "#D2691E"
+      },
+      {
+        "name": "Color 41",
+        "color": "#006400"
+      },
+      {
+        "name": "Color 42",
+        "color": "#008B8B"
+      },
+      {
+        "name": "Color 43",
+        "color": "#556B2F"
+      },
+      {
+        "name": "Color 44",
+        "color": "#000080"
+      },
+      {
+        "name": "Color 45",
+        "color": "#BDB76B"
+      },
+      {
+        "name": "Color 46",
+        "color": "#FF4500"
+      },
+      {
+        "name": "Color 47",
+        "color": "#FFF8DC"
+      },
+      {
+        "name": "Color 48",
+        "color": "#008B8B"
+      },
+      {
+        "name": "Color 49",
+        "color": "#4682B4"
+      },
+      {
+        "name": "Color 50",
+        "color": "#B8860B"
+      },
+      {
+        "name": "Color 51",
+        "color": "#D2691E"
+      },
+      {
+        "name": "Color 52",
+        "color": "#008000"
+      },
+      {
+        "name": "Color 53",
+        "color": "#800080"
+      },
+      {
+        "name": "Color 54",
+        "color": "#D2691E"
+      },
+      {
+        "name": "Color 55",
+        "color": "#FF00FF"
+      },
+      {
+        "name": "Color 56",
+        "color": "#FFF8DC"
+      },
+      {
+        "name": "Color 57",
+        "color": "#4682B4"
+      },
+      {
+        "name": "Color 58",
+        "color": "#A9A9A9"
+      },
+      {
+        "name": "Color 59",
+        "color": "#556B2F"
+      },
+      {
+        "name": "Color 60",
+        "color": "#FF0000"
+      },
+      {
+        "name": "Color 61",
+        "color": "#8B008B"
+      },
+      {
+        "name": "Color 62",
+        "color": "#DEB887"
+      },
+      {
+        "name": "Color 63",
+        "color": "#8A2BE2"
+      },
+      {
+        "name": "Color 64",
+        "color": "#808000"
+      },
+      {
+        "name": "Color 65",
+        "color": "#5F9EA0"
+      },
+      {
+        "name": "Color 66",
+        "color": "#B8860B"
+      },
+      {
+        "name": "Color 67",
+        "color": "#00FFFF"
+      },
+      {
+        "name": "Color 68",
+        "color": "#DC143C"
+      },
+      {
+        "name": "Color 69",
+        "color": "#FF0000"
+      },
+      {
+        "name": "Color 70",
+        "color": "#556B2F"
+      },
+      {
+        "name": "Color 71",
+        "color": "#008080"
+      },
+      {
+        "name": "Color 72",
+        "color": "#00FFFF"
+      },
+      {
+        "name": "Color 73",
+        "color": "#800000"
+      },
+      {
+        "name": "Color 74",
+        "color": "#800000"
+      },
+      {
+        "name": "Color 75",
+        "color": "#000080"
+      },
+      {
+        "name": "Color 76",
+        "color": "#00FF00"
+      },
+      {
+        "name": "Color 77",
+        "color": "#A52A2A"
+      },
+      {
+        "name": "Color 78",
+        "color": "#FFFF00"
+      },
+      {
+        "name": "Color 79",
+        "color": "#5F9EA0"
+      },
+      {
+        "name": "Color 80",
+        "color": "#FF0000"
+      },
+      {
+        "name": "Color 81",
+        "color": "#800080"
+      },
+      {
+        "name": "Color 82",
+        "color": "#DEB887"
+      },
+      {
+        "name": "Color 83",
+        "color": "#00FFFF"
+      },
+      {
+        "name": "Color 84",
+        "color": "#A52A2A"
+      },
+      {
+        "name": "Color 85",
+        "color": "#008B8B"
+      },
+      {
+        "name": "Color 86",
+        "color": "#0000FF"
+      },
+      {
+        "name": "Color 87",
+        "color": "#8B008B"
+      },
+      {
+        "name": "Color 88",
+        "color": "#6495ED"
+      },
+      {
+        "name": "Color 89",
+        "color": "#FF4500"
+      },
+      {
+        "name": "Color 90",
+        "color": "#FF0000"
+      },
+      {
+        "name": "Color 91",
+        "color": "#8A2BE2"
+      },
+      {
+        "name": "Color 92",
+        "color": "#5F9EA0"
+      },
+      {
+        "name": "Color 93",
+        "color": "#006400"
+      },
+      {
+        "name": "Color 94",
+        "color": "#FFC0CB"
+      },
+      {
+        "name": "Color 95",
+        "color": "#BDB76B"
+      },
+      {
+        "name": "Color 96",
+        "color": "#800000"
+      },
+      {
+        "name": "Color 97",
+        "color": "#FFC0CB"
+      },
+      {
+        "name": "Color 98",
+        "color": "#D2691E"
+      },
+      {
+        "name": "Color 99",
+        "color": "#FF00FF"
+      },
+      {
+        "name": "Color 100",
+        "color": "#A52A2A"
+      },
+      {
+        "name": "Color 101",
+        "color": "#0000FF"
+      },
+      {
+        "name": "Color 102",
+        "color": "#A9A9A9"
+      },
+      {
+        "name": "Color 103",
+        "color": "#4682B4"
+      },
+      {
+        "name": "Color 104",
+        "color": "#FF4500"
+      },
+      {
+        "name": "Color 105",
+        "color": "#008B8B"
+      },
+      {
+        "name": "Color 106",
+        "color": "#008000"
+      },
+      {
+        "name": "Color 107",
+        "color": "#BDB76B"
+      },
+      {
+        "name": "Color 108",
+        "color": "#FF4500"
+      },
+      {
+        "name": "Color 109",
+        "color": "#00FFFF"
+      },
+      {
+        "name": "Color 110",
+        "color": "#800000"
+      },
+      {
+        "name": "Color 111",
+        "color": "#00FF00"
+      },
+      {
+        "name": "Color 112",
+        "color": "#A52A2A"
+      },
+      {
+        "name": "Color 113",
+        "color": "#00FF00"
+      },
+      {
+        "name": "Color 114",
+        "color": "#5F9EA0"
+      },
+      {
+        "name": "Color 115",
+        "color": "#FFF8DC"
+      },
+      {
+        "name": "Color 116",
+        "color": "#FF4500"
+      },
+      {
+        "name": "Color 117",
+        "color": "#008000"
+      },
+      {
+        "name": "Color 118",
+        "color": "#FFFF00"
+      },
+      {
+        "name": "Color 119",
+        "color": "#00FFFF"
+      },
+      {
+        "name": "Color 120",
+        "color": "#8A2BE2"
+      },
+      {
+        "name": "Color 121",
+        "color": "#FF4500"
+      },
+      {
+        "name": "Color 122",
+        "color": "#8B008B"
+      },
+      {
+        "name": "Color 123",
+        "color": "#808080"
+      },
+      {
+        "name": "Color 124",
+        "color": "#FFA500"
+      },
+      {
+        "name": "Color 125",
+        "color": "#FFF8DC"
+      },
+      {
+        "name": "Color 126",
+        "color": "#B8860B"
+      },
+      {
+        "name": "Color 127",
+        "color": "#7FFF00"
+      },
+      {
+        "name": "Color 128",
+        "color": "#DC143C"
+      },
+      {
+        "name": "Color 129",
+        "color": "#00FFFF"
+      },
+      {
+        "name": "Color 130",
+        "color": "#FFC0CB"
+      },
+      {
+        "name": "Color 131",
+        "color": "#00FFFF"
+      },
+      {
+        "name": "Color 132",
+        "color": "#FF4500"
+      },
+      {
+        "name": "Color 133",
+        "color": "#BDB76B"
+      },
+      {
+        "name": "Color 134",
+        "color": "#C0C0C0"
+      },
+      {
+        "name": "Color 135",
+        "color": "#00FFFF"
+      },
+      {
+        "name": "Color 136",
+        "color": "#DEB887"
+      },
+      {
+        "name": "Color 137",
+        "color": "#D2691E"
+      },
+      {
+        "name": "Color 138",
+        "color": "#A9A9A9"
+      },
+      {
+        "name": "Color 139",
+        "color": "#A9A9A9"
+      },
+      {
+        "name": "Color 140",
+        "color": "#00008B"
+      },
+      {
+        "name": "Color 141",
+        "color": "#FFFF00"
+      },
+      {
+        "name": "Color 142",
+        "color": "#A9A9A9"
+      },
+      {
+        "name": "Color 143",
+        "color": "#6495ED"
+      },
+      {
+        "name": "Color 144",
+        "color": "#A9A9A9"
+      },
+      {
+        "name": "Color 145",
+        "color": "#D2691E"
+      },
+      {
+        "name": "Color 146",
+        "color": "#008000"
+      },
+      {
+        "name": "Color 147",
+        "color": "#FF7F50"
+      },
+      {
+        "name": "Color 148",
+        "color": "#FF6347"
+      },
+      {
+        "name": "Color 149",
+        "color": "#A9A9A9"
+      },
+      {
+        "name": "Color 150",
+        "color": "#00FF00"
+      },
+      {
+        "name": "Color 151",
+        "color": "#6495ED"
+      },
+      {
+        "name": "Color 152",
+        "color": "#00008B"
+      },
+      {
+        "name": "Color 153",
+        "color": "#6495ED"
+      },
+      {
+        "name": "Color 154",
+        "color": "#DC143C"
+      },
+      {
+        "name": "Color 155",
+        "color": "#00FFFF"
+      },
+      {
+        "name": "Color 156",
+        "color": "#D2691E"
+      },
+      {
+        "name": "Color 157",
+        "color": "#BDB76B"
+      },
+      {
+        "name": "Color 158",
+        "color": "#D2691E"
+      },
+      {
+        "name": "Color 159",
+        "color": "#FF7F50"
+      },
+      {
+        "name": "Color 160",
+        "color": "#7FFF00"
+      },
+      {
+        "name": "Color 161",
+        "color": "#FF4500"
+      },
+      {
+        "name": "Color 162",
+        "color": "#006400"
+      },
+      {
+        "name": "Color 163",
+        "color": "#FF4500"
+      },
+      {
+        "name": "Color 164",
+        "color": "#B8860B"
+      },
+      {
+        "name": "Color 165",
+        "color": "#DEB887"
+      },
+      {
+        "name": "Color 166",
+        "color": "#DC143C"
+      },
+      {
+        "name": "Color 167",
+        "color": "#808080"
+      },
+      {
+        "name": "Color 168",
+        "color": "#D2691E"
+      },
+      {
+        "name": "Color 169",
+        "color": "#D2691E"
+      },
+      {
+        "name": "Color 170",
+        "color": "#800080"
+      },
+      {
+        "name": "Color 171",
+        "color": "#00FF00"
+      },
+      {
+        "name": "Color 172",
+        "color": "#B8860B"
+      },
+      {
+        "name": "Color 173",
+        "color": "#800000"
+      },
+      {
+        "name": "Color 174",
+        "color": "#B8860B"
+      },
+      {
+        "name": "Color 175",
+        "color": "#A9A9A9"
+      },
+      {
+        "name": "Color 176",
+        "color": "#FF0000"
+      },
+      {
+        "name": "Color 177",
+        "color": "#A52A2A"
+      },
+      {
+        "name": "Color 178",
+        "color": "#8A2BE2"
+      },
+      {
+        "name": "Color 179",
+        "color": "#D2691E"
+      },
+      {
+        "name": "Color 180",
+        "color": "#00008B"
+      },
+      {
+        "name": "Color 181",
+        "color": "#800080"
+      },
+      {
+        "name": "Color 182",
+        "color": "#800080"
+      },
+      {
+        "name": "Color 183",
+        "color": "#FF7F50"
+      },
+      {
+        "name": "Color 184",
+        "color": "#FFA500"
+      },
+      {
+        "name": "Color 185",
+        "color": "#FF8C00"
+      },
+      {
+        "name": "Color 186",
+        "color": "#FF00FF"
+      },
+      {
+        "name": "Color 187",
+        "color": "#800000"
+      },
+      {
+        "name": "Color 188",
+        "color": "#D2691E"
+      },
+      {
+        "name": "Color 189",
+        "color": "#556B2F"
+      },
+      {
+        "name": "Color 190",
+        "color": "#FFC0CB"
+      },
+      {
+        "name": "Color 191",
+        "color": "#808000"
+      },
+      {
+        "name": "Color 192",
+        "color": "#FF8C00"
+      },
+      {
+        "name": "Color 193",
+        "color": "#DEB887"
+      },
+      {
+        "name": "Color 194",
+        "color": "#FF4500"
+      },
+      {
+        "name": "Color 195",
+        "color": "#0000FF"
+      },
+      {
+        "name": "Color 196",
+        "color": "#008B8B"
+      },
+      {
+        "name": "Color 197",
+        "color": "#800000"
+      },
+      {
+        "name": "Color 198",
+        "color": "#800080"
+      },
+      {
+        "name": "Color 199",
+        "color": "#D2691E"
+      },
+      {
+        "name": "Color 200",
+        "color": "#800080"
+      },
+      {
+        "name": "Color 201",
+        "color": "#FF8C00"
+      },
+      {
+        "name": "Color 202",
+        "color": "#D2691E"
+      },
+      {
+        "name": "Color 203",
+        "color": "#B8860B"
+      },
+      {
+        "name": "Color 204",
+        "color": "#FFC0CB"
+      },
+      {
+        "name": "Color 205",
+        "color": "#5F9EA0"
+      },
+      {
+        "name": "Color 206",
+        "color": "#8B008B"
+      },
+      {
+        "name": "Color 207",
+        "color": "#DEB887"
+      },
+      {
+        "name": "Color 208",
+        "color": "#FF8C00"
+      },
+      {
+        "name": "Color 209",
+        "color": "#FF00FF"
+      },
+      {
+        "name": "Color 210",
+        "color": "#00008B"
+      },
+      {
+        "name": "Color 211",
+        "color": "#00FF00"
+      },
+      {
+        "name": "Color 212",
+        "color": "#6495ED"
+      },
+      {
+        "name": "Color 213",
+        "color": "#0000FF"
+      },
+      {
+        "name": "Color 214",
+        "color": "#00FFFF"
+      },
+      {
+        "name": "Color 215",
+        "color": "#FF6347"
+      },
+      {
+        "name": "Color 216",
+        "color": "#800000"
+      }
+    ],
+    "hardware": [
+      {
+        "slot": "left",
+        "part": "eight1000"
+      },
+      {
+        "slot": "extension",
+        "part": "grip"
+      },
+      {
+        "slot": "A3",
+        "part": "reader"
+      },
+      {
+        "slot": "B1",
+        "part": "cycler"
+      },
+      {
+        "slot": "C1",
+        "part": "shaker"
+      },
+      {
+        "slot": "C3",
+        "part": "temperature"
+      },
+      {
+        "slot": "D1",
+        "part": "magnetic"
+      },
+      {
+        "slot": "D3",
+        "part": "chuteCovered"
+      }
+    ],
+    "labware": [
+      {
+        "id": "c9e292d4-0d5e-47e8-ae3f-49dbc00f450f",
+        "name": "Opentrons Tough 96 Well Plate 200 µL PCR Full Skirt",
+        "slot": "B1",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "e42c43a5-e6a3-4085-8018-324231204e21",
+        "name": "Opentrons 96 PCR Heater-Shaker Adapter",
+        "slot": "C1",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "a2c3f96e-6772-4a7a-8c63-3fd2a22f1147",
+        "name": "Opentrons 96 Well Aluminum Block",
+        "slot": "C3",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "b6bcf57f-a3ac-42cf-9736-240087b4cd99",
+        "name": "NEST 12 Well Reservoir 15 mL",
+        "slot": "B2",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "af200dd7-8925-4f15-969c-830246aaaaf2",
+        "name": "NEST 96 Deep Well Plate 2mL",
+        "slot": "D2",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "e3937f4d-048f-4930-9f0e-d94705848257",
+        "name": "Opentrons Flex 96 Filter Tip Rack 200 µL",
+        "slot": "C2",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "0ff630b1-de96-4947-9556-48ff6a06fd94",
+        "name": "Opentrons Flex 96 Filter Tip Rack 200 µL",
+        "slot": "B3",
+        "initial": true,
+        "offDeck": false
+      }
+    ],
+    "deckSlots": [
+      "B2",
+      "D2",
+      "C2",
+      "B3",
+      "A2"
+    ],
+    "slug": "flexuniversaldemo",
+    "approximate": 2
+  },
+  {
+    "id": "kapa",
+    "filename": "kapa.json",
+    "builtin": true,
+    "importedAt": 0,
+    "title": "KAPA · Library Quantification",
+    "createdAt": "2025-10-21T14:38:41.045714Z",
+    "steps": 672,
+    "durationMs": 1036000.0389037596,
+    "hasParameters": false,
+    "liquids": [
+      {
+        "name": "Color 1",
+        "color": "#00FFF2"
+      },
+      {
+        "name": "Color 2",
+        "color": "#9B9B9B"
+      },
+      {
+        "name": "Color 3",
+        "color": "#52AAFF"
+      },
+      {
+        "name": "Color 4",
+        "color": "#82A9CF"
+      },
+      {
+        "name": "Color 5",
+        "color": "#FF0000"
+      },
+      {
+        "name": "Color 6",
+        "color": "#FFA000"
+      },
+      {
+        "name": "Color 7",
+        "color": "#82A9CF"
+      },
+      {
+        "name": "Color 8",
+        "color": "#82A9CF"
+      }
+    ],
+    "hardware": [
+      {
+        "slot": "left",
+        "part": "eight1000"
+      },
+      {
+        "slot": "right",
+        "part": "eight50"
+      }
+    ],
+    "labware": [
+      {
+        "id": "3384755f-8779-41e0-93f7-8b7b286b70a5",
+        "name": "Armadillo 96 Well Plate 200 µL PCR Full Skirt",
+        "slot": "A1",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "9ee46e48-4fe2-4382-9b83-fe358c0b4374",
+        "name": "Applied Biosystems MicroAmp 384 Well Plate 40 µL",
+        "slot": "B2",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "a8b9518b-0e5e-42bc-982e-9bb1fb827c4a",
+        "name": "Armadillo 96 Well Plate 200 µL PCR Full Skirt",
+        "slot": "C1",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "4bf0c34c-93ec-4c02-9e85-fb464f6ddd57",
+        "name": "NEST 12 Well Reservoir 15 mL",
+        "slot": "C2",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "9cac3cf8-53c2-4522-ac25-1bb2afe0d2a5",
+        "name": "Armadillo 96 Well Plate 200 µL PCR Full Skirt",
+        "slot": "D1",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "b2bd7be2-72a2-43ce-9a9f-ea6b66f09336",
+        "name": "Armadillo 96 Well Plate 200 µL PCR Full Skirt",
+        "slot": "D2",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "0c7edaef-a7cc-49ca-879b-d7d1b4551371",
+        "name": "Opentrons Flex 96 Tip Rack 200 µL",
+        "slot": "D3",
+        "initial": false,
+        "offDeck": false
+      },
+      {
+        "id": "5ca6b171-c429-4231-a621-140a5cc2c3a9",
+        "name": "Opentrons Flex 96 Tip Rack 50 µL",
+        "slot": "C3",
+        "initial": false,
+        "offDeck": false
+      },
+      {
+        "id": "6b13519a-ca2f-47ad-83cc-95f5964444ca",
+        "name": "Opentrons Flex 96 Tip Rack 50 µL",
+        "slot": "B3",
+        "initial": false,
+        "offDeck": false
+      }
+    ],
+    "deckSlots": [
+      "A1",
+      "B2",
+      "C1",
+      "C2",
+      "D1",
+      "D2",
+      "D3",
+      "C3",
+      "B3"
+    ],
+    "slug": "KAPA-Library-Quant-48x",
+    "approximate": 1
+  },
+  {
+    "id": "pierce",
+    "filename": "pierce.json",
+    "builtin": true,
+    "importedAt": 0,
+    "title": "Pierce · BCA Protein Assay",
+    "createdAt": "2025-10-21T14:37:59.013819Z",
+    "steps": 1189,
+    "durationMs": 4542302.472867643,
+    "hasParameters": false,
+    "liquids": [
+      {
+        "name": "Color 1",
+        "color": "#E5E4E2"
+      },
+      {
+        "name": "Color 2",
+        "color": "#0000FF"
+      },
+      {
+        "name": "Color 3",
+        "color": "#8B8000"
+      },
+      {
+        "name": "Color 4",
+        "color": "#FF0000"
+      },
+      {
+        "name": "Color 5",
+        "color": "#FF0000"
+      },
+      {
+        "name": "Color 6",
+        "color": "#FFA500"
+      },
+      {
+        "name": "Color 7",
+        "color": "#800080"
+      },
+      {
+        "name": "Color 8",
+        "color": "#013220"
+      }
+    ],
+    "hardware": [
+      {
+        "slot": "left",
+        "part": "eight1000"
+      },
+      {
+        "slot": "right",
+        "part": "single1000"
+      },
+      {
+        "slot": "extension",
+        "part": "grip"
+      },
+      {
+        "slot": "A3",
+        "part": "trash"
+      },
+      {
+        "slot": "D1",
+        "part": "shaker"
+      },
+      {
+        "slot": "D3",
+        "part": "reader"
+      }
+    ],
+    "labware": [
+      {
+        "id": "458c0447-f9e6-4be4-9dac-b667e355aacf",
+        "name": "Opentrons Universal Flat Heater-Shaker Adapter",
+        "slot": "D1",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "fb683858-410e-42b6-be2b-f574d8d36c59",
+        "name": "Opentrons 10 Tube Rack with NEST 4x50 mL, 6x15 mL Conical",
+        "slot": "A2",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "df08892b-92d5-438c-a9b8-78eb8d4b410f",
+        "name": "NEST 12 Well Reservoir 15 mL",
+        "slot": "B2",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "38fb7877-333e-4a05-9170-cb3efeebd78c",
+        "name": "Opentrons 24 Tube Rack with NEST 1.5 mL Snapcap",
+        "slot": "C1",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "f4477a85-ca30-4480-919c-bad75bd993b1",
+        "name": "Opentrons 24 Tube Rack with NEST 1.5 mL Snapcap",
+        "slot": "B1",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "dcde887d-ef76-4aa3-a50d-90c5358b86b0",
+        "name": "Opentrons 24 Tube Rack with NEST 1.5 mL Snapcap",
+        "slot": "A1",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "0d1a6942-23b6-455f-8b26-07dfde6772b4",
+        "name": "Corning 96 Well Plate 360 µL Flat",
+        "slot": "C2",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "21a02120-6be6-40bf-b8fa-069551d64e4d",
+        "name": "Corning 96 Well Plate 360 µL Flat",
+        "slot": "D2",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "a67ec9d7-8422-4b15-a8b8-a8b18d9b4188",
+        "name": "Opentrons Flex 96 Tip Rack 1000 µL",
+        "slot": "B3",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "5cdf4860-c7c7-4ba3-9e82-aae995397d10",
+        "name": "Opentrons Flex 96 Tip Rack 50 µL",
+        "slot": "C3",
+        "initial": true,
+        "offDeck": false
+      },
+      {
+        "id": "48e879ad-4ced-4f08-988e-10809b0e612d",
+        "name": "Corning 96 Well Plate 360 µL Flat",
+        "slot": "C2",
+        "initial": false,
+        "offDeck": false
+      },
+      {
+        "id": "f016c3b5-a188-465c-bfa6-ab64bd655423",
+        "name": "Corning 96 Well Plate 360 µL Flat",
+        "slot": "C2",
+        "initial": false,
+        "offDeck": false
+      },
+      {
+        "id": "b150c7d0-3581-4fc3-bbb6-71fbe3ed4e90",
+        "name": "Corning 96 Well Plate 360 µL Flat",
+        "slot": "C2",
+        "initial": false,
+        "offDeck": false
+      }
+    ],
+    "deckSlots": [
+      "A2",
+      "B2",
+      "C1",
+      "B1",
+      "A1",
+      "C2",
+      "D2",
+      "B3",
+      "C3"
+    ],
+    "slug": "protein_quant",
+    "approximate": 4
+  }
+]

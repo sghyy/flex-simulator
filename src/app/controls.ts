@@ -2,7 +2,8 @@ import { t } from '../i18n'
 import { createPreferences, maxSettingsBytes, type Preferences, type General } from '../settings'
 import { schema, initialTier, type Parameter, type Values, type Preset } from '../graphics/settings'
 import { title, presetLabel, label } from '../graphics/labels'
-import { session } from './session'
+import { modeTitle, session, type Mode } from './session'
+import { modeDefaults, modes } from '../graphics/modes.ts'
 
 export function item<K extends keyof HTMLElementTagNameMap>(root: HTMLElement, tag: K, text = '', style = '') {
   const node = document.createElement(tag)
@@ -51,8 +52,8 @@ export function settings(prefs: Preferences, closed: () => void) {
   const original = prefs.exportJSON()
   const draft = createPreferences(prefs.graphics.platform.profile, prefs.graphics.getCapabilities(),
     {width:innerWidth,height:innerHeight,dpr:devicePixelRatio}, () => {}, () => {}, navigator.language,
-    () => ({getItem: () => original, setItem: () => {}}))
-  draft.graphics.setLaboratory(session?.mode === 'lab')
+    () => ({getItem: () => original, setItem: () => {}}), prefs.mode)
+  let selected:Mode = session?.mode ?? 'show'
   const dialog = modal(t('设置', 'Settings'), closed)
   dialog.classList.add('options')
   const tabs = item(dialog,'nav')
@@ -69,7 +70,9 @@ export function settings(prefs: Preferences, closed: () => void) {
   function draw() {
     panel.replaceChildren()
     for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-pressed',String(b.dataset.tab===tab))
-    const { general:g, graphics:q } = draft.getSettings()
+    const g = draft.getSettings().general
+    const graphics = draft.forMode(selected)
+    const q = graphics.getSettings()
     const toggle = (key: keyof General, zh: string, en: string) => {
       const row = item(panel,'label')
       item(row,'span',t(zh,en))
@@ -93,16 +96,13 @@ export function settings(prefs: Preferences, closed: () => void) {
     function option(parent:HTMLElement,key:Parameter) {
       const choices: readonly Values[Parameter][] = schema[key].options
       const field = select(parent,title(key),choices,q[key],v=>label(key,v),v=>{
-        draft.graphics.set(key,v)
-        if (key !== 'fps') {
-          const focus = field.dataset.key
-          draw()
-          panel.querySelector<HTMLSelectElement>('[data-key="'+focus+'"]')?.focus({preventScroll:true})
-        }
+        graphics.set(key,v)
+        draw()
+        panel.querySelector<HTMLSelectElement>('[data-key="'+key+'"]')?.focus({preventScroll:true})
       })
       field.dataset.key=key
       if (session) for (const [i,o] of Array.from(field.options).entries())
-        o.disabled=!draft.graphics.supports(key,choices[i])
+        o.disabled=!graphics.supports(key,choices[i])
     }
     switch (tab) {
       case 'general':
@@ -116,24 +116,43 @@ export function settings(prefs: Preferences, closed: () => void) {
           !g.showFps?'off':g.fpsDetail?'detail':'simple',
           v=>({off:t('关','Off'),simple:t('简洁','Simple'),detail:t('详细','Detailed')})[v],
           v=>draft.setGeneral({showFps:v!=='off',fpsDetail:v==='detail'}))
+        toggle('autoFullscreen','进入场景时自动全屏','Fullscreen on launch')
+        item(panel,'small',t('浏览器允许时生效，返回主菜单时退出。','When supported by your browser. Returning to the menu exits fullscreen.'))
         break
       case 'graphics': {
-        if (session?.mode === 'replay') item(panel,'small',t(
-          '这里修改全局画质。回放可在时间轴旁单独选择画质。',
-          'These defaults apply across modes. Set replay quality separately on the timeline.'))
+        const modesBar=item(panel,'div','','mode-tabs')
+        modesBar.role='group'
+        modesBar.ariaLabel=t('场景画质','Mode graphics')
+        for (const id of modes) {
+          const current=draft.forMode(id).getSettings()
+          const b=button(modesBar,modeTitle(id),()=>{
+            selected=id
+            draw()
+            panel.querySelector<HTMLButtonElement>('[data-profile="'+id+'"]')?.focus({preventScroll:true})
+          })
+          b.dataset.profile=id
+          b.ariaPressed=String(selected===id)
+          item(b,'small',presetLabel(current.preset)+' · '+(current.fps?current.fps+' FPS':t('不限','Uncapped')))
+        }
+        item(panel,'small',{
+          show:t('产品展示 · 优先保留材质、反射和阴影细节。','Product showcase · Prioritize surfaces, reflections and shadows.'),
+          lab:t('第一人称 · 保留配件与线缆，关闭远景虚化。','First person · Accessories stay visible and depth of field stays off.'),
+          replay:t('动作观察 · 与播放器画质同步，关闭虚化、反射和外接配件。','Playback · Synced with the timeline. No depth of field, reflections or external accessories.'),
+        }[selected])
         const choices: Preset[] = ['low','balanced','high','ultra']
         if(q.preset==='custom') choices.push('custom')
         const preset = select(panel,t('画质','Quality'),choices,q.preset,presetLabel,v=>{
-          if(v!=='custom')draft.graphics.setPreset(v)
+          if(v!=='custom')graphics.setPreset(v)
           draw()
           panel.querySelector('select')?.focus()
         })
         if(q.preset==='custom')preset.options[4].disabled=true
+        option(panel,'scale')
         option(panel,'fps')
         if(session) {
-          const e=draft.graphics.getEffectiveSettings()
+          const e=graphics.getEffectiveSettings()
           item(panel,'small',t('预计渲染','Render target')+' · '+e.width+' × '+e.height+' · '+e.msaa+'× MSAA')
-          item(panel,'small',t('设备建议','Suggested')+' · '+presetLabel(initialTier(draft.graphics.getCapabilities())))
+          item(panel,'small',t('设备建议','Suggested')+' · '+presetLabel(initialTier(graphics.getCapabilities())))
           if(e.limits.length) item(panel,'small',t(e.limits.join('、'),'Some settings are limited by hardware or pixel budget.'))
         } else item(panel,'small',t('进入场景后按硬件上限应用。画质不会随帧率变化。',
           'Hardware limits apply in the scene. Frame rate never changes the preset.'))
@@ -141,11 +160,24 @@ export function settings(prefs: Preferences, closed: () => void) {
         item(advanced,'summary',t('高级图形','Advanced graphics'))
         advanced.open = expanded
         advanced.ontoggle = () => { if(advanced.isConnected)expanded=advanced.open }
-        for(const k of ['scale','msaa','fxaa','ao','shadow','reflection','anisotropy'] as const) option(advanced,k)
-        if(session?.mode!=='lab') {
+        for(const k of ['msaa','fxaa','ao','shadow','anisotropy'] as const) option(advanced,k)
+        if(selected!=='replay') option(advanced,'reflection')
+        if(selected==='show') {
           option(advanced,'dof')
           option(advanced,'peripherals')
         }
+        for(const k of ['exposure','grain'] as const) if(graphics.platform.rules[k]==='user') option(advanced,k)
+        const actions=item(panel,'div','','mode-actions')
+        button(actions,t('恢复本模式默认','Reset this mode'),()=>{
+          graphics.replace(modeDefaults()[selected])
+          notice.textContent=t('保存后恢复本模式默认画质。','Save to restore this mode’s defaults.')
+          draw()
+        })
+        button(actions,t('应用到全部模式','Apply to all modes'),()=>{
+          for(const id of modes) if(id!==selected) draft.forMode(id).replace({...q})
+          notice.textContent=t('三种模式已复制当前参数，保存后生效。','Copied to all three modes. Save to apply.')
+          draw()
+        })
         break
       }
       case 'sound':

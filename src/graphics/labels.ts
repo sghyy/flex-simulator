@@ -27,7 +27,7 @@ const presetLabel = (id: Preset) => t(presetNames[id], english[id])
 
 function label(k: Parameter, v: Values[Parameter]) {
   if (typeof v === 'boolean') return v ? t('开', 'On') : t('关', 'Off')
-  if (k === 'fps') return v ? String(v) : t('跟随', 'Auto')
+  if (k === 'fps') return v ? String(v) : t('不限帧', 'Uncapped')
   if (k === 'msaa' || k === 'anisotropy') return v ? v + '×' : t('关', 'Off')
   if (k === 'scale' && !v) return t('按屏幕', 'Display')
   if (k === 'shadow') return String(v)

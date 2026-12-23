@@ -1,3 +1,4 @@
+import { showcase } from './fixtures/showcase.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { labChecklist } from '../src/ui/labChecklist.ts'
@@ -7,7 +8,7 @@ import { openingAssembly } from '../src/flex/runtime/assembly.ts'
 test('guide follows the device check across missing, conflicting and matching hardware',async()=>{
   const library=createLibrary()
   await library.ready
-  const entry=library.get('showcase')
+  const entry=(await library.importFile(new File([JSON.stringify(showcase.source)],showcase.filename))).entry
   const inspect=state=>labChecklist(entry,library.check(entry.id,state))
   const fresh=openingAssembly()
   assert.equal(inspect(fresh).next,'Instruments')

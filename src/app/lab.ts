@@ -1,3 +1,4 @@
+import { defaultRecording } from '../flex/playback/builtins.ts'
 import { t } from '../i18n.ts'
 import { partName, slotTitle } from '../ui/sceneText.ts'
 import { labChecklist } from '../ui/labChecklist.ts'
@@ -17,7 +18,7 @@ type Host = {
 export function labGuide(player: FilePlayback, host: Host) {
   item(document.head,'style',css)
   const port = player.onboard
-  const selected = () => port.detail(player.labSelection) ?? port.detail('showcase')!
+  const selected = () => port.detail(player.labSelection) ?? port.detail(defaultRecording)!
   function status() {
     const {check} = selected()
     return check.ready ? t('装配匹配','Matched') : t('待处理 ','To fix · ')+check.problems.length

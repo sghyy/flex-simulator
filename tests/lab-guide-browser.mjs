@@ -17,13 +17,15 @@ try {
   await page.goto(server.resolvedUrls.local[0])
   await page.locator('[data-mode=lab]').waitFor()
   // Seed the same origin's recording store before the lab creates its session.
-  const imported=await page.evaluate(async()=>{
+  const [imported,practice]=await page.evaluate(async()=>{
     const {createLibrary}=await import('/src/flex/playback/library.ts')
     const lib=createLibrary()
     const source={robotType:'Flex',metadata:{protocolName:'Display lights'},commands:[
       {id:'lights',commandType:'setRailLights',params:{on:true},result:{},status:'succeeded'}]}
     const {entry}=await lib.importFile(new File([JSON.stringify(source)],'display.json'))
-    return entry.id
+    const {showcase}=await import('/tests/fixtures/showcase.ts')
+    const demo=await lib.importFile(new File([JSON.stringify(showcase.source)],showcase.filename))
+    return [entry.id,demo.entry.id]
   })
   await page.locator('[data-mode=lab]').click()
   await page.locator('#session').waitFor()
@@ -46,8 +48,8 @@ try {
   const idle=()=>frame.waitForFunction(()=>!flexDebug.menu.busy&&!flexDebug.menu.installation&&!flexDebug.view.transitioning)
   const layout=()=>frame.evaluate(()=>JSON.stringify([flexDebug.menu.state,flexDebug.menu.stock]))
   const original=await layout()
-  assert.equal(await frame.evaluate(()=>flexDebug.playback.onboard.start('showcase')),false)
-  assert.equal(await frame.evaluate(()=>flexDebug.playback.previewEntry('showcase','simulate')),false)
+  assert.equal(await frame.evaluate(()=>flexDebug.playback.onboard.start('universal')),false)
+  assert.equal(await frame.evaluate(()=>flexDebug.playback.previewEntry('universal','simulate')),false)
   assert.equal(await layout(),original)
   for(const [width,height] of [[360,740],[720,360],[1120,740]]){
     await page.setViewportSize({width,height})
@@ -55,7 +57,7 @@ try {
     await frame.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
     await guideOpen(width<800)
     assert.match(await guide.innerText(),/Missing/)
-    assert.equal(await guide.locator('select').inputValue(),'showcase')
+    assert.equal(await guide.locator('select').inputValue(),'universal')
     assert.equal(await guide.getByText('Review setup',{exact:true}).count(),0)
     assert.equal(await guide.evaluate(e=>e.scrollWidth<=e.clientWidth+1 && e.querySelector('.lab-checklist').clientHeight>=90),true)
     await page.keyboard.press('Escape')
@@ -72,7 +74,7 @@ try {
   assert.equal(await frame.evaluate(()=>JSON.parse(flexDebug.machine.screen.pressKey)[1]),'Deck')
   await guideOpen()
   assert.equal(await recording.inputValue(),imported)
-  await recording.selectOption('showcase')
+  await recording.selectOption(practice)
   assert.equal(await named('Review setup').count(),0)
   await named('Back to lab').click()
   console.log('Same-origin recording, selection changes and deck navigation verified.')
@@ -117,7 +119,7 @@ try {
   assert.equal(await frame.evaluate(()=>!!flexDebug.menu.state.extension),false)
   await guideOpen()
   assert.match(await guide.innerText(),/Missing/)
-  assert.equal(await frame.evaluate(()=>flexDebug.playback.onboard.start('showcase')),false)
+  assert.equal(await frame.evaluate(()=>flexDebug.playback.onboard.start('universal')),false)
   assert.deepEqual(errors,[])
   console.log('Onboard start and cancel, explicit save/restore and invalidation passed.')
 } finally {

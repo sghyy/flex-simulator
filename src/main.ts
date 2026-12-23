@@ -1,7 +1,9 @@
 import { createPreferences } from './settings'
 import { setLocale, t } from './i18n'
 import { button, item, modal, settings } from './app/controls'
-import { launch, modeTitle, profile, session, type Mode } from './app/session'
+import { launch, modeTitle, profile, session, type Session, type Mode } from './app/session'
+import { cover, prepareScene, stopSceneLoading } from './app/scenes'
+import { icon } from './app/menuIcons'
 import css from './app/menu.css?inline'
 
 const loading = document.getElementById('load')!
@@ -10,13 +12,18 @@ const direct = import.meta.env.MODE === 'review' || import.meta.env.MODE === 'of
 item(document.head, 'style', css)
 if (session || direct) {
   if (session) {
+    setLocale(session.language)
+    document.documentElement.lang = session.language
+    prepareScene(loading, session)
     const cancel = button(document.body, t('返回','Back'), () => session?.exit())
     cancel.id = 'pause-trigger'
     cancel.textContent = '←'
     cancel.ariaLabel = t('返回主菜单','Main menu')
   }
   import('./runtime').catch(() => {
-    document.getElementById('status')!.textContent = '加载失败，请重新加载 / Unable to load'
+    stopSceneLoading()
+    loading.querySelector('progress')!.hidden = true
+    document.getElementById('status')!.textContent = t('加载失败，请重试','Unable to load. Please retry.')
     document.getElementById('retry')!.hidden = false
   })
 } else {
@@ -31,7 +38,7 @@ function home() {
   // Only the requested preferences matter before a device has been created.
   const prefs = createPreferences(profile, {
     hdr:true, samples:[2,4,8], nativeSamples:0, maxSize:16384, maxAnisotropy:16, limited:false,
-  }, {width:1,height:1,dpr:1}, () => {}, () => {}, navigator.language)
+  }, {width:1,height:1,dpr:1}, () => {}, () => {}, navigator.language, undefined, 'show')
 
   function show(focus?: Mode) {
     prefs.load()
@@ -41,31 +48,53 @@ function home() {
     launchpad.replaceChildren()
     launchpad.inert = false
     const version = document.querySelector('.signature')!.textContent!.trim()
-    item(launchpad, 'div', 'Opentrons Flex   /   ' + version, 'eyebrow')
-    const title = item(launchpad, 'h2')
-    item(title, 'strong', 'Flex')
-    title.append(' Simulator')
+    const backdrop = item(launchpad,'div','','backdrop')
+    backdrop.ariaHidden='true'
+    const header = item(launchpad, 'header')
+    const brand = item(header, 'h2')
+    brand.append(document.querySelector('.signature svg')!.cloneNode(true))
+    item(brand,'strong','Flex')
+    brand.append(' Simulator')
+    item(brand,'small',version)
+    const panel = item(launchpad,'div','','mode-picker')
+    item(panel,'div',t('选择模式','Select mode'),'eyebrow')
+    const grid = item(panel, 'div', '', 'modes')
+    function highlight(mode: Mode) {
+      launchpad.dataset.preview=mode
+      for (const b of grid.querySelectorAll('button')) b.classList.toggle('preview', b.dataset.mode===mode)
+    }
     function route(mode: Mode, description: string) {
-      const btn = button(launchpad, modeTitle(mode), () => {
+      const btn = button(grid, '', () => {
+        highlight(mode)
         if (mode === 'replay') void library()
         else enter(mode)
-      }, 'route')
+      }, 'mode-card')
       btn.dataset.mode = mode
+      const art = item(backdrop, 'img')
+      art.alt = ''
+      art.className=mode
+      art.src = cover(mode)
+      btn.append(icon(mode))
+      item(btn,'span',modeTitle(mode),'name')
       item(btn, 'small', description)
-      if (mode === focus) btn.focus()
+      btn.append(icon('arrow'))
+      btn.onpointerenter=event=>{ if(event.pointerType!=='touch') highlight(mode) }
+      btn.onfocus=()=>highlight(mode)
+      if (mode === focus) btn.focus({preventScroll:true})
     }
-    route('show', t('搭配硬件，查看整机效果','Configure hardware and inspect the instrument'))
-    route('lab', t('走进实验室，体验设备交互','Explore the lab in first person'))
-    route('replay', t('打开协议库，观看三维回放','Open the library and watch a 3D replay'))
-    const foot = item(launchpad, 'div', '', 'foot')
-    button(foot, t('设置','Settings'), () => settings(prefs, () => show()))
+    route('show', t('搭配硬件，查看整机效果','Configure and inspect your Flex'))
+    route('lab', t('走进实验室，动手装配设备','Explore the lab and install hardware'))
+    route('replay', t('打开协议库，观看三维回放','Watch a recording in 3D'))
+    highlight(focus ?? 'show')
+    const foot = item(header, 'div', '', 'foot')
+    button(foot, t('设置','Settings'), () => settings(prefs, () => show())).prepend(icon('settings'))
     button(foot, t('关于','About'), () => {
       const dialog = modal(t('关于','About'), () => {})
       item(dialog,'p','Flex Simulator  ·  ' + version)
       item(dialog,'p',t('独立的三维模拟器。仅供可视化展示，无法控制真实设备。布局和回放文件保存在当前浏览器。',
         'An independent 3D simulator for visualization. It cannot control hardware. Layouts and recordings stay in this browser.'))
       button(dialog,t('返回','Back'),()=>dialog.close(),'primary')
-    })
+    }).prepend(icon('about'))
     button(foot, t('English','简体中文'), () => {
       prefs.setGeneral({language: t('en-US','zh-CN') as 'en-US'|'zh-CN'})
       if (!prefs.save()) {
@@ -73,15 +102,15 @@ function home() {
         return
       }
       show()
-    })
+    }).prepend(icon('locale'))
   }
 
-  function enter(mode: Mode, id?: string, file?: File) {
+  function enter(mode: Mode, id?: string, file?: File, summary?:Session['summary']) {
     launchpad.inert = true
     launch(mode, destination => {
       show(mode)
       if (destination === 'library') void library()
-    }, id, file)
+    }, id, file, summary, prefs.getSettings().general.autoFullscreen)
   }
 
   async function library() {
@@ -99,11 +128,14 @@ function home() {
       function play(id: string, file?: File) {
         selected = true
         dialog.close()
-        enter('replay',id,file)
+        enter('replay',id,file,file ? {title:file.name} : list.entries.find(entry=>entry.id===id))
       }
       for (const entry of list.entries) {
         const b = button(rows,entry.title,()=>play(entry.id),'route')
-        item(b,'small',entry.builtin ? t('内置演示','Built-in demo') : entry.filename)
+        const note = entry.approximate ? t(' · 含近似模型',' · Includes approximate models') : ''
+        item(b,'small',entry.builtin
+          ? 'Opentrons Protocol Library · '+entry.steps+t(' 步',' steps')+note
+          : entry.filename)
         if (!entry.builtin) {
           const remove = button(rows,t('从本机移除','Remove from library'),()=>{
             const confirm = modal(t('移除这份记录？','Remove recording?'),()=>{})
