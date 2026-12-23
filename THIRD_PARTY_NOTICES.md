@@ -1,6 +1,6 @@
 # 第三方资源与许可说明
 
-本文件记录 Flex Simulator 使用的资源、来源与已核实的许可。各项许可仅适用于对应内容。项目整体尚未选定开源许可证，设备模型等资源的公开分发权限仍待确认。
+本文件记录 Flex Simulator 使用的资源、来源与已核实的许可。各项许可仅适用于对应内容。原创代码适用 [MIT 许可证](LICENSE)，原创模型及相关资源适用[模型许可](public/licenses/Flex-Models.txt)。这些许可不涵盖第三方标识、数据、字体、图形或依赖。
 
 ## 随应用提供的许可
 
@@ -14,7 +14,7 @@
 
 ## 设备、耗材与界面
 
-[运行资源目录](public/models/local/) 中的 181 个 GLB 按来源分为以下几组。来源记录用于追溯，公开分发前还需核实原模型、衍生件、内嵌贴图和标识的授权。
+[运行资源目录](public/models/local/) 中的 181 个 GLB 按来源分为以下几组。以下为项目作者自行建模的资源。表中列出制作来源。模型中的第三方标识不随原创网格一并授权。
 
 | 数量 | 资源 | 来源及处理 |
 | ---: | --- | --- |
@@ -24,7 +24,7 @@
 | 92 | `ware-*.glb` 耗材及配件 | 按 Opentrons 10.1.0 耗材定义和外形参考制作的第四版网格。商品图片只用于核对外观，未作为贴图打包 |
 | 29 | `piece-*.glb` 底座和装入件 | 同一批耗材的独立部件。组合关系见[耗材模型目录](src/flex/data/labwareLibrary.json)。共用的枪头、空盒、盒盖及金属适配器已计入第一组 |
 
-[硬件数据](src/flex/data/hardware.json) 由设备定义整理，甲板位置与耗材定义参照 [Opentrons v10.1.0 的共享数据](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5/shared-data)。机载页面参照该版本重新实现，版本记录见[软件基线](src/flex/baseline.json)。发布前须另行核对数据、界面图形和品牌标识。产品名称用于标识所模拟的设备，项目未声明获得厂商认证或背书。
+[硬件数据](src/flex/data/hardware.json) 由设备定义整理，甲板位置与耗材定义参照 [Opentrons v10.1.0 的共享数据](https://github.com/Opentrons/opentrons/tree/cb3227a0901b52ef7c737ffb530ec492110332c5/shared-data)。机载页面参照该版本重新实现，版本记录见[软件基线](src/flex/baseline.json)。数据、界面中的第三方图形和品牌标识须按对应权利人的条款使用。产品名称用于标识所模拟的设备，项目未声明获得厂商认证或背书。
 
 ## Opentrons 数据和接口索引
 
@@ -46,4 +46,4 @@ The following display data is derived from public, completed Flex analyses in th
 
 ## 场景与烘焙资源
 
-展厅和实验室的环境图、房间几何、光照及材质贴图由项目制作。加载画面 `gallery-cover.webp` 和 `studio-*.webp` 由项目的三维场景和界面渲染生成，`occlusion.bin` 和 `equipment.bin` 由设备及配件模型烘焙生成。公开发布源码、网站或离线包时，应将这些衍生资源及其中包含的模型外观一并纳入权限核查，并随包保留适用的版权和许可声明。
+展厅和实验室的环境图、房间几何、光照及材质贴图由项目制作。加载画面 `gallery-cover.webp` 和 `studio-*.webp` 由项目的三维场景和界面渲染生成，`occlusion.bin` 和 `equipment.bin` 由设备及配件模型烘焙生成。这些衍生资源中的原创部分适用模型许可。再分发时须保留适用的版权和许可声明，并另行核对画面中的第三方内容。

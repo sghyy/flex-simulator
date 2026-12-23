@@ -26,7 +26,7 @@ const worker = readFileSync(join(root,'sw.js'), 'utf8')
 assert.ok(html.includes("register('./sw.js?v='"))
 assert.ok(worker.includes(entry.slice(base.length)) && assets.every(path=>worker.includes(path)))
 for (const path of assets) assert.ok(statSync(join(root,path)).size, path)
-for (const path of ['Three-MIT.txt','Public-Sans-OFL.txt','WebXR-generic-hand-MIT.txt',
+for (const path of ['Flex-MIT.txt', 'Flex-Models.txt', 'Three-MIT.txt','Public-Sans-OFL.txt','WebXR-generic-hand-MIT.txt',
   'opentrons-data/LICENSE','opentrons-data/NOTICE'])
   assert.ok(statSync(join(root,'licenses',path)).size, path)
 assert.ok(!readdirSync(root).some(n => /^Flex-.*\.html$/.test(n)))

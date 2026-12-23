@@ -1,5 +1,5 @@
 import { enableWorker } from './scripts/service-worker/build.mjs'
-import { readdirSync, statSync } from 'node:fs'
+import { copyFileSync, readdirSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { inventory, publish, serveAssets } from './scripts/web-assets.mjs'
 
@@ -33,6 +33,7 @@ export default ({command,mode}) => {
       },
       apply: 'build',
       writeBundle(options) {
+        copyFileSync('LICENSE', resolve(options.dir, 'licenses/Flex-MIT.txt'))
         publish(options.dir, files)
         if (mode === 'production' || cloudbase) enableWorker(options.dir, files)
       },

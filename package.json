@@ -2,6 +2,7 @@
   "name": "flex-simulator",
   "version": "0.32.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "test:lab-guide": "node tests/lab-guide-browser.mjs",
