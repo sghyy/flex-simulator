@@ -4,7 +4,7 @@
 >
 > **兼容性从 1.0 开始**　从 0.x 切换前请备份原始文件。设置可能恢复为默认值，旧版资料不保证自动迁移。
 
-The **-zh-CN.msi** wizard is in Simplified Chinese. **-x64.msi** uses English. For the **Windows x64 MSI**, close any running copy and open the installer. On **Custom Setup**, select **Flex Simulator → Browse** to choose a dedicated, writable folder or keep `%LOCALAPPDATA%\Flex Simulator`. Use a short path for deep Python data files. It installs for your account and adds a Start menu shortcut. To also add a desktop icon, select the icon next to **Desktop shortcut** and choose **Will be installed on local hard drive**. This option is off by default. To remove it, use **Settings → Apps → Installed apps → Flex Simulator → Uninstall**. Saved data in your user profile remains. Both installers are unsigned and include Python.
+The **-zh-CN.msi** wizard is in Simplified Chinese. **-x64.msi** uses English. For the **Windows x64 MSI**, close any running copy and open the installer. On **Custom Setup**, select **Flex Simulator → Browse** to choose a dedicated, writable folder or keep `%LOCALAPPDATA%\Flex Simulator`. Use a short path for deep Python data files. It installs for your account and adds a Start menu shortcut. New installs and upgrades select **Desktop shortcut** by default. To skip it, click the icon beside that feature on **Custom Setup** and select the red X. To remove it, use **Settings → Apps → Installed apps → Flex Simulator → Uninstall**. Saved data in your user profile remains. Both installers are unsigned and include Python.
 
 [Code signing policy](https://github.com/sghyy/flex-simulator/blob/main/docs/code-signing.md) · [Privacy policy](https://github.com/sghyy/flex-simulator/blob/main/docs/privacy.md)
 
@@ -20,7 +20,7 @@ Under **Run parameters → Custom labware**, attach local JSON files for this im
 
 ## 桌面版
 
-**Windows x64 安装版**请先退出应用，再打开 MSI。安装向导有简体中文（-zh-CN.msi）和英文（-x64.msi）两个版本。在自定义安装（**Custom Setup**）中选中 **Flex Simulator**，点击浏览（**Browse**） 选择可写的独立安装目录，也可保留默认路径 `%LOCALAPPDATA%\Flex Simulator`。请尽量使用短路径，为 Python 数据文件留足空间。安装后从开始菜单启动。如需桌面图标，点击桌面快捷方式（**Desktop shortcut**） 左侧图标，选择 **Will be installed on local hard drive**，默认关闭。在「设置 → 应用 → 已安装的应用」中选择 Flex Simulator 即可卸载。卸载保留用户配置和分析记录。所有包均未签名。
+**Windows x64 安装版**请先退出应用，再打开 MSI。安装向导有简体中文（-zh-CN.msi）和英文（-x64.msi）两个版本。在自定义安装（**Custom Setup**）中选中 **Flex Simulator**，点击浏览（**Browse**） 选择可写的独立安装目录，也可保留默认路径 `%LOCALAPPDATA%\Flex Simulator`。请尽量使用短路径，为 Python 数据文件留足空间。安装后从开始菜单启动。新装和升级默认创建桌面快捷方式。如需取消，在「自定义安装」中点击「桌面快捷方式」左侧图标，选择带红色叉号的选项。在「设置 → 应用 → 已安装的应用」中选择 Flex Simulator 即可卸载。卸载保留用户配置和分析记录。所有包均未签名。
 
 **仅选择你信任的脚本。** 官方分析器会以当前用户的权限执行 Python，脚本可以读取文件和访问网络。模拟器不连接仪器。分析结果及参数值保存在本机，请自行保留原始文件。
 
@@ -49,7 +49,7 @@ python app-shell/msi.py --wix "$PWD/app-shell/.cache/wix/wix.exe"
 
 Install the Visual Studio C++ x64 build tools and Windows SDK for the native MSI guard. Build from a clean staging directory. The MSI contains the complete application and the bundled Python runtime. Windows Installer compares the three numeric version fields. A package with the same version can replace another preview or final build of that version. Install only the intended build.
 
-For unattended installation use `msiexec /i "path-to-package.msi" /qn INSTALLFOLDER="D:\Apps\Flex Simulator"`. Append `ADDLOCAL=Complete,DesktopShortcut` to include a desktop shortcut.
+For unattended installation use `msiexec /i "path-to-package.msi" /qn INSTALLFOLDER="D:\Apps\Flex Simulator"`. Append `ADDLOCAL=Complete REMOVE=DesktopShortcut` to skip the desktop shortcut.
 
 ## Windows builds and GitHub Releases
 

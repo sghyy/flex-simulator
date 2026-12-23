@@ -29,6 +29,10 @@ with TemporaryDirectory() as folder:
         assert tree.find('.//Property[@Id="FLEXPREVIOUS"]').get('Secure') == 'yes'
         assert tree.find('.//MajorUpgrade').get('Schedule') == 'afterInstallInitialize'
         assert tree.find('.//Property[@Id="DISABLEROLLBACK"]') is None
+        level = int(tree.find('.//Property[@Id="INSTALLLEVEL"]').get('Value'))
+        shortcut = tree.find('.//Feature[@Id="DesktopShortcut"]')
+        assert 0 < int(shortcut.get('Level')) <= level
+        assert shortcut.get('AllowAbsent') != 'no'
     if len(sys.argv) == 3 and sys.argv[1] == '--probe':
         # Small package with the same wizard for early Windows UI testing.
         # Never put this test-only package in the distribution directory.

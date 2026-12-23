@@ -43,6 +43,7 @@ function Test-OldVersion($root, $version) {
         throw 'Previous application not preserved'
     }
 }
+$desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Flex Simulator.lnk'
 foreach ($version in $past.Keys) {
     python app-shell/check_release.py --registration absent
     if ($LASTEXITCODE) { throw 'Requires a clean runner' }
@@ -54,6 +55,7 @@ foreach ($version in $past.Keys) {
     if ($LASTEXITCODE -or (Get-FileHash $old).Hash -ne $past[$version]) { throw 'Unexpected baseline MSI' }
     Invoke-MsiTest $old '/i' "seed-$version" "INSTALLFOLDER=`"$root`""
     Test-OldVersion $root $version
+    if (Test-Path $desktop) { throw 'Expected old default without a desktop shortcut' }
     if ($version -eq '0.32.1') {
         $before = Get-InstallSnapshot $root
         $lock = [IO.File]::Open((Join-Path $root 'resources/app/package.json'), 'Open', 'Read', 'None')
@@ -81,11 +83,14 @@ foreach ($version in $past.Keys) {
     }
     Invoke-MsiTest $latest '/i' "upgrade-$version"
     try {
+        if (!(Test-Path $desktop)) { throw 'Upgrade did not create the default desktop shortcut' }
+        $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($desktop)
+        if ($shortcut.TargetPath -ne (Join-Path $root 'Flex Simulator.exe')) { throw 'Incorrect upgrade shortcut target' }
         python app-shell/check_release.py --registration installed
         if ($LASTEXITCODE) { throw "Upgrade from $version left incorrect registration" }
         python app-shell/check_release.py --installed "$root"
         if ($LASTEXITCODE) { throw "Upgrade from $version failed" }
     } finally { Invoke-MsiTest $latest '/x' "cleanup-$version" }
-    if (Test-Path $root) { throw 'Upgrade left unexpected files' }
+    if ((Test-Path $root) -or (Test-Path $desktop)) { throw 'Upgrade left unexpected files or shortcut' }
     Write-Host "Upgrade from $version into original folder verified"
 }

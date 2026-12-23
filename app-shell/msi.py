@@ -48,7 +48,9 @@ def manifest(app, payload, chinese=False):
                             Version=VERSION, UpgradeCode=str(UPGRADE), Scope='perUser',
                             InstallerVersion='500', Language='1033',
                             Codepage='936' if chinese else '1252', Compressed='yes')
-    ET.SubElement(package, 'MajorUpgrade', AllowSameVersionUpgrades='yes',
+    # Older MSIs left the only optional feature off by default. Apply the
+    # new shortcut default on upgrade too, without changing the saved path.
+    ET.SubElement(package, 'MajorUpgrade', AllowSameVersionUpgrades='yes', MigrateFeatures='no',
                   Schedule='afterInstallInitialize', IgnoreLanguage='yes',
                   DowngradeErrorMessage='已安装更高版本。' if chinese else 'A newer version is already installed.')
     brand = SHELL / 'brand'
@@ -92,7 +94,7 @@ def manifest(app, payload, chinese=False):
                             Description='点击浏览，选择较短的可写安装路径。' if chinese else 'Select Browse to choose a short, writable folder for this app.')
     desktop = ET.SubElement(package, 'StandardDirectory', Id='DesktopFolder')
     optional = ET.SubElement(package, 'Feature', Id='DesktopShortcut', Title='桌面快捷方式' if chinese else 'Desktop shortcut',
-                             Description='在桌面上创建快捷方式。' if chinese else 'Add a shortcut to your desktop.', AllowAdvertise='no', Level='2')
+                             Description='默认在桌面上创建快捷方式，可取消。' if chinese else 'Create a desktop shortcut (selected by default).', AllowAdvertise='no', Level='1')
     shortcut = ET.SubElement(desktop, 'Component', Id='DesktopLink', Guid=str(uuid5(UPGRADE, 'desktop')))
     ET.SubElement(shortcut, 'RegistryValue', Root='HKCU', Key=r'Software\Flex Simulator',
                   Name='DesktopLink', Type='integer', Value='1', KeyPath='yes')
@@ -143,7 +145,7 @@ def build(app, wix, chinese=False):
         # Replace the standard dialog's sample license with the actual project terms.
         text = ('Flex Simulator - current user installation\n\n'
                 'Select Flex Simulator and click Browse to choose an installation folder. '
-                'Use a dedicated, writable folder. The desktop shortcut is optional. '
+                'Use a dedicated, writable folder. The desktop shortcut is selected by default. '
                 'Imported Python files run with your account permissions. Only open trusted files.\n\n'
                 'The MIT terms below cover original code and original 3D work. '
                 'Third-party materials retain their own terms. See Flex-Models.txt and '
@@ -151,7 +153,7 @@ def build(app, wix, chinese=False):
                 + (app / 'Flex-LICENSE.txt').read_text(encoding='ascii'))
         if chinese:
             text = ('Flex Simulator 当前用户安装\n\n选中 Flex Simulator 后点击浏览，可更改安装目录。'
-                    '请使用独立、可写的短路径。可选择创建桌面快捷方式。\n'
+                    '请使用独立、可写的短路径。默认创建桌面快捷方式，可取消。\n'
                     'Python 文件以当前账户权限运行，请仅打开可信文件。\n\n'
                     '项目原创代码和原创模型适用以下 MIT 许可。第三方内容适用各自的许可，'
                     '见安装目录中的 Flex-Models.txt 和 THIRD_PARTY_NOTICES.md。\n\n'

@@ -153,9 +153,9 @@ jobs:
           cat >> notes.md <<'NOTES'
           **Installer language / 安装语言** · English `-x64.msi` · 简体中文 `-zh-CN.msi`
 
-          **Windows x64** · Close Flex Simulator and run one MSI. Choose a short writable folder and an optional desktop shortcut. Both installers are unsigned. Check the matching SHA-256 file before installing. Only open trusted scripts, which run with your account permissions.
+          **Windows x64** · Close Flex Simulator and run one MSI. Choose a short writable folder. The desktop shortcut is selected by default. Both installers are unsigned. Check the matching SHA-256 file before installing. Only open trusted scripts, which run with your account permissions.
 
-          **Windows x64** · 关闭程序后运行一份 MSI。可指定较短的可写安装目录，并选择是否创建桌面快捷方式。两个安装包均未签名，请先核对配套的 SHA-256 文件。脚本以当前账户权限运行，请仅打开可信文件。
+          **Windows x64** · 关闭程序后运行一份 MSI。请选择较短的可写安装目录。桌面快捷方式默认选中，可取消。两个安装包均未签名，请先核对配套的 SHA-256 文件。脚本以当前账户权限运行，请仅打开可信文件。
           NOTES
           gh release create "$GITHUB_REF_NAME" "$msi" "$msi.sha256" "$zh" "$zh.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag "${options[@]}" \

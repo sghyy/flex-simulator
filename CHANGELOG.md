@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- New installations and upgrades create a desktop shortcut by default. To skip it, select the red X beside **Desktop shortcut** in Custom Setup.
+- 新装和升级默认创建桌面快捷方式。如需取消，请在「自定义安装」中点击「桌面快捷方式」左侧图标，选择红色叉号。
 - Windows upgrades check access to key files before removing the previous installation. The wizard requests cancellation on MSI permission error 1926 and groups repeated notices. Wait for Windows to finish cleanup. Both installers remain unsigned.
 - Windows 升级会在卸载旧版前检查关键文件权限。向导遇到 MSI 权限错误 1926 时请求取消并合并重复提示。请等待 Windows 完成清理。两个安装包均未签名。
 

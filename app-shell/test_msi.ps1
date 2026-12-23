@@ -37,31 +37,31 @@ function Test-FlexShortcut([string]$path) {
 
 Test-FlexRegistration 'absent'
 foreach ($root in @($default, $custom)) {
-    $optional = $root -eq $custom
-    $options = if ($optional) { "INSTALLFOLDER=`"$root`" ADDLOCAL=Complete,DesktopShortcut" } else { '' }
-    Invoke-FlexInstaller '/i' "install-$optional" $options
+    $customPath = $root -eq $custom
+    $options = if ($customPath) { "INSTALLFOLDER=`"$root`" ADDLOCAL=Complete REMOVE=DesktopShortcut" } else { '' }
+    Invoke-FlexInstaller '/i' "install-$customPath" $options
     try {
         Test-FlexRegistration 'installed'
         $env:FLEX_DESKTOP_EXE = Join-Path $root 'Flex Simulator.exe'
         Test-FlexShortcut $link
-        if ($optional) {
-            Test-FlexShortcut $desktop
+        if ($customPath) {
+            if (Test-Path $desktop) { throw 'Desktop shortcut opt-out was ignored' }
             if (Test-Path $default) { throw 'Default location also populated' }
-        } elseif (Test-Path $desktop) { throw 'Unexpected desktop shortcut' }
+        } else { Test-FlexShortcut $desktop }
         python app-shell/check_release.py --installed "$root"
         if ($LASTEXITCODE) { throw 'Installed files differ from staging files' }
-        if ($optional) {
+        if ($customPath) {
             $keep = Join-Path $root 'keep.txt'
             Set-Content $keep 'user file'
         }
         npm run test:desktop
         if ($LASTEXITCODE) { throw 'Installed desktop tests failed' }
     } finally {
-        Invoke-FlexInstaller '/x' "uninstall-$optional"
+        Invoke-FlexInstaller '/x' "uninstall-$customPath"
     }
     Test-FlexRegistration 'absent'
     if ((Test-Path $link) -or (Test-Path $desktop)) { throw 'Shortcut remains after uninstall' }
-    if ($optional) {
+    if ($customPath) {
         if ((Get-Content $keep) -ne 'user file' -or @(Get-ChildItem -Force $root).Count -ne 1) {
             throw 'Uninstall must preserve only the unrelated file'
         }
