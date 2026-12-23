@@ -20,6 +20,14 @@ def identifier(prefix, path):
     return prefix + uuid5(UPGRADE, path.as_posix().casefold()).hex
 
 
+def guard_ui(ui):
+    # Preserve all other messages for the built-in wizard.
+    ignore = ('FatalExit User Info FilesInUse ResolveSource OutOfDiskSpace ActionStart '
+              'ActionData CommonData Initialize Terminate ShowDialog RMFilesInUse InstallStart InstallEnd')
+    ET.SubElement(ui, 'EmbeddedUI', Id='GuardUI', SourceFile='FlexGuard.dll',
+                  **{'Ignore' + kind: 'yes' for kind in ignore.split()})
+
+
 def manifest(app, payload, chinese=False):
     major, minor, build = map(int, VERSION.split('.'))
     if not (0 <= major <= 255 and 0 <= minor <= 255 and 0 <= build <= 65535):
@@ -55,6 +63,15 @@ def manifest(app, payload, chinese=False):
                   Value=('版本 ' if chinese else 'Version ') + metadata.get('release', VERSION))
     launch = ET.SubElement(package, 'CustomAction', Id='OpenFlex', ExeCommand='', Return='asyncNoWait')
     ui = ET.SubElement(package, 'UI')
+    guard_ui(ui)
+    ET.SubElement(package, 'Property', Id='FlexLanguage', Value='zh' if chinese else 'en')
+    ET.SubElement(package, 'Property', Id='MsiLogging', Value='iwe')
+    ET.SubElement(package, 'Binary', Id='GuardBinary', SourceFile='FlexGuard.dll')
+    ET.SubElement(package, 'CustomAction', Id='CheckPrevious', BinaryRef='GuardBinary',
+                  DllEntry='CheckPrevious', Execute='immediate', Return='check')
+    sequence = ET.SubElement(package, 'InstallExecuteSequence')
+    ET.SubElement(sequence, 'Custom', Action='CheckPrevious', Before='InstallInitialize',
+                  Condition='WIX_UPGRADE_DETECTED AND NOT Installed')
     ET.SubElement(ui, 'Publish', Dialog='ExitDialog', Control='Finish', Event='DoAction', Value='OpenFlex',
                   Condition='WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed', Order='1')
     ET.SubElement(package, 'MediaTemplate', EmbedCab='yes', CompressionLevel='medium',
@@ -65,6 +82,8 @@ def manifest(app, payload, chinese=False):
     location = ET.SubElement(package, 'Property', Id='INSTALLFOLDER', Secure='yes')
     ET.SubElement(location, 'RegistrySearch', Id='PreviousFolder', Root='HKCU',
                   Key=r'Software\Flex Simulator', Name='InstallPath', Type='raw')
+    previous = ET.SubElement(package, 'Property', Id='FlexPrevious')
+    ET.SubElement(previous, 'RegistrySearchRef', Id='PreviousFolder')
     ET.SubElement(package, 'StandardDirectory', Id='ProgramMenuFolder')
     base = ET.SubElement(package, 'StandardDirectory', Id='LocalAppDataFolder')
     root = ET.SubElement(base, 'Directory', Id='INSTALLFOLDER', Name=PRODUCT)
@@ -142,6 +161,7 @@ def build(app, wix, chinese=False):
         escaped = ''.join(c if ord(c) < 128 else r'\u%d?' % (ord(c) if ord(c) < 32768 else ord(c)-65536)
                           for c in escaped)
         (Path(folder) / 'License.rtf').write_text(r'{\rtf1\ansi\fs18 ' + escaped + '}', encoding='ascii')
+        subprocess.run([str(SHELL / 'build_guard.cmd')], cwd=folder, check=True)
         tree = manifest(app, payload, chinese)
         copytree(app, payload)
         tree.write(source, encoding='utf-8', xml_declaration=True)

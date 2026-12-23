@@ -15,7 +15,9 @@ if ((Get-Content -Raw "$msi.sha256").Trim() -cne "$hash  $name.msi") { throw 'MS
 
 function Invoke-FlexInstaller([string]$mode, [string]$log, [string]$options = '') {
     $logPath = Join-Path $env:RUNNER_TEMP "$log.log"
-    $proc = Start-Process -FilePath msiexec.exe -ArgumentList "$mode `"$msi`" $options /qn /norestart /L*v `"$logPath`"" -PassThru -Wait
+    Write-Host "Starting $log"
+    $proc = Start-Process -FilePath msiexec.exe -ArgumentList "$mode `"$msi`" $options /qn /norestart /L*v `"$logPath`"" -PassThru
+    if (!$proc.WaitForExit(300000)) { throw "Timeout during $log" }
     if ($proc.ExitCode -ne 0) {
         Select-String -Path $logPath -Pattern 'Return value 3' -Context 10,2 | Select-Object -First 3
         throw "$log failed with code $($proc.ExitCode)"

@@ -44,7 +44,7 @@ jobs:
 
   windows:
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -79,7 +79,18 @@ jobs:
           python app-shell/msi.py --wix "$env:RUNNER_TEMP/wix/wix.exe"
       - name: Verify localized wizard controls
         run: ./app-shell/check_wizard.ps1
+      - name: Exercise interactive MSI error cancellation
+        timeout-minutes: 4
+        run: ./app-shell/test_guard.ps1
+        env:
+          FLEX_CI_HOST: ${{ runner.environment }}
+      - name: Check previous releases, blocked upgrade and rollback
+        timeout-minutes: 18
+        run: ./app-shell/test_previous.ps1
+        env:
+          FLEX_CI_HOST: ${{ runner.environment }}
       - name: Install, compare, launch and uninstall
+        timeout-minutes: 15
         run: ./app-shell/test_msi.ps1
         env:
           FLEX_CI_HOST: ${{ runner.environment }}

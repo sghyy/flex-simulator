@@ -10,7 +10,7 @@ The **-zh-CN.msi** wizard is in Simplified Chinese. **-x64.msi** uses English. F
 
 **Only select Python files you trust.** Analysis runs Python locally with your account's permissions. It can read files and access the network. The app does not connect to instruments. Keep your original files. Saved analyses and parameter values stay in this app's local storage.
 
-### Updates and local attachments (1.0.0)
+### Updates and local attachments (1.0.1)
 
 **About → Check for updates** requests stable release information from GitHub. An optional daily startup check is off by default. When enabled, a menu badge opens the release summary. Choose **Remind me later** or **Skip this version** to dismiss it. Manual checks always work independently. It compares stable desktop tags and offers to open the release in your browser. Choose the installer language you prefer. No connection is required to start, and the app never installs a download automatically. Preview builds can update to the final release of the same version.
 
@@ -22,7 +22,7 @@ Under **Run parameters → Custom labware**, attach local JSON files for this im
 
 **仅选择你信任的脚本。** 官方分析器会以当前用户的权限执行 Python，脚本可以读取文件和访问网络。模拟器不连接仪器。分析结果及参数值保存在本机，请自行保留原始文件。
 
-### 检查更新和本地附件（1.0.0）
+### 检查更新和本地附件（1.0.1）
 
 「关于 → 检查更新」可随时向 GitHub 查询桌面正式版。可在「关于」另行开启启动检查（默认关闭，每 24 小时最多一次）。点击主菜单更新提示可查看摘要、选择以后提醒或跳过此版本。手动检查仍可查看已跳过的版本。有新版时可打开对应发布页，选择所需语言的 MSI 安装包。启动无需联网，不会自动下载安装。预览版可识别同版本号的正式版。
 
@@ -43,7 +43,7 @@ dotnet tool install wix --version 4.0.6 --tool-path app-shell/.cache/wix
 python app-shell/msi.py --wix "$PWD/app-shell/.cache/wix/wix.exe"
 ```
 
-Build from a clean staging directory. The MSI contains the complete application and the bundled Python runtime. Windows Installer compares the three numeric version fields. A package with the same version can replace another preview or final build of that version. Install only the intended build.
+Install the Visual Studio C++ x64 build tools and Windows SDK for the native MSI guard. Build from a clean staging directory. The MSI contains the complete application and the bundled Python runtime. Windows Installer compares the three numeric version fields. A package with the same version can replace another preview or final build of that version. Install only the intended build.
 
 For unattended installation use `msiexec /i "path-to-package.msi" /qn INSTALLFOLDER="D:\Apps\Flex Simulator"`. Append `ADDLOCAL=Complete,DesktopShortcut` to include a desktop shortcut.
 

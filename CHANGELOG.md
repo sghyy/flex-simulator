@@ -1,5 +1,10 @@
 # Flex Simulator · Release notes / 版本记录
 
+## 1.0.1
+
+- Windows upgrades check access to key files before removing the previous installation. The wizard requests cancellation on MSI permission error 1926 and groups repeated notices. Wait for Windows to finish cleanup. Both installers remain unsigned.
+- Windows 升级会在卸载旧版前检查关键文件权限。向导遇到 MSI 权限错误 1926 时请求取消并合并重复提示。请等待 Windows 完成清理。两个安装包均未签名。
+
 ## 1.0.0
 
 > **1.0 compatibility baseline** · Back up original files before switching from 0.x. Settings may start at defaults. Migration of older profiles is not guaranteed.
