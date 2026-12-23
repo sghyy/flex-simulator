@@ -57,7 +57,7 @@ export function filePlayback(host: Host) {
   let catalog:Catalog|undefined
   let lastStatus='',screenAt=0
   let noteTimer:ReturnType<typeof setTimeout>|undefined
-  const strategy=():Strategy=>host.general?.().runStrategy ?? 'verify'
+  const strategy=():Strategy=>'verify'
   function stopNoteTimer(){
     clearTimeout(noteTimer)
     noteTimer=undefined

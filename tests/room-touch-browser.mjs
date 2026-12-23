@@ -13,6 +13,7 @@ try {
   p.on('pageerror',err=>errors.push(err.message))
   await p.goto(server.resolvedUrls.local[0])
   await p.locator('#load').waitFor({state:'hidden',timeout:150000})
+  await p.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   const settle=async()=>{
     await p.waitForFunction(()=>!flexDebug.menu.switching && !flexDebug.view.transitioning)
     await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))))

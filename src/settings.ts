@@ -55,7 +55,7 @@ export type General = typeof cameraDefaults &
     eyeHeight: number
     headBob: boolean
     mouseLook: 'capture' | 'drag'
-    runStrategy: 'simulate' | 'verify'
+    showFps: boolean
   }
 type Settings = { general: General; graphics: GraphicsSettings }
 const initial: General = {
@@ -63,14 +63,14 @@ const initial: General = {
   ...presenceDefaults,
   ...replayDefaults,
   soundVolume: defaultSoundVolume,
-  language: 'auto',
+  language: 'en-US',
   deviceLanguage: 'follow',
   environment: 'show',
   camera: 0,
   eyeHeight: 157,
   headBob: true,
   mouseLook: 'capture',
-  runStrategy: 'verify',
+  showFps: true,
 }
 export const scenes = {
   showcase: { environment: 'show', camera: 0 },
@@ -79,10 +79,11 @@ export const scenes = {
 } as const
 
 // Read the retired installation camera field from older files only.
-function validate(g: General & { installationView?: string }): General {
+function validate(g: General & { installationView?: string; runStrategy?: string }): General {
   if (
     !g ||
-    Object.keys(g).some((key) => key !== 'installationView' && !Object.hasOwn(initial, key)) ||
+    Object.keys(g).some((key) => key !== 'installationView' && key !== 'runStrategy' && !Object.hasOwn(initial, key)) ||
+    ('runStrategy' in g && !['simulate', 'verify'].includes(g.runStrategy ?? '')) ||
     ('installationView' in g && !['guided', 'free'].includes(g.installationView ?? '')) ||
     (Object.keys(cameraDefaults) as (keyof typeof cameraDefaults)[]).some((key) => {
       if (!(key in g)) return false
@@ -102,7 +103,7 @@ function validate(g: General & { installationView?: string }): General {
       (!Number.isInteger(g.soundVolume) || g.soundVolume < 0 || g.soundVolume > 100)) ||
     ('eyeHeight' in g && (!Number.isInteger(g.eyeHeight) || g.eyeHeight < 140 || g.eyeHeight > 185)) ||
     ('headBob' in g && typeof g.headBob !== 'boolean') ||
-    ('runStrategy' in g && !['simulate', 'verify'].includes(g.runStrategy)) ||
+    ('showFps' in g && typeof g.showFps !== 'boolean') ||
     ('mouseLook' in g && !['capture', 'drag'].includes(g.mouseLook)) ||
     !['auto', 'zh-CN', 'en-US'].includes(g.language) ||
     !['follow', 'zh-CN', 'en-US'].includes(g.deviceLanguage) ||
@@ -138,7 +139,7 @@ function validate(g: General & { installationView?: string }): General {
     eyeHeight: g.eyeHeight ?? initial.eyeHeight,
     headBob: g.headBob ?? initial.headBob,
     mouseLook: g.mouseLook ?? initial.mouseLook,
-    runStrategy: g.runStrategy ?? initial.runStrategy,
+    showFps: g.showFps ?? initial.showFps,
   }
 }
 

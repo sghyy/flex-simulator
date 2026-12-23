@@ -26,20 +26,21 @@ function prefs(
   return createPreferences(profile, caps, view, apply, general, language, () => store)
 }
 const key = 'flex-simulator.settings.v1.developer'
-test('protocol strategy is independent of device language and defaults to verification for old files', () => {
+test('FPS defaults on, survives a save and ignores obsolete startup preferences', () => {
   const store = storage()
   const p = prefs(store)
-  assert.equal(p.getEffectiveSettings().general.runStrategy, 'verify')
-  p.setGeneral({ runStrategy: 'simulate', deviceLanguage: 'en-US' })
+  assert.equal(p.getEffectiveSettings().general.showFps, true)
+  p.setGeneral({ showFps: false, language: 'zh-CN' })
   p.save()
-  assert.equal(prefs(store).getEffectiveSettings().general.runStrategy, 'simulate')
-  assert.throws(() => p.setGeneral({ runStrategy: 'automatic' }))
-  assert.equal(p.getEffectiveSettings().general.runStrategy, 'simulate')
+  assert.equal(prefs(store).getEffectiveSettings().general.showFps, false)
+  assert.equal(prefs(store).getEffectiveSettings().general.language, 'zh-CN')
+  assert.throws(() => p.setGeneral({ showFps: 1 }))
   const legacy = JSON.parse(p.exportJSON())
-  delete legacy.settings.general.runStrategy
+  delete legacy.settings.general.showFps
+  legacy.settings.general.runStrategy = 'simulate'
   p.importJSON(JSON.stringify(legacy))
-  assert.equal(p.getEffectiveSettings().general.runStrategy, 'verify')
-  assert.equal(p.getEffectiveSettings().general.deviceLanguage, 'en-US')
+  assert.equal(p.getEffectiveSettings().general.showFps, true)
+  assert.ok(!('runStrategy' in p.getSettings().general))
 })
 test('walking preferences round trip, bounded height and legacy camera migration', () => {
   const store = storage()
@@ -190,6 +191,9 @@ test('saved master volume accepts integer percentages and rejects malformed or o
 test('auto language tracks the browser, a screen selection unlinks it even if unchanged', () => {
   const store = storage(),
     p = prefs(store, 'zh-Hans')
+  assert.equal(p.getSettings().general.language, 'en-US')
+  assert.equal(p.getEffectiveSettings().general.deviceLanguage, 'en-US')
+  p.setGeneral({ language: 'auto' })
   assert.equal(p.getSettings().general.language, 'auto')
   assert.equal(p.getEffectiveSettings().general.deviceLanguage, 'zh-CN')
   p.setGeneral({ language: 'en-US' })
@@ -307,7 +311,7 @@ test('reject bad fields, mismatched files and partial changes before touching li
 test('a failed graphics or language apply rolls back both sections', () => {
   const change = prefs()
   change.graphics.set('shadow', 4096)
-  change.setGeneral({ language: 'en-US' })
+  change.setGeneral({ language: 'zh-CN' })
   for (const fail of ['render', 'language']) {
     const p = prefs(
       storage(),
@@ -317,7 +321,7 @@ test('a failed graphics or language apply rolls back both sections', () => {
         if (fail === 'render' && q.shadow === 4096) throw new Error()
       },
       (g) => {
-        if (fail === 'language' && g.language === 'en-US') throw new Error()
+        if (fail === 'language' && g.language === 'zh-CN') throw new Error()
       },
     )
     const before = p.getSettings()
@@ -340,6 +344,6 @@ test('managed mode has no settings persistence, malformed saves can be replaced 
   assert.throws(() => p.importJSON(d.exportJSON()))
   assert.equal(p.save(), false)
   p.setDeviceLanguage('en-US')
-  assert.equal(p.getEffectiveSettings().general.language, 'zh-CN')
+  assert.equal(p.getEffectiveSettings().general.language, 'en-US')
   assert.equal(p.getEffectiveSettings().general.deviceLanguage, 'en-US')
 })

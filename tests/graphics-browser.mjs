@@ -65,6 +65,7 @@ try {
     })
   const boot = async () => {
     await page.locator('#load').waitFor({ state: 'hidden', timeout: 90000 })
+    await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
     await settle()
   }
   await page.goto(server.resolvedUrls.local[0])
@@ -85,6 +86,7 @@ try {
   assert.equal((await read()).active, 'show')
   await aim('关于')
   await aim('还原默认')
+  await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   await aim('图形')
   assert.ok((await read()).open)
   await shot('graphics-panel')
@@ -100,6 +102,7 @@ try {
     assert.equal((await read()).actual.reflection, true)
     await aim('图形 · 画面')
     await aim('还原默认')
+    await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   }
   await aim('画质预设 流畅')
   const low = await read()
@@ -135,6 +138,7 @@ try {
   const data = await download
   assert.equal(data.suggestedFilename(), 'Flex-Settings.json')
   await aim('还原默认')
+  await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   assert.equal((await read()).settings.preset, 'auto')
   await aim('读取设置')
   assert.deepEqual((await read()).settings, edited.settings)
@@ -152,6 +156,7 @@ try {
   assert.deepEqual((await read()).settings, edited.settings)
   assert.equal((await read()).status, 'badFile')
   await aim('还原默认')
+  await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   await importFile(await data.path())
   assert.deepEqual((await read()).settings, edited.settings)
   await aim('关闭设置')
@@ -171,6 +176,7 @@ try {
   await shot('graphics-touch')
   assert.equal((await read()).settings.preset, 'balanced')
   await aim('还原默认', true)
+  await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   await aim('保存设置', true)
   await page.keyboard.press('Escape')
   await settle()

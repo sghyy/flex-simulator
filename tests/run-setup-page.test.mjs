@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createRunSetupPage } from '../src/flex/display/runSetupPage.ts'
+import { createRunSetupPage } from '../src/ui/runSetupPage.ts'
 
 function setup(overrides = {}) {
   const view = {
@@ -76,7 +76,7 @@ test('comparison pages and target picker are independent of the hardware mutatio
   tap(850, 554)
   assert.deepEqual(calls, ['verify'])
   paint(true)
-  assert.ok(labels.includes('仿真运行') && labels.includes('模拟运行'))
+  assert.ok(labels.includes('仅核对') && labels.includes('替换配置'))
   assert.ok(labels.includes('校验配置'))
 })
 

@@ -1,5 +1,5 @@
 import type { SceneController } from '../flex/runtime/scene'
-import type { RunSetupControls, RunSetupView } from '../flex/display/runSetupPage'
+import type { RunSetupControls, RunSetupView } from './runSetupPage'
 import type { Locale } from '../i18n'
 import { restoreSnapshot } from '../bench/stock'
 import { usbPort, type Assembly } from '../flex/runtime/assembly'

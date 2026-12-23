@@ -45,6 +45,7 @@ try {
   }
   async function boot() {
     await page.locator('#load').waitFor({ state: 'hidden', timeout: 90000 })
+    await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
     await settle()
   }
   async function worktop() {

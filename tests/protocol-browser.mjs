@@ -40,6 +40,7 @@ try {
   })
   await p.goto(server.resolvedUrls.local[0] + '#motion96')
   await p.locator('#load').waitFor({ state: 'hidden', timeout: 120000 })
+  await p.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   const wait = async (fn) => p.waitForFunction(fn, undefined, { timeout: 65000 })
   const settle = async () =>
     p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok()))))

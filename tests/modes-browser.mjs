@@ -22,6 +22,7 @@ try {
   })
   await p.goto(server.resolvedUrls.local[0])
   await p.locator('#load').waitFor({ state: 'hidden', timeout: 120000 })
+  await p.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   const read = (fn, arg) => p.evaluate(fn, arg)
   const idle = async () => {
     await p.waitForFunction(

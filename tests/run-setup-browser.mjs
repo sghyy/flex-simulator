@@ -1,3 +1,4 @@
+import { networkOnly } from './support/network-only.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -24,8 +25,10 @@ try {
   p.on('console', (e) => {
     if (e.type() === 'error' || /GL_INVALID/.test(e.text())) errors.push(e.text().slice(0, 180))
   })
+  await networkOnly(p)
   await p.goto(server.resolvedUrls.local[0])
   await p.locator('#load').waitFor({ state: 'hidden', timeout: 120000 })
+  await p.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   const read = (fn, arg) => p.evaluate(fn, arg)
   const idle = async () => {
     await p.waitForFunction(
@@ -56,10 +59,10 @@ try {
     }
   }
   const tap = async (x, y) => {
-    const overlay = await read(() => flexDebug.hud.regions().find(r => r.title === '关闭配置比较'))
+    const overlay = await read(() => flexDebug.menu.settingsPage === 'compare')
     if (overlay) {
       const { width, height } = p.viewportSize()
-      const scale = (overlay.x - width / 2) / (956 - 512)
+      const scale = Math.min(.85, (width - 20) / 1024, (height - 20) / 600)
       await p.mouse.click(width / 2 + (x - 512) * scale, height / 2 + (y - 300) * scale)
     } else await screenTap(p, x, y)
     await idle()

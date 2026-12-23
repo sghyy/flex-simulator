@@ -1,4 +1,4 @@
-import { gallery } from './gallery'
+import { gallery, podiumMark } from './gallery'
 import { laboratory } from './laboratory'
 import { coating } from './coating'
 import { benchOrigin, worktopGeometry, furniture } from './worktop'
@@ -201,6 +201,7 @@ export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
   const groups = new Map<Environment, ReturnType<typeof prepare>>()
   const rooms = new Map<Environment, Awaited<ReturnType<typeof prepare>>>()
   let quality: StudioQuality = { shadow: 2048, reflection: true, exposure: 100 }
+  const branding = new T.Group()
   const bin = new T.Group()
   bin.name = 'External receptacle'
   bin.position.copy(benchOrigin)
@@ -237,6 +238,7 @@ export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
     const sky = backdrop(map, show, p)
     group.add(sky, workSurface(bake, grain, show, p))
     group.add(room)
+    if (show) group.add(branding)
     const drawer = furniture(group, show)
     const mirror = renderer.extensions.has('EXT_color_buffer_float') ? coating(show) : null
     if (mirror) group.add(mirror)
@@ -424,6 +426,10 @@ export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
     setChute,
     setRailLights,
     setEntrance,
+    brandPodium(device: T.Object3D) {
+      const mark = podiumMark(device)
+      if (mark) branding.add(mark)
+    },
     setPlan: plan.set,
     setFocus: plan.setFocus,
     get active() {

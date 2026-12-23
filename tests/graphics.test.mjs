@@ -1,3 +1,4 @@
+import { setLocale } from '../src/i18n.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createPreferences } from '../src/settings.ts'
@@ -132,6 +133,7 @@ test('lab enforces its physical wiring without replacing the saved showroom pref
   }
 })
 test('advanced and standard graphics panels expose scene controls only in the showroom', () => {
+  setLocale('zh-CN')
   for (const profile of ['developer', 'web', 'desktop']) {
     const graphics = init(profile)
     const draw = makeGraphicsPanel(graphics)

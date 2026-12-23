@@ -147,17 +147,14 @@ export function makeSettingsPanel(
       ['简体中文', g.deviceLanguage === 'zh-CN', () => p.setGeneral({ deviceLanguage: 'zh-CN' })],
       ['English', g.deviceLanguage === 'en-US', () => p.setGeneral({ deviceLanguage: 'en-US' })],
     ])
-    const label = t('机载启动', 'On device')
+    const label = t('帧率显示', 'FPS meter')
     text(label, left, y + 295, 13, fg, 600, 'left')
-    box(left + 64, y + 275, 172, 40, 11, fill)
-    const modes = [
-      ['verify', t('当前配置', 'Verify')],
-      ['simulate', t('临时模拟', 'Simulate')],
-    ] as const
-    modes.forEach(([runStrategy, caption], i) =>
-      chip(label + ' ' + caption, caption, left + 67 + i * 83, y + 278, 83, 34,
-        g.runStrategy === runStrategy, () => p.setGeneral({ runStrategy })),
-    )
+    box(left + 86, y + 275, 144, 40, 11, fill)
+    ;[true, false].forEach((showFps, i) => {
+      const caption = showFps ? t('开', 'On') : t('关', 'Off')
+      chip(label + ' ' + caption, caption, left + 89 + i * 69, y + 278, 69, 34,
+        g.showFps === showFps, () => p.setGeneral({ showFps }))
+    })
     const compare = t('配置比较', 'Compare')
     const hot = add(compare, right - 110, y + 275, 110, 40, () => {
       menu.settingsPage = 'compare'

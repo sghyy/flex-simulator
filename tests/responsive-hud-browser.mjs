@@ -1,3 +1,4 @@
+import { networkOnly } from './support/network-only.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
@@ -12,10 +13,11 @@ try {
   const portrait = { width: 390, height: 844 }
   const landscape = { width: 844, height: 390 }
   const page = await browser.newPage({
-    viewport: portrait, locale: 'en-US', hasTouch: true, isMobile: true, reducedMotion: 'reduce',
+    viewport: portrait, locale: 'zh-CN', hasTouch: true, isMobile: true, reducedMotion: 'reduce',
   })
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
+  await networkOnly(page)
   await page.goto(server.resolvedUrls.local[0])
   await page.locator('#load').waitFor({ state: 'hidden', timeout: 150000 })
   await page.evaluate(() => flexDebug.playback.library.ready)
@@ -43,7 +45,18 @@ try {
     await page.waitForFunction(([w,h]) => innerWidth === w && innerHeight === h, [width,height])
     return read()
   }
+  assert.deepEqual(await page.evaluate(()=>[document.documentElement.lang,flexDebug.machine.screen.language]),['en-US','en-US'])
+  await page.locator('#fps').waitFor({state:'visible'})
   await tap('Settings')
+  await tap('FPS meter Off')
+  assert.equal(await page.evaluate(()=>flexDebug.preferences.getSettings().general.showFps),false)
+  await tap('Close settings')
+  await frame()
+  assert.equal(await page.locator('#fps').isVisible(),false)
+  await tap('Settings')
+  await tap('FPS meter On')
+  await tap('Compare')
+  await tap('Close comparison')
   const vertical = await read()
   assert.ok(vertical.get('Save settings').y - vertical.get('Close settings').y > 490)
   const horizontal = await resize(landscape)

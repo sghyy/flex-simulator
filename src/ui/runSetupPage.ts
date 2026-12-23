@@ -1,4 +1,5 @@
-import type { RunRequirements } from '../runtime/runSetup.ts'
+import type { RunRequirements } from '../flex/runtime/runSetup.ts'
+import { palette } from './consoleTheme.ts'
 
 // Simulator-only preparation view. The runtime owns the requirements and the live comparison.
 export type RunSetupView = {
@@ -41,11 +42,6 @@ type Painter = {
   clearHits(): void
 }
 
-const ink = '#16212d'
-const muted = '#4a4c4e'
-const blue = '#006cfa'
-const pale = '#e9edf1'
-const white = '#ffffff'
 const rowsPerPage = 4
 const choicesPerPage = 5
 
@@ -75,7 +71,10 @@ export function createRunSetupPage({ box, label, clearHits }: Painter) {
     confirmation = undefined
   }
 
-  function paint(controls: RunSetupControls, zh: boolean) {
+  function paint(controls: RunSetupControls, zh: boolean, dark = false) {
+    const { ink, muted, accent, contrast, tile, surface, warning, outline } = palette(dark)
+    const matchFill = dark ? '#15494d' : '#d6f3ec'
+    const diffFill = dark ? '#42332c' : '#fff1df'
     const view = controls.read()
     const { profiles, rows, ready, busy, strategy, selected } = view
     const current = profiles.findIndex((item) => item.id === selected)
@@ -90,15 +89,15 @@ export function createRunSetupPage({ box, label, clearHits }: Painter) {
 
     function button(x: number, y: number, w: number, text: string, run?: () => void, primary = false) {
       const active = run && !busy
-      box(x, y, w, 64, active && primary ? blue : pale, 32, active ? run : undefined)
-      label(text, x + w / 2, y + 32, 25, !active ? '#737578' : primary ? white : ink, 600, 'center', w - 24)
+      box(x, y, w, 64, active && primary ? accent : tile, 13, active ? run : undefined)
+      label(text, x + w / 2, y + 32, 22, !active ? muted : primary ? contrast : ink, 600, 'center', w - 24)
     }
 
     function pager(x: number, y: number, index: number, count: number, change: (next: number) => void) {
       if (count < 2) return
-      button(x, y, 72, '❮', index > 0 ? () => change(index - 1) : undefined)
+      button(x, y, 72, '‹', index > 0 ? () => change(index - 1) : undefined)
       label(`${index + 1} / ${count}`, x + 124, y + 32, 23, muted, 600, 'center', 100)
-      button(x + 176, y, 72, '❯', index + 1 < count ? () => change(index + 1) : undefined)
+      button(x + 176, y, 72, '›', index + 1 < count ? () => change(index + 1) : undefined)
     }
 
     box(
@@ -106,7 +105,7 @@ export function createRunSetupPage({ box, label, clearHits }: Painter) {
       124,
       514,
       64,
-      pale,
+      tile,
       12,
       !busy && profiles.length
         ? () => {
@@ -114,26 +113,26 @@ export function createRunSetupPage({ box, label, clearHits }: Painter) {
           }
         : undefined,
     )
-    label(profile?.title ?? (zh ? '选择硬件配置' : 'Select hardware'), 60, 156, 26, ink, 600, 'left', 430)
+    label(profile?.title ?? (zh ? '选择硬件配置' : 'Select hardware'), 60, 156, 23, ink, 600, 'left', 430)
     if (profiles.length) label('▾', 520, 156, 32, muted, 600, 'center')
-    box(568, 124, 416, 64, pale, 32)
+    box(568, 124, 416, 64, tile, 13)
     for (const mode of ['verify', 'simulate'] as const) {
       const x = mode === 'verify' ? 568 : 776
       const active = mode === strategy
-      const title = mode === 'verify' ? (zh ? '仿真运行' : 'Verify') : zh ? '模拟运行' : 'Simulate'
-      box(x, 124, 208, 64, active ? ink : pale, 32, active || busy ? undefined : () => controls.choose(mode))
-      label(title, x + 104, 156, 25, active ? white : muted, 600, 'center')
+      const title = mode === 'verify' ? (zh ? '仅核对' : 'Check only') : zh ? '替换配置' : 'Replace'
+      box(x, 124, 208, 64, active ? accent : tile, 13, active || busy ? undefined : () => controls.choose(mode))
+      label(title, x + 104, 156, 22, active ? contrast : muted, 600, 'center')
     }
 
     const count = rows.filter((row) => !row.match).length
     const title = dependencies ? (zh ? '运行依赖' : 'Required hardware') : zh ? '完整配置' : 'Full layout'
-    label((zh ? '运行前准备 · ' : 'Run setup · ') + title, 40, 216, 24, ink)
+    label(title, 40, 216, 21, muted, 600)
     if (count) {
       const summary = zh ? `${count} 处差异` : `${count} ${count === 1 ? 'difference' : 'differences'}`
-      label(summary, 979, 216, 23, '#955000', 600, 'right')
+      label(summary, 979, 216, 23, warning, 600, 'right')
     }
 
-    box(40, 240, 944, 38, pale, 8)
+    box(40, 240, 944, 38, tile, 8)
     label(zh ? '位置' : 'Position', 56, 259, 21, muted)
     label(zh ? '当前配置' : 'Installed', 234, 259, 21, muted)
     label(zh ? '目标要求' : 'Required', 590, 259, 21, muted)
@@ -141,12 +140,13 @@ export function createRunSetupPage({ box, label, clearHits }: Painter) {
     const start = page * rowsPerPage
     rows.slice(start, start + rowsPerPage).forEach((row, i) => {
       const y = 303 + 46 * i
-      if (!row.match) box(40, y - 22, 944, 44, '#fff5e5', 6)
+      if (row.match && i) box(56, y - 23, 908, 1, outline, 0)
+      if (!row.match) box(40, y - 22, 944, 44, diffFill, 6)
       label(row.slot, 56, y, 21, ink, 600, 'left', 166)
       label(row.actual, 234, y, 21, muted, 400, 'left', 340)
       label(row.required, 590, y, 21, ink, 600, 'left', 330)
-      const color = row.match ? '#11663d' : '#955000'
-      box(934, y - 14, 28, 28, row.match ? '#cdf4d9' : '#ffe1a6', 14)
+      const color = row.match ? accent : warning
+      box(934, y - 14, 28, 28, row.match ? matchFill : dark ? '#69452a' : '#ffe1a6', 14)
       label(row.match ? '✓' : '!', 948, y, 20, color, 700, 'center')
     })
     if (!rows.length) {
@@ -194,8 +194,8 @@ export function createRunSetupPage({ box, label, clearHits }: Painter) {
     }
 
     if (ready && !busy) {
-      box(700, 522, 284, 64, '#cdf4d9', 32)
-      label(zh ? '准备就绪' : 'Ready', 842, 554, 26, '#11663d', 600, 'center')
+      box(700, 522, 284, 64, matchFill, 13)
+      label(zh ? '准备就绪' : 'Ready', 842, 554, 26, accent, 600, 'center')
     } else {
       const action = view.matched
         ? zh
@@ -225,14 +225,14 @@ export function createRunSetupPage({ box, label, clearHits }: Painter) {
       const total = Math.max(1, Math.ceil(profiles.length / choicesPerPage))
       choices = Math.min(choices, total - 1)
       const first = choices * choicesPerPage
-      box(126, 76, 772, total > 1 ? 504 : 452, white, 16)
+      box(126, 76, 772, total > 1 ? 504 : 452, surface, 18)
       label(zh ? '选择目标配置' : 'Select a hardware setup', 158, 132, 32, ink, 700)
       button(724, 100, 144, zh ? '取消' : 'Cancel', close)
       profiles.slice(first, first + choicesPerPage).forEach(({ id, title }, i) => {
         // The first row starts below the selector. A second tap cannot pick a different profile.
         const y = 190 + i * 64
         const active = selected === id
-        box(154, y, 716, 60, active ? '#bfdcfd' : pale, 10, () => {
+        box(154, y, 716, 60, active ? matchFill : tile, 10, () => {
           close()
           const latest = controls.read()
           if (!active && !latest.busy && latest.profiles.some((item) => item.id === id)) controls.select(id)
@@ -244,12 +244,12 @@ export function createRunSetupPage({ box, label, clearHits }: Painter) {
         choices = next
       })
     } else {
-      box(152, 152, 720, 296, white, 16)
+      box(152, 152, 720, 296, surface, 18)
       label(
         zh ? '替换硬件并移除耗材？' : 'Replace hardware and remove labware?',
         192,
         204,
-        32,
+        29,
         ink,
         700,
         'left',
@@ -271,5 +271,5 @@ export function createRunSetupPage({ box, label, clearHits }: Painter) {
     }
   }
 
-  return { paint, close }
+  return { paint, close, get modal() { return choices !== undefined || !!confirmation } }
 }

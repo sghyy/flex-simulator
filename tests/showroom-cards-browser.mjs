@@ -32,6 +32,7 @@ try {
   })
   await page.goto(server.resolvedUrls.local[0])
   await page.locator('#load').waitFor({ state: 'hidden', timeout: 180000 })
+  await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   // Observe the actual thumbnails painted into the HUD. Count distinct images
   // and readbacks separately, so a re-rendered duplicate also fails the test.
   await page.evaluate(() => {

@@ -38,13 +38,14 @@ try {
     const {entry,view,renderer,scene}=flexDebug
     const start = renderer.toneMappingExposure
     const mark = scene.getObjectByName('Opentrons wordmark')
+    const label = flexDebug.machine.root.getObjectByName('HMI_LABEL_WORDMARK')
     const target = view.controls.target
     entry.start('show',false)
     entry.apply(100,target,true)
     entry.restore()
     const dark = renderer.toneMappingExposure
     entry.finish()
-    return {start,dark,end:renderer.toneMappingExposure,logo:!!mark}
+    return {start,dark,end:renderer.toneMappingExposure,logo:!!mark && mark.geometry === label.geometry}
   })
   assert.ok(entrance.logo)
   assert.equal(entrance.end,entrance.start)

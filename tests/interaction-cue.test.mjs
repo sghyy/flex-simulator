@@ -4,6 +4,8 @@ import { setLocale } from '../src/i18n.ts'
 import { actionCue, resolveCue, edgeArrow, cueHistory } from '../src/ui/interactionCue.ts'
 import { Vector3 } from 'three'
 
+setLocale('zh-CN')
+
 const cue = (params = {}) =>
   resolveCue({
     installation: undefined,

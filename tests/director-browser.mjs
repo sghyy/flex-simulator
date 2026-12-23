@@ -21,6 +21,7 @@ try {
   })
   await page.goto(server.resolvedUrls.local[0])
   await page.locator('#load').waitFor({ state: 'hidden', timeout: 150000 })
+  await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   const state = () => page.evaluate(() => {
     const { director: d, camera, view, frames, menu, playback } = flexDebug
     return { frames, environment: menu.environment, mode: d.mode, active: d.active, fallback: d.fallback,

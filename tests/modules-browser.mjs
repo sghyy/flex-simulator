@@ -18,6 +18,7 @@ try {
   })
   await p.goto(server.resolvedUrls.local[0])
   await p.locator('#load').waitFor({ state: 'hidden', timeout: 90000 })
+  await p.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   // This suite times automatic playback. Physical interactions have a separate test.
   await p.evaluate(() => flexDebug.preferences.setGeneral({ manualActions: false }))
   const d = (fn) => p.evaluate(fn)

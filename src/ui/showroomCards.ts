@@ -1,4 +1,4 @@
-import { day } from './consoleTheme'
+import { palette } from './consoleTheme'
 import { partCaption, partName } from './sceneText'
 import { showroomPreviews } from './showroomThumbnails'
 import type { benchPanel } from './benchPanel'
@@ -39,7 +39,9 @@ export function showroomCards(
     height: number,
     installed: string | undefined,
     pending: string | null | undefined,
+    dark: boolean,
   ) {
+    const theme = palette(dark)
     const images = previews(items)
     if (!items.length) return
     const cols = items.length === 4 ? 2 : Math.min(3, items.length)
@@ -57,15 +59,16 @@ export function showroomCards(
       const fitted = part === installed
       const selected = pending === undefined ? fitted : part === pending
       const removing = pending === null && fitted
-      const accent = removing ? '#a34130' : day.accent
+      const accent = removing ? theme.warning : theme.accent
       box(
         left,
         top,
         w,
         h,
         10,
-        removing ? '#fff1ec' : selected ? '#daf3ed' : hot ? day.hot : '#ffffff',
-        hot || selected || removing ? accent : day.outline,
+        removing ? (dark ? '#523a2f' : '#fff1ec') : selected ? (dark ? '#16484e' : '#daf3ed')
+          : hot ? theme.hot : dark ? theme.tile : '#ffffff',
+        hot || selected || removing ? accent : theme.outline,
       )
 
       const side = cols === 2 && rows === 2
@@ -90,7 +93,7 @@ export function showroomCards(
           labelX,
           labelY + (n - (lines.length - 1) / 2) * 14,
           12,
-          selected || removing ? accent : day.ink,
+          selected || removing ? accent : theme.ink,
           600,
           'center',
           labelWidth,
@@ -100,7 +103,7 @@ export function showroomCards(
         const gx = side ? left + 13 : left + w - 13
         const gy = top + 13
         box(gx - 8, gy - 8, 16, 16, 8, selected || removing ? accent : '#657b88')
-        text(removing ? '−' : fitted ? '✓' : '+', gx, gy, 12, '#ffffff', 700)
+        text(removing ? '−' : fitted ? '✓' : '+', gx, gy, 12, selected || removing ? theme.contrast : '#ffffff', 700)
       }
     })
     return focused

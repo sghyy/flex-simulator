@@ -8,7 +8,8 @@ import { createDevice } from './app/device'
 import { createBench } from './world/bench'
 import { restoreSnapshot, sample } from './bench/stock'
 import { createPreferences, type resolveGeneral } from './settings'
-import { browserLocale, locale, setLocale, t, type Locale } from './i18n'
+import { frameMeter } from './ui/frameMeter'
+import { locale, setLocale, t, type Locale } from './i18n'
 import { frameGate } from './graphics/timing'
 import type { Effective, Profile } from './graphics/settings'
 import { depthPass } from './world/depth'
@@ -64,7 +65,7 @@ function localizePage(language: Locale, enabled: boolean) {
       'O for the door, H to hide controls, Esc to return.',
   )
 }
-localizePage(browserLocale(navigator.language), false)
+localizePage(locale(), false)
 function fail(error: unknown) {
   console.error(error)
   const fallback = t(
@@ -105,6 +106,8 @@ async function start() {
   const scene = new T.Scene()
   const pass = depthPass(renderer)
   renderer.info.autoReset = false
+  const fps = frameMeter(document.getElementById('fps')!)
+  let showFps = true
   let ready = false,
     scheduled = false,
     dirty = true,
@@ -224,6 +227,9 @@ async function start() {
     if (!arriving) {
       hud.render()
     }
+    fps.sample(performance.now(), showFps && !arriving && !menu.hidden && !menu.switching &&
+      !menu.settingsPage && !menu.selected && !menu.tray && !menu.installation && !menu.wizard &&
+      !menu.playback?.controlsVisible)
     frames++
   }
   function viewport() {
@@ -359,6 +365,7 @@ async function start() {
   let bodyVisible = true,
     armSwing = true
   function applyGeneral(g: ReturnType<typeof resolveGeneral>) {
+    showFps = g.showFps
     bodyVisible = g.bodyVisible
     armSwing = g.armSwing
     localizePage(g.language, graphics.platform.panel)
@@ -610,6 +617,7 @@ async function start() {
         e.lengthComputable && e.total ? '' : (e.loaded / 1e6).toFixed(1) + ' MB')
     }),
   ])
+  studio.brandPodium(machine.root)
   graphics.setLaboratory(menu.environment === 'lab')
   machine.screen.setShowroom(menu.environment === 'show')
   menu.index = view.enter(menu.environment, menu.index, menu.index)
@@ -635,7 +643,7 @@ async function start() {
   frame(performance.now())
   performance.mark('flex:submitted')
   window.addEventListener('resize', resize)
-  document.addEventListener('visibilitychange', invalidate)
+  document.addEventListener('visibilitychange', () => { fps.reset(); invalidate() })
   clearObservationInputs=listen(
     canvas,
     camera,

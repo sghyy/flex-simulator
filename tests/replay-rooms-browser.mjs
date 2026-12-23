@@ -17,6 +17,7 @@ try {
   p.on('pageerror', e => errors.push(e.message))
   await p.goto(server.resolvedUrls.local[0])
   await p.locator('#load').waitFor({state:'hidden',timeout:150000})
+  await p.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   const read = (fn,arg) => p.evaluate(fn,arg)
   const until = fn => p.waitForFunction(fn,undefined,{timeout:40000})
   const settle = async () => {

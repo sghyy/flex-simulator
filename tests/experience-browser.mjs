@@ -17,6 +17,7 @@ try{
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
     await page.goto(server.resolvedUrls.local[0])
     await page.locator('#load').waitFor({state:'hidden',timeout:150000})
+    await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
     const state=()=>page.evaluate(()=>{
       const {playback:p,director:d,menu}=flexDebug,clock=p.current?.clock
       return {visible:p.controlsVisible,tools:p.toolsOpen,id:p.current?.id,compact:p.compact,

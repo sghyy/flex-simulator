@@ -25,6 +25,7 @@ try {
   await page.route(/^https?:/,r=>new URL(r.request().url()).origin===new URL(url).origin?r.continue():r.abort())
   await page.goto(url)
   await page.locator('#load').waitFor({state:'hidden',timeout:150000})
+  await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   const stable=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))
   const shot=async name=>{await stable();if(out)await page.screenshot({path:resolve(out,name+'.png')})}
   const open=async()=>{

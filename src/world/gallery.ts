@@ -2,23 +2,22 @@ import * as T from 'three'
 import { texture } from './assets'
 import { front } from './worktop'
 
-// One transparent print fixed to the flat chord of the showroom plinth.
-function wordmark() {
-  const canvas = document.createElement('canvas')
-  canvas.width = 1024
-  canvas.height = 192
-  const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#e0edf1'
-  ctx.font = '600 176px Arial, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.fillText('Opentrons', 512, 148, 970)
-  const map = new T.CanvasTexture(canvas)
-  map.colorSpace = T.SRGBColorSpace
-  map.anisotropy = 4
-  const print = new T.Mesh(new T.PlaneGeometry(.72, .135),
-    new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }))
+// The original HMI lettering faces -Z. Reuse its vertex buffers without
+// modifying the screen or introducing a second texture for the plinth.
+export function podiumMark(device: T.Object3D) {
+  const label = device.getObjectByName('HMI_LABEL_WORDMARK')
+  if (!(label instanceof T.Mesh)) return
+  const geometry: T.BufferGeometry = label.geometry
+  if (!geometry.boundingBox) geometry.computeBoundingBox()
+  const bounds = geometry.boundingBox!
+  const width = bounds.max.x - bounds.min.x
+  if (width <= 0) return
+  const print = new T.Mesh(geometry, new T.MeshBasicMaterial({ color: 0xd0e4e8, side: T.DoubleSide }))
   print.name = 'Opentrons wordmark'
-  print.position.set(0, -.197, front - .0004)
+  print.rotation.y = Math.PI
+  print.scale.setScalar(.64 / width)
+  const center = bounds.getCenter(new T.Vector3()).multiplyScalar(print.scale.x).applyQuaternion(print.quaternion)
+  print.position.set(0, -.197, front - .0004).sub(center)
   return print
 }
 
@@ -92,7 +91,7 @@ export async function gallery(): Promise<T.Group> {
   ].map(([r, y]) => new T.Vector2(r, y))
   const room = new T.Mesh(new T.LatheGeometry(section, 384), finish)
   room.name = 'Slate floor, cove and continuous curved wall'
-  group.add(room, wordmark())
+  group.add(room)
 
   const spans = [
     [5, 17],

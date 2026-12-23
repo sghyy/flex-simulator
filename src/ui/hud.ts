@@ -10,7 +10,7 @@ import { locale, t } from '../i18n'
 import type { Preferences } from '../settings'
 import { walkPadLayer } from './walkPadLayer'
 import { interactionCueLayer, type CueView } from './interactionCueLayer'
-import { createRunSetupPage } from '../flex/display/runSetupPage'
+import { createRunSetupPage } from './runSetupPage'
 import { makeSettingsPanel } from './settingsPanel'
 import {
   groupTitle,
@@ -58,7 +58,6 @@ const drawings = [
   'M19 12H4M10 6L4 12L10 18',
   'M2 12Q12 -2 22 12Q12 26 2 12ZM15.5 12A3.5 3.5 0 1 0 8.5 12A3.5 3.5 0 1 0 15.5 12Z',
 ].map((d) => new Path2D(d))
-const ink = day.ink, gray = day.muted, muted = '#627882', accent = day.accent, light = '#cfefea'
 
 // Painted only on interaction. Controls are a second pass in the same WebGL canvas.
 export function makeHud(
@@ -122,6 +121,7 @@ export function makeHud(
   let focus = ''
   let scrub: SeekRegion | undefined
   let current: Menu
+  const meter = document.getElementById('fps')!
   const a11y = document.getElementById('actions')!
   const hint = document.getElementById('hint')!
   const cues = interactionCueLayer(layer, renderer.domElement, draw, prefs, viewer, hint, () =>
@@ -159,7 +159,7 @@ export function makeHud(
     x: number,
     y: number,
     size = 13,
-    color = ink,
+    color = day.ink,
     weight = 500,
     align: CanvasTextAlign = 'center',
     maxWidth?: number,
@@ -195,36 +195,10 @@ export function makeHud(
     caption = title,
   ) {
     const hot = add(title, x, y, w, h, act)
-    const active = type === 'primary'
-    box(
-      x,
-      y,
-      w,
-      h,
-      8,
-      active
-        ? hot
-          ? '#035f5c'
-          : accent
-        : type === 'on'
-          ? hot
-            ? '#c8e7e4'
-            : light
-          : hot
-            ? '#dfe8ea'
-            : '#ecf1f2',
-      type === 'on' ? '#6ab1ad' : undefined,
-    )
-    text(
-      caption,
-      x + w / 2,
-      y + h / 2,
-      12.5,
-      active ? '#ffffff' : type === 'on' ? accent : ink,
-      600,
-      'center',
-      w - 12,
-    )
+    const theme = palette(current.environment === 'show')
+    const active = type === 'primary' || type === 'on'
+    box(x, y, w, h, 9, active ? theme.accent : hot ? theme.hot : theme.tile)
+    text(caption, x + w / 2, y + h / 2, 12.5, active ? theme.contrast : theme.ink, 600, 'center', w - 12)
   }
   let scrollPanel: (dy: number) => void = () => {}
   let nextWheel = 0
@@ -237,13 +211,17 @@ export function makeHud(
     actions.stage,
   )
   function panel(x: number, y: number, s: Menu, wide: boolean) {
+    const dark = s.environment === 'show'
+    const theme = palette(dark)
+    const { ink, accent, muted, muted: gray, outline, tile, contrast } = theme
+    const light = dark ? '#18494d' : '#cfefea'
     const slot = s.selected!,
       column = base(slot),
       part = s.state[slot]?.part
     let X = x + 16
     const W = 360
-    surfaceBox(x, y, wide ? 784 : 392, wide ? 376 : 668, 19)
-    box(X, y + 14, 29, 29, 8, light)
+    surfaceBox(x, y, wide ? 784 : 392, wide ? 376 : 668, 19, dark)
+    box(X, y + 14, 29, 29, 8, tile)
     icon(4, X + 14.5, y + 28.5, 17, accent)
     text(t('快速配置', 'Quick setup'), X + 38, y + 28, 17, ink, 650, 'left', 106)
     button(
@@ -289,10 +267,10 @@ export function makeHud(
         87,
         h,
         7,
-        here ? ink : hot ? day.hot : target ? light : locked ? '#f2f4f4' : item ? light : day.tile,
-        target ? '#64bcb4' : undefined,
+        here ? accent : hot ? theme.hot : target || item ? light : locked ? theme.surface : tile,
+        target ? accent : locked ? outline : undefined,
       )
-      const color = here ? '#ffffff' : locked ? '#9caab1' : ink
+      const color = here ? contrast : locked ? muted : ink
       const name = owner
         ? t('联占', 'Shared')
         : target
@@ -318,7 +296,7 @@ export function makeHud(
         bx + (tool ? 43.5 : 79),
         top + (tool ? 30 : h / 2),
         11.5,
-        here ? '#a4e5df' : item || target ? accent : muted,
+        here ? contrast : item || target ? accent : muted,
         550,
         tool ? 'center' : 'right',
         tool ? 82 : 52,
@@ -329,13 +307,13 @@ export function makeHud(
     text(t('后侧 ↑', 'Rear ↑'), X + 353, y + 147, 11.5, muted, 500, 'right')
     deck.forEach((id, i) => cell(id, y + 161 + Math.floor(i / 4) * 35, i % 4))
     if (wide) {
-      box(x + 392, y + 16, 1, 344, 0, day.outline)
-      box(X, y + 315, W, 42, 9, day.tile)
+      box(x + 392, y + 16, 1, 344, 0, outline)
+      box(X, y + 315, W, 42, 9, tile)
       text(t('当前选择', 'Selected'), X + 12, y + 336, 13, gray, 550, 'left')
       text(slotTitle(column), X + W - 12, y + 336, 14, accent, 650, 'right', W - 120)
       X += 392
       y -= 296
-    } else box(X, y + 306, W, 1, 0, day.outline)
+    } else box(X, y + 306, W, 1, 0, outline)
     scrollPanel = () => {}
     if (s.moving) {
       text(slotTitle(slot) + '   /   ' + partCaption(part!), X + 1, y + 369, 14, ink, 650, 'left', W)
@@ -412,7 +390,7 @@ export function makeHud(
       const hot = add(t('分类 ', 'Category ') + groupTitle(group), gx, y + 347, gw - 3, 30, () =>
         actions.browse(group, 0),
       )
-      if (hot) box(gx, y + 347, gw - 3, 29, 6, '#edf3f4')
+      if (hot) box(gx, y + 347, gw - 3, 29, 6, theme.hot)
       text(
         groupTitle(group),
         gx + (gw - 3) / 2,
@@ -452,6 +430,7 @@ export function makeHud(
       524 - start,
       part,
       s.pending,
+      dark,
     )
     const removed = s.pending === undefined ? [] : displaced(s.state, slot, s.pending)
     const hint = removed.length
@@ -478,7 +457,7 @@ export function makeHud(
       X + 1,
       y + 544,
       12.5,
-      s.pending === null || removed.length ? '#ad4631' : gray,
+      s.pending === null || removed.length ? theme.warning : gray,
       500,
       'left',
       pages > 1 ? 241 : W - 4,
@@ -543,7 +522,7 @@ export function makeHud(
       )
     } else
       text(t('选择部件，确认后安装', 'Choose a part, then confirm to install'), X + 180, y + 588, 13, muted)
-    box(X, y + 618, W, 1, 0, '#dce5e7')
+    box(X, y + 618, W, 1, 0, outline)
     ;(
       [
         t('撤销', 'Undo'),
@@ -564,7 +543,7 @@ export function makeHud(
             : actions.file((['save', 'load', 'export', 'import'] as const)[i - 2]),
         )
       if (hot) box(gx, y + 625, 55, 34, 7, light)
-      text(name, gx + 27.5, y + 642, 12.5, enabled ? accent : '#abb6bb', 600)
+      text(name, gx + 27.5, y + 642, 12.5, enabled ? accent : dark ? '#8298a8' : '#73828a', 600)
     })
   }
   // Keep the simulator's layout comparison out of the device's protocol list.
@@ -585,19 +564,23 @@ export function makeHud(
   function compare(width: number, height: number) {
     const x = (width - 1024) / 2
     const y = (height - 600) / 2
-    box(0, 0, width, height, 0, '#10223799')
+    const dark = current.environment === 'show'
+    const { ink, muted: gray, accent, tile } = palette(dark)
+    box(0, 0, width, height, 0, '#061525a8')
     covered.push({ x: 0, y: 0, w: width, h: height, title: '', act: () => {} })
     ctx.save()
+    surfaceBox(x, y, 1024, 600, 24, dark)
     ctx.translate(x, y)
-    box(0, 0, 1024, 600, 24, '#ffffff')
-    text(t('配置比较', 'Compare hardware'), 40, 43, 33, ink, 700, 'left')
+    box(40, 24, 60, 66, 14, tile)
+    icon(4, 70, 57, 32, accent)
+    text(t('配置比较', 'Compare hardware'), 118, 42, 30, ink, 700, 'left')
     text(
       t('比较当前硬件与已保存的配置。',
         'Compare installed hardware and saved layouts.'),
-      40, 87, 22, gray, 500, 'left', 810,
+      118, 80, 20, gray, 500, 'left', 762,
     )
     comparisons.length = 0
-    comparison.paint(actions.comparison, locale() === 'zh-CN')
+    comparison.paint(actions.comparison, locale() === 'zh-CN', dark)
     ctx.restore()
     // A warning/selector covers the settings title and must be dismissed first.
     for (const button of comparisons)
@@ -605,6 +588,7 @@ export function makeHud(
         button.act()
         update(current)
       })
+    if (comparison.modal) return
     const close = add(t('关闭配置比较', 'Close comparison'), x + 904, y + 12, 104, 88, () => {
       current.settingsPage = 'general'
       update(current)
@@ -901,6 +885,9 @@ export function makeHud(
       bottom = 46
     }
     if (!drawing && !open && !s.tray) {
+      // Align with the room switch, including when tools wrap on touch screens.
+      meter.style.left = Math.round(originX + pad * scale) + 'px'
+      meter.style.top = Math.round(Math.max(originY, toolbarBottom) + 8) + 'px'
       setSceneInsets({
         ...area, top: Math.max(originY, toolbarBottom) + 6,
         bottom: area.bottom + bottom * scale + 6,

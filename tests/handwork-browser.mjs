@@ -65,6 +65,7 @@ async function play(mobile) {
   try {
     await p.goto(server.resolvedUrls.local[0])
     await p.locator('#load').waitFor({ state: 'hidden', timeout: 120000 })
+    await p.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
     await button('实验室')
     await p.waitForFunction(() => flexDebug.hands.enabled())
     const saved = await d(() => JSON.stringify(flexDebug.state))

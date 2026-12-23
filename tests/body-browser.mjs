@@ -38,6 +38,7 @@ try {
   }
   await p.goto(server.resolvedUrls.local[0])
   await p.locator('#load').waitFor({ state: 'hidden', timeout: 120000 })
+  await p.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   const lab = await read(() => flexDebug.hud.regions().find((b) => b.title === '实验室'))
   await p.mouse.click(lab.x, lab.y)
   await idle()

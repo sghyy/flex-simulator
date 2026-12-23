@@ -217,6 +217,7 @@ try {
   })
   await page.goto(server.resolvedUrls.local[0])
   await page.locator('#load').waitFor({ state: 'hidden', timeout: 120000 })
+  await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   await evaluate(() => flexDebug.actions.preset('empty'))
   await settled()
   await evaluate(() => flexDebug.actions.environment('lab'))

@@ -1,5 +1,5 @@
 import type { Stock } from '../bench/stock'
-import type { RunSetupControls } from '../flex/display/runSetupPage'
+import type { RunSetupControls } from './runSetupPage'
 import type { FilePlayback } from '../flex/playback/player.ts'
 import type { Assembly, Change, Part, Preset } from '../flex/runtime/assembly'
 import type { RunRequirements } from '../flex/runtime/runSetup'

@@ -21,6 +21,7 @@ try {
   })
   await page.goto(server.resolvedUrls.local[0])
   await page.locator('#load').waitFor({ state: 'hidden', timeout: 90000 })
+  await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   const settle = async () => {
     await page.waitForFunction(() => !window.flexDebug.menu.busy)
     await page.evaluate(

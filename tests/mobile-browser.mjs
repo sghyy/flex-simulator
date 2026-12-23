@@ -44,6 +44,7 @@ try {
   const cdp = await page.context().newCDPSession(page)
   await page.goto(server.resolvedUrls.local[0])
   await page.locator('#load').waitFor({ state: 'hidden', timeout: 120000 })
+  await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
   const read = (fn, arg) => page.evaluate(fn, arg)
   const frame = () =>
     read(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))

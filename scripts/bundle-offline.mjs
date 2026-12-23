@@ -72,7 +72,7 @@ const policy = [
 ].join('; ')
 html = html
   .replace(entry, '')
-  .replace('<html lang="zh-CN"', review ? '<html data-review="first-person" lang="zh-CN"' : '<html lang="zh-CN"')
+  .replace('<html lang="en-US"', review ? '<html data-review="first-person" lang="en-US"' : '<html lang="en-US"')
   .replace(
     '<meta charset="UTF-8" />',
     (tag) => tag + `\n    <meta http-equiv="Content-Security-Policy" content="${policy}">`,

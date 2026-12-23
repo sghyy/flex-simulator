@@ -95,6 +95,7 @@ async function verify(touch) {
   }
   const start = async () => {
     await page.locator('#load').waitFor({ state: 'hidden', timeout: 120000 })
+    await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
     await wait()
   }
   async function checkBar(held) {
@@ -302,6 +303,7 @@ async function verify(touch) {
     await page.waitForFunction(() => window.peak() < 0.000001)
     await use('保存设置')
     await use('还原默认')
+    await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
     assert.deepEqual(await general(), initial)
     await use('读取设置')
     assert.deepEqual(await general(), wanted)
@@ -311,6 +313,7 @@ async function verify(touch) {
       const file = await downloaded
       assert.equal(file.suggestedFilename(), 'Flex-Settings.json')
       await use('还原默认')
+      await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
       const picking = page.waitForEvent('filechooser')
       await use('导入设置')
       await (await picking).setFiles(await file.path())

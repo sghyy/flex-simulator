@@ -17,6 +17,7 @@ try {
   const regions = () => page.evaluate(() => flexDebug.hud.regions())
   const wait = async () => {
     await page.locator('#load').waitFor({ state: 'hidden', timeout: 150000 })
+    await page.evaluate(() => flexDebug.preferences.setGeneral({ language: 'zh-CN' }))
     await page.evaluate(() => flexDebug.playback.library.ready)
   }
   const settle = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
