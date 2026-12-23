@@ -351,7 +351,7 @@ export function commands(
       update()
     },
     async environment(id, focusScreen = false) {
-      if (s.switching || machine.manual.busy || id === s.environment) return
+      if (s.mode || s.switching || machine.manual.busy || id === s.environment) return
       if (s.installation || machine.screen.instrumentStep) {
         announce(t('请先完成或退出安装向导', 'Finish or exit the wizard first'))
         return
@@ -984,7 +984,7 @@ export function listen(
       if(key==='h'||(e.key==='Tab' && (mouse.owns()||e.target===canvas))){
         if(!e.repeat)player.showControls(!player.controlsVisible)
       }else if(!player.controlsVisible){
-        if(key==='e'){if(!e.repeat)actions.environment(lab?'show':'lab')}
+        if(!s.mode && key==='e'){if(!e.repeat)actions.environment(lab?'show':'lab')}
         else if(lab && key==='v'){if(!e.repeat)mouse.captureIfFree()}
         else if(lab && e.key==='4'){if(!e.repeat)actions.camera(3)}
         else if(lab && view.walk(walkKey(e),true)){
@@ -1047,7 +1047,7 @@ export function listen(
         if (!e.repeat) mouse.capture()
         return
       }
-      if (e.key === 'Tab' && mouse.owns()) {
+      if (!s.mode && e.key === 'Tab' && mouse.owns()) {
         e.preventDefault()
         if (!s.installation && !s.wizard && !e.repeat)
           actions.settings(s.settingsPage ? 'general' : 'camera')
@@ -1120,14 +1120,14 @@ export function listen(
     )
       hands.inspect()
     else if (key === '5') actions.settings('workbench')
-    else if (key === 'g') actions.settings('graphics')
+    else if (!s.mode && key === 'g') actions.settings('graphics')
     else if (s.settingsPage && key === 'escape') actions.settings()
     else if (key === 'i' || (key === 'w' && s.environment === 'show')) {
       if (s.index !== benchCamera) actions.camera(benchCamera)
       actions.tray(s.tray ? null : { mode: 'list' })
     } else if (key === 'b') actions.zones()
     else if (/^[1-6]$/.test(key)) actions.camera(+key - 1)
-    else if (key === 'e') actions.environment(s.environment === 'show' ? 'lab' : 'show')
+    else if (!s.mode && key === 'e') actions.environment(s.environment === 'show' ? 'lab' : 'show')
     else if (key === 'm') actions.preset('full')
     else if (key === 'f') actions.inspect()
     else if (key === 'o' || (key === 'd' && s.environment === 'show')) actions.door()

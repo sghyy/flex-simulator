@@ -6,11 +6,11 @@ import css from './app/menu.css?inline'
 
 const loading = document.getElementById('load')!
 const direct = import.meta.env.MODE === 'review' || import.meta.env.MODE === 'offline' ||
-  profile === 'managed' || (import.meta.env.DEV && location.search.includes('direct-scene'))
+  profile === 'managed' || (import.meta.env.DEV && new URLSearchParams(location.search).has('direct-scene'))
 item(document.head, 'style', css)
 if (session || direct) {
   if (session) {
-    const cancel = button(document.body, t('返回','Back'), session.exit)
+    const cancel = button(document.body, t('返回','Back'), () => session?.exit())
     cancel.id = 'pause-trigger'
     cancel.textContent = '←'
     cancel.ariaLabel = t('返回主菜单','Main menu')
@@ -78,9 +78,9 @@ function home() {
 
   function enter(mode: Mode, id?: string, file?: File) {
     launchpad.inert = true
-    launch(mode, () => {
+    launch(mode, destination => {
       show(mode)
-      if (mode === 'replay') void library()
+      if (destination === 'library') void library()
     }, id, file)
   }
 
@@ -93,9 +93,8 @@ function home() {
     const foot = item(dialog, 'div', '', 'foot')
     button(foot,t('返回','Back'),()=>dialog.close())
     try {
-      const { createLibrary } = await import('./flex/playback/library')
-      const list = createLibrary()
-      await list.ready
+      const { catalogue } = await import('./app/catalogue')
+      const list = await catalogue()
       if (!dialog.open) return
       function play(id: string, file?: File) {
         selected = true
@@ -105,8 +104,22 @@ function home() {
       for (const entry of list.entries) {
         const b = button(rows,entry.title,()=>play(entry.id),'route')
         item(b,'small',entry.builtin ? t('内置演示','Built-in demo') : entry.filename)
+        if (!entry.builtin) {
+          const remove = button(rows,t('从本机移除','Remove from library'),()=>{
+            const confirm = modal(t('移除这份记录？','Remove recording?'),()=>{})
+            item(confirm,'p',entry.title)
+            const bar=item(confirm,'div','','foot')
+            button(bar,t('取消','Cancel'),()=>confirm.close()).focus()
+            button(bar,t('移除','Remove'),async()=>{
+              confirm.close()
+              try { await list.remove(entry.id); b.remove(); remove.remove() }
+              catch { status.textContent=t('移除失败','Could not remove this recording') }
+            },'primary')
+          })
+          remove.className='remove'
+        }
       }
-      status.textContent = ''
+      status.textContent = list.available ? '' : t('无法访问本地存储，导入的文件可能无法保留。','Storage unavailable. Imports may not persist.')
       const picker = item(dialog,'input')
       picker.type = 'file'
       picker.accept = '.json'

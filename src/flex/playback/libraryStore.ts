@@ -35,6 +35,7 @@ export async function openLibraryStore(){
   }
 
   return {
+    close:()=>db.close(),
     entries:()=>read<ProtocolEntry[]>('entries'),
     recent:(id:string)=>read<number|undefined>('recent',id),
     source:(id:string)=>read<string|undefined>('files',id),

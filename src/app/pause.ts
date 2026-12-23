@@ -7,6 +7,7 @@ type PauseHost = {
   canPause: () => boolean
   canEscape: () => boolean
   suspend: (paused: boolean) => void
+  openTool: (page: 'compare' | 'workbench') => void
   save: () => void
   dispose: () => void
 }
@@ -28,6 +29,8 @@ export function bindPause(session: Session, prefs: Preferences, host: PauseHost)
     const route = (label: string, action: () => void) => button(dialog,label,action,'route')
     route(t('继续','Resume'),()=>dialog.close()).focus()
     if (session.mode === 'show') route(t('保存当前装配','Save layout'),()=>{ host.save(); dialog.close() })
+    if (session.mode === 'show') route(t('配置比较','Compare layouts'),()=>{ dialog.close(); host.openTool('compare') })
+    if (session.mode !== 'replay') route(t('工作台','Workbench'),()=>{ dialog.close(); host.openTool('workbench') })
     route(t('设置','Settings'),()=>settings(prefs,()=>{ dialog.close() }))
     route(t('操作帮助','Controls'),()=>{
       const help = modal(t('操作帮助','Controls'),()=>{})

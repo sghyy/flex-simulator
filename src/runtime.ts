@@ -1,7 +1,6 @@
 import { createDisplayZoom } from './ui/displayZoom'
 import { createScreen } from './flex/display/screen.ts'
 import { interaction, displayedAssembly } from './ui/interaction.ts'
-import { replayDirector } from './world/replayDirector.ts'
 import { partName } from './ui/sceneText.ts'
 import { renderDeckPreview } from './flex/visual/deckPreview'
 import { createDevice } from './app/device'
@@ -12,7 +11,7 @@ import { presetLabel } from './graphics/labels'
 import { frameMeter } from './ui/frameMeter'
 import { locale, setLocale, t, type Locale } from './i18n'
 import { frameGate } from './graphics/timing'
-import { session, profile } from './app/session'
+import { session, profile, modeTitle } from './app/session'
 import { bindPause } from './app/pause'
 import type { Effective } from './graphics/settings'
 import { depthPass } from './world/depth'
@@ -30,7 +29,6 @@ import { benchCamera, viewController } from './world/camera'
 import { change, openingAssembly } from './flex/runtime/assembly'
 import { buildMachine } from './flex/visual/machine'
 import { connectRuntime } from './flex/visual/connectRuntime'
-import { filePlayback } from './flex/playback/player.ts'
 import { connectInstallation } from './installation'
 import { operatorControls } from './manualSequence'
 
@@ -58,7 +56,16 @@ function localizePage(language: Locale, enabled: boolean) {
   bar.ariaLabel = t('场景准备进度', 'Scene loading progress')
   document.getElementById('actions')!.ariaLabel = t('场景操作', 'Scene controls')
   document.getElementById('retry')!.textContent = t('重新加载', 'Reload')
-  const shortcut = enabled ? t('G 图形设置，', 'G for graphics, ') : ''
+  const shortcut = enabled && !session ? t('G 图形设置，', 'G for graphics, ') : ''
+  if (session) {
+    canvas.ariaLabel = {
+      show:t('展厅。拖动旋转，滚轮缩放，C 打开配置，Esc 暂停。','Showroom. Drag to orbit, scroll to zoom, C for setup, Esc to pause.'),
+      lab:t('实验室。WASD 移动，4 接近屏幕，Esc 释放鼠标或暂停。','Laboratory. WASD to walk, 4 for screen, Esc to release the pointer or pause.'),
+      replay:t('协议回放。空格播放或暂停，H 切换自由观察。','Protocol Replay. Space to play or pause, H for free observation.'),
+    }[session.mode]
+    document.title = 'Flex Simulator · ' + modeTitle(session.mode)
+    return
+  }
   canvas.ariaLabel = t(
     'Flex 三维预览。展厅拖动旋转，C 配置。实验室 WASD 移动，Shift 快走，K 查看双手，V 接管鼠标，Esc 释放，4 看屏或返回。数字 1 至 4 切换设备机位，5 工作台分区图，6 查看台前，I 打开工作台清单，B 切换分区标记，E 切换展厅和实验室，' +
       shortcut +
@@ -124,6 +131,12 @@ async function start() {
     note.textContent = t('帧率持续偏低。可在设置 → 图形中降低画质。','Low frame rate. Try a lower preset in Settings → Graphics.')
     document.body.append(note)
     setTimeout(() => note.remove(), 7000)
+  }
+  function dispose() {
+    ready = false
+    display.dispose()
+    renderer.dispose()
+    renderer.forceContextLoss()
   }
   let paused = false
   let ready = false,
@@ -351,6 +364,11 @@ async function start() {
     previous = menu.index,
     settingsVisible = !!(menu.settingsPage || menu.tray)
   function update() {
+    const trigger = document.getElementById('pause-trigger')
+    if (trigger) {
+      trigger.hidden = menu.hidden || !!menu.installation || menu.captured || !!menu.selected || !!menu.tray || !!menu.settingsPage
+      trigger.classList.toggle('watching', !!menu.playback?.controlsVisible)
+    }
     graphics.setLaboratory(menu.environment === 'lab')
     display.syncAssembly(displayedAssembly(menu))
     menu.wizard = !!display.instrumentStep
@@ -560,63 +578,79 @@ async function start() {
   // The development-only observer exercises the same camera API in isolation.
   const demoCamera=import.meta.env.DEV && new URLSearchParams(location.search).get('replayDemo')==='1'
   let clearObservationInputs=()=>{}
-  let recapture=false
-  let playbackOwner: ReturnType<typeof device.scene.acquire> | undefined
-  menu.playback = filePlayback({
-    menu, machine, bench, canvas,
-    switching: () => menu.switching,
-    general: () => preferences.getSettings().general,
-    available: () => ready && !device.scene.blocked && !menu.installation &&
-      !menu.selected && !menu.tray && !menu.settingsPage && !menu.wizard && !menu.switching &&
-      !machine.manual.busy && !work?.busy && !work?.carrying && !work?.inspecting,
-    prepare() {
-      playbackOwner=device.scene.acquire('playback')
-      clearObservationInputs()
-      machine.highlight(undefined)
-    },
-    observe(show) {
-      clearObservationInputs()
-      if(show&&!demoCamera)menu.director?.enter()
-      else menu.director?.leave()
-    },
-    controls(show) {
-      clearObservationInputs()
-      if(menu.environment!=='lab')return
-      if(show){
-        recapture ||= mouse.owns()
-        view.halt()
-        mouse.release()
-      }else{
-        if(recapture&&!mouse.owns())mouse.capture()
+  if (session?.mode === 'show') {
+    // A file dropped on the showroom must not navigate away from an unsaved layout.
+    canvas.addEventListener('dragover', event => event.preventDefault())
+    canvas.addEventListener('drop', event => {
+      event.preventDefault()
+      actions.announce(t('请在主菜单的协议回放中导入文件', 'Import recordings from Protocol Replay on the main menu.'))
+    })
+  } else {
+    const { filePlayback } = await import('./flex/playback/player.ts')
+    let recapture=false
+    let playbackOwner: ReturnType<typeof device.scene.acquire> | undefined
+    menu.playback = filePlayback({
+      menu, machine, bench, canvas,
+      switching: () => menu.switching,
+      general: () => preferences.getSettings().general,
+      available: () => ready && !device.scene.blocked && !menu.installation &&
+        !menu.selected && !menu.tray && !menu.settingsPage && !menu.wizard && !menu.switching &&
+        !machine.manual.busy && !work?.busy && !work?.carrying && !work?.inspecting,
+      prepare() {
+        playbackOwner=device.scene.acquire('playback')
+        clearObservationInputs()
+        machine.highlight(undefined)
+      },
+      observe(show) {
+        clearObservationInputs()
+        if(show&&!demoCamera)menu.director?.enter()
+        else menu.director?.leave()
+      },
+      controls(show) {
+        clearObservationInputs()
+        if(menu.environment!=='lab')return
+        if(show){
+          recapture ||= mouse.owns()
+          view.halt()
+          mouse.release()
+        }else{
+          if(recapture&&!mouse.owns())mouse.capture()
+          recapture=false
+        }
+      },
+      refresh: update,
+      resume() {
         recapture=false
-      }
-    },
-    refresh: update,
-    resume() {
-      recapture=false
-      if(playbackOwner)device.scene.release(playbackOwner)
-      playbackOwner=undefined
-      runtime.refresh()
-      syncReceptacle()
-    },
-    redraw() {
-      renderer.shadowMap.needsUpdate = true
-      invalidate()
-    },
-    notify: actions.announce,
-    repaint: () => hud.update(menu),
-    lights: on => studio.setRailLights(on),
-    chute: on => studio.setChute(on),
-  })
-  display.bindPlayback(menu.playback.onboard)
-  menu.director = replayDirector({
-    port: menu.playback.presentation, camera, view, canvas, invalidate, changed: update,
-    name: partName, toWorld: point => machine.root.localToWorld(point),
-    diagnostics() {
-      const g = preferences.getSettings().general
-      return g.replayDiagnostics && g.replaySceneHints
-    },
-  })
+        if(playbackOwner)device.scene.release(playbackOwner)
+        playbackOwner=undefined
+        runtime.refresh()
+        syncReceptacle()
+        if (session?.mode === 'replay' && loading.hidden) {
+          queueMicrotask(() => { dispose(); session?.exit('library') })
+        }
+      },
+      redraw() {
+        renderer.shadowMap.needsUpdate = true
+        invalidate()
+      },
+      notify: actions.announce,
+      repaint: () => hud.update(menu),
+      lights: on => studio.setRailLights(on),
+      chute: on => studio.setChute(on),
+    })
+    display.bindPlayback(menu.playback.onboard)
+    if (session?.mode !== 'lab') {
+      const { replayDirector } = await import('./world/replayDirector.ts')
+      menu.director = replayDirector({
+        port: menu.playback.presentation, camera, view, canvas, invalidate, changed: update,
+        name: partName, toWorld: point => machine.root.localToWorld(point),
+        diagnostics() {
+          const g = preferences.getSettings().general
+          return g.replayDiagnostics && g.replaySceneHints
+        },
+      })
+    }
+  }
   view.controls.addEventListener('start', () => {
     if (menu.environment === 'lab' && !menu.installation && menu.index >= 0 && menu.index < benchCamera) {
       menu.index = -1
@@ -746,17 +780,17 @@ async function start() {
         },
       },
     })
-  if(import.meta.env.DEV) void import('./dev/motionInspector.ts').then(({motionInspector})=>{
-    motionInspector((window as any).flexDebug)
-  })
   if(import.meta.env.DEV){
-    if(demoCamera){
+    if (!session) void import('./dev/motionInspector.ts').then(({motionInspector})=>{
+      motionInspector((window as any).flexDebug)
+    })
+    if(demoCamera && menu.playback){
       const {replayDemo}=await import('./dev/replayDemo.ts')
       const port=menu.playback.presentation
       Object.assign((window as any).flexDebug,{replayDemo:replayDemo(port,scene,view,()=>menu.environment==='show',invalidate)})
     }
   }
-  if (session?.mode === 'replay') {
+  if (session?.mode === 'replay' && menu.playback) {
     if (session.file) await menu.playback.open(session.file)
     else await menu.playback.previewEntry(session.recording!, 'simulate')
     if (!menu.playback.current) throw new Error(menu.message || t('无法打开回放', 'Could not open the recording'))
@@ -794,15 +828,18 @@ async function start() {
         }
       },
       save: () => actions.file('save'),
-      dispose() {
-        ready = false
-        renderer.dispose()
-        renderer.forceContextLoss()
+      openTool(page) {
+        menu.selected = null
+        menu.tray = null
+        menu.settingsPage = page
+        menu.hidden = false
+        update()
       },
+      dispose,
     })
     performance.mark('flex:interactive')
-    if (!capabilities().limited) {
-      machine.scheduleIdle(() => ready && menu.environment === 'show' &&
+    if ((!session || session.mode === 'show') && !capabilities().limited) {
+      machine.scheduleIdle(() => ready && !paused && menu.environment === 'show' &&
         !menu.busy && !menu.selected && !menu.switching && !menu.playback?.active &&
         !menu.tray && !menu.settingsPage && !machine.manual.busy)
     }

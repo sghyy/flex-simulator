@@ -6,7 +6,7 @@ export type Session = {
   mode: Mode
   recording?: string
   file?: File
-  exit: () => void
+  exit: (destination?: 'home' | 'library') => void
 }
 type SessionFrame = HTMLIFrameElement & { flexSession?: Session }
 export const session = (window.frameElement as SessionFrame | null)?.flexSession
@@ -23,7 +23,7 @@ export const modeTitle = (mode: Mode) => ({
 
 // A document owns exactly one scene, including its event listeners, audio,
 // timers and WebGL context. The launcher never holds a reference to the engine.
-export function launch(mode: Mode, returned: () => void, recording?: string, file?: File) {
+export function launch(mode: Mode, returned: (destination: 'home' | 'library') => void, recording?: string, file?: File) {
   if (document.getElementById('session')) return
   const frame: SessionFrame = document.createElement('iframe')
   frame.id = 'session'
@@ -31,11 +31,11 @@ export function launch(mode: Mode, returned: () => void, recording?: string, fil
   frame.allowFullscreen = true
   frame.flexSession = {
     mode, recording, file,
-    exit() {
+    exit(destination = 'home') {
       if (!frame.isConnected) return
       frame.flexSession = undefined
       frame.remove()
-      returned()
+      returned(destination)
     },
   }
   frame.src = location.href

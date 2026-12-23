@@ -590,8 +590,11 @@ export function makeHud(
       })
     if (comparison.modal) return
     const close = add(t('关闭配置比较', 'Close comparison'), x + 904, y + 12, 104, 88, () => {
-      current.settingsPage = 'general'
-      update(current)
+      if (current.mode) actions.settings()
+      else {
+        current.settingsPage = 'general'
+        update(current)
+      }
     })
     icon(5, x + 954, y + 56, 36, close ? accent : ink)
   }
@@ -726,7 +729,7 @@ export function makeHud(
     const roomy = span >= 540
     const branded = span >= 1080 && height >= 480
     const brandWidth = branded ? 86 : 0
-    const switchWidth = (roomy ? 198 : width < 380 ? 144 : 150) + brandWidth
+    const switchWidth = s.mode ? 50 : (roomy ? 198 : width < 380 ? 144 : 150) + brandWidth
     if (!s.mode && !controlsHidden && !s.hidden && span > switchWidth + 2 * pad) {
       surfaceBox(pad, pad, switchWidth, 44, 13, dark)
       if (branded) {
@@ -748,7 +751,7 @@ export function makeHud(
     let bottom = 0
     if (!controlsHidden && !s.hidden && !open && !drawing && !s.tray) {
       let right = width - pad
-      if (prefs.graphics.platform.panel) {
+      if (!s.mode && prefs.graphics.platform.panel) {
         const compact = width < 820
         right -= compact ? 44 : 100
         preferences.trigger(right, pad, dark, compact)
@@ -756,7 +759,7 @@ export function makeHud(
       }
       // A held tool temporarily blocks replay. Keep the controls and their hit
       // targets stable, and explain the lock when the user tries to enter.
-      if (s.playback && !s.playback.active) {
+      if (!s.mode && s.playback && !s.playback.active) {
         right = playbackEntry(s.playback, width, dark, paintUI, right, pad, () =>
           actions.announce(t('请先结束当前操作', 'Finish the current action first'))) - 8
       }
@@ -764,7 +767,7 @@ export function makeHud(
       const labBar = !dark && !workbench
       const touchBar = labBar && matchMedia('(pointer: coarse)').matches
       const tools: { title: string; active: boolean; symbol: SymbolName; action: () => void }[] = []
-      if (s.playback?.active)
+      if (s.mode !== 'lab' && s.playback?.active)
         tools.push({ title: t('显示播放控制','Show controls'), active: false, symbol: 'play', action: () => s.playback?.showControls(true) })
       if (labBar && openTools && !actions.protocolActive)
         tools.push({ title: t('工具', 'Tools'), active: false, symbol: 'tools', action: () => openTools?.() })
@@ -843,7 +846,7 @@ export function makeHud(
         segment(paintUI, bx, y, cell - 1, cell < 76 ? '' : label, active, hot, dark, symbol)
       })
     }
-    if (dark && !controlsHidden && !s.hidden && span >= 367.99) {
+    if (dark && s.mode !== 'replay' && !controlsHidden && !s.hidden && span >= 367.99) {
       const compact = height < 470
       const dockWidth = Math.min(462, span - 2 * pad), dockHeight = compact ? 48 : 68
       const cell = (dockWidth - 52) / 5
@@ -867,7 +870,7 @@ export function makeHud(
         text(title, bx + cell / 2 + (compact ? 11 : 0), y + (compact ? 24 : 46),
           compact ? 12 : 12.5, color, 600, 'center', cell - (compact ? 35 : 6))
       })
-      if (!actions.protocolActive && s.index === 3 && !drawing && !open && !s.tray && height >= 560) {
+      if (!s.mode && !actions.protocolActive && s.index === 3 && !drawing && !open && !s.tray && height >= 560) {
         const label = t('进入实验室操作', 'Operate in the lab')
         const hot = add(label, span / 2 - 93, y - 52, 186, 42, () => actions.environment('lab', true))
         box(span / 2 - 93, y - 52, 186, 42, 12, hot ? '#17675f' : '#163d45', night.accent)
@@ -887,7 +890,7 @@ export function makeHud(
     if (!drawing && !open && !s.tray) {
       // Align with the room switch, including when tools wrap on touch screens.
       meter.style.left = Math.round(originX + pad * scale) + 'px'
-      meter.style.top = Math.round(Math.max(originY, toolbarBottom) + 8) + 'px'
+      meter.style.top = Math.round(Math.max(originY, toolbarBottom, s.mode ? 56 : 0) + 8) + 'px'
       setSceneInsets({
         ...area, top: Math.max(originY, toolbarBottom) + 6,
         bottom: area.bottom + bottom * scale + 6,

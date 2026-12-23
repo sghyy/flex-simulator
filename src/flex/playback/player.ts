@@ -12,6 +12,7 @@ import { replayReport, type ReplayReport } from './report.ts'
 import { timelineBrowser, type Lane, type Marker } from '../timeline/navigation.ts'
 
 type Host = StageHost & {
+  menu: StageHost['menu'] & { mode?: import('../../app/session.ts').Mode }
   canvas:HTMLCanvasElement
   available(): boolean
   switching?(): boolean
@@ -86,6 +87,7 @@ export function filePlayback(host: Host) {
   })
 
   function showLibrary(show:boolean) {
+    if (menu.mode) return
     if(show===!!catalog || catalog?.busy || (show&&!canOpen()))return
     catalog=show?{tab:'all',page:0}:undefined
     host.controls(show)
@@ -93,6 +95,7 @@ export function filePlayback(host: Host) {
   }
 
   function showControls(show:boolean){
+    if (menu.mode === 'lab') return
     if(!preview||loading||host.switching?.()||show===controlsVisible)return
     controlsVisible=show
     if(!show){
@@ -166,6 +169,10 @@ export function filePlayback(host: Host) {
   const explain = (e: unknown) => e instanceof Error ? e.message : t('回放失败','Playback failed')
 
   async function open(file:File) {
+    if (menu.mode === 'lab') {
+      host.notify(t('请在主菜单的协议回放中导入文件', 'Import recordings from Protocol Replay on the main menu.'))
+      return
+    }
     const pane=catalog
     if (!pane) {
       await startSession(()=>library.importFile(file),false)

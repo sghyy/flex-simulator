@@ -25,6 +25,7 @@ const original = files['models/local/mod-trash.glb']
 const removed = files['cards/single50.webp']
 let assets = new Set(Object.values(files).flat().concat(chunks))
 let overrides = new Map()
+let visitedChunks = []
 const types = {'.html':'text/html', '.js':'text/javascript', '.glb':'model/gltf-binary',
   '.webp':'image/webp', '.png':'image/png'}
 const requests = []
@@ -79,7 +80,7 @@ function upgrade() {
   const updated = html.replace(entry,renamed.get(entry)).replace(boot.release,release)
   overrides = new Map([['index.html',Buffer.from(updated)],['sw.js',Buffer.from(script)],
     [nextModel,model],...scripts])
-  return [...scripts.keys(),nextModel].sort()
+  return [...visitedChunks.map(path=>renamed.get(path)),nextModel].sort()
 }
 
 mkdirSync('test-results',{recursive:true})
@@ -135,6 +136,7 @@ async function visit(label, expected) {
       files:content.length, checks:requests.filter(r=>!content.includes(r))})
     assert.deepEqual(content.map(r=>r.path).sort(),expected ?? startup)
     if (label === 'cold') {
+      visitedChunks=startup.filter(path=>chunks.includes(path))
       assert.ok(total < 25000000)
       await page.evaluate(async ({removed,other})=>{
         await (await fetch(removed)).arrayBuffer()

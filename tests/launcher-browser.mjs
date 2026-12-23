@@ -63,7 +63,9 @@ try {
   await page.keyboard.press('Escape')
   await page.locator('dialog').waitFor({state:'detached'})
   console.log('Launcher and library ready without WebGL or models', paths)
+  const cdp = await page.context().newCDPSession(page)
   const loops = Number(process.env.FLEX_LOOPS || 3)
+  let firstHeap
   for(let i=0;i<loops;i++){
     const mode=['show','lab','replay'][i%3]
     const start=Date.now();console.log('Entering',mode)
@@ -78,9 +80,35 @@ try {
       title:document.title,assets:performance.getEntriesByType('resource').filter(r=>r.name.includes('.glb')).length}))
     console.log(i+1,mode,Date.now()-start,state)
     assert.equal(state.contexts,1)
-    if(mode==='show')assert.ok(!paths.some(p=>p.includes('/lab-')))
+    assert.ok(state.title.endsWith(({show:'Showroom',lab:'Laboratory',replay:'Protocol Replay'})[mode]))
+    if(mode!=='replay')assert.ok(!paths.some(p=>p.includes('/replayDirector-')))
+    if(mode==='show')assert.ok(!paths.some(p=>p.includes('/player-')))
+    await page.keyboard.press('e')
+    await page.keyboard.press('g')
+    const hudAction = name => child.locator('#actions').getByText(name, {exact:true})
+    assert.equal(await hudAction('Settings').count(),0)
+    assert.equal(await hudAction('Close settings').count(),0)
+    assert.equal(await hudAction('Exit replay').count(), mode === 'replay' ? 1 : 0)
+    if (mode === 'show') {
+      assert.ok(!paths.some(p=>p.includes('/lab-')))
+      const handled = await child.locator('#scene').evaluate(canvas => {
+        const transfer = new DataTransfer()
+        transfer.items.add(new File(['{}'], 'sample.json'))
+        return !canvas.dispatchEvent(new DragEvent('drop', {dataTransfer:transfer, cancelable:true}))
+      })
+      assert.equal(handled, true, 'File drops must not navigate away from the showroom')
+    }
     await child.locator('#pause-trigger').click({timeout:8000})
+    const pause = child.locator('dialog.flex-ui')
+    assert.equal(await pause.getByText('Compare layouts').count(), mode === 'show' ? 1 : 0)
+    assert.equal(await pause.getByText('Workbench').count(), mode === 'replay' ? 0 : 1)
     if (i === 0) {
+      await pause.getByText('Compare layouts').click()
+      await hudAction('Close comparison').evaluate(b=>b.click())
+      await child.locator('#pause-trigger').click()
+      await pause.getByText('Workbench').click()
+      await hudAction('Close settings').evaluate(b=>b.click())
+      await child.locator('#pause-trigger').click()
       await child.locator('dialog.flex-ui').getByText('Settings',{exact:true}).click()
       const settings = child.locator('dialog.options')
       await settings.getByText('Graphics',{exact:true}).click()
@@ -91,14 +119,24 @@ try {
     }
     await child.getByText('Resume',{exact:true}).click({timeout:8000})
     await child.locator('dialog.flex-ui').waitFor({state:'detached'})
-    await page.keyboard.press('Escape')
-    await child.getByText('Main menu',{exact:true}).click({timeout:8000})
-    await child.getByText('Exit',{exact:true}).click()
-    await page.locator('#session').waitFor({state:'detached'})
-    if(await page.locator('dialog').count()){
+    if (i === 2) {
+      await hudAction('Exit replay').evaluate(b=>b.click())
+      await page.getByText(/Motion Showcase/).waitFor({timeout:30000})
       await page.keyboard.press('Escape')
       await page.locator('dialog').waitFor({state:'detached'})
+    } else {
+      await page.keyboard.press('Escape')
+      await child.getByText('Main menu',{exact:true}).click({timeout:8000})
+      await child.getByText('Exit',{exact:true}).click()
     }
+    await page.locator('#session').waitFor({state:'detached'})
+    assert.equal(await page.locator('dialog[open]').count(),0)
+    await cdp.send('HeapProfiler.collectGarbage')
+    const heap = (await cdp.send('Runtime.getHeapUsage')).usedSize
+    firstHeap ??= heap
+    console.log('Menu heap after GC',i+1,heap)
+    // Allow for compilation and UI caches, but catch retained scene graphs.
+    assert.ok(heap - firstHeap < 8 * 1024 * 1024, 'Unexpected heap growth after exit')
     assert.equal(page.frames().length,1)
     assert.equal(await page.evaluate(()=>performance.timeOrigin),stamp)
     assert.equal(await page.evaluate(()=>window.glContexts.size),0)

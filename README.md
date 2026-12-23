@@ -2,7 +2,7 @@
 
 **[Open the 3D simulator](https://sghyy.github.io/flex-simulator/)** · [中文说明](#中文说明) · [使用与开发指南](docs/guide.zh-CN.md)
 
-Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis in your browser. Version **0.26.0** uses Flex robot software 10.1.0 as its reference. Use a desktop browser with WebGL 2 and hardware acceleration enabled.
+Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis in your browser. Version **0.27.0** uses Flex robot software 10.1.0 as its reference. Use a desktop browser with WebGL 2 and hardware acceleration enabled.
 
 ## Try it in the browser
 
@@ -46,7 +46,7 @@ python3.12 -m venv .venv
 .venv/bin/python -m opentrons.cli analyze --check --json-output analysis.json flex_demo.py
 ```
 
-**3. Import and replay.** After the command succeeds, open the [simulator](https://sghyy.github.io/flex-simulator/). Choose **Protocol Replay → Import analysis JSON**, select `analysis.json`, then press **Space**. The demo appears as **Flex replay check**. You can also drag the JSON onto the scene to open it paused.
+**3. Import and replay.** After the command succeeds, open the [simulator](https://sghyy.github.io/flex-simulator/). Choose **Protocol Replay → Import analysis JSON**, select `analysis.json`, then press **Space**. The demo appears as **Flex replay check**. Imported recordings are also listed in the lab on this site.
 
 If analysis fails, check the terminal error before importing. A successful export from this version contains `"result": "ok"` and a nonempty `commands` array. The plain-text log from `opentrons_simulate`, a Python source file, an unprocessed design and the viewer’s exported report cannot be used as analysis files.
 
@@ -56,11 +56,11 @@ Imported records stay in this browser, normally in IndexedDB. Clearing site data
 
 **[打开网页版](https://sghyy.github.io/flex-simulator/)** · [完整使用与开发指南](docs/guide.zh-CN.md)
 
-Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装配和回放分析记录的三维模拟器。当前版本 **0.26.0** 参考 Flex 机器人软件 10.1.0。建议使用开启硬件加速、支持 WebGL 2 的桌面浏览器。
+Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装配和回放分析记录的三维模拟器。当前版本 **0.27.0** 参考 Flex 机器人软件 10.1.0。建议使用开启硬件加速、支持 WebGL 2 的桌面浏览器。
 
 开发分支从主菜单选择模式后加载三维资源。按 **Esc** 或点 **☰** 暂停，返回主菜单前请保存更改。上方公开网址运行稳定版。
 
-- **切换中文**　首次进入默认英文。点 **简体中文**，再点「保存设置」。设备语言默认跟随界面，也能单独设置。
+- **切换中文**　首次进入默认英文。在主菜单点 **简体中文**。设备语言默认跟随界面，也能单独设置。
 - **展厅配置**　拖动旋转，滚轮缩放，按 **C** 打开配置。点安装位或甲板位置，选择部件并确认。初始装配只在 A3 装有废料桶，未安装移液器。需要下次复用时可保存或导出装配。
 - **实验室**　从主菜单进入实验室。用 **WASD** 走动，按 **4** 查看机载屏。
 - **观看回放**　打开「协议回放 → Flex · Motion Showcase」。空格播放或暂停，拖动时间轴查看步骤。体验内置演示无需安装 Python。
@@ -72,7 +72,7 @@ Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装�
 
 1. 安装 [Python 3.12](https://www.python.org/downloads/)，新建文件夹并在其中打开终端。把[上面的 Python 示例](#get-a-protocol-analysis-json)复制到纯文本文件，保存为 `flex_demo.py`，注意扩展名不要变成 `.py.txt`。示例只包含一条注释和两秒等待，用来测试导入。
 2. 根据系统复制上面的 [Windows 命令](#windows-powershell)或 [macOS / Linux 命令](#macos-and-linux)。前两行创建独立环境并安装 Opentrons 10.1.0。最后一行调用官方 `analyze` 工具，在当前目录生成 `analysis.json`。以后在同一目录分析其他文件，只需重新执行最后一行，把 `flex_demo.py` 换成自己的文件名。文件名含空格时加双引号。分析会在本机执行 Python，只使用可信来源的脚本。
-3. 命令成功后，打开[网页版](https://sghyy.github.io/flex-simulator/)，点「协议回放 → 导入分析文件」，选择 `analysis.json`。看到 **Flex replay check** 后按空格播放。也可以直接把文件拖入场景，播放器会停在开头。
+3. 命令成功后，打开[网页版](https://sghyy.github.io/flex-simulator/)，点「协议回放 → 导入分析文件」，选择 `analysis.json`。看到 **Flex replay check** 后按空格播放。同一站点的实验室也可以看到已存入本地库的记录。
 
 **导入失败时**，先检查终端有无报错。上例成功后文件里应有 `"result": "ok"`，且 `commands` 非空并包含命令结果。网页无法直接播放 `.py` 源码、`opentrons_simulate` 的文字日志、未经分析的设计文件或从回放界面导出的报告。
 

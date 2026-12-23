@@ -37,3 +37,14 @@ test('unfinished installations and pending edits retain their room', () => {
     assert.equal(access.canConfigure,false)
   }
 })
+
+test('launcher sessions have one role even with presentation controls hidden', () => {
+  for (const mode of ['show','lab','replay']) {
+    const state = { ...idle, mode, environment: mode==='lab'?'lab':'show' }
+    const access = interaction(state)
+    assert.equal(access.canSwitchRoom,false)
+    assert.equal(access.canConfigure,mode==='show')
+    assert.equal(access.canUseScreen,mode==='lab')
+    assert.equal(interaction({...state,playback:replay.playback}).canSwitchRoom,false)
+  }
+})

@@ -13,31 +13,24 @@ const caps = {
   maxAnisotropy: 16,
   limited: false,
 }
-test('installations hold the effective quality but never override explicit choices', () => {
+test('installations suppress low-FPS suggestions and preserve manual graphics choices', () => {
   const changes = []
   const g = createGraphics('developer', caps, view, (value) => changes.push(value))
-  const sample = (count) => {
-    for (let n = 0; n < count; n++) g.sample(56)
-  }
-  const { width, height, msaa } = g.getEffectiveSettings()
-  assert.equal(msaa, 4)
-  assert.ok(width * height <= 4608000)
-  sample(29)
+  const initial = g.getEffectiveSettings()
+  assert.equal(initial.msaa, 4)
+  assert.ok(initial.width * initial.height <= 4608000)
+  for (let n = 0; n < 55; n++) assert.equal(g.sample(56), false)
   g.setInstalling(true)
-  sample(200)
+  for (let n = 0; n < 200; n++) assert.equal(g.sample(56), false)
   g.setInstalling(false)
-  sample(29)
+  for (let n = 0; n < 62; n++) assert.equal(g.sample(56), false)
+  assert.equal(g.sample(56), true)
+  assert.deepEqual(g.getEffectiveSettings(), initial)
   assert.equal(changes.length, 0)
-  g.setInstalling(false)
-  sample(1)
-  const [reduced] = changes
-  assert.equal(reduced.preset, 'balanced')
-  assert.deepEqual([reduced.width, reduced.height, reduced.msaa], [width, height, msaa])
-  assert.equal(reduced.reflection, false)
   g.set('fxaa', false)
   assert.equal(g.getSettings().msaa, 4)
   assert.equal(g.getSettings().scale, 0)
-  assert.equal(g.getSettings().ao, false)
+  assert.equal(g.getSettings().ao, true)
   g.setInstalling(true)
   g.setPreset('low')
   assert.equal(g.getEffectiveSettings().msaa, 0)
@@ -48,7 +41,7 @@ test('installations hold the effective quality but never override explicit choic
   assert.equal(g.getSettings().preset, 'custom')
   const limited = createGraphics('developer', { ...caps, limited: true }, view, () => {})
   const modest = limited.getEffectiveSettings()
-  assert.equal(modest.msaa, 0)
+  assert.equal(modest.msaa, 4)
   assert.ok(modest.width * modest.height <= 2304000)
 })
 

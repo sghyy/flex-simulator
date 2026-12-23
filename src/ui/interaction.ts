@@ -14,10 +14,10 @@ export function interaction(s: Menu) {
   const input = scene && !s.switching
   return {
     activity, observation, scene,
-    canSwitchRoom: input && (activity === 'idle' || activity === 'replay'),
-    canConfigure: input && observation === 'orbit' && !replay && !installing && !s.busy,
+    canSwitchRoom: !s.mode && input && (activity === 'idle' || activity === 'replay'),
+    canConfigure: (!s.mode || s.mode === 'show') && input && observation === 'orbit' && !replay && !installing && !s.busy,
     canCapture: input && observation === 'operator' && !s.tray,
-    canUseScreen: input && !s.tray && !s.selected && s.settingsPage !== 'compare',
+    canUseScreen: (!s.mode || s.mode === 'lab') && input && !s.tray && !s.selected && s.settingsPage !== 'compare',
     canAim: input && !s.cursor && !s.settingsPage && !s.tray,
   }
 }

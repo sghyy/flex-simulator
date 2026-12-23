@@ -66,3 +66,6 @@ dialog.flex-ui.options { width:min(94vw,650px); }
 #quality-advice { position:fixed; top:16%; left:50%; transform:translateX(-50%); z-index:9;
   background:#102235ed; border:1px solid #99decd66; padding:12px 18px; color:#e5faf6; border-radius:12px;
   pointer-events:none; width:max-content; max-width:88vw; font-size:14px; }
+#pause-trigger.watching { top:max(64px,calc(env(safe-area-inset-top) + 64px)); }
+.flex-ui button.remove { font-size:13px; color:#ebc2a6; padding:4px 0 12px }
+.flex-ui .route { overflow-wrap:anywhere; }

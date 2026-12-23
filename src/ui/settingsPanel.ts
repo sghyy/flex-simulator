@@ -667,7 +667,7 @@ export function makeSettingsPanel(
       if (wide) paint.box(x + 392, y + 15, 1, wideHeight - 30, 0, line)
       box(left, y + 14, 32, 32, 9, dark ? night.tile : day.tile)
       icon(8, left + 16, y + 30, 19, accent)
-      text(t('模拟器设置', 'Settings'), left + 43, y + 30, 18, fg, 650, 'left')
+      text(menu.mode ? t('工作台','Workbench') : t('模拟器设置', 'Settings'), left + 43, y + 30, 18, fg, 650, 'left')
       const platform = p.graphics.platform.profile
       text(
         platform === 'developer'
@@ -700,6 +700,10 @@ export function makeSettingsPanel(
         )
       }
       const ui = { ...layout, ...theme, w, left, right, chip, run }
+      if (menu.mode && menu.settingsPage === 'workbench') {
+        drawWorkbenchMap(ui, y, menu, openBench)
+        return
+      }
       const labels = {
         general: t('常规', 'General'),
         camera: t('相机', 'Camera'),
