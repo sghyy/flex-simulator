@@ -4,9 +4,11 @@
 
 Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis in your browser. Version **0.32.1** uses Flex robot software 10.1.0 as its reference. Use a desktop browser with WebGL 2 and hardware acceleration enabled.
 
-## Desktop preview
+## Windows desktop
 
-[Desktop releases](https://github.com/sghyy/flex-simulator/releases) · For Windows x64, choose the **MSI** when available to install for your account, or extract the **ZIP** to run without installing. The initial preview offers only the ZIP. The automatic source archives contain only the repository files.
+[Desktop releases](https://github.com/sghyy/flex-simulator/releases) · For Windows x64, choose the **MSI** to install for your account, or extract the **ZIP** to run without installing. The automatic source archives contain only the repository files.
+
+**0.32.1 is unsigned.** [Code signing policy](docs/code-signing.md) · [Privacy policy](docs/privacy.md)
 
 The [desktop application](app-shell/README.md) bundles its own Python runtime and the Opentrons 10.1.0 analyzer. Choose **Protocol Replay → Import Python protocol** to select a trusted .py file. Review the parameters, analyze any changes and choose **Save only** or **Save and replay**. The web builds continue to import completed JSON records. Desktop analysis executes Python with your account permissions. Only open files from a trusted source.
 
@@ -68,9 +70,11 @@ Imported records stay in this browser, normally in IndexedDB. Clearing site data
 
 ## 中文说明
 
-[桌面版发布页](https://github.com/sghyy/flex-simulator/releases) · 在 Assets 中选择 **MSI** 安装到当前用户，或完整解压 **ZIP** 后打开 **Flex Simulator.exe**。首个预览版只提供 ZIP。GitHub 自动生成的 Source code 压缩包仅含源码。
+[桌面版发布页](https://github.com/sghyy/flex-simulator/releases) · 在 Assets 中选择 **MSI** 安装到当前用户，或完整解压 **ZIP** 后打开 **Flex Simulator.exe**。GitHub 自动生成的 Source code 压缩包仅含源码。
 
-[桌面预览版](app-shell/README.md) 自带 Python 和 Opentrons 10.1.0 分析器。在「协议回放 → 导入 Python 协议」选择可信的 .py 文件，查看运行参数，修改后重新分析，选择「仅保存」或「保存并回放」。网页仍导入已完成的分析 JSON。桌面分析会以当前用户权限运行脚本，请确认来源可信。
+**0.32.1 尚未签名。** [代码签名政策](docs/code-signing.md) · [隐私说明](docs/privacy.md)
+
+[桌面版](app-shell/README.md) 自带 Python 和 Opentrons 10.1.0 分析器。在「协议回放 → 导入 Python 协议」选择可信的 .py 文件，查看运行参数，修改后重新分析，选择「仅保存」或「保存并回放」。网页仍导入已完成的分析 JSON。桌面分析会以当前用户权限运行脚本，请确认来源可信。
 
 **[打开网页版](https://sghyy.github.io/flex-simulator/)** · [完整使用与开发指南](docs/guide.zh-CN.md)
 

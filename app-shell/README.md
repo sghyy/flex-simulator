@@ -1,12 +1,14 @@
-# Flex Simulator Desktop · Preview
+# Flex Simulator Desktop
 
 For the **Windows x64 MSI**, close any running copy and open the installer. On **Custom Setup**, select **Flex Simulator → Browse** to choose a dedicated, writable folder or keep `%LOCALAPPDATA%\Flex Simulator`. Use a short path for deep Python data files. It installs for your account and adds a Start menu shortcut. To also add a desktop icon, select the icon next to **Desktop shortcut** and choose **Will be installed on local hard drive**. This option is off by default. To remove it, use **Settings → Apps → Installed apps → Flex Simulator → Uninstall**. Saved data in your user profile remains. The installer and portable packages are unsigned.
 
 For a **portable build**, extract the entire archive to a writable local folder. On Windows x64, open **Flex Simulator.exe**. On Linux x64, start **flex-simulator**. A separate Python installation and a network connection are not required.
 
+[Code signing policy](https://github.com/sghyy/flex-simulator/blob/main/docs/code-signing.md) · [Privacy policy](https://github.com/sghyy/flex-simulator/blob/main/docs/privacy.md)
+
 **Only select Python files you trust.** Analysis runs Python locally with your account's permissions. It can read files and access the network. The app does not connect to instruments. Keep your original files. Saved analyses and parameter values stay in this app's local storage.
 
-## 桌面预览版
+## 桌面版
 
 **Windows x64 安装版**请先退出应用，再打开 MSI。在 **Custom Setup** 中选中 **Flex Simulator**，点击 **Browse** 选择可写的独立安装目录，也可保留默认路径 `%LOCALAPPDATA%\Flex Simulator`。请尽量使用短路径，为 Python 数据文件留足空间。安装后从开始菜单启动。如需桌面图标，点击 **Desktop shortcut** 左侧图标，选择 **Will be installed on local hard drive**，默认关闭。在「设置 → 应用 → 已安装的应用」中选择 Flex Simulator 即可卸载。卸载保留用户配置和分析记录。两种包均未签名。
 
