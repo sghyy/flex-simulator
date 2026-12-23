@@ -2,19 +2,16 @@ name: Desktop build and release
 on:
   workflow_dispatch:
   push:
-    branches: [develop]
     tags: ['desktop-v*']
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    outputs:
-      pages: ${{ steps.pages.outputs.release }}
-      cloudbase: ${{ steps.cloudbase.outputs.release }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -28,21 +25,15 @@ jobs:
       - run: python3 -B app-shell/check_release.py
       - run: python3 -B app-shell/test_distribution.py
       - run: python3 -B app-shell/test_promotion.py
-      - id: pages
-        run: npm run build:pages
-      - name: Exercise English site
-        run: npm run test:site-language -- pages && npm run test:launcher && npm run test:replay-cache
-      - id: cloudbase
-        run: npm run build:cloudbase
-      - name: Exercise Chinese site
-        run: npm run test:site-language -- cloudbase && npm run test:launcher && npm run test:replay-cache
       - name: Test desktop update UI
         run: npm run build:base -- --mode desktop --outDir app-shell/dist/web && node tests/desktop-ui-browser.mjs
-      - name: Record candidate website fingerprints
-        run: |
-          echo "Commit $GITHUB_SHA · Pages ${{ steps.pages.outputs.release }} · CloudBase ${{ steps.cloudbase.outputs.release }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify desktop baseline and cumulative notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B app-shell/promotion.py desktop
 
   windows:
+    needs: checks
     runs-on: windows-latest
     timeout-minutes: 45
     outputs:
@@ -115,21 +106,19 @@ jobs:
     permissions:
       contents: write
       actions: read
-    concurrency: desktop-release-${{ github.ref }}
+    concurrency: desktop-release
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Require verified candidate and matching production websites for stable tags
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PAGES_RELEASE: ${{ needs.checks.outputs.pages }}
-          CLOUDBASE_RELEASE: ${{ needs.checks.outputs.cloudbase }}
-        run: python3 -B app-shell/promotion.py desktop
       - uses: actions/download-artifact@v8
         with:
           name: installer-windows-x64
           path: release
+      - name: Require verified desktop candidate and generate notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B app-shell/promotion.py desktop --notes release/notes.md
       - name: Publish verified English and Chinese MSI installers and checksums
         working-directory: release
         env:
@@ -149,7 +138,6 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-preview.* ]]; then
             options+=(--prerelease)
           fi
-          sed -n '/^## /,$p' ../CHANGELOG.md | awk '/^## / && chapter++ {exit} {print}' > notes.md
           cat >> notes.md <<'NOTES'
           **Installer language / 安装语言** · English `-x64.msi` · 简体中文 `-zh-CN.msi`
 

@@ -1,5 +1,10 @@
 # Flex Simulator · Release notes / 版本记录
 
+## 1.0.2
+
+- Web and Windows releases can ship independently. Desktop release notes now cover changes since the last stable installer.
+- 网页与 Windows 安装包可分别发布。桌面版更新日志会汇总上一个正式安装包以来的改动。
+
 ## 1.0.1
 
 - The showroom now opens the next compatible layer after a selection. Review each slot’s stack and edit individual layers.

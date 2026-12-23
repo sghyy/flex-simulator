@@ -44,11 +44,14 @@ def check_version(version, ref):
     if f'v{version}' not in (ROOT / 'index.html').read_text(encoding='utf-8').split():
         raise ValueError('Update the launcher version in index.html')
 
+    sections = re.findall(r'^## (.+)$', (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8'), re.M)
+    if not sections or sections[0] != version:
+        raise ValueError('Put the source version first in CHANGELOG.md')
     for name, label in [('README.md', f'Source version **{version}**'),
                         ('README.md', f'源码版本 **{version}**'),
                         ('docs/guide.zh-CN.md', f'**{version}**'),
-                        ('docs/code-signing.md', f'Windows {version}'),
-                        ('app-shell/README.md', f'Updates and local attachments ({version})'),
+                        ('docs/code-signing.md', 'Windows installers are unsigned.'),
+                        ('app-shell/README.md', '### Updates and local attachments'),
                         ('CHANGELOG.md', f'## {version}\n')]:
         if label not in (ROOT / name).read_text(encoding='utf-8'):
             raise ValueError(f'Update {name} to match {version}')

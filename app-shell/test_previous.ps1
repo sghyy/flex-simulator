@@ -3,10 +3,7 @@
 $ErrorActionPreference = 'Stop'
 if ($env:FLEX_CI_HOST -ne 'github-hosted') { throw 'Requires a disposable Windows runner' }
 $latest = (Get-ChildItem app-shell/dist/*-zh-CN.msi).FullName
-$past = [ordered]@{
-    '0.32.1' = '185e4f8e95e7419a0e68e8cfda8c4b204721340112d4c284d1b9a01c6dddf41c'
-    '1.0.0' = '1ea4f10b828cfa9006d78036c11877fffaa94073f3552a059b058bb15587b2dd'
-}
+$past = Get-Content -Raw "$PSScriptRoot/upgrade-baselines.json" | ConvertFrom-Json -AsHashtable
 function Invoke-MsiTest($package, $action, $label, $options='', $expect=0) {
     Write-Host "Starting $label"
     $log = Join-Path $env:RUNNER_TEMP "$label.log"
@@ -55,7 +52,15 @@ foreach ($version in $past.Keys) {
     if ($LASTEXITCODE -or (Get-FileHash $old).Hash -ne $past[$version]) { throw 'Unexpected baseline MSI' }
     Invoke-MsiTest $old '/i' "seed-$version" "INSTALLFOLDER=`"$root`""
     Test-OldVersion $root $version
-    if (Test-Path $desktop) { throw 'Expected old default without a desktop shortcut' }
+    if ((Test-Path $desktop) -ne ([version]$version -ge [version]'1.0.1')) {
+        throw "Unexpected default desktop shortcut for $version"
+    }
+    if ([version]$version -ge [version]'1.0.0') {
+        $env:FLEX_DESKTOP_EXE = Join-Path $root 'Flex Simulator.exe'
+        $env:FLEX_TEST_PROFILE = "upgrade-from-$version"
+        node tests/desktop-upgrade.mjs seed
+        if ($LASTEXITCODE) { throw "Cannot seed profile for $version" }
+    }
     if ($version -eq '0.32.1') {
         $before = Get-InstallSnapshot $root
         $lock = [IO.File]::Open((Join-Path $root 'resources/app/package.json'), 'Open', 'Read', 'None')
@@ -90,6 +95,10 @@ foreach ($version in $past.Keys) {
         if ($LASTEXITCODE) { throw "Upgrade from $version left incorrect registration" }
         python app-shell/check_release.py --installed "$root"
         if ($LASTEXITCODE) { throw "Upgrade from $version failed" }
+        if ([version]$version -ge [version]'1.0.0') {
+            node tests/desktop-upgrade.mjs verify
+            if ($LASTEXITCODE) { throw "Lost profile upgrading from $version" }
+        }
     } finally { Invoke-MsiTest $latest '/x' "cleanup-$version" }
     if ((Test-Path $root) -or (Test-Path $desktop)) { throw 'Upgrade left unexpected files or shortcut' }
     Write-Host "Upgrade from $version into original folder verified"

@@ -12,7 +12,7 @@ The **-zh-CN.msi** wizard is in Simplified Chinese. **-x64.msi** uses English. F
 
 **Upgrading from an older MSI** · Use the original Windows account and close all copies of the app. Setup checks access to key files in the old installation even if you choose a new destination. If Windows reports error 1926, the wizard requests cancellation. Wait for cleanup to finish before trying again. Keep the time of the failure and the relevant MsiInstaller events in Event Viewer. Do not remove the system’s Config.Msi folder or change its permissions.
 
-### Updates and local attachments (1.0.1)
+### Updates and local attachments
 
 **About → Check for updates** requests stable release information from GitHub. An optional daily startup check is off by default. When enabled, a menu badge opens the release summary. Choose **Remind me later** or **Skip this version** to dismiss it. Manual checks always work independently. It compares stable desktop tags and offers to open the release in your browser. Choose the installer language you prefer. No connection is required to start, and the app never installs a download automatically. Preview builds can update to the final release of the same version.
 
@@ -26,7 +26,7 @@ Under **Run parameters → Custom labware**, attach local JSON files for this im
 
 **从旧版 MSI 升级**　请使用原安装账户，先退出应用。即使更换目标路径，安装程序也会先检查旧目录的关键文件。若出现 1926 权限错误，向导会请求取消。请等 Windows 清理完成，记录报错时间，并在事件查看器的「Windows 日志 → 应用程序」中查找关联的 MsiInstaller 事件。请勿删除系统的 Config.Msi 目录或修改其权限。
 
-### 检查更新和本地附件（1.0.1）
+### 检查更新和本地附件
 
 「关于 → 检查更新」可随时向 GitHub 查询桌面正式版。可在「关于」另行开启启动检查（默认关闭，每 24 小时最多一次）。点击主菜单更新提示可查看摘要、选择以后提醒或跳过此版本。手动检查仍可查看已跳过的版本。有新版时可打开对应发布页，选择所需语言的 MSI 安装包。启动无需联网，不会自动下载安装。预览版可识别同版本号的正式版。
 
@@ -67,14 +67,16 @@ keeps downloads separate from the source repository.
 
 ## 发布桌面版
 
-同步更新 package.json、package-lock.json 与 index.html 的版本号。满足下方同一提交与渠道检查条件后，推送 `desktop-vX.Y.Z-preview.N` 标签会自动发布预览版，推送 `desktop-vX.Y.Z` 会发布正式版。普通 develop 提交和手动运行验证两份 MSI，不创建 Release。发布前应复核签名状态、依赖许可和内置数据的分发范围。已发布的标签不重复使用。
+网页可先行发布。日常推送 develop 会验证两种站点、桌面更新界面和打包配置。准备发布 Windows 版时，手动在 develop 上运行 Desktop build and release，验证安装向导、旧版升级、回滚和资料保留。手动运行只产生测试包。正式发布和公开预览均须在通过检查的同一提交上推送新标签。请先核对签名状态、依赖许可和数据分发范围。
 
 下载后可用 PowerShell 的 `Get-FileHash .\文件名.msi -Algorithm SHA256` 与同名 .sha256 文件比对。
 
 ### Release sequence / 发布顺序
 
-A branch build identifies itself as a preview. Before a release, update the numeric version in the package, lockfile, launcher, user guides, signing policy and changelog. Run `python -B app-shell/check_release.py` and push the candidate to develop. The Windows job tests interactive error handling, blocked upgrades, rollback, in-place upgrades from 0.32.1 and 1.0.0, clean installs, switching languages, profile storage and removal. The other job verifies both web targets and the desktop update UI.
+Keep the package, lockfile, launcher, source guides and changelog on one numeric version. Run `python -B app-shell/check_release.py`. Push develop for web and desktop compatibility checks. Fast-forward main to a verified web commit for Pages. Check the same commit before staging CloudBase.
 
-After both jobs pass, fast-forward main to that exact commit for Pages. Stage CloudBase from the same commit and verify its production build before deploying. Create a new stable desktop tag only after both websites have the expected version and worker fingerprints. A preview tag also requires a successful develop build, but does not require a production deployment. Never move a published tag. The wizard bitmaps and icon can be rebuilt with Bash, ImageMagick 6 and DejaVu Sans using `bash app-shell/brand/build.sh`.
+For Windows, pin the latest stable English installer digest in `app-shell/upgrade-baselines.json`. Keep the historical regression fixtures. Run `gh workflow run desktop.yml --ref develop` and verify both jobs before tagging that exact commit. The tag rebuilds and retests both installers. The version must exceed the last stable desktop version. Release notes include intervening changelog sections. Websites can run different versions. Never move a published tag.
 
-分支构建标为预览版。版本、锁文件、启动器、用户文档、签名说明及更新日志经检查后，在 develop 运行双站与 Windows 验收。正式发布时将 main 快进到通过验收的同一提交，并用该提交构建和部署腾讯云站点。确认两站版本与缓存指纹后再创建正式桌面标签。预览标签也会公开发布，但无需提前更新正式站点。发布过的标签不可移动。
+源码版本统一维护。网页端通过双站检查后，快进 main 发布 Pages，腾讯云另行部署并复核。桌面候选使用最近正式英文安装包的 SHA-256 验证直接升级，保留历史回归样例。新版本号须高于最近正式桌面版。标签会触发重新构建和复测，不要求网页同时更新。桌面日志包含中间版本的变更，已发布标签不得移动。
+
+Rebuild the wizard bitmaps and icon with Bash, ImageMagick 6 and DejaVu Sans using `bash app-shell/brand/build.sh`.

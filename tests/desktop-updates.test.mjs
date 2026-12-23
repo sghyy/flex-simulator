@@ -82,3 +82,9 @@ test('daily notification is opt-in, throttled across failures and skips one vers
     else delete globalThis.localStorage
   }
 })
+
+test('desktop can skip multiple web versions and cannot advertise web or preview tags',()=>{
+  assert.deepEqual(compare('1.0.1',release('1.1.0')),{state:'available',latest:'1.1.0'})
+  for(const tag_name of ['web-v1.0.4','pages-v1.0.4','desktop-v1.1.0-preview.1'])
+    assert.throws(()=>compare('1.0.1',{...release('1.1.0'),tag_name}))
+})

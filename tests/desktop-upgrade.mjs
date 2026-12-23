@@ -5,7 +5,7 @@ import path from 'node:path'
 
 const seed = process.argv[2]==='seed'
 const app = await _electron.launch({executablePath:process.env.FLEX_DESKTOP_EXE,
-  args:['--user-data-dir='+path.join(process.env.RUNNER_TEMP,'upgrade-profile')]})
+  args:['--user-data-dir='+path.join(process.env.RUNNER_TEMP,process.env.FLEX_TEST_PROFILE || 'upgrade-profile')]})
 try {
   const page=await app.firstWindow()
   await page.locator('[data-mode=replay]').waitFor()

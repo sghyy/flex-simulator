@@ -1,14 +1,16 @@
-"""Read-only promotion checks. Never deploy, create a release or mutate a tag."""
+"""Check one release channel at a time. No deployment or tag creation."""
 import argparse
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+
 from urllib.request import Request, urlopen
 
 SITES = {'pages': ('https://sghyy.github.io/flex-simulator/', 'en-US', '/flex-simulator/'),
          'cloudbase': ('https://flex.qpcr.online/', 'zh-CN', '/')}
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def require(condition, message):
@@ -21,19 +23,66 @@ def github(route):
         'gh', 'api', 'repos/' + os.environ['GITHUB_REPOSITORY'] + '/' + route], timeout=30))
 
 
-def candidate(sha, stable, api=github):
+def candidate(sha, channel, api=github):
     require(re.fullmatch('[a-f0-9]{40}', sha), 'Invalid commit')
-    runs = api('actions/workflows/desktop.yml/runs?branch=develop&event=push&head_sha=' + sha)['workflow_runs']
-    require(runs, 'Push this commit to develop for candidate verification first')
+    desktop = channel == 'desktop'
+    event = 'workflow_dispatch' if desktop else 'push'
+    path = '.github/workflows/' + ('desktop.yml' if desktop else 'web.yml')
+    route = f'actions/runs?branch=develop&event={event}&head_sha={sha}&per_page=100'
+    runs = [r for r in api(route)['workflow_runs'] if r['path'] == path]
+    require(runs, 'No candidate for ' + path)
     run = runs[0]
-    require(run['head_sha'] == sha and run['event'] == 'push' and run['head_branch'] == 'develop'
+    require(run['head_sha'] == sha and run['event'] == event and run['head_branch'] == 'develop'
             and run['status'] == 'completed' and run['conclusion'] == 'success', 'Unverified candidate')
     jobs = api('actions/runs/' + str(run['id']) + '/jobs')['jobs']
-    passed = {job['name'] for job in jobs if job['conclusion'] == 'success'}
-    require({'checks', 'windows'} <= passed, 'Incomplete desktop candidate')
-    if stable:
-        require(api('commits/main')['sha'] == sha, 'Production must use the verified main commit')
+    passed = {job['name']: {s['name'] for s in job['steps'] if s['conclusion'] == 'success'}
+              for job in jobs if job['conclusion'] == 'success'}
+    checks = passed.get('checks', set())
+    require('Test desktop update UI' in checks, 'Missing desktop compatibility checks')
+    if desktop:
+        require('Verify desktop baseline and cumulative notes' in checks and
+                {'Verify localized wizard controls', 'Exercise interactive MSI error cancellation',
+                 'Check previous releases, blocked upgrade and rollback', 'Install, compare, launch and uninstall'}
+                <= passed.get('windows', set()), 'Missing Windows validation')
+    else:
+        require(channel in ('pages', 'cloudbase'), 'Unknown channel')
+        require({'Exercise English site', 'Exercise Chinese site', 'Record candidate website fingerprints'} <= checks,
+                'Incomplete web checks')
+        require(api('commits/main')['sha'] == sha, 'Web deployment must use the verified main commit')
     return run['id']
+
+
+def number(value):
+    require(re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}', value), 'Invalid version ' + value)
+    return tuple(map(int, value.split('.')))
+
+
+def release_notes(text, current, previous):
+    """Include all intervening versions, excluding the previous stable desktop section."""
+    require(number(current) > number(previous), 'Desktop version must increase')
+    sections = list(re.finditer(r'^## (.+)$', text, re.M))
+    versions = [s[1] for s in sections]
+    require(versions and versions[0] == current and previous in versions, 'Missing changelog range')
+    stop = versions.index(previous)
+    for index in range(stop):
+        a, b = sections[index:index+2]
+        require(number(a[1]) > number(b[1]) and text[a.end():b.start()].strip(), 'Empty or unordered changelog')
+    return text[sections[0].start():sections[stop].start()].rstrip() + '\n\n'
+
+
+def previous_desktop(release, pins):
+    tag = release['tag_name']
+    require(not release['draft'] and not release['prerelease'] and tag.startswith('desktop-v'),
+            'Expected a stable desktop release')
+    previous = tag.removeprefix('desktop-v')
+    require({'0.32.1','1.0.0'} <= pins.keys() and max(pins, key=number) == previous,
+            'Pin the latest stable MSI and retain upgrade fixtures')
+    name = f'Flex-Simulator-{previous}-windows-x64.msi'
+    require(all(re.fullmatch('[a-f0-9]{64}', value) for value in pins.values()), 'Invalid pinned checksum')
+    require(any(item['name'] == name and item['state'] == 'uploaded' and
+                item['digest'] == 'sha256:' + pins[previous] for item in release['assets']),
+            'Latest published MSI does not match the upgrade test')
+    return previous
 
 
 def read(url):
@@ -54,15 +103,38 @@ def verify_site(target, version, release, fetch=read):
     require(f'const RELEASE = "{release}"' in worker and f'"{entry[1]}"' in worker, target+' stale worker')
 
 
-if __name__ == '__main__':
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('channel', choices=['pages','cloudbase','desktop'])
+    parser.add_argument('channel', choices=['pages', 'cloudbase', 'desktop'])
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument('--notes', type=Path)
+    options.add_argument('--verify-site', metavar='RELEASE')
     args = parser.parse_args()
+    if args.verify_site:
+        require(args.channel in SITES, 'Select a web channel')
+        version = json.loads((ROOT / 'package.json').read_bytes())['version']
+        verify_site(args.channel, version, args.verify_site)
+        print(args.channel, 'matched', args.verify_site)
+        return
     sha = os.environ['GITHUB_SHA']
-    preview = args.channel == 'desktop' and '-preview.' in os.environ['GITHUB_REF']
-    print('Candidate run', candidate(sha, not preview), sha)
-    if args.channel == 'desktop' and not preview:
-        version = json.loads(Path('package.json').read_bytes())['version']
-        for name in SITES:
-            verify_site(name, version, os.environ[name.upper() + '_RELEASE'])
-            print(name, 'matched candidate')
+    if args.channel != 'desktop':
+        print('Web candidate', candidate(sha, args.channel), sha)
+        return
+    ref = os.environ['GITHUB_REF']
+    version = json.loads((ROOT / 'package.json').read_bytes())['version']
+    if os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch':
+        require(ref == 'refs/heads/develop' and not args.notes, 'Run desktop validation on develop')
+    else:
+        require(re.fullmatch('refs/tags/desktop-v' + re.escape(version) + r'(?:-preview\.[1-9][0-9]*)?', ref),
+                'Desktop tag must match the source version')
+        print('Desktop candidate', candidate(sha, 'desktop'), sha)
+    pins = json.loads((ROOT / 'app-shell/upgrade-baselines.json').read_bytes())
+    previous = previous_desktop(github('releases/latest'), pins)
+    notes = release_notes((ROOT / 'CHANGELOG.md').read_text(encoding='utf-8'), version, previous)
+    print('Upgrade baseline', previous, '->', version)
+    if args.notes:
+        args.notes.write_text(notes, encoding='utf-8')
+
+
+if __name__ == '__main__':
+    main()
