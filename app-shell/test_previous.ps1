@@ -69,18 +69,8 @@ foreach ($version in $past.Keys) {
         # A test-only Type 19 after removal must restore the old installation.
         $copy = Join-Path $env:RUNNER_TEMP 'rollback.msi'
         Copy-Item $latest $copy
-        $wi = New-Object -ComObject WindowsInstaller.Installer
-        $db = $wi.OpenDatabase($copy, 1)
-        foreach ($sql in @(
-            "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Target``) VALUES ('FailAfterRemoval', 19, 'Expected CI rollback')",
-            "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Sequence``) VALUES ('FailAfterRemoval', 1502)"
-        )) {
-            $view = $db.OpenView($sql)
-            $view.Execute()
-            $view.Close()
-        }
-        $db.Commit()
-        foreach ($obj in @($view,$db,$wi)) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($obj) }
+        pwsh -NoProfile -File "$PSScriptRoot/inject_test.ps1" -CopyPath "$copy"
+        if ($LASTEXITCODE) { throw 'Cannot prepare rollback fixture' }
         Invoke-MsiTest $copy '/i' 'rollback' '' 1603
         if (!(Select-String -Path (Join-Path $env:RUNNER_TEMP 'rollback.log') -Pattern 'FailAfterRemoval.*Return value 3' -Quiet)) {
             throw 'Expected post-removal failure'

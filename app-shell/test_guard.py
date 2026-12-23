@@ -34,8 +34,9 @@ while proc.poll() is None and time.monotonic()<end:
     user.EnumWindows(visit,0)
     time.sleep(0.3)
 if proc.returncode != 1602 or count != 1:
-    for line in log.read_text('utf-16',errors='replace').splitlines():
-        if any(x in line for x in ('EmitErrors','1926','EmbeddedUI','returning','Return value 3')):
+    lines = log.read_text('utf-16',errors='replace').splitlines()
+    for line in lines[-35:]:
+        if 'Property(' not in line:
             print(line[:240].encode('ascii','replace').decode())
     raise SystemExit(f'Expected one error and MSI user exit, got {count}, {proc.returncode}')
 print('Three different backup errors -> one notice and Windows Installer cancellation')

@@ -14,23 +14,9 @@ Push-Location $folder
 try {
     & $build test
     if ($LASTEXITCODE) { throw 'Guard test DLL build failed' }
-    $wi = New-Object -ComObject WindowsInstaller.Installer
-    $db = $wi.OpenDatabase($copy, 1)
-    $binary = $wi.CreateRecord(1)
-    $binary.SetStream(1, (Join-Path $folder 'EmitErrors.dll'))
-    $v = $db.OpenView("INSERT INTO ``Binary`` (``Name``, ``Data``) VALUES ('EmitErrors', ?)")
-    $v.Execute($binary)
-    $v.Close()
-    foreach ($sql in @(
-        "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Source``, ``Target``) VALUES ('EmitErrors', 1, 'EmitErrors', 'EmitErrors')",
-        "INSERT INTO ``InstallUISequence`` (``Action``, ``Sequence``) VALUES ('EmitErrors', 9)"
-    )) {
-        $v = $db.OpenView($sql)
-        $v.Execute()
-        $v.Close()
-    }
-    $db.Commit()
-    foreach ($obj in @($v,$binary,$db,$wi)) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($obj) }
+    # Close all COM handles before msiexec opens the fixture.
+    pwsh -NoProfile -File "$PSScriptRoot/inject_test.ps1" -CopyPath "$copy" -UiProbe
+    if ($LASTEXITCODE) { throw 'Cannot prepare UI fixture' }
 } finally { Pop-Location }
 python app-shell/test_guard.py "$copy"
 if ($LASTEXITCODE) { throw 'MSI error handling did not pass' }
