@@ -118,7 +118,10 @@ async function start() {
     scheduled = true
     requestAnimationFrame(frame)
   }
-  const entry = roomArrival(camera, invalidate)
+  const entry = roomArrival(camera, invalidate, (ambient, cabin) => {
+    studio.setEntrance(ambient, cabin)
+    machine.setEntranceLight(cabin)
+  })
   function waitingForUser() {
     return menu.playback?.onboard.run()?.status === 'waiting'
   }

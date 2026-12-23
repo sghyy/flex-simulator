@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'vite'
+import { networkOnly } from './support/network-only.mjs'
 import { chromium } from 'playwright-core'
 
 // Display-only fixture. No pipetting, sample handling or hardware API.
@@ -31,6 +32,7 @@ test('light ownership and LCD projection in a real Flex scene', async t=>{
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,220))})
+  await networkOnly(page)
   await page.goto(server.resolvedUrls.local[0])
   await page.locator('#load').waitFor({state:'hidden',timeout:110000})
   await page.waitForTimeout(2300)
@@ -40,7 +42,7 @@ test('light ownership and LCD projection in a real Flex scene', async t=>{
     const module=m.root.getObjectByName('THERMAL_STATUS_STRIP_MESH')
     const lcd=m.root.getObjectByName('SIMULATED_TEMPERATURE')
     const rails=[]
-    scene.traverseVisible(n=>{if(n.parent?.name==='Flex cabin lighting'&&n.isLight)rails.push(n.name||n.type)})
+    scene.traverseVisible(n=>{if(n.parent?.name==='Flex cabin lighting'&&n.isLight&&n.intensity>0)rails.push(n.name||n.type)})
     return {front:led.emissive.getHexString(),brightness:led.emissiveIntensity,rails,
       module:module?.material.emissive.getHexString(),lcd:lcd?.userData.simulatedCelsius,
       progress:p.current?.clock.time,status:p.onboard.run()?.status,frames,gl:renderer.getContext().getError()}

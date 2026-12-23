@@ -1,6 +1,6 @@
 {
   "name": "flex-simulator",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -28,6 +28,7 @@
     "test:materials": "node tests/mould-browser.mjs",
     "test:library": "node tests/library-browser.mjs",
     "test:room-touch": "node tests/room-touch-browser.mjs",
+    "test:lighting": "node tests/lighting-browser.mjs",
     "test:release-ui": "node tests/arrival-browser.mjs && node tests/responsive-hud-browser.mjs && node tests/display-zoom-browser.mjs && node tests/display-zoom-room-browser.mjs && node tests/indicator-browser.mjs",
     "test:experience": "npm run test:library && node tests/onboard-replay-browser.mjs && node tests/protocol-browser.mjs && node tests/onboard-interventions-browser.mjs && node tests/director-browser.mjs && node tests/experience-browser.mjs && node tests/replay-rooms-browser.mjs",
     "test:presentation": "node tests/replay-presentation-browser.mjs",

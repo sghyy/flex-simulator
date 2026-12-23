@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { networkOnly } from './support/network-only.mjs'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
 
@@ -9,6 +10,7 @@ try {
   const p = await browser.newPage({viewport:{width:1180,height:720},locale:'zh-CN',reducedMotion:'no-preference'})
   const errors = []
   p.on('pageerror',e=>errors.push(e.message))
+  await networkOnly(p)
   await p.goto(server.resolvedUrls.local[0])
   const wait = fn => p.waitForFunction(fn,null,{timeout:120000})
   await wait(()=>document.querySelector('#load').hidden)
@@ -28,6 +30,22 @@ try {
   }
   const settle = () => wait(()=>!flexDebug.entry.active && !flexDebug.menu.switching)
   const showroom = await bookmark()
+  const lighting = await p.evaluate(()=>{
+    const {entry,view,renderer,scene}=flexDebug
+    const read=()=>[renderer.toneMappingExposure,scene.getObjectByName('Flex cabin lighting').children[0].intensity]
+    const result=[read()]
+    entry.start('show',false)
+    for(let i=0;i<=5;i++){
+      entry.apply(100+i*80,view.controls.target,true)
+      result.push(read())
+      entry.restore()
+    }
+    entry.finish()
+    return [...result,read()]
+  })
+  assert.ok(lighting[1][0] < lighting[0][0] && lighting[1][1] === 0)
+  assert.ok(lighting[6][1] > 0 && lighting[6][0] === lighting[1][0])
+  assert.deepEqual(lighting.at(-1),lighting[0])
   assert.equal(showroom.room,'show')
   // Test the shot clock independently of actual GPU speed. A cold first
   // paint must not consume the entire hand gesture. Replays stay on time.

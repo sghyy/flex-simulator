@@ -273,12 +273,13 @@ export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
     const rails = new T.Group()
     rails.name = 'Flex cabin lighting'
     group.add(rails)
-    for (const x of [-0.393, 0.393]) {
+    const diffusers = [-0.393, 0.393].map(x => {
       const led = new T.RectAreaLight(0xe6f6ff, p.interior, 0.456, 0.016)
       led.position.set(x, 0.779, -0.009)
       led.lookAt(0, 0.15, -0.009)
       rails.add(led)
-    }
+      return led
+    })
     const chamber = new T.SpotLight(0xf4fbff, show ? 0.37 : 0.32, 0, 0.78, 0.72, 2)
     chamber.position.set(-0.23, 0.678, 0.18)
     chamber.target.position.set(0.055, 0.147, -0.016)
@@ -288,7 +289,14 @@ export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
     chamber.shadow.bias = -0.00016
     chamber.shadow.normalBias = 0.00125
     rails.add(chamber, chamber.target)
-    return { group, key, rim, map, reflection, mirror, sky, p, fill, strip, chamber, rails, drawer }
+    // The light count is part of the WebGL program key. Keep it invariant
+    // across device commands, replay seeks and the showroom entrance.
+    const spotPower = chamber.intensity
+    function cabin(gain: number) {
+      for (const led of diffusers) led.intensity = p.interior * gain
+      chamber.intensity = spotPower * gain
+    }
+    return { group, key, rim, map, reflection, mirror, sky, p, fill, strip, chamber, cabin, drawer }
   }
 
   function tune(room: Awaited<ReturnType<typeof prepare>>) {
@@ -314,23 +322,30 @@ export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
     quality = { shadow, reflection, exposure }
     if (update) rooms.forEach(tune)
     if (active) {
-      renderer.toneMappingExposure = settings[active].exposure * (exposure / 100)
+      illuminate(rooms.get(active)!)
       if (resize) renderer.shadowMap.needsUpdate = true
     }
   }
 
   let railLights = true
-  function setRailLights(on:boolean){
-    railLights=on
-    // The two physical ceiling diffusers and the pooled spot represent the
-    // same switch. Leave room lighting, reflection and the status bar alone.
-    for(const room of rooms.values())room.rails.visible=on
-    renderer.shadowMap.needsUpdate=true
+  let ambientGain = 1, cabinGain = 1
+  function illuminate(room: Awaited<ReturnType<typeof prepare>>) {
+    renderer.toneMappingExposure = room.p.exposure * (quality.exposure / 100) * ambientGain
+    room.cabin(railLights ? cabinGain : 0)
+  }
+  function setRailLights(on: boolean) {
+    if (railLights === on) return
+    railLights = on
+    if (active) rooms.get(active)!.cabin(on ? cabinGain : 0)
+  }
+  function setEntrance(ambient: number, cabin: number) {
+    ambientGain = ambient
+    cabinGain = cabin
+    if (active) illuminate(rooms.get(active)!)
   }
 
   function bind(room: Awaited<ReturnType<typeof prepare>>) {
-    room.rails.visible=railLights
-    renderer.toneMappingExposure = room.p.exposure * (quality.exposure / 100)
+    illuminate(room)
     scene.environment = room.reflection.texture
     scene.environmentRotation.set(0, Math.PI / 2, 0)
     scene.environmentIntensity = room.p.ambient
@@ -408,6 +423,7 @@ export function makeStudio(scene: T.Scene, renderer: T.WebGLRenderer) {
     restore,
     setChute,
     setRailLights,
+    setEntrance,
     setPlan: plan.set,
     setFocus: plan.setFocus,
     get active() {

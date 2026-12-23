@@ -37,9 +37,15 @@ export function createLampProjection(invalidate: () => void) {
     const emitting = enabled && state !== 'off'
     brightness(mat, emitting ? 1.65 : 0, emitting && wave === 'pulse')
   }
+  let gain = 1
   function paintCabin(mat: MeshStandardMaterial) {
     mat.color.set(rails ? 0xffffff : 0xaaaeb0)
-    mat.emissiveIntensity = rails ? 2.2 : 0
+    mat.emissiveIntensity = rails ? 2.2 * gain : 0
+  }
+  function setEntranceLight(value: number) {
+    if (gain === value) return
+    gain = value
+    cabin.forEach(paintCabin)
   }
   function bind(mat: MeshStandardMaterial) {
     if (mat.userData.flexLightChannel === 'cabin') {
@@ -104,5 +110,5 @@ export function createLampProjection(invalidate: () => void) {
     }
     if (visible) invalidate()
   }
-  return { bind, sync, setStatusLights, brightness, get rails() { return rails } }
+  return { bind, sync, setEntranceLight, setStatusLights, brightness, get rails() { return rails } }
 }

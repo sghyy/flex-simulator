@@ -52,8 +52,11 @@ export function connectRuntime(
     }
     machine.screen.refreshModules()
   }
+  let lightOnly = false
   scene.attach({
     sample(frame,item) {
+      lightOnly = frame.light !== undefined
+      if (!lightOnly) shadow()
       const group=item&&machine.installed.get(item.id)
       if(frame.reader && group) {
         const grip=machine.installed.get(scene.devices.at('extension')!.id)
@@ -72,7 +75,10 @@ export function connectRuntime(
       }
       machine.screen.refreshModules()
       machine.screen.refreshRunSetup()
-      shadow()
+      // A switch changes radiance only. Rebuild depth for geometry
+      // changes and cancellations, never for the start of a clip.
+      if (!scene.busy && !lightOnly) shadow()
+      lightOnly = false
       update()
       invalidate()
     },
@@ -101,7 +107,6 @@ export function connectRuntime(
     const delta=last===undefined?0:Math.max(0,now-last)
     last=now
     scene.tick(reduce.matches?Infinity:delta)
-    shadow()
     invalidate()
   }
   return {scene,operator,tick,refresh}

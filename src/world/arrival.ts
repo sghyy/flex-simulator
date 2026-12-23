@@ -24,9 +24,18 @@ export function arrivalPose(room: Room, playback: boolean, body: boolean, ms: nu
   return { done: t >= 1, rise, push, glance }
 }
 
+// The baked walls and worktop share the same exposure as the live scene.
+// Compensate the luminaires inside the cabinet as the room fades up.
+export function entranceLight(ms: number) {
+  const ambient = .085 + .915 * smooth((ms - 460) / 880)
+  const cabin = smooth((ms - 190) / 155) / Math.max(.24, ambient)
+  return { ambient, cabin }
+}
+
 /** The live camera is borrowed for drawing only. Never integrate the offset
  * into OrbitControls, operator movement, the director or a room bookmark. */
-export function roomArrival(camera: PerspectiveCamera, invalidate: () => void) {
+export function roomArrival(camera: PerspectiveCamera, invalidate: () => void,
+  lighting: (ambient: number, cabin: number) => void) {
   const position = camera.position.clone(), rotation = camera.quaternion.clone(), direction = new Vector3()
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   let shot: { room: Room; playback: boolean; start: number; last?: number; elapsed: number; resolve(): void } | undefined
@@ -41,6 +50,7 @@ export function roomArrival(camera: PerspectiveCamera, invalidate: () => void) {
   function finish() {
     if (!shot) return
     restore()
+    if (shot.room === 'show' && !shot.playback) lighting(1, 1)
     shot.resolve()
     shot = undefined
     invalidate()
@@ -78,6 +88,10 @@ export function roomArrival(camera: PerspectiveCamera, invalidate: () => void) {
       shot.last = t
       const pose = arrivalPose(shot.room, shot.playback, body, shot.elapsed)
       if (pose.done) { finish(); return 0 }
+      if (shot.room === 'show' && !shot.playback) {
+        const { ambient, cabin } = entranceLight(shot.elapsed)
+        lighting(ambient, cabin)
+      }
       position.copy(camera.position)
       rotation.copy(camera.quaternion)
       borrowed = true

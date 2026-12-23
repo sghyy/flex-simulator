@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { arrivalPose } from '../src/world/arrival.ts'
+import { arrivalPose, entranceLight } from '../src/world/arrival.ts'
 
 test('room arrivals settle without altering the final eye pose', () => {
   for (const room of ['show','lab']) for (const playback of [true,false]) {
@@ -18,4 +18,12 @@ test('room arrivals settle without altering the final eye pose', () => {
   }
   assert.ok(arrivalPose('lab',false,true,470).rise<0)
   assert.equal(arrivalPose('lab',false,true,1000).glance,1)
+})
+
+test('showroom lights the enclosure first and restores normal exposure before handoff', () => {
+  assert.equal(entranceLight(0).cabin, 0)
+  assert.ok(entranceLight(355).cabin > 1)
+  assert.equal(entranceLight(355).ambient, entranceLight(0).ambient)
+  assert.ok(entranceLight(900).ambient > entranceLight(355).ambient)
+  assert.deepEqual(entranceLight(1380), { ambient: 1, cabin: 1 })
 })

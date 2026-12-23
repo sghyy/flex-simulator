@@ -1,5 +1,26 @@
 import * as T from 'three'
 import { texture } from './assets'
+import { front } from './worktop'
+
+// One transparent print fixed to the flat chord of the showroom plinth.
+function wordmark() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1024
+  canvas.height = 192
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#e0edf1'
+  ctx.font = '600 176px Arial, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.fillText('Opentrons', 512, 148, 970)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 4
+  const print = new T.Mesh(new T.PlaneGeometry(.72, .135),
+    new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }))
+  print.name = 'Opentrons wordmark'
+  print.position.set(0, -.197, front - .0004)
+  return print
+}
 
 // The lightbox-free Cycles capture and the lighting probe share an origin.
 // Project onto the actual receivers so that the wall, floor and reveals stay
@@ -71,7 +92,7 @@ export async function gallery(): Promise<T.Group> {
   ].map(([r, y]) => new T.Vector2(r, y))
   const room = new T.Mesh(new T.LatheGeometry(section, 384), finish)
   room.name = 'Slate floor, cove and continuous curved wall'
-  group.add(room)
+  group.add(room, wordmark())
 
   const spans = [
     [5, 17],
