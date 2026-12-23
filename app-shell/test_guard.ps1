@@ -2,7 +2,10 @@
 # in a throwaway copy, and cancel before the transaction can start.
 $ErrorActionPreference = 'Stop'
 if ($env:FLEX_CI_HOST -ne 'github-hosted') { throw 'Requires a disposable Windows runner' }
-$file = (Get-ChildItem app-shell/dist/*-zh-CN.msi).FullName
+$probe = Join-Path $env:RUNNER_TEMP 'guard-probe'
+python -B app-shell/test_distribution.py --probe "$probe"
+if ($LASTEXITCODE) { throw 'Guard probe MSI build failed' }
+$file = (Get-ChildItem "$probe/*-zh-CN.msi").FullName
 $folder = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'guard-test')
 $copy = Join-Path $folder 'ui-test.msi'
 Copy-Item $file $copy
@@ -19,8 +22,8 @@ try {
     $v.Execute($binary)
     $v.Close()
     foreach ($sql in @(
-        "INSERT INTO `CustomAction` (`Action`, `Type`, `Source`, `Target`) VALUES ('EmitErrors', 1, 'EmitErrors', 'EmitErrors')",
-        "INSERT INTO `InstallUISequence` (`Action`, `Sequence`) VALUES ('EmitErrors', 9)"
+        "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Source``, ``Target``) VALUES ('EmitErrors', 1, 'EmitErrors', 'EmitErrors')",
+        "INSERT INTO ``InstallUISequence`` (``Action``, ``Sequence``) VALUES ('EmitErrors', 9)"
     )) {
         $v = $db.OpenView($sql)
         $v.Execute()

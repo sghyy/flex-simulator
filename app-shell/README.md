@@ -10,6 +10,8 @@ The **-zh-CN.msi** wizard is in Simplified Chinese. **-x64.msi** uses English. F
 
 **Only select Python files you trust.** Analysis runs Python locally with your account's permissions. It can read files and access the network. The app does not connect to instruments. Keep your original files. Saved analyses and parameter values stay in this app's local storage.
 
+**Upgrading from an older MSI** · Use the original Windows account and close all copies of the app. Setup checks access to key files in the old installation even if you choose a new destination. If Windows reports error 1926, the wizard requests cancellation. Wait for cleanup to finish before trying again. Keep the time of the failure and the relevant MsiInstaller events in Event Viewer. Do not remove the system’s Config.Msi folder or change its permissions.
+
 ### Updates and local attachments (1.0.1)
 
 **About → Check for updates** requests stable release information from GitHub. An optional daily startup check is off by default. When enabled, a menu badge opens the release summary. Choose **Remind me later** or **Skip this version** to dismiss it. Manual checks always work independently. It compares stable desktop tags and offers to open the release in your browser. Choose the installer language you prefer. No connection is required to start, and the app never installs a download automatically. Preview builds can update to the final release of the same version.
@@ -21,6 +23,8 @@ Under **Run parameters → Custom labware**, attach local JSON files for this im
 **Windows x64 安装版**请先退出应用，再打开 MSI。安装向导有简体中文（-zh-CN.msi）和英文（-x64.msi）两个版本。在自定义安装（**Custom Setup**）中选中 **Flex Simulator**，点击浏览（**Browse**） 选择可写的独立安装目录，也可保留默认路径 `%LOCALAPPDATA%\Flex Simulator`。请尽量使用短路径，为 Python 数据文件留足空间。安装后从开始菜单启动。如需桌面图标，点击桌面快捷方式（**Desktop shortcut**） 左侧图标，选择 **Will be installed on local hard drive**，默认关闭。在「设置 → 应用 → 已安装的应用」中选择 Flex Simulator 即可卸载。卸载保留用户配置和分析记录。所有包均未签名。
 
 **仅选择你信任的脚本。** 官方分析器会以当前用户的权限执行 Python，脚本可以读取文件和访问网络。模拟器不连接仪器。分析结果及参数值保存在本机，请自行保留原始文件。
+
+**从旧版 MSI 升级**　请使用原安装账户，先退出应用。即使更换目标路径，安装程序也会先检查旧目录的关键文件。若出现 1926 权限错误，向导会请求取消。请等 Windows 清理完成，记录报错时间，并在事件查看器的「Windows 日志 → 应用程序」中查找关联的 MsiInstaller 事件。请勿删除系统的 Config.Msi 目录或修改其权限。
 
 ### 检查更新和本地附件（1.0.1）
 
@@ -69,7 +73,7 @@ keeps downloads separate from the source repository.
 
 ### Release sequence / 发布顺序
 
-A branch build identifies itself as a preview. Before a release, update the numeric version in the package, lockfile, launcher, user guides, signing policy and changelog. Run `python -B app-shell/check_release.py` and push the candidate to develop. The Windows job tests clean installations, switching installer languages within 1.0, profile storage and removal. The other job verifies both web targets and the desktop update UI.
+A branch build identifies itself as a preview. Before a release, update the numeric version in the package, lockfile, launcher, user guides, signing policy and changelog. Run `python -B app-shell/check_release.py` and push the candidate to develop. The Windows job tests interactive error handling, blocked upgrades, rollback, in-place upgrades from 0.32.1 and 1.0.0, clean installs, switching languages, profile storage and removal. The other job verifies both web targets and the desktop update UI.
 
 After both jobs pass, fast-forward main to that exact commit for Pages. Stage CloudBase from the same commit and verify its production build before deploying. Create a new stable desktop tag only after both websites have the expected version and worker fingerprints. A preview tag also requires a successful develop build, but does not require a production deployment. Never move a published tag. The wizard bitmaps and icon can be rebuilt with Bash, ImageMagick 6 and DejaVu Sans using `bash app-shell/brand/build.sh`.
 

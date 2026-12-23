@@ -9,7 +9,7 @@ extern "C" __declspec(dllexport) UINT WINAPI EmitErrors(MSIHANDLE session) {
         MSIHANDLE rec = MsiCreateRecord(3);
         MsiRecordSetInteger(rec, 1, 1926);
         MsiRecordSetInteger(rec, 2, ERROR_ACCESS_DENIED);
-        MsiRecordSetStringW(rec, 3, i ? L"second.rbf" : L"first.rbf");
+        MsiRecordSetStringW(rec, 3, i == 0 ? L"first.rbf" : i == 1 ? L"second.rbf" : L"third.rbf");
         int result = MsiProcessMessage(session, INSTALLMESSAGE_ERROR, rec);
         MsiCloseHandle(rec);
         if (result != IDCANCEL) return ERROR_INSTALL_FAILURE;

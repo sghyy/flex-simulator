@@ -28,7 +28,7 @@ static UINT stopUpgrade(MSIHANDLE session, const wchar_t *reason) {
 // directory independently, before RemoveExistingProducts starts a transaction.
 EXPORT UINT WINAPI CheckPrevious(MSIHANDLE session) {
     const bool zh = property(session, L"FlexLanguage") == L"zh";
-    std::wstring folder = property(session, L"FlexPrevious");
+    std::wstring folder = property(session, L"FLEXPREVIOUS");
     if (folder.empty()) return ERROR_SUCCESS;
     if (folder.back() != L'\\') folder += L'\\';
     for (auto name : {L"Flex Simulator.exe", L"resources\\app\\package.json", L"resources\\python\\python.exe"}) {

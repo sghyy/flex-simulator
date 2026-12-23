@@ -17,6 +17,26 @@ function Invoke-MsiTest($package, $action, $label, $options='', $expect=0) {
         throw "$label returned $($proc.ExitCode)"
     }
 }
+function Get-InstallSnapshot($root) {
+    # Include paths as well as contents so partial restoration is detectable.
+    $summary = @'
+from hashlib import sha256
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+files = sorted(p for p in root.rglob('*') if p.is_file())
+if not files: raise ValueError('Empty baseline')
+total = sha256()
+for p in files:
+    total.update(p.relative_to(root).as_posix().encode() + bytes(1))
+    with p.open('rb') as f:
+        while block := f.read(1024*1024):
+            total.update(block)
+print(len(files),total.hexdigest())
+'@ | python - "$root"
+    if ($LASTEXITCODE -or !$summary) { throw 'Snapshot failed' }
+    return $summary
+}
 function Test-OldVersion($root, $version) {
     $meta = Get-Content -Raw (Join-Path $root 'resources/app/package.json') | ConvertFrom-Json
     if ($meta.version -ne $version -or !(Test-Path (Join-Path $root 'Flex Simulator.exe'))) {
@@ -35,6 +55,7 @@ foreach ($version in $past.Keys) {
     Invoke-MsiTest $old '/i' "seed-$version" "INSTALLFOLDER=`"$root`""
     Test-OldVersion $root $version
     if ($version -eq '0.32.1') {
+        $before = Get-InstallSnapshot $root
         $lock = [IO.File]::Open((Join-Path $root 'resources/app/package.json'), 'Open', 'Read', 'None')
         try {
             Invoke-MsiTest $latest '/i' "locked-$version" 'MSIRESTARTMANAGERCONTROL=Disable' 1603
@@ -44,14 +65,15 @@ foreach ($version in $past.Keys) {
             throw 'Expected preflight rejection before removal'
         }
         Test-OldVersion $root $version
+        if ($before -ne (Get-InstallSnapshot $root)) { throw 'Preflight changed old files' }
         # A test-only Type 19 after removal must restore the old installation.
         $copy = Join-Path $env:RUNNER_TEMP 'rollback.msi'
         Copy-Item $latest $copy
         $wi = New-Object -ComObject WindowsInstaller.Installer
         $db = $wi.OpenDatabase($copy, 1)
         foreach ($sql in @(
-            "INSERT INTO `CustomAction` (`Action`, `Type`, `Target`) VALUES ('FailAfterRemoval', 19, 'Expected CI rollback')",
-            "INSERT INTO `InstallExecuteSequence` (`Action`, `Sequence`) VALUES ('FailAfterRemoval', 1502)"
+            "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Target``) VALUES ('FailAfterRemoval', 19, 'Expected CI rollback')",
+            "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Sequence``) VALUES ('FailAfterRemoval', 1502)"
         )) {
             $view = $db.OpenView($sql)
             $view.Execute()
@@ -64,10 +86,14 @@ foreach ($version in $past.Keys) {
             throw 'Expected post-removal failure'
         }
         Test-OldVersion $root $version
+        if ($before -ne (Get-InstallSnapshot $root)) { throw 'Incomplete rollback' }
+        Write-Host 'Preflight and rollback retained all previous files'
     }
     Invoke-MsiTest $latest '/i' "upgrade-$version"
     try {
-        python app-shell/check_release.py --registration installed --installed "$root"
+        python app-shell/check_release.py --registration installed
+        if ($LASTEXITCODE) { throw "Upgrade from $version left incorrect registration" }
+        python app-shell/check_release.py --installed "$root"
         if ($LASTEXITCODE) { throw "Upgrade from $version failed" }
     } finally { Invoke-MsiTest $latest '/x' "cleanup-$version" }
     if (Test-Path $root) { throw 'Upgrade left unexpected files' }

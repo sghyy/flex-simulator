@@ -60,6 +60,18 @@ jobs:
           python-version: '3.12'
       - id: version
         run: python app-shell/check_release.py
+      - name: Install WiX for MSI validation
+        run: |
+          dotnet tool install wix --version 4.0.6 --tool-path "$env:RUNNER_TEMP/wix"
+          if ($LASTEXITCODE) { throw 'WiX installation failed' }
+          & "$env:RUNNER_TEMP/wix/wix.exe" extension add -g WixToolset.UI.wixext/4.0.6
+          if ($LASTEXITCODE) { throw 'WiX UI extension installation failed' }
+          "$env:RUNNER_TEMP/wix" >> $env:GITHUB_PATH
+      - name: Exercise interactive MSI error cancellation
+        timeout-minutes: 4
+        run: ./app-shell/test_guard.ps1
+        env:
+          FLEX_CI_HOST: ${{ runner.environment }}
       - run: npm ci
       - run: npm run build:desktop
       - name: Verify staged desktop files and licenses
@@ -72,18 +84,9 @@ jobs:
         run: npm run test:desktop
       - name: Build the per-user MSI with WiX
         run: |
-          dotnet tool install wix --version 4.0.6 --tool-path "$env:RUNNER_TEMP/wix"
-          if ($LASTEXITCODE) { throw 'WiX installation failed' }
-          & "$env:RUNNER_TEMP/wix/wix.exe" extension add -g WixToolset.UI.wixext/4.0.6
-          if ($LASTEXITCODE) { throw 'WiX UI extension installation failed' }
           python app-shell/msi.py --wix "$env:RUNNER_TEMP/wix/wix.exe"
       - name: Verify localized wizard controls
         run: ./app-shell/check_wizard.ps1
-      - name: Exercise interactive MSI error cancellation
-        timeout-minutes: 4
-        run: ./app-shell/test_guard.ps1
-        env:
-          FLEX_CI_HOST: ${{ runner.environment }}
       - name: Check previous releases, blocked upgrade and rollback
         timeout-minutes: 18
         run: ./app-shell/test_previous.ps1

@@ -1,5 +1,7 @@
 """Fast package preflight before downloading the desktop runtimes."""
 import shutil
+import sys
+import msi
 from tempfile import TemporaryDirectory
 from pathlib import Path
 from distribution import ROOT, write_docs, check_docs
@@ -17,7 +19,22 @@ with TemporaryDirectory() as folder:
     write_docs(app, VERSION+'-preview.1', 'main')
     for chinese in (False,True):
         tree = manifest(app, Path('app'), chinese)
-        assert tree.find('.//CustomAction').get('FileRef')
+        assert tree.find('.//CustomAction[@Id="OpenFlex"]').get('FileRef')
+        guard = tree.find('.//UI/EmbeddedUI')
+        assert guard.get('SourceFile') == 'FlexGuard.dll'
+        assert not any(guard.get('Ignore'+message) for message in ('Warning','Error','Progress'))
+        preflight = tree.find('.//InstallExecuteSequence/Custom[@Action="CheckPrevious"]')
+        assert preflight.get('Before') == 'InstallInitialize'
+        assert preflight.get('Condition') == 'WIX_UPGRADE_DETECTED AND NOT Installed'
+        assert tree.find('.//Property[@Id="FLEXPREVIOUS"]').get('Secure') == 'yes'
+        assert tree.find('.//MajorUpgrade').get('Schedule') == 'afterInstallInitialize'
+        assert tree.find('.//Property[@Id="DISABLEROLLBACK"]') is None
+    if len(sys.argv) == 3 and sys.argv[1] == '--probe':
+        # Small package with the same wizard for early Windows UI testing.
+        # Never put this test-only package in the distribution directory.
+        msi.DIST = Path(sys.argv[2]).resolve()
+        msi.DIST.mkdir(exist_ok=False)
+        msi.build(app, 'wix', chinese=True)
     (app/'README.md').write_text('[wrong license](LICENSE)', encoding='utf-8')
     try:
         check_docs(app)

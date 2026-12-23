@@ -82,7 +82,7 @@ def manifest(app, payload, chinese=False):
     location = ET.SubElement(package, 'Property', Id='INSTALLFOLDER', Secure='yes')
     ET.SubElement(location, 'RegistrySearch', Id='PreviousFolder', Root='HKCU',
                   Key=r'Software\Flex Simulator', Name='InstallPath', Type='raw')
-    previous = ET.SubElement(package, 'Property', Id='FlexPrevious')
+    previous = ET.SubElement(package, 'Property', Id='FLEXPREVIOUS', Secure='yes')
     ET.SubElement(previous, 'RegistrySearchRef', Id='PreviousFolder')
     ET.SubElement(package, 'StandardDirectory', Id='ProgramMenuFolder')
     base = ET.SubElement(package, 'StandardDirectory', Id='LocalAppDataFolder')
