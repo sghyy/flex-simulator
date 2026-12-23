@@ -1,0 +1,43 @@
+Flex Simulator · Original 3D assets / 原创三维资源
+
+The original work of Flex Simulator contributors in the device, accessory
+and labware models in public/models/local/*.glb is distributed under the
+MIT License below. This includes original mesh data, materials, textures
+and the contributors' original work in scene geometry, lighting and baked
+assets. The same terms apply to these contributions in exported builds,
+including files with content hashes in their names.
+
+Keep the copyright and permission notices when redistributing copies or
+substantial portions, including modified versions. No trademark rights or
+endorsement are granted. Third-party names, logos, artwork, fonts, data
+and other third-party components retain their respective terms. See
+https://github.com/sghyy/flex-simulator/blob/main/THIRD_PARTY_NOTICES.md
+
+下列 MIT 许可适用于 Flex Simulator 贡献者在 public/models/local/*.glb
+设备、配件和耗材模型中的原创网格、材质及贴图，以及场景几何、照明与
+烘焙资源中的原创部分。构建产物中的对应内容同样适用，包括文件名带有
+内容摘要的副本。再分发全部或实质性部分时，请保留版权声明和许可声明，
+包括修改后的版本。本许可不授予商标权或厂商背书。第三方名称、标识、
+图形、字体、数据及其他第三方内容遵循各自条款。
+
+MIT License
+
+Copyright (c) 2026 Flex Simulator contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

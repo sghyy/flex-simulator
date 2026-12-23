@@ -87,7 +87,7 @@ if (
   throw new Error('Check the offline HTML template for external resources')
 }
 
-const notices = ['Three-MIT.txt', 'Public-Sans-OFL.txt', 'WebXR-generic-hand-MIT.txt',
+const notices = ['Flex-MIT.txt', 'Flex-Models.txt', 'Three-MIT.txt', 'Public-Sans-OFL.txt', 'WebXR-generic-hand-MIT.txt',
   'opentrons-data/LICENSE', 'opentrons-data/NOTICE'].map(
   (name) => '<!-- ' + name + '\n' + text('licenses/' + name).replaceAll('--', '- -') + '\n-->',
 )

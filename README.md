@@ -111,3 +111,9 @@ Run `npm test` for unit tests. Build one site at a time. Each build replaces `di
 | Tencent CloudBase | `/` | 简体中文 | `npm run build:cloudbase` |
 
 [Build and deployment / 构建和部署](docs/guide.zh-CN.md#构建) · [Replay coverage / 回放支持范围](docs/replay-coverage.md) · [Architecture / 架构](docs/architecture.md) · [Third-party notices / 第三方许可](THIRD_PARTY_NOTICES.md)
+
+## License / 许可
+
+Original code is available under the [MIT License](LICENSE). The [model license](public/licenses/Flex-Models.txt) covers our original 3D work under the same terms. Preserve the copyright and permission notices when redistributing. See [third-party notices](THIRD_PARTY_NOTICES.md) for dependencies, data and brand assets. This independent project is unaffiliated with Opentrons.
+
+原创代码采用 [MIT 许可证](LICENSE)，原创三维模型的适用范围见[模型许可](public/licenses/Flex-Models.txt)。再分发时请保留版权与许可声明。依赖、数据和品牌标识详见[第三方说明](THIRD_PARTY_NOTICES.md)。本项目独立开发，与 Opentrons 无隶属关系。
