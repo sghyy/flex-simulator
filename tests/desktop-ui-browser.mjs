@@ -18,8 +18,8 @@ try{
     window.flexDesktop={
       version:'0.33.0-preview.1',
       async checkUpdates(){
-        if(!window.checks++)throw Error('offline')
-        return {state:'available',latest:'0.33.0'}
+        if(!window.checks++ && !localStorage.getItem('flex.desktop.updates.daily'))throw Error('offline')
+        return {state:'available',latest:'0.33.0',format:'msi',summary:'New <b>features</b>'}
       },
       async openReleases(){window.releases++},
       async pick(){return {id:'session',name:'Example.py',digest:'stub'}},
@@ -60,7 +60,22 @@ try{
   await page.getByText(/0\.33\.0 is available/).waitFor()
   await click('View GitHub release ↗')
   assert.equal(await page.evaluate(()=>window.releases),1)
+  await dialog.getByText('New <b>features</b>').waitFor()
+  await dialog.getByRole('checkbox').check()
   await click('Back')
+  await page.reload()
+  await click('Update · v0.33.0')
+  await click('Skip this version')
+  await page.evaluate(()=>localStorage.removeItem('flex.desktop.updates.last'))
+  await page.reload()
+  await click('About')
+  assert.equal(await page.evaluate(()=>window.checks),1)
+  assert.equal(await page.locator('.update-badge').isVisible(),false)
+  await click('Check for updates')
+  await click('Remind me later')
+  await page.reload()
+  await page.locator('[data-mode=replay]').waitFor()
+  assert.equal(await page.evaluate(()=>window.checks),0)
   await page.locator('[data-mode=replay]').click()
   await click('Import Python protocol')
   await click('Choose .py file')

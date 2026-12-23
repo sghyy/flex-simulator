@@ -24,7 +24,7 @@ function compare(current, release) {
   return {state, latest}
 }
 
-function updater(current, request, openExternal) {
+function updater(current, request, openExternal, format) {
   let pending, destination = releases
   async function check() {
     destination = releases
@@ -33,7 +33,14 @@ function updater(current, request, openExternal) {
       credentials:'omit', redirect:'error', cache:'no-store', signal:AbortSignal.timeout(10000),
     })
     if (!response.ok) throw Error('GitHub unavailable')
-    const result = compare(current, await response.json())
+    const metadata = await response.json()
+    const result = compare(current, metadata)
+    if (result.state === 'available') {
+      if (format) result.format = format
+      // Never interpret release Markdown or render active links.
+      if (typeof metadata.body === 'string')
+        result.summary = metadata.body.slice(0,2000).replace(/[*#`]/g,'').replace(/\s+/g,' ').trim().slice(0,260)
+    }
     destination = releases + '/tag/desktop-v' + result.latest
     return result
   }

@@ -1,5 +1,5 @@
 import { desktopFullscreenKey } from './ui/fullscreen'
-import { desktopUpdates } from './app/desktopUpdates'
+import { desktopUpdates, updateBadge } from './app/desktopUpdates'
 import { createPreferences } from './settings'
 import { setLocale, t } from './i18n'
 import { button, item, modal, settings } from './app/controls'
@@ -44,6 +44,7 @@ function home() {
     hdr:true, samples:[2,4,8], nativeSamples:0, maxSize:16384, maxAnisotropy:16, limited:false,
   }, {width:1,height:1,dpr:1}, () => {}, () => {}, navigator.language, undefined, 'show')
 
+  const updates = import.meta.env.MODE === 'desktop' && window.flexDesktop ? updateBadge() : undefined
   function show(focus?: Mode) {
     prefs.load()
     const language = prefs.getEffectiveSettings().general.language
@@ -94,18 +95,20 @@ function home() {
     highlight(focus ?? 'show')
     const foot = item(header, 'div', '', 'foot')
     button(foot, t('设置','Settings'), () => settings(prefs, () => show())).prepend(icon('settings'))
-    button(foot, t('关于','About'), () => {
+    const about = () => {
       const dialog = modal(t('关于','About'), () => {})
       item(dialog,'p','Flex Simulator  ·  ' + version)
       if (desktop) {
         item(dialog,'p',t('独立三维模拟器，仅供可视化。配置和回放保存在本机。','An independent 3D simulator for visualization. Layouts and recordings stay on this computer.'))
-        desktopUpdates(dialog)
+        desktopUpdates(dialog,updates!)
         return
       }
       item(dialog,'p',t('独立的三维模拟器。仅供可视化展示，无法控制真实设备。布局和回放文件保存在当前浏览器。',
         'An independent 3D simulator for visualization. It cannot control hardware. Layouts and recordings stay in this browser.'))
       button(dialog,t('返回','Back'),()=>dialog.close(),'primary')
-    }).prepend(icon('about'))
+    }
+    updates?.attach(foot,about)
+    button(foot, t('关于','About'), about).prepend(icon('about'))
     button(foot, t('English','简体中文'), () => {
       prefs.setGeneral({language: t('en-US','zh-CN') as 'en-US'|'zh-CN'})
       if (!prefs.save()) {

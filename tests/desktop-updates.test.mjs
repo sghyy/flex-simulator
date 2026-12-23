@@ -37,3 +37,49 @@ test('desktop checks are manual, coalesced, offline-safe and use fixed destinati
   assert.deepEqual(urls,['https://github.com/sghyy/flex-simulator/releases',
     'https://github.com/sghyy/flex-simulator/releases/tag/desktop-v0.33.0'])
 })
+
+test('release notes are bounded plain text and installer hints are local',async()=>{
+  const app=updater('1.0.0-preview.1',async()=>Response.json({...release('1.0.0'),format:'exe',
+    body:'**Release**\n'+ 'x'.repeat(500)}),()=>{},'msi')
+  const result=await app.check()
+  assert.equal(result.format,'msi')
+  assert.equal(result.summary,'Release '+'x'.repeat(252))
+})
+
+test('daily notification is opt-in, throttled across failures and skips one version only',async()=>{
+  const {dailyCheck,setEnabled,skip,enabled}=await import('../src/app/updateSchedule.ts')
+  const data=new Map()
+  const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+    getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),
+  }})
+  try {
+    let calls=0
+    const check=async()=>{calls++;return {state:'available',latest:'1.0.0'}}
+    assert.equal(enabled(),false)
+    assert.equal(await dailyCheck(check),undefined)
+    assert.equal(calls,0)
+    setEnabled(true)
+    assert.equal((await dailyCheck(check)).latest,'1.0.0')
+    assert.equal(await dailyCheck(check),undefined)
+    assert.equal(calls,1)
+    const expire=()=>data.set('flex.desktop.updates.last','1')
+    skip('1.0.0')
+    expire()
+    assert.equal(await dailyCheck(check),undefined)
+    assert.equal(calls,2)
+    expire()
+    assert.equal((await dailyCheck(async()=>({state:'available',latest:'1.0.1'}))).latest,'1.0.1')
+    expire()
+    assert.equal(await dailyCheck(async()=>{throw Error('offline')}),undefined)
+    assert.equal(await dailyCheck(check),undefined)
+    assert.equal(calls,2)
+    expire()
+    setEnabled(false)
+    assert.equal(await dailyCheck(check),undefined)
+    assert.equal(calls,2)
+  } finally {
+    if(old)Object.defineProperty(globalThis,'localStorage',old)
+    else delete globalThis.localStorage
+  }
+})
