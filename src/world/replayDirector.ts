@@ -3,7 +3,7 @@ import type { ReplayPresentation, PresentationFrame } from '../flex/playback/obs
 import type { viewController } from './camera.ts'
 import { replayLabel, describeLabel } from './replayLabel.ts'
 
-const modes = ['auto', 'robot', 'deck', 'pipette', 'gripper', 'module', 'target', 'onboard'] as const
+const modes = ['auto', 'robot', 'deck', 'pipette', 'gripper', 'module', 'target', 'onboard', 'top', 'front', 'left', 'right'] as const
 export type DirectorMode = typeof modes[number]
 type Host = {
   port: ReplayPresentation
@@ -12,6 +12,7 @@ type Host = {
   camera: PerspectiveCamera
   onboard?(): PerspectiveCamera
   onboardZoom?(): number
+  unobstructed?(): boolean
   invalidate(): void
   changed(): void
   diagnostics(): boolean
@@ -22,6 +23,18 @@ type Target = { id: string; point: Vector3; well?: string }
 type Pose = { eye: Vector3; focus: Vector3; zoom: number }
 type Transition = { from: Pose; start?: number }
 const center = new Vector3(.232, .225, -.207)
+// Fixed views look through a section plane just inside the enclosure.
+// Distances use the same local origin as the device, in scene metres.
+const distanceToSection = 3.2
+const sections = {
+  top:   { axis:new Vector3(0,1,0), depth:.145, width:.86, height:.61 },
+  front: { axis:new Vector3(0,0,1), depth:.254, width:.86, height:.465 },
+  left:  { axis:new Vector3(-1,0,0), depth:.407, width:.65, height:.465 },
+  right: { axis:new Vector3(1,0,0), depth:.407, width:.65, height:.465 },
+}
+function section(which:DirectorMode) {
+  return which in sections ? sections[which as keyof typeof sections] : undefined
+}
 const toolbarPx = 58, timelinePx = 158
 const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -56,7 +69,7 @@ export function replayDirector(host: Host) {
     if (disposed || !restore || !modes.includes(which)) return false
     const q = frame?.query
     if (!q) return false
-    if (which === 'onboard') return !!host.onboard
+    if (which === 'onboard' || section(which)) return !!host.onboard
     if (which === 'pipette') return !!(q.getHardwareId('left') || q.getHardwareId('right'))
     if (which === 'gripper') return !!q.getHardwareId('extension')
     if (which === 'module') return q.moduleIds.length > 0
@@ -110,8 +123,9 @@ export function replayDirector(host: Host) {
 
   function choose(next: DirectorMode) {
     if (next === mode || !available(next)) return
-    // Never interpolate through the cabinet when switching to a physical lens.
-    if (next === 'onboard' || mode === 'onboard') {
+    // Cut when the near plane or up direction changes. Blending opposite
+    // views would take the eye through the center of the machine.
+    if (next === 'onboard' || mode === 'onboard' || section(next) || section(mode)) {
       if (next === 'onboard') lens ??= host.onboard!()
       transition = undefined
       fallback = false
@@ -208,6 +222,17 @@ export function replayDirector(host: Host) {
   }
 
   function destination(f: PresentationFrame): Pose {
+    const plane = section(mode)
+    if (plane) {
+      const focus = world(new Vector3(.232,.178,-.232))
+      const h = Math.max(1,canvas.clientHeight)
+      const space = host.unobstructed?.() ? .96 : Math.max(.15,1-(toolbarPx+timelinePx)/h)
+      // Fit the nearest visible face too. A long lens keeps the deck grid
+      // readable without changing the projection type used by the depth pass.
+      const span = 2*(distanceToSection-plane.depth)*Math.tan(MathUtils.degToRad(camera.fov/2))
+      const zoom = span*Math.min(space/plane.height,camera.aspect*.96/plane.width)
+      return {focus,eye:focus.clone().addScaledVector(plane.axis,distanceToSection),zoom}
+    }
     const track = mode !== 'robot' && mode !== 'deck'
     const missing = track && !target
     if (missing !== fallback) { fallback = missing; host.changed() }
@@ -229,7 +254,13 @@ export function replayDirector(host: Host) {
   function apply(pose: Pose) {
     camera.position.copy(pose.eye)
     view.controls.target.copy(pose.focus)
-    camera.lookAt(pose.focus)
+    if (mode === 'top') {
+      // Keep the front edge at the bottom, without changing the orbit's up vector.
+      const up = camera.up.clone()
+      camera.up.set(0,0,-1)
+      camera.lookAt(pose.focus)
+      camera.up.copy(up)
+    } else camera.lookAt(pose.focus)
     if (camera.zoom !== pose.zoom) {
       camera.zoom = pose.zoom
       camera.updateProjectionMatrix()
@@ -285,11 +316,11 @@ export function replayDirector(host: Host) {
     // Center the optical axis in the unobstructed area. Keep the camera's
     // actual look-at point on the recorded object, including after a resize.
     const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight)
-    const shift = mode === 'onboard' ? 0 : Math.min((timelinePx - toolbarPx) / 2, h * .14)
+    const shift = mode === 'onboard' || (section(mode) && host.unobstructed?.()) ? 0 : Math.min((timelinePx - toolbarPx) / 2, h * .14)
     const window = camera.view
     if (!window?.enabled || window.fullWidth !== w || window.fullHeight !== h || window.offsetY !== shift)
       camera.setViewOffset(w, h, 0, shift, w, h)
-    if (!info && !highlight && (mode === 'robot' || mode === 'deck' || mode === 'onboard')) {
+    if (!info && !highlight && (mode === 'robot' || mode === 'deck' || mode === 'onboard' || section(mode))) {
       target = undefined
       animate(t, frame)
       return
@@ -300,6 +331,10 @@ export function replayDirector(host: Host) {
     enter, leave, choose, available, tick,
     render(renderer: WebGLRenderer) { label?.render(renderer) },
     get mode() { return mode }, get active() { return !!restore },
+    get sectionNear() {
+      const plane = section(mode)
+      return plane ? distanceToSection-plane.depth : undefined
+    },
     get selected() { return target?.id }, get fallback() { return fallback },
     get info() { return info }, get highlight() { return highlight },
     get caption() { return label?.caption },

@@ -3,13 +3,21 @@ import { night, type PlaybackTools, type SymbolName } from './consoleTheme.ts'
 import type { Menu } from './hudTypes.ts'
 import type { DirectorMode } from '../world/replayDirector.ts'
 
-export function cameras(): [DirectorMode,string][] {
-  return [
+export function cameras(viewer=true): [DirectorMode,string][] {
+  const list:[DirectorMode,string][] = [
     ['auto',t('自动导演','Auto')], ['robot',t('整机','Wide')],
-    ['deck',t('甲板','Deck')], ['onboard',t('机内摄像头','Onboard')],
+    ['deck',t('甲板','Deck')],
+  ]
+  if(viewer) list.push(
+    ['onboard',t('机内摄像头','Onboard')],
+    ['top',t('顶视图','Top')], ['front',t('正视图','Front')],
+    ['left',t('左视图','Left side')], ['right',t('右视图','Right side')],
+  )
+  list.push(
     ['target',t('目标','Target')], ['pipette',t('移液器','Pipette')],
     ['gripper',t('夹爪','Gripper')], ['module',t('模块','Module')],
-  ]
+  )
+  return list
 }
 
 // A persistent source selector, with a direct cut to the device feed.

@@ -97,6 +97,30 @@ try {
     await click('Playback controls',true)
     await click('Camera · Wide',true)
     assert.equal((await state()).mode,'robot')
+    for(const [title,mode] of [['Top','top'],['Front','front'],['Left side','left'],['Right side','right']]){
+      const before=await state()
+      await click('Playback controls',true)
+      await click('Camera · '+title,true)
+      // Both side views have the same near plane. Wait for the camera frame,
+      // not just the UI selection, and verify each eye is on the intended side.
+      await frame.waitForFunction(m=>{
+        const {camera:c,director:d}=flexDebug
+        const p=c.position
+        return d.mode===m && c.near===d.sectionNear &&
+          ({top:p.y>3,front:p.z>2,left:p.x< -2,right:p.x>3})[m]
+      },mode)
+      const angle=await state()
+      assert.equal(angle.time,before.time)
+      assert.equal(angle.playing,before.playing)
+      assert.notDeepEqual(angle.pose,before.pose)
+      if(mode==='top'){
+        await click('Hide controls')
+        await frame.waitForFunction(()=>flexDebug.camera.view.offsetY===0)
+        assert.deepEqual((await state()).pose,angle.pose)
+        await click('Show controls')
+        await frame.waitForFunction(()=>flexDebug.camera.view.offsetY>0)
+      }
+    }
     await click('Playback controls')
     await click('Camera · Onboard')
     assert.equal((await state()).mode,'onboard')

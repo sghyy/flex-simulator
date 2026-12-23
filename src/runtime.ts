@@ -226,7 +226,8 @@ async function start() {
       const focus = camera.position.distanceTo(view.controls.target)
       // More depth precision at normal viewing distances separates coplanar
       // transfers from their carriers. Retain the close limit inside the case.
-      const near = menu.director?.mode === 'onboard' ? .009 : T.MathUtils.clamp((focus - 0.97) * 0.16, 0.007, 0.16)
+      const near = menu.director?.sectionNear ??
+        (menu.director?.mode === 'onboard' ? .009 : T.MathUtils.clamp((focus - 0.97) * 0.16, 0.007, 0.16))
       if (near !== camera.near) {
         camera.near = near
         camera.updateProjectionMatrix()
@@ -715,6 +716,7 @@ async function start() {
       menu.director = replayDirector({
         onboard: viewer && (() => deckPreviewCamera(machine.root)),
         onboardZoom: () => display.preferences.data.zoom,
+        unobstructed: () => !menu.playback?.controlsVisible,
         port: menu.playback.presentation, camera, view, canvas, invalidate, changed: update,
         name: partName, toWorld: point => machine.root.localToWorld(point),
         diagnostics() {

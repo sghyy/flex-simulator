@@ -416,3 +416,54 @@ test('onboard is a fixed cut, retains lens roll on seek and restores the previou
   other.enter()
   assert.equal(other.available('onboard'),false)
 })
+
+test('fixed replay angles clear the closed enclosure and keep the working area between controls',async()=>{
+  const data=await readFile(new URL('../public/models/local/device.glb',import.meta.url))
+  const loader=new GLTFLoader().register(()=>({name:'NO_TEXTURES',loadTexture:async()=>null}))
+  const device=(await loader.parseAsync(new Uint8Array(data).buffer,'')).scene
+  doorPoses(device)(false)
+  device.position.x=.01
+  device.updateMatrixWorld(true)
+  const {director:d,camera,run,canvas,jump,clock}=fixture('show',()=>new PerspectiveCamera())
+  const axes={top:[0,-1,0],front:[0,0,-1],left:[1,0,0],right:[-1,0,0]}
+  const ray=new Raycaster()
+  d.enter()
+  for(const [width,height] of [[1280,800],[360,740],[720,360]]){
+    canvas.clientWidth=width
+    canvas.clientHeight=height
+    for(const [mode,axis] of Object.entries(axes)){
+      const time=clock.time
+      d.choose(mode)
+      run(1)
+      camera.near=d.sectionNear
+      camera.updateProjectionMatrix()
+      assert.equal(clock.time,time)
+      assert.equal(d.fallback,false)
+      near(camera.getWorldDirection(new Vector3()),axis)
+      near(camera.up,[0,1,0])
+      if(mode==='top')near(new Vector3(0,1,0).applyQuaternion(camera.quaternion),[0,0,-1])
+      const pose=camera.matrixWorld.clone()
+      jump(time+5)
+      run(2)
+      assert.ok(camera.matrixWorld.equals(pose))
+      for(const x of [0,.23,.45,.58])for(const y of [.02,.15,.3])for(const z of [-.03,-.235,-.435]){
+        const point=new Vector3(x+.01,y,z)
+        const screen=point.clone().project(camera)
+        const py=height*(1-screen.y)/2
+        assert.ok(Math.abs(screen.x)<1 && Math.abs(screen.z)<1 && py>58 && py<height-130,
+          mode+' '+width+' '+point.toArray()+' y='+py)
+        if(width!==1280)continue
+        const to=point.clone().sub(camera.position)
+        ray.far=to.length()
+        ray.set(camera.position,to.normalize())
+        ray.near=camera.near/to.dot(camera.getWorldDirection(new Vector3()))
+        const hit=ray.intersectObject(device,true)[0]
+        assert.ok(!hit,mode+' '+point.toArray()+' obstructed by '+hit?.object.name)
+      }
+    }
+  }
+  d.choose('deck')
+  run(1)
+  assert.equal(d.sectionNear,undefined)
+  d.dispose()
+})
