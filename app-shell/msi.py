@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+from shutil import copytree
 import subprocess
 from tempfile import TemporaryDirectory
 from uuid import UUID, uuid5
@@ -19,7 +20,7 @@ def identifier(prefix, path):
     return prefix + uuid5(UPGRADE, path.as_posix().casefold()).hex
 
 
-def manifest(app):
+def manifest(app, payload):
     major, minor, build = map(int, VERSION.split('.'))
     if not (0 <= major <= 255 and 0 <= minor <= 255 and 0 <= build <= 65535):
         raise ValueError('Version exceeds Windows Installer limits')
@@ -36,7 +37,8 @@ def manifest(app):
                             InstallerVersion='500', Language='1033', Compressed='yes')
     ET.SubElement(package, 'MajorUpgrade', AllowSameVersionUpgrades='yes',
                   Schedule='afterInstallInitialize', DowngradeErrorMessage='A newer version is already installed.')
-    ET.SubElement(package, 'MediaTemplate', EmbedCab='yes', CompressionLevel='medium')
+    ET.SubElement(package, 'MediaTemplate', EmbedCab='yes', CompressionLevel='medium',
+                  MaximumUncompressedMediaSize='128')
     ET.SubElement(package, 'StandardDirectory', Id='ProgramMenuFolder')
     base = ET.SubElement(package, 'StandardDirectory', Id='LocalAppDataFolder')
     root = ET.SubElement(base, 'Directory', Id='INSTALLFOLDER', Name=PRODUCT)
@@ -63,7 +65,7 @@ def manifest(app):
                 include(child, path)
             else:
                 fid = identifier('F', name)
-                ET.SubElement(component, 'File', Id=fid, Source=str(path), Name=path.name)
+                ET.SubElement(component, 'File', Id=fid, Source=str(payload / name), Name=path.name)
                 if name.as_posix() == EXE:
                     ET.SubElement(component, 'Shortcut', Id='LaunchFlex', Directory='ProgramMenuFolder',
                                   Name=PRODUCT, WorkingDirectory='INSTALLFOLDER', Target=f'[#{fid}]')
@@ -73,9 +75,14 @@ def manifest(app):
 
 def build(app, wix):
     output = DIST / (NAME + '.msi')
-    with TemporaryDirectory(dir=DIST) as folder:
+    # WiX's native cabinet writer cannot reliably handle long source paths.
+    # Some shared data files are 178 characters below the application root.
+    with TemporaryDirectory(prefix='fx') as folder:
         source = Path(folder) / 'Flex.wxs'
-        manifest(app.resolve()).write(source, encoding='utf-8', xml_declaration=True)
+        payload = Path(folder) / 'app'
+        tree = manifest(app, payload)
+        copytree(app, payload)
+        tree.write(source, encoding='utf-8', xml_declaration=True)
         subprocess.run([wix, 'build', '-arch', 'x64', '-o', str(output), str(source)],
                        cwd=folder, check=True)
     output.with_suffix('.msi.sha256').write_text(f'{digest(output)}  {output.name}\n', encoding='ascii', newline='\n')
