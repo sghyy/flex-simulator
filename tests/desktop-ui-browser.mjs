@@ -19,7 +19,7 @@ try{
       version:'0.33.0-preview.1',
       async checkUpdates(){
         if(!window.checks++ && !localStorage.getItem('flex.desktop.updates.daily'))throw Error('offline')
-        return {state:'available',latest:'0.33.0',format:'msi',summary:'New <b>features</b>'}
+        return {state:'available',latest:'0.33.0',summary:'New <b>features</b>'}
       },
       async openReleases(){window.releases++},
       async pick(){return {id:'session',name:'Example.py',digest:'stub'}},
@@ -58,6 +58,7 @@ try{
   await page.getByText(/Could not check/).waitFor()
   await click('Check for updates')
   await page.getByText(/0\.33\.0 is available/).waitFor()
+  assert.match(await dialog.innerText(),/-x64\.msi/)
   await click('View GitHub release ↗')
   assert.equal(await page.evaluate(()=>window.releases),1)
   await dialog.getByText('New <b>features</b>').waitFor()

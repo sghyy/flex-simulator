@@ -46,11 +46,9 @@ export function desktopUpdates(dialog:HTMLDialogElement,badge:ReturnType<typeof 
     if(!setEnabled(auto.checked)){auto.checked=enabled();saveError()}
     if(!auto.checked)badge.dismiss()
   }
-  function display({state,latest,summary,format}:Result){
+  function display({state,latest,summary}:Result){
     const v='v'+latest
-    const hint=format==='msi'? t('建议下载 MSI 安装包。','Choose the MSI installer.')
-      :format==='exe'? t('建议下载免安装 EXE。','Choose the portable EXE.')
-      :t('请在发布页选择对应的安装包。','Choose your package on GitHub.')
+    const hint=t('下载 -zh-CN.msi，退出应用后运行安装向导。','Download the -x64.msi installer and close the app before upgrading.')
     status.textContent=state==='available'
       ? t('有新版本 '+v+'。','Version '+v+' is available. ')+hint
       : state==='current'

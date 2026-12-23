@@ -75,17 +75,7 @@ function start() {
       return action(...args)
     })
   }
-  // Only a hint. A moved installation or removed shortcut can be ambiguous.
-  let format
-  if (process.platform === 'win32') {
-    format = 'exe'
-    try {
-      const link = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu',
-        'Programs', 'Flex Simulator.lnk')
-      if (shell.readShortcutLink(link).target.toLowerCase() === process.execPath.toLowerCase()) format = 'msi'
-    } catch { /* Portable build or missing shortcut. */ }
-  }
-  const updates = updater(version, (url, options) => net.fetch(url, options), url => shell.openExternal(url), format)
+  const updates = updater(version, (url, options) => net.fetch(url, options), url => shell.openExternal(url))
   trusted('updates:check', updates.check)
   trusted('updates:open', updates.open)
 

@@ -29,7 +29,7 @@ declare global {
   interface Window {
     flexDesktop: {
       version:string
-      checkUpdates():Promise<{state:'available'|'ahead'|'current';latest:string;summary?:string;format?:'msi'|'exe'}>
+      checkUpdates():Promise<{state:'available'|'ahead'|'current';latest:string;summary?:string}>
       openReleases():Promise<void>
       pick():Promise<Source|null>
       definitions(id:string,remove?:string):Promise<Definitions|null>

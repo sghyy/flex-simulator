@@ -121,8 +121,10 @@ async function visit(label, expected) {
     await page.locator('[data-mode=show]').click()
     await page.locator('#session').waitFor()
     const scene = page.frames()[1]
+    // A worker update can replace the iframe document between two paints.
+    // Poll the performance mark independently of the renderer's idle frames.
     await scene.waitForFunction(() => performance.getEntriesByName('flex:interactive').length ||
-      document.querySelector('#retry:not([hidden])'),undefined,{timeout:240000})
+      document.querySelector('#retry:not([hidden])'),undefined,{timeout:240000,polling:100})
     assert.equal(await scene.locator('#retry').isVisible(),false,await scene.locator('#status').innerText())
     assert.deepEqual(errors,[])
     const release = (overrides.get('index.html')?.toString() ?? html).match(/"release":"([a-f0-9]+)"/)[1]

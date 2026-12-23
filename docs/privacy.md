@@ -4,7 +4,7 @@ This policy covers the Flex Simulator desktop app and web viewer. No account is 
 
 ## Desktop
 
-The desktop app loads its interface and models locally. The portable EXE unpacks application files into a temporary directory on each launch and removes that copy on normal exit. It processes selected files locally. For analysis it makes temporary copies of the selected script and attachments and attempts to remove its temporary directory when the analysis ends. An interrupted process may leave temporary files behind.
+The desktop app loads its interface and models locally. It processes selected files locally. For analysis it makes temporary copies of the selected script and attachments and attempts to remove its temporary directory when the analysis ends. An interrupted process may leave temporary files behind.
 
 **Open only scripts you trust.** The bundled Python interpreter runs scripts with your account permissions. A script or a library it calls can read files, modify data and use the network. Review its source and any applicable third-party policies before running it. The app does not upload your files to the project maintainers or to a signing service.
 
@@ -24,7 +24,7 @@ For questions, contact the [repository maintainer](https://github.com/sghyy). Ke
 
 桌面版和网页版都无需注册。项目没有提供分析文件上传服务，也没有集成使用行为统计服务。
 
-桌面版在本机处理用户选择的文件。单文件 EXE 每次启动都将程序展开到临时目录，正常退出后清理这份副本。分析期间会将脚本和附件暂存到临时目录，结束时尝试清理。异常中断可能留下临时文件。**请只打开可信脚本。** 脚本和它调用的库能以当前账户权限读写文件和访问网络，请先核对来源及相关隐私条款。模拟器不会主动将文件上传给项目维护者或签名服务。
+桌面版在本机处理用户选择的文件。分析期间会将脚本和附件暂存到临时目录，结束时尝试清理。异常中断可能留下临时文件。**请只打开可信脚本。** 脚本和它调用的库能以当前账户权限读写文件和访问网络，请先核对来源及相关隐私条款。模拟器不会主动将文件上传给项目维护者或签名服务。
 
 点击「关于 → 检查更新」会向 GitHub 查询公开发布信息。如在「关于」开启启动检查，每 24 小时最多自动查询一次，默认关闭。选项、上次尝试时间与跳过的版本号保存在本机。GitHub 会收到 IP 地址等常规请求信息。检查更新不发送脚本、参数、自定义耗材或本地记录。打开发布页需另行点击。
 

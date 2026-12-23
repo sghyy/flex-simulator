@@ -1,4 +1,4 @@
-"""Build a per-user Windows installer from the verified, unpacked portable app."""
+"""Build a per-user Windows installer from the verified staging directory."""
 import argparse
 import json
 from pathlib import Path

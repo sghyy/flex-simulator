@@ -24,7 +24,7 @@ function compare(current, release) {
   return {state, latest}
 }
 
-function updater(current, request, openExternal, format) {
+function updater(current, request, openExternal) {
   let pending, destination = releases
   async function check() {
     destination = releases
@@ -36,7 +36,6 @@ function updater(current, request, openExternal, format) {
     const metadata = await response.json()
     const result = compare(current, metadata)
     if (result.state === 'available') {
-      if (format) result.format = format
       // Never interpret release Markdown or render active links.
       if (typeof metadata.body === 'string')
         result.summary = metadata.body.slice(0,2000).replace(/[*#`]/g,'').replace(/\s+/g,' ').trim().slice(0,260)

@@ -17,7 +17,7 @@ The hosted sites and downloads may trail this branch. Check **About** for the ru
 
 For an installation wizard in Simplified Chinese choose **-zh-CN.msi**. The other MSI uses English. Both install the same app.
 
-[Desktop releases](https://github.com/sghyy/flex-simulator/releases) · On Windows x64, open the **portable EXE** directly or install the **MSI** for regular use. For manual extraction, choose the shorter **Flex-…-win64.zip** and extract it to a short folder such as `C:\Flex`. The automatic source archives contain only the repository files.
+[Desktop releases](https://github.com/sghyy/flex-simulator/releases) · Starting with 1.0, Windows x64 downloads are MSI installers. Close the app before upgrading. Choose the installation directory and optional desktop shortcut in the wizard.
 
 **Windows packages are unsigned.** [Code signing policy](docs/code-signing.md) · [Privacy policy](docs/privacy.md)
 
@@ -95,7 +95,7 @@ Imported records stay in this browser, normally in IndexedDB. Clearing site data
 
 简体中文安装向导请选择 **-zh-CN.msi**，英文向导请选择 **-x64.msi**。应用内语言可单独切换。
 
-[桌面版发布页](https://github.com/sghyy/flex-simulator/releases) · Windows x64 可直接运行 **单文件 EXE**，经常使用建议安装 **MSI**。如需手动解压，优先下载 **Flex-…-win64.zip**，完整解压到 `C:\Flex` 这样的短路径后打开 **Flex Simulator.exe**。GitHub 自动生成的 Source code 压缩包仅含源码。
+[桌面版发布页](https://github.com/sghyy/flex-simulator/releases) · 从 1.0 起，Windows x64 只发布 MSI 安装包。升级前请退出程序，在向导中可选择安装目录和桌面快捷方式。
 
 **Windows 发行包尚未签名。** [代码签名政策](docs/code-signing.md) · [隐私说明](docs/privacy.md)
 

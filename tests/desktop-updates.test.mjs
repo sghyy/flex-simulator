@@ -38,11 +38,10 @@ test('desktop checks are manual, coalesced, offline-safe and use fixed destinati
     'https://github.com/sghyy/flex-simulator/releases/tag/desktop-v0.33.0'])
 })
 
-test('release notes are bounded plain text and installer hints are local',async()=>{
-  const app=updater('1.0.0-preview.1',async()=>Response.json({...release('1.0.0'),format:'exe',
-    body:'**Release**\n'+ 'x'.repeat(500)}),()=>{},'msi')
+test('release notes are bounded plain text',async()=>{
+  const app=updater('1.0.0-preview.1',async()=>Response.json({...release('1.0.0'),
+    body:'**Release**\n'+ 'x'.repeat(500)}),()=>{})
   const result=await app.check()
-  assert.equal(result.format,'msi')
   assert.equal(result.summary,'Release '+'x'.repeat(252))
 })
 

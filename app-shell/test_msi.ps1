@@ -47,7 +47,7 @@ foreach ($root in @($default, $custom)) {
             if (Test-Path $default) { throw 'Default location also populated' }
         } elseif (Test-Path $desktop) { throw 'Unexpected desktop shortcut' }
         python app-shell/check_release.py --installed "$root"
-        if ($LASTEXITCODE) { throw 'Installed files differ from portable files' }
+        if ($LASTEXITCODE) { throw 'Installed files differ from staging files' }
         if ($optional) {
             $keep = Join-Path $root 'keep.txt'
             Set-Content $keep 'user file'

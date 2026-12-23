@@ -1,11 +1,6 @@
 name: Desktop build and release
 on:
   workflow_dispatch:
-    inputs:
-      repack_sha256:
-        description: 'Optional SHA-256 of the legacy release ZIP to repackage without publishing'
-        type: string
-        required: false
   push:
     branches: [develop]
     tags: ['desktop-v*']
@@ -67,33 +62,15 @@ jobs:
         run: python app-shell/check_release.py
       - run: npm ci
       - run: npm run build:desktop
-        if: ${{ !inputs.repack_sha256 }}
-      - name: Repackage an existing release without changing application files
-        if: inputs.repack_sha256
-        env:
-          EXPECTED: ${{ inputs.repack_sha256 }}
-          VERSION: ${{ steps.version.outputs.version }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $zip = "Flex-Simulator-$env:VERSION-windows-x64.zip"
-          gh release download "desktop-v$env:VERSION" --pattern $zip --dir $env:RUNNER_TEMP
-          if ($LASTEXITCODE) { throw 'Source ZIP download failed' }
-          python app-shell/package.py --repackage "$env:RUNNER_TEMP/$zip" "$env:EXPECTED"
-      - name: Verify checksum and extract the portable ZIP to a short path
-        run: python app-shell/check_release.py --extract
-        env:
-          LEGACY_REPACK: ${{ inputs.repack_sha256 }}
+      - name: Verify staged desktop files and licenses
+        run: python app-shell/check_release.py --staged
       - name: Verify packaged versions, API ceiling and local attachments
-        if: ${{ !inputs.repack_sha256 }}
-        run: node tests/desktop-attachments.mjs "$env:RUNNER_TEMP/portable/Flex/resources/python/python.exe"
-      - name: Test the extracted Windows app
-        run: npm run test:desktop
         env:
-          FLEX_DESKTOP_EXE: ${{ runner.temp }}/portable/Flex/Flex Simulator.exe
-      - name: Build, launch and verify the single-file EXE
-        run: ./app-shell/portable.ps1
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node tests/desktop-attachments.mjs "$PWD/app-shell/dist/Flex-Simulator-$env:VERSION-windows-x64/resources/python/python.exe"
+      - name: Test the staged Windows app
+        run: npm run test:desktop
       - name: Build the per-user MSI with WiX
-        if: ${{ !inputs.repack_sha256 }}
         run: |
           dotnet tool install wix --version 4.0.6 --tool-path "$env:RUNNER_TEMP/wix"
           if ($LASTEXITCODE) { throw 'WiX installation failed' }
@@ -101,31 +78,17 @@ jobs:
           if ($LASTEXITCODE) { throw 'WiX UI extension installation failed' }
           python app-shell/msi.py --wix "$env:RUNNER_TEMP/wix/wix.exe"
       - name: Verify localized wizard controls
-        if: ${{ !inputs.repack_sha256 }}
         run: ./app-shell/check_wizard.ps1
       - name: Install, compare, launch and uninstall
-        if: ${{ !inputs.repack_sha256 }}
         run: ./app-shell/test_msi.ps1
         env:
           FLEX_CI_HOST: ${{ runner.environment }}
       - uses: actions/upload-artifact@v7
-        if: ${{ !inputs.repack_sha256 }}
         with:
           name: installer-windows-x64
           path: |
             app-shell/dist/*.msi
             app-shell/dist/*.msi.sha256
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
-      - uses: actions/upload-artifact@v7
-        with:
-          name: desktop-windows-x64
-          path: |
-            app-shell/dist/*.zip
-            app-shell/dist/*.zip.sha256
-            app-shell/dist/*.exe
-            app-shell/dist/*.exe.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -151,13 +114,9 @@ jobs:
         run: python3 -B app-shell/promotion.py desktop
       - uses: actions/download-artifact@v8
         with:
-          name: desktop-windows-x64
-          path: release
-      - uses: actions/download-artifact@v8
-        with:
           name: installer-windows-x64
           path: release
-      - name: Publish verified MSI, EXE, ZIP and checksums
+      - name: Publish verified English and Chinese MSI installers and checksums
         working-directory: release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -165,18 +124,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          zip="Flex-${VERSION}-win64.zip"
-          exe="Flex-${VERSION}-win64.exe"
-          test -s "$exe"
-          sha256sum --check "$exe.sha256"
           msi="Flex-Simulator-${VERSION}-windows-x64.msi"
           test -s "$msi"
           sha256sum --check "$msi.sha256"
           zh="Flex-Simulator-${VERSION}-windows-x64-zh-CN.msi"
           test -s "$zh"
           sha256sum --check "$zh.sha256"
-          test -s "$zip"
-          sha256sum --check "$zip.sha256"
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
           options=()
           if [[ "$GITHUB_REF_NAME" == *-preview.* ]]; then
@@ -186,10 +139,10 @@ jobs:
           cat >> notes.md <<'NOTES'
           **Installer language / 安装语言** · English `-x64.msi` · 简体中文 `-zh-CN.msi`
 
-          **Windows x64** · Explore a virtual Flex, configure equipment and replay analyses. Run the portable EXE directly (it unpacks on each launch and cleans up on normal exit). Choose the MSI for a per-user installation with a Start menu shortcut, or extract the portable ZIP to a short path and open **Flex Simulator.exe**. Remove the installed version in Windows Settings → Apps. All packages are unsigned and include Python. Only import trusted scripts, as they run with your account permissions.
+          **Windows x64** · Close Flex Simulator and run one MSI. Choose a short writable folder and an optional desktop shortcut. Both installers are unsigned. Check the matching SHA-256 file before installing. Only open trusted scripts, which run with your account permissions.
 
-          **Windows x64** · 可浏览虚拟设备、配置硬件和回放分析记录。单文件 EXE 可直接运行，每次启动自动解压，正常退出后清理临时文件。MSI 为当前用户安装并添加开始菜单快捷方式，可在 Windows 设置的「应用」中卸载。ZIP 版请完整解压到短路径后运行 **Flex Simulator.exe**。所有包均未签名且内置 Python，脚本以当前账户权限执行，请仅导入可信文件。
+          **Windows x64** · 关闭程序后运行一份 MSI。可指定较短的可写安装目录，并选择是否创建桌面快捷方式。两个安装包均未签名，请先核对配套的 SHA-256 文件。脚本以当前账户权限运行，请仅打开可信文件。
           NOTES
-          gh release create "$GITHUB_REF_NAME" "$exe" "$exe.sha256" "$zip" "$zip.sha256" "$msi" "$msi.sha256" "$zh" "$zh.sha256" \
+          gh release create "$GITHUB_REF_NAME" "$msi" "$msi.sha256" "$zh" "$zh.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag "${options[@]}" \
             --title "Flex Simulator Desktop ${GITHUB_REF_NAME#desktop-v}" --notes-file notes.md

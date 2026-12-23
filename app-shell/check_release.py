@@ -1,13 +1,12 @@
-"""Check desktop version metadata before building, then test the delivered ZIP."""
+"""Check desktop version metadata before building, then test the Windows installer payload."""
 import argparse
 import json
 import os
 from pathlib import Path
 import re
-import zipfile
 
 from distribution import check_docs
-from package import DIST, PORTABLE, ROOT, VERSION, digest
+from package import DIST, ROOT, VERSION, digest
 
 
 def check_compatibility():
@@ -55,36 +54,16 @@ def check_version(version, ref):
             raise ValueError(f'Update {name} to match {version}')
 
 
-def check_paths(package, stem):
-    # Reserve 50 UTF-16 units for the download directory, including its separator.
-    # Classic Win32 paths must stay below 260 for files and 248 for directories.
-    longest = 0
-    for entry in package.infolist():
-        path = entry.filename.rstrip('/')
-        if not path.startswith('Flex/') or '..' in path.split('/') or '\\' in path or ':' in path:
-            raise ValueError(f'Unexpected portable path: {path}')
-        length = 50 + len((stem + '/' + path).encode('utf-16-le')) // 2
-        if length >= (248 if entry.is_dir() else 260):
-            raise ValueError(f'Path too long for Windows extraction ({length}): {path}')
-        longest = max(longest, length)
-    print(f'Longest Windows path with 50-unit download prefix: {longest}')
-
-
-def extract(folder, destination):
-    archive = folder / (PORTABLE + '.zip')
-    checksum = folder / (archive.name + '.sha256')
-    if checksum.read_text().strip() != f'{digest(archive)}  {archive.name}':
-        raise ValueError('Archive hash or name does not match the checksum')
-    destination.mkdir(parents=True, exist_ok=False)
-    with zipfile.ZipFile(archive) as package:
-        check_paths(package, archive.stem)
-        package.extractall(destination)
-    app = destination / 'Flex'
-    if not os.environ.get('LEGACY_REPACK'):
-        check_docs(app)
+def check_staged(app):
+    check_docs(app)
+    # Reserve 60 UTF-16 units for the installation directory.
+    for path in app.rglob('*'):
+        length = 60 + len(str(path.relative_to(app)).encode('utf-16-le')) // 2
+        if length >= (248 if path.is_dir() else 260):
+            raise ValueError(f'Windows installation path too long: {path}')
     for asset in ['Flex Simulator.exe', 'resources/python/python.exe', 'resources/app/web/index.html']:
         if not (app / asset).is_file():
-            raise ValueError(f'Incomplete portable app, missing {asset}')
+            raise ValueError(f'Incomplete staged app, missing {asset}')
     for file, source in [('Flex-LICENSE.txt', 'LICENSE'), ('Flex-Models.txt', 'public/licenses/Flex-Models.txt')]:
         if (app / file).read_bytes() != (ROOT / source).read_bytes():
             raise ValueError(f'License mismatch for {file}')
@@ -123,13 +102,13 @@ def check_registration(installed):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--extract', action='store_true')
+    parser.add_argument('--staged', action='store_true')
     parser.add_argument('--installed', type=Path)
     parser.add_argument('--registration', choices=['installed', 'absent'])
     args = parser.parse_args()
     check_version(VERSION, os.environ.get('GITHUB_REF', ''))
-    if args.extract:
-        extract(DIST, Path(os.environ['RUNNER_TEMP']) / 'portable')
+    if args.staged:
+        check_staged(DIST / f'Flex-Simulator-{VERSION}-windows-x64')
     elif args.registration:
         check_registration(args.registration == 'installed')
     elif args.installed:

@@ -197,6 +197,9 @@ try {
     }
     await page.locator('#session').waitFor({state:'detached'})
     assert.equal(await page.locator('dialog[open]').count(),0)
+    // Detached frames can still be held by the last input or compositor task.
+    // Sample after two menu frames and require the same bound on every exit.
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))
     await cdp.send('HeapProfiler.collectGarbage')
     const heap = (await cdp.send('Runtime.getHeapUsage')).usedSize
     firstHeap ??= heap
