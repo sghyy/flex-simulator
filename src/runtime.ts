@@ -166,6 +166,9 @@ async function start() {
     view.halt()
     invalidate()
   }
+  const gallery = session?.mode === 'show' ? await import('./ui/showroom.ts') : undefined
+  let showroom: ReturnType<NonNullable<typeof gallery>['mountShowroom']> | undefined
+  let configuring = false
   let displayZoom: ReturnType<typeof createDisplayZoom> | undefined
   let work: Handwork | undefined
   const view = viewController(camera, canvas, invalidate, () =>
@@ -219,6 +222,7 @@ async function start() {
       }
       machine.projectLabware(scene, renderer)
       pass.render(scene, camera, dirty, focus)
+      showroom?.afterRender(view.transitioning)
       menu.director?.render(renderer)
     } finally {
       entry.restore()
@@ -352,6 +356,17 @@ async function start() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
     camera.aspect = w / h
+    if (gallery && configuring) {
+      const area = gallery.showroomFrame(w,h)
+      camera.setViewOffset(w, h, (w-area.width)/2, (h-area.height)/2, w, h)
+      view.fit(area.width/area.height, true, area.height/h)
+      return
+    }
+    if (gallery) {
+      camera.clearViewOffset()
+      view.fit((w - 2 * gallery.sideSpace(w,h)) / h, true)
+      return
+    }
     const panel = menu.selected || menu.settingsPage || menu.tray
     if (panel && w >= 780) camera.setViewOffset(w, h, 206, 0, w, h)
     else camera.clearViewOffset()
@@ -372,7 +387,17 @@ async function start() {
     graphics.setLaboratory(menu.environment === 'lab')
     display.syncAssembly(displayedAssembly(menu))
     menu.wizard = !!display.instrumentStep
-    view.lock(menu.wizard || !!menu.installation || !!menu.director?.active)
+    const editing = !!gallery && !!menu.selected
+    view.lock(editing || (!!gallery && !!menu.settingsPage) || menu.wizard || !!menu.installation || !!menu.director?.active)
+    if (editing !== configuring) {
+      configuring = editing
+      if (editing) {
+        menu.index = 0
+        view.productPose()
+      }
+      frameView()
+      invalidate()
+    }
     work?.modeChanged()
     mouse.sync()
     view.aimEnabled(interaction(menu).canAim && !work?.busy)
@@ -391,13 +416,14 @@ async function start() {
       frameView()
       invalidate()
     }
-    const highlight = menu.tray?.target ?? menu.selected
+    const highlight = gallery ? null : menu.tray?.target ?? menu.selected
     if (last !== highlight) {
       last = highlight
       machine.highlight(last ?? undefined)
       frameView()
     }
     hud.update(menu)
+    showroom?.update()
   }
   let bodyVisible = true,
     armSwing = true
@@ -459,7 +485,7 @@ async function start() {
   menu.index = previous = reviewBench ? benchCamera : reviewModules ? 3 : reviewModes ? 0 : startup.camera
   if (session) {
     menu.environment = previousEnvironment = session.mode === 'lab' ? 'lab' : 'show'
-    if (startup.environment !== menu.environment || session.mode === 'replay') menu.index = previous = 0
+    if (startup.environment !== menu.environment || session.mode !== 'lab') menu.index = previous = 0
   }
   applyGeneral(startup)
   machine.screen.onLanguageChange((language) => preferences.setDeviceLanguage(language))
@@ -718,7 +744,7 @@ async function start() {
     hands,
     work,
   )
-  displayZoom = createDisplayZoom({
+  if (!gallery) displayZoom = createDisplayZoom({
     screen: machine.screen, canvas, menu, guide, view, work, update,
     clearInputs: () => clearObservationInputs(),
     transitioning: () => !loading.hidden || !!menu.switching,
@@ -803,8 +829,9 @@ async function start() {
     loading.hidden = true
     displayZoom?.sync()
     canvas.focus({ preventScroll: true })
+    if (gallery) showroom = gallery.mountShowroom(canvas, menu, actions, invalidate)
     if (session) bindPause(session, preferences, {
-      canPause: () => ready && (!menu.busy || !!menu.playback?.current) && !menu.installation && !menu.switching && !menu.playback?.loading,
+      canPause: () => ready && !document.querySelector('dialog[open]') && (!menu.busy || !!menu.playback?.current) && !menu.installation && !menu.switching && !menu.playback?.loading,
       canEscape: () => !document.fullscreenElement && !mouse.owns() && !mouse.justReleased() &&
         !menu.settingsPage && !menu.wizard && !menu.tray && !menu.selected && !displayZoom?.open &&
         !work?.inspecting && !work?.carrying && !menu.playback?.catalog && !menu.playback?.searching &&

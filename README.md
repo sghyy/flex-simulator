@@ -2,13 +2,13 @@
 
 **[Open the 3D simulator](https://sghyy.github.io/flex-simulator/)** · [中文说明](#中文说明) · [使用与开发指南](docs/guide.zh-CN.md)
 
-Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis in your browser. Version **0.27.0** uses Flex robot software 10.1.0 as its reference. Use a desktop browser with WebGL 2 and hardware acceleration enabled.
+Explore a virtual Opentrons Flex, arrange a deck and replay a recorded analysis in your browser. Version **0.28.0** uses Flex robot software 10.1.0 as its reference. Use a desktop browser with WebGL 2 and hardware acceleration enabled.
 
 ## Try it in the browser
 
 On the development branch, choose a mode before loading 3D assets. **Esc** or **☰** opens the pause menu. Save changes before returning to the launcher. The public link above runs the stable release.
 
-1. In **Showroom**, drag to orbit and scroll to zoom. Press **C** for Setup. Pick a mount or deck position, choose a part and confirm. A new session starts with a waste bin at A3 and no pipettes. Save or export a layout to reuse it.
+1. In **Showroom**, wide screens keep component shortcuts and a live parts list beside the instrument. Drag or zoom to hide the controls temporarily. Select **Configure** or press **C** to edit. Choose instruments and deck accessories with the camera fixed. The 3D model updates after each selection. Choose **Summary** to save your layout, export JSON or download a PNG with the installed parts and quantities. Choose **Done** to orbit, zoom or switch views. **Photo** captures just the current view.
 2. Choose **Laboratory**. Walk with **WASD** and press **4** to inspect the touchscreen.
 3. For a replay without a file, open **Protocol Replay → Flex · Motion Showcase**. Press **Space** to play or pause. Drag along the timeline to inspect a step.
 4. **Settings → Graphics** offers four fixed presets and advanced controls. New users start on High with a 60 FPS cap. **General → FPS meter** offers Off, Simple and Detailed. Select **Save settings** to keep your preferences. The meter shows FPS and average frame interval in milliseconds. A dash means the scene is idle or still collecting frames.
@@ -56,12 +56,12 @@ Imported records stay in this browser, normally in IndexedDB. Clearing site data
 
 **[打开网页版](https://sghyy.github.io/flex-simulator/)** · [完整使用与开发指南](docs/guide.zh-CN.md)
 
-Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装配和回放分析记录的三维模拟器。当前版本 **0.27.0** 参考 Flex 机器人软件 10.1.0。建议使用开启硬件加速、支持 WebGL 2 的桌面浏览器。
+Flex Simulator 是可以在浏览器里搭配 Opentrons Flex 硬件、查看装配和回放分析记录的三维模拟器。当前版本 **0.28.0** 参考 Flex 机器人软件 10.1.0。建议使用开启硬件加速、支持 WebGL 2 的桌面浏览器。
 
 开发分支从主菜单选择模式后加载三维资源。按 **Esc** 或点 **☰** 暂停，返回主菜单前请保存更改。上方公开网址运行稳定版。
 
 - **切换中文**　首次进入默认英文。在主菜单点 **简体中文**。设备语言默认跟随界面，也能单独设置。
-- **展厅配置**　拖动旋转，滚轮缩放，按 **C** 打开配置。点安装位或甲板位置，选择部件并确认。初始装配只在 A3 装有废料桶，未安装移液器。需要下次复用时可保存或导出装配。
+- **展厅配置**　宽屏两侧常驻选配入口和清单，拖动或缩放时自动隐去。点「开始配置」或按 **C**。镜头自动就位，选择工具和甲板配件后实时显示装配。打开「清单」保存方案、导出 JSON 或下载带配置和数量的整机图。点「完成」后可环绕、缩放和切换机位。点「拍照」可保存当前视角的无界面图片。
 - **实验室**　从主菜单进入实验室。用 **WASD** 走动，按 **4** 查看机载屏。
 - **观看回放**　打开「协议回放 → Flex · Motion Showcase」。空格播放或暂停，拖动时间轴查看步骤。体验内置演示无需安装 Python。
 - **设置**　在「图形」中选择固定档位或高级选项，默认高画质、帧率上限 60 FPS。「常规」提供关闭、简洁和详细三种帧率显示。默认显示 FPS 和平均帧间隔，单位为毫秒。静止或样本不足时显示横线。修改后点「保存设置」可在下次访问时恢复偏好。

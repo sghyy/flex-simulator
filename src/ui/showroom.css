@@ -1,0 +1,135 @@
+#showroom {
+  --ink:#f6fafc; --muted:#acc2d0; --aqua:#82eddb; --rule:#b0d6ed26;
+  position:fixed; inset:0; z-index:6; pointer-events:none; color:var(--ink);
+  font: 450 14px/1.4 system-ui,sans-serif;
+}
+#showroom [hidden] { display:none }
+#showroom :is(button,select) {
+  font:inherit; font-weight:550; color:inherit; background:none; border:0; cursor:pointer;
+  min-height:40px; padding:8px 12px; border-radius:9px; touch-action:manipulation;
+}
+#showroom :is(button,select):focus-visible { outline:2px solid var(--aqua); outline-offset:1px }
+#showroom button:hover:not(:disabled) { background:#b4e7ff15 }
+#showroom button:disabled { color:#698090; cursor:default }
+#showroom button[aria-pressed=true] { background:#183e47; color:var(--aqua) }
+#showroom button.sr-primary { background:var(--aqua); color:#0b2830; font-weight:650; padding-inline:20px }
+#showroom button.sr-primary:hover { background:#bafff4 }
+#showroom small { color:var(--muted); font-size:12px; display:block }
+.sr-brand {
+  position:absolute; top:max(13px,env(safe-area-inset-top)); left:calc(72px + env(safe-area-inset-left));
+  display:flex; align-items:center; gap:15px; height:42px; text-shadow:0 1px 6px #091c2e;
+}
+.sr-brand strong { font-size:18px; font-weight:600; letter-spacing:-.04em }
+.sr-brand span { font-size:13px; border-left:1px solid #ffffff50; padding-left:15px }
+.sr-bar,.sr-panel,.sr-note {
+  background:linear-gradient(145deg,#112639fa,#081827fa);
+  border:1px solid var(--rule); box-shadow:0 10px 35px #0012264d;
+}
+.sr-bar {
+  display:flex; align-items:center; gap:6px; position:absolute; bottom:max(22px,env(safe-area-inset-bottom));
+  left:50%; transform:translateX(-50%); padding:7px; border-radius:17px; pointer-events:auto;
+  white-space:nowrap;
+}
+.sr-views { display:flex; align-items:center; padding-right:8px; border-right:1px solid var(--rule) }
+.sr-note {
+  position:absolute; left:50%; top:14%; transform:translateX(-50%); border-radius:10px;
+  padding:10px 16px; text-align:center; width:max-content; max-width:85%; z-index:1;
+}
+.sr-editing .sr-note { left:calc((100% - var(--panel)) / 2); max-width:calc(94% - var(--panel)); top:6% }
+.sr-panel {
+  width:var(--panel); position:absolute; top:0; right:0; bottom:0; pointer-events:auto;
+  display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; border-width:0 0 0 1px;
+  padding:max(18px,env(safe-area-inset-top)) max(19px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) 19px;
+}
+.sr-panel :is(header,footer,nav),.sr-files,.sr-heading,.sr-line {
+  display:flex; justify-content:space-between; align-items:center; gap:6px; min-width:0;
+}
+.sr-panel header strong { font-size:21px; line-height:1.1; font-weight:570; letter-spacing:-.04em }
+#showroom select { background:#1b354a; color:#eefaff; border:1px solid #385264; max-width:100%; min-height:36px }
+#showroom header select { max-width:44%; font-size:13px }
+.sr-panel nav { border-bottom:1px solid var(--rule); margin-top:14px; counter-reset:step }
+#showroom nav button { flex:1; border-radius:0; font-size:13px; padding:10px 0; color:var(--muted) }
+.sr-panel nav button::before { counter-increment:step; content:counter(step,decimal-leading-zero) '  '; font:11px ui-monospace,monospace }
+#showroom nav button[aria-pressed=true] { color:var(--aqua); background:none; box-shadow:inset 0 -2px var(--aqua) }
+.sr-body { overflow:auto; overscroll-behavior:contain; padding:14px 3px; scrollbar-width:thin; scrollbar-color:#46647b transparent }
+.sr-grid,.sr-cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px }
+#showroom .sr-grid button,#showroom .sr-cards button {
+  border:1px solid var(--rule); background-color:#ffffff06; padding:7px 3px; font-size:12px; overflow-wrap:anywhere;
+}
+#showroom .sr-grid small { font-size:11px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
+#showroom :is(.sr-grid,.sr-cards) button[aria-pressed=true] { border-color:#70dccc; background-color:#123b44 }
+#showroom [aria-pressed=true] small { color:inherit }
+.sr-heading { gap:10px; padding:14px 0 10px; min-height:56px; overflow-wrap:anywhere }
+.sr-heading strong { font-weight:550 }
+#showroom .sr-heading button { font-size:13px; color:#ffc8a7; flex-shrink:0; padding:4px; min-height:30px }
+.sr-body select { width:100%; margin-bottom:9px }
+.sr-cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px }
+#showroom .sr-cards button { display:flex; flex-direction:column; gap:6px; padding:9px; text-align:left }
+.sr-cards img { width:100%; height:clamp(62px,10vh,104px); object-fit:contain; border-radius:6px; background:#dfe9ed }
+.sr-panel footer { padding-top:10px; border-top:1px solid var(--rule) }
+#showroom footer button { font-size:13px; padding-inline:8px }
+#showroom footer .sr-primary { min-width:26%; margin-left:auto }
+.sr-line { border-bottom:1px solid var(--rule); padding:12px 0 }
+.sr-line strong { white-space:nowrap; color:var(--aqua); font-weight:550 }
+.sr-line small { padding-top:3px }
+.sr-files { flex-wrap:wrap; justify-content:flex-start; margin:12px 0 0 }
+#showroom .sr-files button { font-size:13px; flex:auto; border:1px solid var(--rule); padding-inline:6px }
+#showroom .sr-export { color:var(--aqua); width:100%; margin-top:10px; background:#143844 }
+.sr-bottom .sr-panel {
+  width:100%; height:var(--panel); top:auto; border-width:1px 0 0; border-radius:18px 18px 0 0;
+  padding:10px 14px max(8px,env(safe-area-inset-bottom));
+}
+.sr-bottom.sr-editing .sr-note { left:50%; max-width:90% }
+@media(max-width:760px){
+  .sr-bar { flex-wrap:wrap; width:min(96%,420px); justify-content:space-between; gap:3px; bottom:max(8px,env(safe-area-inset-bottom)) }
+  .sr-views { width:100%; justify-content:space-between; border:0; padding:0 }
+  #showroom .sr-bar button { font-size:13px; min-height:36px; padding:6px 9px; flex:auto }
+  .sr-brand span { display:none }
+  #showroom .sr-panel nav { margin-top:3px }
+  .sr-panel header strong { font-size:17px }
+}
+@media(max-height:500px) {
+  .sr-panel { padding:6px 12px }
+  .sr-panel nav { margin:0 }
+  .sr-panel footer { padding-top:4px }
+  .sr-bar { bottom:5px; padding:4px }
+  .sr-brand { display:none }
+  #showroom .sr-panel button { min-height:32px; font-size:12px; padding-block:5px }
+}
+#showroom .sr-full {
+  position:absolute; top:max(14px,env(safe-area-inset-top)); right:max(14px,env(safe-area-inset-right));
+  pointer-events:auto; background:#102235de; border:1px solid var(--rule); font-size:13px;
+}
+
+/* Desktop overview stays centred when the controls recede during a gesture. */
+.sr-side { display:none }
+.sr-wide .sr-side {
+  display:flex; flex-direction:column; position:absolute; top:51%; transform:translateY(-50%);
+  width:calc(var(--rail) - 27px); max-height:calc(100% - 232px); pointer-events:auto;
+  padding:16px; background:linear-gradient(125deg,#0b2034eb,#0b2034cf);
+  border:1px solid var(--rule); border-radius:16px; box-shadow:0 10px 32px #00142833;
+  font-size:13px; overflow-wrap:anywhere;
+}
+.sr-left { left:18px; overflow:auto }
+.sr-right { right:18px }
+.sr-list { overflow:auto; scrollbar-width:thin; scrollbar-color:#46647b transparent }
+.sr-side h2 {
+  margin:0 0 8px; font-size:16px; font-weight:580; letter-spacing:-.02em;
+}
+.sr-side .sr-line { align-items:flex-start; border-top:1px solid var(--rule); border-bottom:none; padding:11px 0 }
+#showroom .sr-left button {
+  display:flex; align-items:center; justify-content:space-between; gap:6px; text-align:left;
+  border-radius:0; font-size:13px; padding:10px 0; border-top:1px solid var(--rule);
+}
+.sr-left button span:last-child { font-size:20px; line-height:1; color:var(--aqua); padding:0 3px }
+.sr-left small { margin-top:2px; font-weight:400 }
+#showroom .sr-review {
+  margin-top:8px; color:var(--aqua); background:#153c45; font-size:13px; padding:6px;
+}
+.sr-wide .sr-bar [data-summary] { display:none }
+body:has(#showroom) :is(#showroom,#pause-trigger,#fps) { transition:opacity .22s ease }
+body.sr-rotating :is(#showroom,#pause-trigger,#fps) { opacity:0; transition-duration:.11s }
+body.sr-rotating #showroom *, body.sr-rotating #pause-trigger { pointer-events:none }
+@media(prefers-reduced-motion:reduce) {
+  body:has(#showroom) :is(#showroom,#pause-trigger,#fps) { transition:none }
+}

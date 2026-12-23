@@ -616,6 +616,16 @@ export function makeHud(
   }
   function update(s: Menu) {
     current = s
+    if (s.mode === 'show' && !s.settingsPage) {
+      if (keys) a11y.replaceChildren()
+      if (areas.length) comparison.close()
+      areas = []
+      covered = []
+      keys = focus = hover = ''
+      meter.style.left = '16px'
+      meter.style.top = '68px'
+      return
+    }
     walking.sync(s)
     cues.sync(s)
     if (s.message) lastAnnouncement = s.message
@@ -1005,6 +1015,7 @@ export function makeHud(
       draw()
     },
     render() {
+      if (current?.mode === 'show' && !current.settingsPage) return
       if (current) cues.render(current, toolbarBottom)
       pointer.visible = current?.captured ?? false
       if (pointer.visible) {

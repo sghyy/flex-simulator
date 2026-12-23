@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { createServer } from 'vite'
+import { chromium } from 'playwright-core'
+import { uiOnly } from './support/ui-only.mjs'
+
+const server = await createServer({server:{host:'127.0.0.1',port:4812,watch:null,hmr:false,open:false}})
+await server.listen()
+const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL ?? 'chrome'})
+try {
+  const page = await browser.newPage({viewport:{width:1200,height:720},reducedMotion:'reduce'})
+  page.setDefaultTimeout(90000)
+  await uiOnly(page)
+  const errors = []
+  page.on('pageerror',error=>{errors.push(error.message);console.error(error.message)})
+  page.on('response',r=>{if (r.status()>=400) errors.push(r.url())})
+  await page.goto(server.resolvedUrls.local[0])
+  await page.locator('[data-mode=show]').click()
+  await page.locator('#session').waitFor()
+  const frame = page.frames()[1]
+  const find = selector=>frame.locator(selector)
+  const click = selector=>find(selector).click({timeout:15000})
+  const snapshot = async name => {
+    if (process.env.FLEX_UI_SHOTS) await page.screenshot({path:process.env.FLEX_UI_SHOTS+'/'+name+'.png'})
+  }
+  await find('[data-configure]').waitFor()
+  const pose = () => frame.evaluate(()=>{
+    const {view,camera} = flexDebug
+    return [view.locked,view.controls.enabled,...camera.position.toArray(),...camera.quaternion.toArray(),camera.zoom,
+      ...camera.projectionMatrix.toArray()]
+  })
+  async function gesture() {
+    await page.mouse.move(250,280)
+    await page.mouse.down()
+    await page.mouse.move(380,325,{steps:5})
+    await page.mouse.up()
+    await page.mouse.wheel(0,130)
+  }
+  const ready = () => frame.waitForFunction(()=>!flexDebug.menu.busy && !flexDebug.view.transitioning)
+  async function download(which) {
+    const [file] = await Promise.all([page.waitForEvent('download',{timeout:30000}),click('[data-photo='+which+']')])
+    const png = await readFile(await file.path())
+    assert.equal(png.toString('ascii',1,4),'PNG')
+    const dimensions = [png.readUInt32BE(16),png.readUInt32BE(20)]
+    console.log(file.suggestedFilename(),dimensions)
+    if(which==='scene') assert.deepEqual(dimensions,await find('#scene').evaluate(c=>[c.width,c.height]))
+    else assert.ok(dimensions[0]===1440 && dimensions[1]>500)
+    await file.delete()
+  }
+  await find('.sr-right').waitFor()
+  await snapshot('m2observe')
+  // Exercise a wheel event and a drag separately. Check that a UI-only
+  // transition never moves the optical centre when the panels return.
+  await frame.evaluate(()=>document.getElementById('scene').dispatchEvent(new WheelEvent('wheel',{deltaY:20})))
+  assert.ok(await find('body').evaluate(b=>b.classList.contains('sr-rotating')))
+  await frame.waitForFunction(()=>!document.body.classList.contains('sr-rotating'))
+  await page.mouse.move(620,300)
+  await page.mouse.down()
+  await page.mouse.move(712,360)
+  await page.mouse.up()
+  await frame.waitForFunction(()=>document.body.classList.contains('sr-rotating'),undefined,{timeout:3000})
+  const orbit = await pose()
+  await frame.waitForFunction(()=>!document.body.classList.contains('sr-rotating'))
+  assert.deepEqual(await pose(),orbit)
+  await click('[data-quick=right]')
+  assert.equal(await frame.evaluate(()=>flexDebug.menu.selected),'right')
+  await click('[data-done]')
+  await click('[data-view="2"]')
+  await click('[data-configure]')
+  await ready()
+  const fixed = await pose()
+  assert.deepEqual(fixed.slice(0,2),[true,false])
+  await gesture()
+  for(const key of ['3','5','i','m','o','h','b','f']) await page.keyboard.press(key)
+  assert.deepEqual(await pose(),fixed)
+  await click('[data-part=single50]')
+  await ready()
+  assert.equal(await frame.evaluate(()=>flexDebug.menu.state.left?.part),'single50')
+  assert.deepEqual(await pose(),fixed)
+  await snapshot('m2config')
+  await page.keyboard.press('Control+z')
+  await ready()
+  assert.equal(await frame.evaluate(()=>flexDebug.menu.state.left),undefined)
+  await page.keyboard.press('Control+Shift+z')
+  await ready()
+  assert.equal(await frame.evaluate(()=>flexDebug.menu.state.left?.part),'single50')
+  await click('[data-step=deck]')
+  await click('[data-slot=A3]')
+  assert.deepEqual(await pose(),fixed)
+  await click('[data-remove]')
+  await ready()
+  assert.equal(await frame.evaluate(()=>flexDebug.menu.state.A3),undefined)
+  await page.keyboard.press('Control+z')
+  await ready()
+  await snapshot('m2deck')
+  await click('[data-step=summary]')
+  assert.match(await find('.sr-body').innerText(),/1-channel 50/)
+  assert.match(await find('.sr-body').innerText(),/A3/)
+  await snapshot('m2summary')
+  await download('sheet')
+  await click('[data-step=tools]')
+  for(const [width,height] of [[390,844],[320,568],[720,360],[960,600]]){
+    await page.setViewportSize({width,height})
+    await frame.waitForFunction(([w,h])=>innerWidth===w && innerHeight===h,[width,height])
+    await frame.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+    assert.ok(await find('.sr-panel').evaluate(p=>p.scrollWidth<=p.clientWidth+1 && p.scrollHeight<=p.clientHeight+1))
+    const target = await frame.evaluate(()=>{
+      const {camera,view} = flexDebug
+      camera.updateMatrixWorld()
+      const p = view.controls.target.clone().project(camera)
+      const box = document.querySelector('.sr-panel').getBoundingClientRect()
+      return [(p.x+1)*innerWidth/2,(1-p.y)*innerHeight/2,(box.left||innerWidth)/2,(box.top||innerHeight)/2]
+    })
+    assert.ok(Math.abs(target[0]-target[2])<1 && Math.abs(target[1]-target[3])<1,JSON.stringify(target))
+    await snapshot('m2-'+width)
+  }
+  await click('[data-done]')
+  assert.match(await find('.sr-right').innerText(),/1-channel 50/)
+  await page.setViewportSize({width:390,height:844})
+  await find('.sr-right').waitFor({state:'hidden'})
+  await snapshot('m2mobile-observe')
+  await page.setViewportSize({width:960,height:600})
+  await find('.sr-right').waitFor()
+  const free = await pose()
+  assert.deepEqual(free.slice(0,2),[false,true])
+  await gesture()
+  assert.notDeepEqual(await pose(),free)
+  await click('[data-view="0"]')
+  await ready()
+  await download('scene')
+  await page.keyboard.press('h')
+  await find('#showroom').waitFor({state:'hidden'})
+  await page.mouse.click(470,240)
+  await find('#showroom').waitFor()
+  // Exercise the real camera travel as well as the reduced-motion path.
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await click('[data-view="3"]')
+  await click('.sr-review')
+  await ready()
+  assert.deepEqual((await pose()).slice(0,2), [true,false])
+  await click('[data-done]')
+  await click('[data-view="3"]')
+  await ready()
+  await page.keyboard.press('c')
+  await find('.sr-panel').waitFor()
+  await ready()
+  assert.deepEqual((await pose()).slice(0,2), [true,false])
+  await page.keyboard.press('Escape')
+  await find('[data-configure]').waitFor()
+  assert.deepEqual(errors,[])
+  console.log('Showroom framing, live assembly, history, checklist, PNG and unlocked observation passed')
+} finally {
+  await browser.close()
+  await server.close()
+}

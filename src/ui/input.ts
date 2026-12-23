@@ -415,7 +415,7 @@ export function commands(
       update()
     },
     camera(i) {
-      if (s.playback?.controlsVisible) return
+      if (s.playback?.controlsVisible || (s.mode === 'show' && (s.selected || i >= benchCamera))) return
       if (s.switching || s.installation || s.wizard || handwork()?.busy) return
       if (s.playback?.active && i >= benchCamera) return
       if (i === 3 && s.environment === 'lab' && handwork()?.allowGlass() === false) return
@@ -702,6 +702,10 @@ export function listen(
   canvas.addEventListener(
     'pointerdown',
     (e) => {
+      if (s.mode === 'show' && !s.settingsPage) {
+        if (s.selected) block(e)
+        return
+      }
       if (mouse.owns()) {
         block(e)
         cancelPress()
@@ -767,6 +771,10 @@ export function listen(
   canvas.addEventListener(
     'pointermove',
     (e) => {
+      if (s.mode === 'show' && !s.settingsPage) {
+        if (s.selected) block(e)
+        return
+      }
       if (mouse.owns()) return
       if (scrub?.id === e.pointerId) {
         block(e)
@@ -926,6 +934,10 @@ export function listen(
   canvas.addEventListener(
     'wheel',
     (e) => {
+      if (s.mode === 'show' && !s.settingsPage) {
+        if (s.selected) block(e)
+        return
+      }
       if(s.switching||s.playback?.catalog||s.playback?.toolsOpen)return block(e)
       if (s.playback?.active && s.playback.controlsVisible) {
         const height=hud.timelineRowAt(e.clientX,e.clientY)
@@ -964,6 +976,10 @@ export function listen(
   window.addEventListener('keyup', (e) => view.walk(walkKey(e), false))
   window.addEventListener('keydown', (e) => {
     if (s.switching) return
+    if (s.mode === 'show') {
+      if (s.settingsPage && e.key === 'Escape') actions.settings()
+      return
+    }
     const player = s.playback
     if(player?.catalog){
       if(e.key==='Escape')player.showLibrary(false)

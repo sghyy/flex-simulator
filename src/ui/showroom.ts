@@ -1,0 +1,329 @@
+import { button, item, modal } from '../app/controls.ts'
+import {
+  base, category, deck, displaced, options, presets, reservedBy, tools, wares, type Preset,
+} from '../flex/runtime/assembly.ts'
+import { locale, t } from '../i18n.ts'
+import { assetURL } from '../world/assetURL.ts'
+import type { Command, Menu } from './hudTypes.ts'
+import { groupTitle, partName, presetTitle, sceneMessage, shortName, slotTitle } from './sceneText.ts'
+import { configurationRows, showroomFrame, sideSpace } from './showroomLayout.ts'
+import { showroomPhoto } from './showroomPhoto.ts'
+import css from './showroom.css?inline'
+
+type Step = 'tools' | 'deck' | 'summary'
+
+export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Command, redraw: () => void) {
+  item(document.head, 'style', css)
+  const root = item(document.body, 'main')
+  root.id = 'showroom'
+  const notice = item(root, 'div', '', 'sr-note')
+  const content = item(root, 'div')
+  let summary = false
+  let capture: 'sheet' | 'photo' | undefined
+  let saving = false
+  let last = ''
+  let assembly = s.state
+  let lastStep = ''
+  let camera = -1
+  let restoreTimer = 0
+  function reveal() {
+    clearTimeout(restoreTimer)
+    document.body.classList.remove('sr-rotating')
+  }
+  function inspecting() {
+    if (s.selected || s.settingsPage || s.hidden || saving) return
+    document.body.classList.add('sr-rotating')
+    clearTimeout(restoreTimer)
+    restoreTimer = window.setTimeout(reveal, 850)
+  }
+  // Gesture activity drives the fade, not RAF. An idle scene can stay asleep.
+  canvas.addEventListener('pointermove',event=>{
+    if (event.buttons || event.pointerType === 'touch') inspecting()
+  },{passive:true})
+  canvas.addEventListener('wheel', inspecting, {passive:true})
+  canvas.addEventListener('pointercancel',reveal)
+  window.addEventListener('blur',reveal)
+  window.addEventListener('keydown',reveal,true)
+  root.addEventListener('focusin',reveal)
+  const step = (): Step => summary ? 'summary' : tools.includes(s.selected!) ? 'tools' : 'deck'
+
+  function measure() {
+    const frame = showroomFrame(canvas.clientWidth, canvas.clientHeight)
+    root.style.setProperty('--panel', frame.panel + 'px')
+    root.classList.toggle('sr-bottom', frame.bottom)
+    const space = sideSpace(canvas.clientWidth,canvas.clientHeight)
+    root.classList.toggle('sr-wide',space>0)
+    root.style.setProperty('--rail',space+'px')
+  }
+  window.addEventListener('resize', measure)
+  measure()
+
+  function select(slot: string) {
+    summary = false
+    actions.config(slot)
+  }
+  function navigate(next: Step) {
+    summary = next === 'summary'
+    actions.config(summary ? s.selected ?? 'left' : next === 'deck' ? 'A1' : 'left')
+    content.querySelector<HTMLElement>('[data-step="'+next+'"]')?.focus()
+  }
+  function finish() {
+    if (saving || s.busy) return
+    summary = false
+    actions.config(null)
+    canvas.focus({preventScroll:true})
+  }
+  function confirmChange(message:string, apply:()=>void) {
+    const dialog = modal(t('确认更改','Confirm change'),()=>{})
+    item(dialog,'p',message)
+    const foot = item(dialog,'div','','foot')
+    button(foot,t('取消','Cancel'),()=>dialog.close()).focus()
+    button(foot,t('继续','Continue'),()=>{dialog.close();apply()},'primary')
+  }
+  function choose(part: string | null) {
+    const slot = s.selected!
+    if (s.busy || (s.state[slot]?.part ?? null) === part) return
+    const next = () => { actions.stage(part); actions.accept() }
+    const removed = displaced(s.state,slot,part)
+    if (!removed.length) return next()
+    confirmChange(t('同时移除以下部件','These parts will also be removed') + ' · ' +
+      removed.map(key=>partName(s.state[key]!.part)).join(' / '),next)
+  }
+  function requestPhoto(sheet: boolean) {
+    if (saving || s.busy) return
+    capture = sheet ? 'sheet' : 'photo'
+    saving = true
+    update()
+    redraw()
+  }
+  function afterRender(moving: boolean) {
+    if (!capture || moving) return
+    const sheet = capture === 'sheet'
+    capture = undefined
+    const done = (ok: boolean) => {
+      saving = false
+      actions.announce(ok ? t('PNG 已生成','PNG ready') : t('图片生成失败，请重试','Image export failed. Try again.'))
+    }
+    try { showroomPhoto(canvas, sheet ? s.state : undefined).then(()=>done(true),()=>done(false)) }
+    catch { done(false) }
+  }
+
+  function sides() {
+    const left = item(content,'aside','','sr-side sr-left')
+    const right = item(content,'aside','','sr-side sr-right')
+    const installed = configurationRows(s.state)
+    item(left,'h2',t('选配','Configure'))
+    for (const key of [...tools,'deck']) {
+      const slot = s.state[key]
+      const b = button(left,'',()=>key==='deck' ? navigate('deck') : select(key))
+      b.dataset.quick = key
+      const name = item(b,'span',key==='deck' ? t('甲板','Deck') : slotTitle(key))
+      const owner = reservedBy(s.state,key)
+      const count = Object.keys(s.state).filter(id=>!tools.includes(id) && s.state[id]).length
+      item(name,'small',key==='deck' ? t('已装 '+count+' 件',count+' installed') :
+        owner ? t('联占','Shared mount') : slot ? partName(slot.part) : t('未选配','Empty'))
+      item(b,'span',slot || key==='deck' || owner ? '›' : '+')
+    }
+    item(right,'h2',t('当前配置','Configuration'))
+    const list = item(right,'div','','sr-list')
+    const base = item(list,'div','','sr-line')
+    item(base,'span',t('Flex 主机','Flex instrument'))
+    item(base,'strong','× 1')
+    for (const {part,positions} of installed) {
+      const row = item(list,'div','','sr-line')
+      const title = item(row,'div',partName(part))
+      item(title,'small',positions.map(slotTitle).join(' · '))
+      item(row,'strong','× '+positions.length)
+    }
+    button(right,t('查看清单与出图','Review & export')+'  →',()=>navigate('summary'),'sr-review')
+  }
+
+  function observe() {
+    sides()
+    const brand = item(content,'div','','sr-brand')
+    item(brand,'strong','Opentrons Flex')
+    item(brand,'span',t('产品展厅','Showroom'))
+    if (document.fullscreenEnabled) button(content,document.fullscreenElement
+      ? t('退出全屏','Exit full screen') : t('全屏','Full screen'),actions.immersive,'sr-full')
+    const bar = item(content,'div','','sr-bar')
+    const views = item(bar,'div','','sr-views')
+    const names = [t('整机','Overview'),t('舱内','Interior'),t('甲板','Deck'),t('屏幕','Display')]
+    names.forEach((name,i)=>{
+      const b = button(views,name,()=>actions.camera(i))
+      b.dataset.view = String(i)
+      b.setAttribute('aria-pressed', String(i === camera))
+    })
+    button(bar,t('拍照','Photo'),()=>requestPhoto(false),'sr-photo').dataset.photo = 'scene'
+    button(bar,t('配置清单','Summary'),()=>navigate('summary')).dataset.summary = ''
+    button(bar,t('开始配置','Configure')+'  →',()=>navigate('tools'),'sr-primary').dataset.configure = ''
+  }
+
+  function overview(parent: HTMLElement) {
+    const rows = configurationRows(s.state)
+    const row = (name: string, location: string, count: number) => {
+      const line = item(parent,'div','','sr-line')
+      const title = item(line,'div',name)
+      item(title,'small',location)
+      item(line,'strong','× '+count)
+    }
+    row(t('Flex 主机','Flex instrument'), t('基础设备','Base system'),1)
+    for (const {part,positions} of rows)
+      row(partName(part),positions.map(slotTitle).join(' · '),positions.length)
+    const files = item(parent,'div','','sr-files')
+    button(files,t('保存到浏览器','Save layout'),()=>actions.file('save'))
+    button(files,t('导出配置文件','Export JSON'),()=>actions.file('export'))
+    button(parent,t('导出整机图与清单','Export image with list')+'  ↓',()=>requestPhoto(true),'sr-export').dataset.photo = 'sheet'
+  }
+
+  function positions(parent: HTMLElement, slot: string, tool: boolean) {
+    const grid = item(parent,'div','','sr-grid')
+    for (const key of tool ? tools : deck) {
+      const owner = reservedBy(s.state,key)
+      const part = s.state[owner ?? key]?.part
+      const b = button(grid,slotTitle(key),()=>select(key))
+      b.dataset.slot = key
+      b.disabled = !owner && !part && options(key,s.state).length === 0
+      b.setAttribute('aria-pressed', String((owner ?? key) === base(slot)))
+      const detail = owner ? t('联占','Shared') : part ? shortName(part) : b.disabled ? '—' : '＋'
+      item(b,'small',detail)
+      b.title = slotTitle(key) + (part ? ' · '+partName(part) : '')
+    }
+    const layers = [base(slot)]
+    while (s.state[layers.at(-1)!] && options(layers.at(-1)!+'+',s.state).length)
+      layers.push(layers.at(-1)!+'+')
+    if (layers.length > 1) {
+      const tabs = item(parent,'div','','sr-files')
+      layers.forEach((key,i)=>{
+        const b = button(tabs, s.state[key] ? (i+1)+' · '+shortName(s.state[key]!.part) : t('＋ 叠放','＋ Stack'),()=>select(key))
+        b.setAttribute('aria-pressed',String(key===slot))
+        b.dataset.layer = key
+      })
+    }
+  }
+
+  function catalogue(parent: HTMLElement, slot: string) {
+    const part = s.state[slot]?.part
+    const heading = item(parent,'div','','sr-heading')
+    item(heading,'strong',slotTitle(slot)+'  /  '+(part ? partName(part) : t('未选配','Empty')))
+    if (part) button(heading,t('移除','Remove'),()=>choose(null)).dataset.remove = ''
+    const choices = options(slot,s.state)
+    const groups = Array.from(new Set(choices.map(category)))
+    const current = s.group && groups.includes(s.group) ? s.group :
+      part ? category(part) : groups.includes('模块') ? '模块' : groups[0]
+    if (groups.length > 1) {
+      const field = item(parent,'select')
+      field.ariaLabel = t('类别','Category')
+      for (const group of groups) {
+        const o = item(field,'option',groupTitle(group))
+        o.value = group
+        o.selected = group === current
+      }
+      field.onchange = () => actions.browse(field.value,0)
+    }
+    const cards = item(parent,'div','','sr-cards')
+    for (const key of choices.filter(k=>category(k)===current)) {
+      const b = button(cards,'',()=>choose(key))
+      b.dataset.part = key
+      b.setAttribute('aria-pressed', String(part===key))
+      const img = item(b,'img')
+      img.alt = ''
+      img.loading = 'lazy'
+      img.src = assetURL('cards/'+key+'.webp')
+      item(b,'span',partName(key))
+      if (wares.get(key)?.approximate) item(b,'small',t('近似外观','Approximate model'))
+    }
+  }
+
+  function configure() {
+    const panel = item(content,'section','','sr-panel')
+    panel.ariaLabel = t('产品配置','Product configuration')
+    const header = item(panel,'header')
+    item(header,'strong',t('配置 Flex','Configure Flex'))
+    const files = item(header,'select')
+    files.ariaLabel = t('载入方案','Load layout')
+    const entries = [['',t('载入方案','Load layout')],['load',t('浏览器存档','Saved layout')],
+      ['import',t('导入文件','Import JSON')],...Object.keys(presets).map(k=>[k,presetTitle(k as Preset)])]
+    for (const [id,label] of entries) item(files,'option',label).value = id
+    files.onchange = () => {
+      const id = files.value
+      files.value = ''
+      if (!id) return
+      if (id==='load'||id==='import') actions.file(id)
+      else actions.preset(id as Preset)
+    }
+    const tabs = item(panel,'nav')
+    const labels = {tools:t('工具','Instruments'),deck:t('甲板','Deck'),summary:t('清单','Summary')}
+    for (const key of Object.keys(labels) as Step[]) {
+      const b = button(tabs,labels[key],()=>navigate(key))
+      b.dataset.step = key
+      b.setAttribute('aria-pressed', String(step()===key))
+    }
+    const body = item(panel,'div','','sr-body')
+    if (summary) overview(body)
+    else {
+      positions(body,s.selected!,step()==='tools')
+      catalogue(body,s.selected!)
+    }
+    const footer = item(panel,'footer')
+    button(footer,t('撤销','Undo'),()=>actions.history('undo')).disabled = !s.canUndo
+    button(footer,t('重做','Redo'),()=>actions.history('redo')).disabled = !s.canRedo
+    if (!summary) button(footer,t('下一步','Next')+' →',()=>navigate(step()==='tools'?'deck':'summary'))
+    button(footer,t('完成','Done'),finish,'sr-primary').dataset.done = ''
+  }
+
+  function update() {
+    if (s.selected || s.settingsPage || s.hidden) reveal()
+    root.hidden = !!s.settingsPage || s.hidden
+    const message = saving ? t('正在生成图片…','Creating image…') : s.busy
+      ? (s.pending ? t('载入中','Loading')+' · '+partName(s.pending) : t('正在更新配置…','Updating layout…'))
+      : sceneMessage(s.message)
+    notice.textContent = message
+    notice.hidden = !message
+    content.inert = saving || s.busy
+    root.classList.toggle('sr-editing',!!s.selected)
+    const current = [locale(),s.selected,summary,s.group,s.index,s.canUndo,s.canRedo,!!document.fullscreenElement].join('|')
+    if (last===current && s.state===assembly) return
+    const previous = content.querySelector('.sr-body')
+    const top = lastStep === step() ? previous?.scrollTop ?? 0 : 0
+    lastStep = step()
+    last = current
+    assembly = s.state
+    camera = s.index
+    const focus = document.activeElement
+    const focusKey = focus instanceof HTMLElement && content.contains(focus)
+      ? JSON.stringify([focus.tagName,focus.dataset,focus.ariaLabel,focus.innerText]) : ''
+    content.replaceChildren()
+    if (s.selected) configure()
+    else observe()
+    const body = content.querySelector('.sr-body')
+    if (body) body.scrollTop = top
+    if (focusKey) {
+      const matching = Array.from(content.querySelectorAll<HTMLElement>('button,select')).find(el=>
+        JSON.stringify([el.tagName,el.dataset,el.ariaLabel,el.innerText])===focusKey)
+      const fallback = content.querySelector<HTMLElement>('[data-slot][aria-pressed=true]')
+      ;(matching ?? fallback)?.focus({preventScroll:true})
+    }
+  }
+
+  canvas.addEventListener('click',()=>{ if (s.hidden) actions.hide() })
+  window.addEventListener('keydown', e => {
+    if (s.settingsPage || document.querySelector('dialog[open]') || e.repeat || e.altKey || saving) return
+    const key = e.key.toLowerCase()
+    if (e.ctrlKey || e.metaKey) {
+      if (key==='z' && s.selected && !s.busy) {
+        e.preventDefault()
+        actions.history(e.shiftKey ? 'redo' : 'undo')
+      }
+      return
+    }
+    if (s.busy || (e.target instanceof HTMLSelectElement && key !== 'escape')) return
+    if (s.selected) {
+      if (key==='escape' || key==='c') finish()
+    } else if (key==='c') navigate('tools')
+    else if (/^[1-4]$/.test(key)) actions.camera(Number(key)-1)
+    else if (key==='h') actions.hide()
+  })
+  update()
+  return {update,afterRender}
+}
+export { showroomFrame, sideSpace }

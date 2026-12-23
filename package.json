@@ -1,6 +1,6 @@
 {
   "name": "flex-simulator",
-  "version": "0.27.0",
+  "version": "0.28.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -72,6 +72,7 @@
     "test:browser": "node tests/browser.mjs",
     "test:graphics": "node tests/graphics-browser.mjs",
     "test:launcher": "node tests/launcher-browser.mjs",
+    "test:showroom-ui": "node tests/showroom-ui-browser.mjs",
     "test:delivery": "node tests/web-delivery-browser.mjs",
     "build:pages": "npm run build:base -- --base=/flex-simulator/ && node scripts/check-pages.mjs",
     "test:pages": "node tests/pages-browser.mjs"

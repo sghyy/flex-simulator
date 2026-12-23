@@ -489,7 +489,7 @@ export function viewController(
     }
     return elapsed < duration
   }
-  function fit(widthRatio: number, showroom: boolean) {
+  function fit(widthRatio: number, showroom: boolean, heightFraction = 1) {
     aspect = widthRatio
     let framing = poses[index]?.portrait ?? 1.15
     let lens = 1,
@@ -499,7 +499,7 @@ export function viewController(
       lens = index === frontCamera ? 0.62 : showroom ? 1.21 : 1.4
       available = clamp((1 - 192 / canvas.clientHeight) / 0.78, 0.52, 1)
     }
-    const zoom = firstPerson() ? operatorZoom(aspect) : lens * Math.min(available, aspect / framing)
+    const zoom = firstPerson() ? operatorZoom(aspect) : heightFraction * lens * Math.min(available, aspect / framing)
     if (tween) tween.targetZoom = zoom
     else camera.zoom = zoom
     camera.updateProjectionMatrix()
@@ -539,6 +539,11 @@ export function viewController(
     cancelGuide() {
       if (locked) tween = null
       operator.stopWalking()
+    },
+    // Frame the complete instrument once on entry. Slot changes never refocus.
+    productPose() {
+      if (mode === 'show' && locked)
+        travel(0, {focus:[0.245,0.236,-0.207],delta:[-0.64,0.48,2.02]}, false)
     },
     inspect,
     set,
