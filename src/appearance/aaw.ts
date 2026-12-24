@@ -1,11 +1,30 @@
 // Semantic paint spec, independent of Three, GLB node names and scene mode.
-const porcelain = '#f7f8fa',
+const porcelain = '#e3e6e9',
   blue = '#0066d7',
   mount = '#0067bd',
   ice = '#98c8e9'
 export const aaw = {
   roughness: 0.39,
   metalness: 0.12,
+  // Grain tile size in metres. Housings have a softer moulded finish.
+  powder: {
+    roughness: 0.32,
+    metalness: 0.12,
+    clearcoat: 0.075,
+    clearcoatRoughness: 0.375,
+    tile: 0.024,
+    slope: 0.0195,
+    variation: 0.0165,
+  },
+  housing: {
+    roughness: 0.43,
+    metalness: 0.02,
+    clearcoat: 0.04,
+    clearcoatRoughness: 0.42,
+    tile: 0.022,
+    slope: 0.014,
+    variation: 0.012,
+  },
   colors: {
     frame: porcelain,
     shell: porcelain,

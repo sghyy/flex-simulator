@@ -65,6 +65,7 @@ try {
   const check = await frame.evaluate(() => {
     const { machine, menu, camera } = flexDebug
     const { originals, state, pose } = window.baseline
+    const masks = []
     const protectedParts = [],
       seals = [],
       plates = [],
@@ -80,6 +81,24 @@ try {
       const name = o.name,
         parent = o.parent.name
       if (material !== o.material) colors[parent + '|' + name] = o.material.color?.getHexString()
+      const mask = o.geometry.getAttribute('powderMask')
+      if (mask) {
+        const { color, uv3 } = o.geometry.attributes
+        let white = 0
+        for (let i = 0; i < o.geometry.drawRange.count; ++i) {
+          const expected = color.getX(i) > 0.7 && color.getY(i) > 0.7 && color.getZ(i) > 0.7
+          if (mask.getX(i) !== Number(expected)) throw Error('Incorrect powder mask on ' + name)
+          white += mask.getX(i)
+        }
+        masks.push(
+          white > 0 &&
+            white < o.geometry.drawRange.count &&
+            !!uv3 &&
+            !!material.aoMap &&
+            o.material.aoMap === material.aoMap &&
+            o.material.customProgramCacheKey().endsWith('/powder-mask'),
+        )
+      }
       if (/^FLEX_DECK_(TOP_SURROUND|FRONT_RETURN|SIDE_RETURN)/.test(name)) continue
       if (
         /^col[123]$|^ejector|^rack$|^adapter$|^lid$/.test(asset) ||
@@ -100,6 +119,7 @@ try {
         plates.push(asset)
     }
     return {
+      masks,
       protected: protectedParts.length,
       changed,
       seals,
@@ -114,6 +134,7 @@ try {
   })
   const color = (rx, hex) => Object.entries(check.colors).some(([key, val]) => rx.test(key) && val === hex)
   console.log('Protected meshes', check.protected, 'hidden seals', check.seals.length, 'plates', check.plates)
+  assert.deepEqual(check.masks, [true, true, true])
   assert.ok(check.protected > 100)
   assert.deepEqual(check.changed, [])
   assert.ok(check.assembly && check.pose)
@@ -150,11 +171,11 @@ try {
   assert.deepEqual(check.plates.sort(), ['eight50', 'single1000'])
   for (const [rx, hex] of [
     [/HMI_REAR_CASE/, '0066d7'],
-    [/R126_FRONT_PANE_EDGE_STRAPS/, 'f7f8fa'],
+    [/R126_FRONT_PANE_EDGE_STRAPS/, 'e3e6e9'],
     [/CARRIAGE_X_LEFT_MOUNT/, '0067bd'],
     [/CARRIAGE_X_RIGHT_MOUNT/, '0067bd'],
     [/CARRIAGE_X_MESH/, '0067bd'],
-    [/^body\|/, 'f7f8fa'],
+    [/^body\|/, 'e3e6e9'],
     [/^jawLeft/, '0066d7'],
     [/^jawRight/, '0066d7'],
     [/R11_NARROW_FIXED_HOUSING/, '006cc8'],

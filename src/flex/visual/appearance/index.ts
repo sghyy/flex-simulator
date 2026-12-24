@@ -3,6 +3,7 @@ import type { AppearanceId } from '../../../appearance/catalog'
 import { aaw } from '../../../appearance/aaw'
 import { binding, type Pipette } from './bindings'
 import { isRegion, paintedSurface } from './surface'
+import { applyPowder } from './powder'
 import { markings, plate } from './marks'
 
 type Paint = Exclude<ReturnType<typeof binding>, undefined | 'seal'>
@@ -42,6 +43,10 @@ export function createAppearance(root: T.Object3D, world: T.Object3D) {
         )
       }
     } else if (name !== 'ink') m.map = null
+    if (name === 'frame' || name === 'shell' || name === 'fascia' || name === 'gantry')
+      applyPowder(m, aaw.powder, m.vertexColors)
+    else if (name === 'housing' || name === 'gripper')
+      applyPowder(m, asset === 'device' ? aaw.powder : aaw.housing, false)
     materials.set(key, m)
     return m
   }

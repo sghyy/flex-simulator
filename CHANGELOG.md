@@ -1,5 +1,10 @@
 # Flex Simulator · Release notes / 版本记录
 
+## 1.1.0
+
+- Choose Flex or AAW in Showroom. The selection travels with your layout. The AAW visualization uses a satin white finish with separate instrument housings. Silver deck frames and module Caddies now match more closely, with the brushed inserts preserved.
+- 展厅可切换 Flex 和 AAW 外观，涂装选择随配置保存。AAW 采用细砂半哑光白漆，工具外壳单独处理。普通甲板与模块 Caddy 的银色框架亮度更接近，中央拉丝面保持原样。
+
 ## 1.0.2
 
 - Showroom photos open in a zoomable preview. Choose a clean picture or include the parts list. Share the PNG on supported devices.

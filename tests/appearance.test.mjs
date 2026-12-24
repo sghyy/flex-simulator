@@ -101,3 +101,38 @@ test('production GLBs still expose the bound pane and the four correct instrumen
   }
   assert.equal(aaw.colors.worktop, aaw.colors.cabin)
 })
+
+test('AAW powder has its own grain and clearcoat without changing the original material controls', async () => {
+  const { MeshPhysicalMaterial, Vector3, ShaderLib } = await import('three')
+  const { applyPowder } = await import('../src/flex/visual/appearance/powder.ts')
+  const params = new Vector3(55, 0.007, 0.006)
+  const strength = { value: 0.5 }
+  function compile(mixed, coat) {
+    const material = new MeshPhysicalMaterial({ clearcoat: 0.12, roughness: 0.39 })
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.finishParams = { value: params }
+      shader.uniforms.finishStrength = strength
+    }
+    const shader = { ...ShaderLib.physical, uniforms: {} }
+    applyPowder(material, coat, mixed)
+    material.onBeforeCompile(shader)
+    assert.equal(shader.uniforms.finishStrength, strength)
+    return { material, shader }
+  }
+  const solid = compile(false, aaw.powder)
+  const housing = compile(false, aaw.housing)
+  assert.equal(solid.material.roughness, 0.32)
+  assert.equal(solid.material.clearcoat, 0.075)
+  assert.equal(solid.shader.uniforms.finishParams.value.y, 0.0195)
+  assert.ok(housing.material.roughness > solid.material.roughness)
+  assert.ok(housing.material.metalness < solid.material.metalness)
+  const mixed = compile(true, aaw.powder)
+  assert.equal(mixed.material.clearcoat, 0.12)
+  assert.equal(mixed.material.roughness, 0.39)
+  assert.equal(mixed.shader.uniforms.finishParams.value, params)
+  assert.ok(mixed.shader.uniforms.powderGrain.value.equals(solid.shader.uniforms.finishParams.value))
+  assert.match(mixed.shader.vertexShader, /vPowder = powderMask/)
+  assert.match(mixed.shader.fragmentShader, /mix\(roughnessFactor, powderPaint.x, vPowder\)/)
+  assert.notEqual(mixed.material.customProgramCacheKey(), solid.material.customProgramCacheKey())
+  assert.deepEqual(params.toArray(), [55, 0.007, 0.006])
+})

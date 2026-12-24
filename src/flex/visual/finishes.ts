@@ -92,7 +92,8 @@ const declarations = /* glsl */ `
   uniform float finishStrength;
 `
 const surfaceDetail = /* glsl */ `
-  vec3 pFinish = finishPosition * finishParams.x;
+  vec3 grainParams = finishParams;
+  vec3 pFinish = finishPosition * grainParams.x;
   vec3 weights = finishNormal * finishNormal;
   weights *= weights;
   weights /= max(1e-5, dot(weights, vec3(1.)));
@@ -106,9 +107,9 @@ const surfaceDetail = /* glsl */ `
   // gets the same microfacet distribution as the same mesh authored in metres.
   vec3 detail = normalMatrix * slope / max(1e-6, length(normalMatrix * finishNormal));
   detail -= normal * dot(normal, detail);
-  normal = normalize(normal + faceDirection * detail * finishParams.y * finishStrength);
+  normal = normalize(normal + faceDirection * detail * grainParams.y * finishStrength);
   float variation = dot(weights, vec3(xData.b, yData.b, zData.b));
-  roughnessFactor = clamp(roughnessFactor + variation * finishParams.z * finishStrength, .12, 1.);
+  roughnessFactor = clamp(roughnessFactor + variation * grainParams.z * finishStrength, .12, 1.);
 `
 
 export function microFinish() {

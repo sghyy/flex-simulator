@@ -32,6 +32,8 @@ export function paintedSurface(
   })
   const tint = new T.BufferAttribute(new Float32Array(size * 3), 3)
   geometry.setAttribute('color', tint)
+  const powder = region === 'ink' ? null : new T.BufferAttribute(new Uint8Array(size), 1)
+  if (powder) geometry.setAttribute('powderMask', powder)
   let offset = 0,
     run = 0,
     split = 0
@@ -42,7 +44,8 @@ export function paintedSurface(
       cut = slot < 0 ? cuts[split++] : undefined
     for (let i = 0; i < 3; i++) ids[i] = index ? index.getX(face * 3 + i) : face * 3 + i
     for (let j = 0; j < (cut?.length ?? 1); j += 7) {
-      const color = palette[cut ? cut[j] : slot]
+      const part = cut ? cut[j] : slot
+      const color = palette[part]
       if (!color) continue
       for (let i = 0; i < 3; i++) {
         const a = cut ? cut[j + 1 + 2 * i] / 65535 : 0,
@@ -59,6 +62,7 @@ export function paintedSurface(
                 : attr.getComponent(ids[i], k),
             )
         }
+        if (powder) powder.setX(offset, slots[part] === region ? 1 : 0)
         tint.setXYZ(offset++, color.r, color.g, color.b)
       }
     }
