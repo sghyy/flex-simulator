@@ -14,6 +14,7 @@ test('only the named silver deck and Caddy panels share the calibrated frame fin
     'mod-cycler': 2,
     'mod-reader': 1,
     'mod-stackPlate': 1,
+    'mod-tower': 7,
     'mod-staging': 2,
     'mod-trash': 1,
     'mod-magnetic': 0,
@@ -46,7 +47,7 @@ test('only the named silver deck and Caddy panels share the calibrated frame fin
         count++
         assert.match(
           node.name,
-          /^(STANDARD_CHASSIS|CADDY_(DECK_FRAME|TOP_FRAME|U_FRAME|SPAN|BASE_TRAY|LOWER_TRAY)|LOWER_CUTOUT_CHASSIS)_MESH$|^(TRASH_FRAME_DECK_RING|FLEX_STAGING_CONTINUOUS_CARRIER)$/,
+          /^(STANDARD_CHASSIS|CADDY_(DECK_FRAME|TOP_FRAME|U_FRAME|SPAN|BASE_TRAY|LOWER_TRAY)|LOWER_CUTOUT_CHASSIS|SHUTTLE_ANODIZED_PALLET|SHUTTLE_CORNER_GUIDE_[1-4]|LIFT_PLATEN|TRACK_LOWER_BEAM)_MESH$|^(TRASH_FRAME_DECK_RING|FLEX_STAGING_CONTINUOUS_CARRIER)$/,
         )
         assert.match(base.name, /^(MAT_FLEX_PAINT_SILVER|R124_HARDWARE_DECK)$/)
         assert.equal(mesh.material.color.getHex(), 0xb6bcbe)

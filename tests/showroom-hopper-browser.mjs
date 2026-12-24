@@ -37,14 +37,24 @@ try {
     const tower = machine.installed.get(state.D3.id)
     const finish = (o) => {
       const m = o.material
-      return [m.name, m.color.getHex(), m.roughness, m.metalness, m.clearcoat, m.clearcoatRoughness]
+      return [m.name, m.color.getHex(), m.roughness, m.metalness, m.clearcoat, m.clearcoatRoughness,
+        m.normalScale.toArray(), !!m.normalMap, !!m.roughnessMap, !!m.metalnessMap, m.specularIntensity]
     }
-    let host
+    let host, black, deck
     machine.root.getObjectByName('device').traverse((o) => {
       if (o.material?.name === 'MAT_FLEX_PAINT_SILVER') host = finish(o)
+      if (o.material?.name === 'MAT_FLEX_PAINT_BLACK' && !o.material.map) black = finish(o)
     })
+    machine.root.getObjectByName('STANDARD_CHASSIS_MESH').traverse((o) => {
+      if (o.material?.name === 'MAT_FLEX_PAINT_SILVER') deck = finish(o)
+    })
+    const coats = (names) => names.map((name) => finish(tower.getObjectByName(name)))
     return {
-      host,
+      host, black, deck,
+      dark: coats(['METAL_PANEL_OUTER_PANE_MESH', 'ACCESS_COVER_FACE_MESH', 'LED_PORCH_MESH',
+        'TRACK_DARK_SURFACE_MESH', 'MAGNET_CARRIAGE_MESH']),
+      silver: coats(['SHUTTLE_ANODIZED_PALLET_MESH', 'SHUTTLE_CORNER_GUIDE_1_MESH',
+        'TRACK_LOWER_BEAM_MESH', 'LIFT_PLATEN_MESH']),
       tower: finish(tower.getObjectByName('TOWER_OUTER_SERVICE_PANEL_MESH')),
       lower: machine.root.getObjectByName('WINDOW_R_LOWER').visible,
       upper: machine.root.getObjectByName('WINDOW_R_UPPER').visible,
@@ -53,6 +63,8 @@ try {
     }
   })
   assert.deepEqual(shell.tower, shell.host)
+  for (const paint of shell.dark) assert.deepEqual(paint, shell.black)
+  for (const paint of shell.silver) assert.deepEqual(paint, shell.deck)
   assert.equal(shell.lower, false)
   assert.equal(shell.upper, true)
   assert.deepEqual(shell.covers, ['A', 'B', 'C'])

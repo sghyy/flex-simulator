@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { Box3, DoubleSide, Group, Raycaster, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import hardware from '../src/flex/data/hardware.ts'
 import { fixtures } from '../src/flex/runtime/assembly.ts'
 import { buildModule, moduleFiles } from '../src/flex/visual/modules.ts'
 import { fixtureMotion } from '../src/flex/visual/fixtureMotion.ts'
@@ -29,7 +30,7 @@ const parts = [
   'vacuumSpacerShort',
   'vacuumSpacerTall',
 ]
-const assets = new Set(['col1', 'col3', ...parts.flatMap((part) => moduleFiles(part, 'A3'))])
+const assets = new Set(['device', 'col1', 'col3', ...parts.flatMap((part) => moduleFiles(part, 'A3'))])
 const url = (name) => new URL('../public/models/local/' + name + '.glb', import.meta.url)
 const check = {
   skip: [...assets].every((name) => existsSync(url(name))) ? false : '需要本地模块与甲板模型',
@@ -276,8 +277,42 @@ test('堆栈与主机共用烤漆，四孔金属侧板、斜面灯和短支脚�
   }
   const porch = get('LED_PORCH_MESH')
   const lens = get('STATUS_LIGHT_MESH')
-  near(porch.rotation.z, -8 * Math.PI / 180)
+  near(porch.rotation.z, -14 * Math.PI / 180)
+  // Sample the face itself at both edges and the centre, independently of the lens.
+  for (const z of [-0.092, -0.043, 0.006]) {
+    const top = (x) => new Raycaster(new Vector3(x, 0.15, z), new Vector3(0, -1, 0))
+      .intersectObject(porch)[0].point.y
+    near(top(0.506) - top(0.532), 0.026 * Math.tan(14 * Math.PI / 180), 1e-6)
+  }
   near(lens.rotation.z, porch.rotation.z)
-  near(porch.worldToLocal(pos(lens)).y, 0.001825)
+  near(porch.worldToLocal(pos(lens)).y * porch.scale.y, 0.004725)
   near(lens.worldToLocal(pos(get('STATUS_LED_CENTER_ANCHOR'))).y, 0.000225)
+})
+
+test('四排堆栈侧板沿用原亚克力下窗的四周留缝与外表面深度', check, async () => {
+  await load()
+  const device = files.get('device')
+  const window = bounds(device.getObjectByName('WINDOW_R_LOWER'))
+  const upper = bounds(device.getObjectByName('WINDOW_R_UPPER'))
+  const frame = device.getObjectByName('FLEX_BODY_MESH')
+  for (const row of 'ABCD') {
+    const slot = row + '3'
+    const module = buildModule('stacker', slot, files)
+    const [x, y, z] = hardware.mounts[slot]
+    module.position.set(x, z, -y).multiplyScalar(0.001)
+    module.updateMatrixWorld(true)
+    const panel = bounds(module.getObjectByName('mod-side'))
+    for (const axis of ['y', 'z']) {
+      near(panel.min[axis], window.min[axis])
+      near(panel.max[axis], window.max[axis])
+    }
+    const face = bounds(module.getObjectByName('METAL_PANEL_OUTER_PANE_MESH'))
+    near(face.max.x, window.max.x)
+    assert.ok(upper.min.y - panel.max.y > 0.0015)
+    for (const dir of [new Vector3(0, -1, 0), new Vector3(0, 0, 1), new Vector3(0, 0, -1)]) {
+      const ray = new Raycaster(new Vector3(0.6662, 0.105, -0.225), dir)
+      const body = ray.intersectObject(frame)[0].point
+      assert.ok(body.distanceTo(panel.clampPoint(body, new Vector3())) > 0.001)
+    }
+  }
 })

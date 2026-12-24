@@ -75,7 +75,9 @@ export function buildModule(part: string, slot: string, files: Map<string, T.Gro
     const copy = source.clone()
     copy.name = file
     group.add(copy)
-    if (file === 'mod-side') copy.position.copy(mm(667.21, -20.01, -23.72)).sub(anchor)
+    // Recess the painted face to the same depth as WINDOW_R_LOWER.
+    // Y and Z locate the tracks, independent of the outer panel margins.
+    if (file === 'mod-side') copy.position.copy(mm(665.77, -20.01, -23.72)).sub(anchor)
     if (file === 'mod-hepa') copy.position.copy(mm(232.21, 276.31, 701))
     // The rendered handle on R3 crosses the tool shaft; inset the rigid
     // handle once, equally in the stationary and animated copies.

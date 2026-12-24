@@ -12,6 +12,12 @@ const frames = new Map<string, string[]>([
   ['mod-reader', ['CADDY_SPAN_MESH']],
   ['mod-trash', ['TRASH_FRAME_DECK_RING']],
   ['mod-staging', ['FLEX_STAGING_CONTINUOUS_CARRIER']],
+  ['mod-tower', [
+    'SHUTTLE_ANODIZED_PALLET_MESH',
+    'LIFT_PLATEN_MESH',
+    'TRACK_LOWER_BEAM_MESH',
+    ...[1, 2, 3, 4].map((i) => 'SHUTTLE_CORNER_GUIDE_' + i + '_MESH'),
+  ]],
   ['mod-stackPlate', ['LOWER_CUTOUT_CHASSIS_MESH']],
 ])
 
