@@ -244,7 +244,36 @@ try {
   await click('[data-step=appearance]')
   await load('full')
   assert.match(await el('.sr-body').innerText(), /96/)
+  // Compare installed panels across both finishes. The thermal module uses the same
+  // original silver paint on its shell, which must remain separate from its Caddy.
+  const panels = () => frame.evaluate(() => {
+    const read = (node, material) => {
+      let paint
+      flexDebug.machine.root.getObjectByName(node)?.traverse(o => {
+        if (o.isMesh && o.material.name === material) paint = o.material
+      })
+      if (!paint) throw Error('Missing surface ' + node)
+      return [paint.uuid, paint.color.getHexString(), paint.metalness, paint.roughness, paint.aoMap?.uuid]
+    }
+    const silver = name => read(name, 'MAT_FLEX_PAINT_SILVER')
+    return {
+      frame: silver('STANDARD_CHASSIS_MESH'),
+      temperature: silver('CADDY_DECK_FRAME_MESH'),
+      shaker: silver('CADDY_TOP_FRAME_MESH'),
+      cycler: silver('CADDY_U_FRAME_MESH'),
+      reader: read('CADDY_SPAN_MESH', 'R124_HARDWARE_DECK'),
+      shell: silver('GEN2_CONTINUOUS_U_SHELL'),
+      insert: read('STANDARD_CENTER_INSERT_MESH', 'MAT_FLEX_BRUSHED_METAL_INSERT'),
+    }
+  })
+  const installed = await panels()
+  for (const name of ['frame', 'temperature', 'shaker', 'cycler', 'reader'])
+    assert.deepEqual(installed[name].slice(1, 4), ['b6bcbe', 0.62, 0.38], name)
+  assert.equal(installed.shell[1], 'bec1c3')
+  assert.equal(installed.insert[3], 0.93)
+  assert.ok(installed.frame[4] && installed.temperature[4])
   await finish('flex')
+  assert.deepEqual(await panels(), installed)
   for (const [width, height] of [
     [390, 844],
     [320, 650],

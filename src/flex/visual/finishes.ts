@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { deckFrameFinish } from './deckFinish.ts'
 import { machinedAlloy, seatFinish } from './machinedAlloy.ts'
 import { softenDirectHighlights } from './directHighlights.ts'
 import { finishTipRack } from './mouldGloss.ts'
@@ -294,14 +295,20 @@ export async function loadFinishes(control = microFinish()): Promise<(mesh: T.Me
     data.needsUpdate = true
   }
   const finished = new WeakSet<T.Material>()
+  const frame = deckFrameFinish()
   return (mesh, key) => {
     const m = mesh.material
-    if (!(m instanceof T.MeshStandardMaterial) || m.transparent || finished.has(m)) return
-    finished.add(m)
-    const region = key === 'mod-cycler' && seatFinish(m.name)
-    if (region) return machinedAlloy(m, region)
-    const surface = recipe(m, key)
-    if (surface && !(m.normalMap && m.roughnessMap))
-      detail(m, maps[surface.family], surface, control.strength)
+    if (!(m instanceof T.MeshStandardMaterial) || m.transparent) return
+    if (!finished.has(m)) {
+      finished.add(m)
+      const region = key === 'mod-cycler' && seatFinish(m.name)
+      if (region) return machinedAlloy(m, region)
+      const surface = recipe(m, key)
+      if (surface && !(m.normalMap && m.roughnessMap))
+        detail(m, maps[surface.family], surface, control.strength)
+    }
+    // Frame ownership is per mesh even when the source paint was seen before.
+    frame(mesh, key)
+    if (mesh.material !== m) finished.add(mesh.material as T.Material)
   }
 }
