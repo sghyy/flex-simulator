@@ -175,7 +175,7 @@ export function buildMachine(
         o.renderOrder = 4
         o.userData.pass = true
       } else if (
-        ((key === 'mod-side' || key === 'mod-front') && name === 'MAT_FLEX_SCREEN_R06') ||
+        (key === 'mod-front' && name === 'MAT_FLEX_SCREEN_R06') ||
         /MAT_FLEX_(VIEW_PC|FRONT_PMMA)/.test(name)
       ) {
         o.material = name.includes('EDGE') ? edgeMat : windowMat

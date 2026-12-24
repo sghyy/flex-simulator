@@ -231,3 +231,53 @@ test('废料槽沿台前进场，废料桶先固定环框再从开口放入桶�
   bin.sample('tighten', 1)
   near(bounds(body).min.y, -0.133)
 })
+
+test('堆栈与主机共用烤漆，四孔金属侧板、斜面灯和短支脚保持安装基准', check, async () => {
+  await load()
+  const read = async (key) => {
+    const bytes = await readFile(url(key))
+    return JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
+  }
+  const device = await read('device')
+  for (const key of ['mod-tower', 'mod-side', 'mod-sideCover']) {
+    const token = key === 'mod-tower' ? 'MAT_FLEX_PAINT_SILVER' : 'MAT_FLEX_PAINT_BLACK'
+    const asset = await read(key)
+    assert.deepEqual(asset.materials.find((m) => m.name === token), device.materials.find((m) => m.name === token))
+    const group = files.get(key)
+    group.updateMatrixWorld(true)
+    const coating = key === 'mod-tower'
+      ? /^(TOWER_(LOWER_SIDE|OUTER_SERVICE|INBOARD_LOWER)|HOPPER_(BACK_PANEL|OUTER_SIDE|TOP_CAP)|LOADING_DOOR_FRAME)/
+      : /^(LOWER_OPAQUE_INTERFACE|METAL_PANEL_|ACCESS_COVER_)/
+    let painted = 0
+    group.traverse((o) => {
+      if (!o.isMesh || !coating.test(o.name)) return
+      assert.equal(o.material.name, token, o.name)
+      assert.equal(o.material.transparent, false)
+      painted++
+    })
+    assert.equal(painted, key === 'mod-tower' ? 9 : key === 'mod-side' ? 3 : 2)
+  }
+  const panel = files.get('mod-side')
+  for (const row of 'ABCD') {
+    const seat = pos(panel.getObjectByName('ROW_' + row + '_COVER_SEAT_ANCHOR'))
+    const ray = new Raycaster(seat.clone().setX(0.02), new Vector3(-1, 0, 0))
+    assert.equal(ray.intersectObject(panel).length, 0)
+    ray.ray.origin.y = 0.24
+    assert.equal(ray.intersectObject(panel)[0].object.material.name, 'MAT_FLEX_PAINT_BLACK')
+  }
+  const get = (name) => files.get('mod-tower').getObjectByName(name)
+  const base = bounds(get('TOWER_BOTTOM_MESH')).min.y
+  for (let i = 1; i <= 4; i++) {
+    const foot = bounds(get('SUPPORT_FOOT_' + i + '_MESH'))
+    const stem = bounds(get('R12_STACKER_FOOT_STEM_' + i))
+    near(foot.min.y, -0.153)
+    near(base - foot.min.y, 0.013)
+    assert.ok(stem.min.y <= foot.max.y && stem.max.y >= base)
+  }
+  const porch = get('LED_PORCH_MESH')
+  const lens = get('STATUS_LIGHT_MESH')
+  near(porch.rotation.z, -8 * Math.PI / 180)
+  near(lens.rotation.z, porch.rotation.z)
+  near(porch.worldToLocal(pos(lens)).y, 0.001825)
+  near(lens.worldToLocal(pos(get('STATUS_LED_CENTER_ANCHOR'))).y, 0.000225)
+})

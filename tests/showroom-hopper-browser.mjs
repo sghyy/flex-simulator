@@ -32,6 +32,31 @@ try {
   await edit('[data-step=deck]')
   await edit('[data-slot=D3]')
   await edit('[data-part=stacker]')
+  const shell = await frame.evaluate(() => {
+    const { machine, state } = flexDebug
+    const tower = machine.installed.get(state.D3.id)
+    const finish = (o) => {
+      const m = o.material
+      return [m.name, m.color.getHex(), m.roughness, m.metalness, m.clearcoat, m.clearcoatRoughness]
+    }
+    let host
+    machine.root.getObjectByName('device').traverse((o) => {
+      if (o.material?.name === 'MAT_FLEX_PAINT_SILVER') host = finish(o)
+    })
+    return {
+      host,
+      tower: finish(tower.getObjectByName('TOWER_OUTER_SERVICE_PANEL_MESH')),
+      lower: machine.root.getObjectByName('WINDOW_R_LOWER').visible,
+      upper: machine.root.getObjectByName('WINDOW_R_UPPER').visible,
+      covers: [...'ABCD'].filter((row) => tower.getObjectByName('mod-cover-' + row).visible),
+      panel: tower.getObjectByName('METAL_PANEL_OUTER_PANE_MESH').material.transparent,
+    }
+  })
+  assert.deepEqual(shell.tower, shell.host)
+  assert.equal(shell.lower, false)
+  assert.equal(shell.upper, true)
+  assert.deepEqual(shell.covers, ['A', 'B', 'C'])
+  assert.equal(shell.panel, false)
   const inventory=()=>frame.evaluate(()=>flexDebug.state.D3?.inventory)
   assert.ok(await el('[data-hopper]').isVisible())
   await el('[data-hopper]').selectOption('filter-200ul')
