@@ -25,6 +25,8 @@ jobs:
       - run: python3 -B app-shell/test_promotion.py
       - name: Check showroom photo preview
         run: npm run test:photo-preview
+      - name: Check finish switching and layout round trips
+        run: npm run test:showroom-appearance
       - id: pages
         run: npm run build:pages
       - name: Exercise English site

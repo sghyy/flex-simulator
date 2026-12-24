@@ -1,3 +1,4 @@
+import { appearanceId, type AppearanceId } from '../appearance/catalog.ts'
 import {
   change,
   create,
@@ -27,7 +28,7 @@ const supported = (part: string) => catalogue.some((p) => p === part)
 // hand-off list. Their order is independent of the room and its capacity.
 export type Entry = Readonly<{ item: Instance; pin?: string; number?: number }>
 export type Stock = readonly Entry[]
-export type Snapshot = { state: Assembly; stock: Stock }
+export type Snapshot = { state: Assembly; stock: Stock; appearance?: AppearanceId }
 export type Placement = { spot: Spot; entry: Entry }
 export type StockCommand =
   | { kind: 'supply'; part: string; spot: string }
@@ -120,18 +121,22 @@ export function transact({ state, stock }: Snapshot, room: Room, command: StockC
 
 // Keep the original layout schema for empty workbenches. Persist the order
 // and pin assignments, never camera coordinates or the currently visible subset.
-export function saveSnapshot({ state, stock }: Snapshot) {
+export function saveSnapshot({ state, stock, appearance }: Snapshot) {
   const original = serialize(state)
-  if (!stock.length) return original
+  const id = appearanceId(appearance)
+  if (!stock.length && id === 'flex') return original
   return JSON.stringify({
     ...JSON.parse(original),
-    bench: { version: 1, entries: stock.map((e) => ({ part: e.item.part, pin: e.pin, number: e.number })) },
+    appearance: id === 'flex' ? undefined : { id },
+    bench: !stock.length ? undefined : { version: 1, entries: stock.map((e) => ({ part: e.item.part, pin: e.pin, number: e.number })) },
   })
 }
 export function restoreSnapshot(value: string): Snapshot {
   const state = change({}, { kind: 'restore', value })
-  const { bench } = JSON.parse(value)
-  if (bench === undefined) return { state, stock: [] }
+  const { bench, appearance } = JSON.parse(value)
+  const id = appearanceId(appearance?.id)
+  const finish = id === 'flex' ? {} : { appearance: id }
+  if (bench === undefined) return { ...finish, state, stock: [] }
   const invalid = () => {
     throw new Error('配置文件无效')
   }
@@ -152,5 +157,5 @@ export function restoreSnapshot(value: string): Snapshot {
       stock.push({ item: create(row.part), number: row.number })
     }
   }
-  return { state, stock }
+  return { ...finish, state, stock }
 }

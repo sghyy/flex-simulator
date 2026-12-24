@@ -140,6 +140,7 @@ async function start() {
   function dispose() {
     ready = false
     window.removeEventListener('storage',syncCamera)
+    paint?.dispose()
     look?.dispose()
     display.dispose()
     renderer.dispose()
@@ -575,6 +576,7 @@ async function start() {
     () => renderDeckPreview(renderer,scene,machine.root),
   )
   const operator = operatorControls(machine.manual, device.scene, device.operator)
+  const paint = gallery?.createAppearance(machine.root, scene)
   const actions = commands(
     menu,
     machine,
@@ -597,6 +599,7 @@ async function start() {
     () => work,
     runtime,
     enterRoom,
+    paint?.apply,
   )
   const thumbnail = document.getElementById('asset-device')
     ? createShowroomThumbnails(renderer, machine.showroomPiece, bench.thumbnail)
@@ -814,6 +817,7 @@ async function start() {
   display.syncAssembly(menu.state)
   runtime.refresh()
   readyBench.commit()
+  paint?.apply(menu.appearance ?? 'flex')
   syncReceptacle()
   studio.setPlan(menu.zones, locale())
   performance.mark('flex:assembled')

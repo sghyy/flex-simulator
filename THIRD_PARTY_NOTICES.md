@@ -54,6 +54,12 @@ The five starter recordings above also appear on the instrument. The [replay dir
 
 展厅和实验室的环境图、房间几何、光照及材质贴图由项目制作。加载画面 `gallery-cover.webp` 和 `studio-*.webp` 由项目的三维场景和界面渲染生成，`occlusion.bin` 和 `equipment.bin` 由设备及配件模型烘焙生成。这些衍生资源中的原创部分适用模型许可。再分发时须保留适用的版权和许可声明，并另行核对画面中的第三方内容。
 
+## Showroom finishes / 展厅外观
+
+The AAW™ finish is an independent visual approximation based on [product references](https://www.sigmaaldrich.com/US/en/product/mm/99900256). The two finish previews were rendered in this simulator. Millipore®, AAW™, Opentrons and their marks belong to their respective owners. Project licenses grant no trademark rights. This visualization does not imply endorsement or confirm the availability of a hardware combination.
+
+AAW™ 涂装参照产品资料绘制，外观卡片由本项目场景渲染。相关名称和标识的权利归各自权利人，项目许可不授予商标使用权。模拟效果不代表官方认可或实际可售配置。
+
 ## Desktop runtime / 桌面运行时
 
 The desktop packages include the project license in `Flex-LICENSE.txt` and the model notice in `Flex-Models.txt`. The top-level `LICENSE` inside a desktop package belongs to Electron. Chromium notices are in `LICENSES.chromium.html`. CPython and Python package licenses are distributed with their respective components under `resources/python/`. Web notices are under `resources/app/web/licenses/`. The MIT grant for original work does not change these licenses.

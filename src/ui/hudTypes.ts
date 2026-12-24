@@ -1,3 +1,4 @@
+import type { AppearanceId } from '../appearance/catalog'
 import type { Stock } from '../bench/stock'
 import type { RunSetupControls } from './runSetupPage'
 import type { FilePlayback } from '../flex/playback/player.ts'
@@ -9,6 +10,7 @@ import type { InstallOverlay } from './installOverlay'
 import type { InstrumentOverlay } from './instrumentOverlay'
 
 export type Menu = {
+  appearance?: AppearanceId
   mode?: import('../app/session').Mode
   labGuide?: { open(): void; status(): string }
   playback?: FilePlayback
@@ -56,6 +58,7 @@ export type Command = BenchControls & {
   zones: () => void
   config: (slot: string | null) => void
   preset: (s: Preset) => void
+  setAppearance: (id: AppearanceId) => void
   history: (op: 'undo' | 'redo') => void
   file: (op: 'save' | 'load' | 'import' | 'export') => void
   browse: (group: string, page: number) => void

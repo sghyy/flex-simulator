@@ -106,6 +106,8 @@ const finish = {
   case: [0x31373d, 0.46, 0.15],
   ribs: [0x383f46, 0.5, 0.18],
   plug: [0x22272e, 0.48, 0.08],
+  guide: [0x22272e, 0.48, 0.08],
+  liner: [0x10151a, 0.73, 0],
   ac: [0x191e24, 0.51, 0.03],
   dc: [0x30363d, 0.48, 0.02],
   data: [0x3c4c5b, 0.45, 0.02],
@@ -305,8 +307,8 @@ export function dressing() {
     return plug('usbA', usbSocket(sign, index), [sign, 0, 0])
   }
   function guide(sign: number) {
-    box('plug', [sign * 435, 91, -307], [4, 26, 53], 2)
-    box('rubber', [sign * 437, 91, -307], [2, 22, 49], 1)
+    box('guide', [sign * 435, 91, -307], [4, 26, 53], 2)
+    box('liner', [sign * 437, 91, -307], [2, 22, 49], 1)
   }
   return { cable, feed, plug, supply, shelf, bake, sideUSB, guide, footprint }
 }

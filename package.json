@@ -79,6 +79,7 @@
     "test:graphics": "node tests/graphics-browser.mjs",
     "test:scenes": "node tests/scene-loading-browser.mjs",
     "test:launcher": "node tests/launcher-browser.mjs",
+    "test:showroom-appearance": "node tests/showroom-appearance-browser.mjs",
     "test:showroom-ui": "node tests/showroom-ui-browser.mjs",
     "test:photo-preview": "node tests/photo-preview-browser.mjs",
     "test:showroom-stack": "node tests/showroom-stack-browser.mjs",

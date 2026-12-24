@@ -1,3 +1,4 @@
+import { appearanceId, appearances, type AppearanceId } from '../appearance/catalog'
 import { inFullscreen } from './fullscreen.ts'
 import { displayedAssembly, interaction } from './interaction.ts'
 import {
@@ -53,6 +54,7 @@ export function commands(
   handwork: () => Handwork | undefined,
   runtime: ReturnType<typeof import('../flex/visual/connectRuntime').connectRuntime>,
   enterRoom: () => Promise<void>,
+  paint?: (id: AppearanceId) => void,
 ): Command {
   const hint = document.getElementById('hint')!
   let timer: number
@@ -95,9 +97,23 @@ export function commands(
     if (arr.length > 32) arr.shift()
   }
   function snapshot(): Snapshot {
-    return { state: s.state, stock: s.stock }
+    return { state: s.state, stock: s.stock, appearance: s.appearance ?? 'flex' }
   }
-  async function apply(command: Change | 'undo' | 'redo' | StockCommand | RunLayout, guided = false) {
+  type PaintChange = { kind: 'appearance'; id: AppearanceId }
+  function record(previous: Snapshot, result: Snapshot, command: object | 'undo' | 'redo') {
+    s.appearance = result.appearance ?? 'flex'
+    if (command === 'undo') {
+      history.pop()
+      remember(future, previous)
+    } else {
+      remember(history, previous)
+      if (command === 'redo') future.pop()
+      else future.length = 0
+    }
+    s.canUndo = !!history.length
+    s.canRedo = !!future.length
+  }
+  async function apply(command: PaintChange | Change | 'undo' | 'redo' | StockCommand | RunLayout, guided = false) {
     // A wizard may commit its own final edit through the same transaction as
     // undo, quick setup and stock changes. Nothing else bypasses its lock.
     if (s.busy || s.switching || s.playback?.active || device.busy || s.state !== device.assembly) return
@@ -120,7 +136,10 @@ export function commands(
       let result: Snapshot | undefined
       let validated = false
       if (command === 'undo' || command === 'redo') result = (command === 'undo' ? history : future).at(-1)
-      else if (command.kind === 'runSetup') {
+      else if (command.kind === 'appearance') {
+        if (s.mode !== 'show' || !paint) return
+        result = { ...previous, appearance: appearanceId(command.id) }
+      } else if (command.kind === 'runSetup') {
         if (previous.state !== command.initial) return
         result = { ...previous, state: command.next }
       } else if (command.kind === 'restore' || command.kind === 'resumeLab') result = restoreSnapshot(command.value)
@@ -133,8 +152,19 @@ export function commands(
       ) {
         result = { ...previous, state: device.prepare(command) }
         validated = true
-      } else result = transact(previous, s.environment, command)
-      if (!result || (result.state === previous.state && result.stock === previous.stock)) return
+      } else result = { ...previous, ...transact(previous, s.environment, command) }
+      if (!result) return
+      // Pure appearance edits (including undo/redo) don't rebuild hardware or move the camera.
+      if (result.state === previous.state && result.stock === previous.stock) {
+        const nextId = result.appearance ?? 'flex'
+        if (nextId === previous.appearance) return
+        paint?.(nextId)
+        record(previous, result, command)
+        shadow()
+        update()
+        return true
+      }
+      if (typeof command !== 'string' && command.kind === 'appearance') return
       const next = result.state
       if (!validated && next !== previous.state) device.validateAssembly(next)
       // Idle fixture edits have no wizard. They must acquire an ordinary
@@ -157,12 +187,14 @@ export function commands(
         benchChanged = true
         prepared.commit()
         prepared = undefined
+        paint?.(result.appearance ?? 'flex')
         edit.commit()
       } catch (error) {
         restoring = true
         try {
           if (projectModel && !(await machine.apply(previous.state))) throw new Error('Stale projection')
           if (benchChanged) (await bench.prepare(previous, s.environment)).commit()
+          paint?.(previous.appearance ?? 'flex')
           runtime.refresh()
         } catch {
           throw new Error(t('画面恢复失败，请重新加载', 'Unable to restore the scene. Reload to continue.'))
@@ -173,20 +205,11 @@ export function commands(
       }
       s.state = device.assembly
       s.stock = result.stock
-      if (command === 'undo') {
-        history.pop()
-        remember(future, previous)
-      } else {
-        remember(history, previous)
-        if (command === 'redo') future.pop()
-        else future.length = 0
-      }
+      record(previous, result, command)
       priorSetup = typeof command !== 'string' && command.kind === 'runSetup' ? previous : undefined
       runtime.refresh()
       machine.screen.refreshDeck()
       machine.screen.refreshInstruments()
-      s.canUndo = !!history.length
-      s.canRedo = !!future.length
       let message = '配置已更新'
       if (typeof command === 'string') message = command === 'undo' ? '已撤销' : '已重做'
       else if (command.kind === 'move') {
@@ -206,8 +229,12 @@ export function commands(
           const above = s.selected + '+'
           if (!next[above] && options(above, next).length) s.selected = above
         }
-      } else if (command.kind === 'restore' || command.kind === 'resumeLab') message = '已恢复保存的配置'
-      else if (command.kind === 'runSetup') s.selected = null
+      } else if (command.kind === 'restore' || command.kind === 'resumeLab') {
+        const requested = JSON.parse(command.value).appearance
+        message = requested !== undefined && (typeof requested?.id !== 'string' || !Object.hasOwn(appearances, requested.id))
+          ? t('未知涂装，已使用 Flex 原色', 'Unknown finish. Using the original Flex finish.')
+          : '已恢复保存的配置'
+      } else if (command.kind === 'runSetup') s.selected = null
       else if (command.kind !== 'install' && command.kind !== 'set' && command.kind !== 'replace')
         message = {
           sample: '已载入工作台示例',
@@ -348,6 +375,9 @@ export function commands(
       s.settingsPage = s.settingsPage && (page === 'general' || s.settingsPage === page) ? null : page
       if (s.settingsPage) s.hidden = false
       update()
+    },
+    setAppearance(id) {
+      void apply({ kind: 'appearance', id })
     },
     history(which) {
       void apply(which)

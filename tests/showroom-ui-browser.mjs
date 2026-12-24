@@ -103,6 +103,7 @@ try {
   await click('[data-done]')
   await click('[data-view="2"]')
   await click('[data-configure]')
+  await click('[data-step=tools]')
   await ready()
   const fixed = await pose()
   assert.deepEqual(fixed.slice(0,2),[true,false])

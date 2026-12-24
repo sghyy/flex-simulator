@@ -1,3 +1,5 @@
+import { appearances, type AppearanceId } from '../appearance/catalog'
+export { createAppearance } from '../flex/visual/appearance'
 import { inFullscreen, canFullscreen } from './fullscreen.ts'
 import { button, item, modal } from '../app/controls.ts'
 import {
@@ -11,7 +13,7 @@ import { configurationRows, showroomFrame, sideSpace, stackLayers } from './show
 import { showroomPhoto } from './showroomPhoto.ts'
 import css from './showroom.css?inline'
 
-type Step = 'tools' | 'deck' | 'summary'
+type Step = 'appearance' | 'tools' | 'deck' | 'summary'
 
 type Inspection = {
   start: () => ((dx:number,dy:number)=>void) | undefined
@@ -25,6 +27,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
   root.id = 'showroom'
   const notice = item(root, 'div', '', 'sr-note')
   const content = item(root, 'div')
+  let choosing = false
   let summary = false
   let capture: 'sheet' | 'photo' | 'onboard' | undefined
   let saving = false
@@ -52,10 +55,13 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
   window.addEventListener('blur',reveal)
   window.addEventListener('keydown',reveal,true)
   root.addEventListener('focusin',reveal)
-  const step = (): Step => summary ? 'summary' : tools.includes(s.selected!) ? 'tools' : 'deck'
+  const finishName = () => appearances[s.appearance ?? 'flex']
+  const step = (): Step => choosing ? 'appearance' : summary ? 'summary' : tools.includes(s.selected!) ? 'tools' : 'deck'
 
   function area() {
-    return !summary && s.selected === 'roof' ? 'roof' as const : step()
+    const current = step()
+    if (current === 'appearance') return 'summary' as const
+    return !summary && s.selected === 'roof' ? 'roof' as const : current
   }
 
   // Handle only primary drags on the model. The regular orbit controller is
@@ -106,17 +112,18 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
   measure()
 
   function select(slot: string) {
-    summary = false
+    choosing = summary = false
     actions.config(slot)
   }
   function navigate(next: Step) {
+    choosing = next === 'appearance'
     summary = next === 'summary'
     actions.config(summary ? s.selected ?? 'left' : next === 'deck' ? 'A1' : 'left')
     content.querySelector<HTMLElement>('[data-step="'+next+'"]')?.focus()
   }
   function finish() {
     if (saving || s.busy) return
-    summary = false
+    choosing = summary = false
     actions.config(null)
     canvas.focus({preventScroll:true})
   }
@@ -153,7 +160,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     const kind = capture
     capture = undefined
     try {
-      showroomPhoto(canvas, s.state, kind)
+      showroomPhoto(canvas, s.state, kind, s.appearance)
       saving = false
       update()
     } catch { photoFailed() }
@@ -164,6 +171,10 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     const right = item(content,'aside','','sr-side sr-right')
     const installed = configurationRows(s.state)
     item(left,'h2',t('选配','Configure'))
+    const finish = button(left,'',()=>navigate('appearance'))
+    finish.dataset.quick = 'appearance'
+    item(item(finish,'span',t('外观','Finish')),'small',finishName())
+    item(finish,'span','›')
     for (const key of [...tools,'deck']) {
       const slot = s.state[key]
       const b = button(left,'',()=>key==='deck' ? navigate('deck') : select(key))
@@ -178,7 +189,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     item(right,'h2',t('当前配置','Configuration'))
     const list = item(right,'div','','sr-list')
     const base = item(list,'div','','sr-line')
-    item(base,'span',t('Flex 主机','Flex instrument'))
+    item(base,'span',finishName())
     item(base,'strong','× 1')
     for (const {part,positions} of installed) {
       const row = item(list,'div','','sr-line')
@@ -193,7 +204,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     const onboard=s.deckCamera?.active()
     if(!onboard)sides()
     const brand = item(content,'div','','sr-brand')
-    item(brand,'strong','Opentrons Flex')
+    item(brand,'strong',finishName())
     item(brand,'span',onboard?t('机内摄像头','Onboard camera'):t('产品展厅','Showroom'))
     if (canFullscreen()) button(content,inFullscreen()
       ? t('退出全屏','Exit full screen') : t('全屏','Full screen'),actions.immersive,'sr-full')
@@ -214,7 +225,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     if(s.deckCamera)button(views,t('机内摄像头','Onboard'),s.deckCamera.enter).dataset.view='onboard'
     button(bar,t('拍照','Photo'),()=>requestPhoto(false),'sr-photo').dataset.photo = 'scene'
     button(bar,t('配置清单','Summary'),()=>navigate('summary')).dataset.summary = ''
-    button(bar,t('开始配置','Configure')+'  →',()=>navigate('tools'),'sr-primary').dataset.configure = ''
+    button(bar,t('开始配置','Configure')+'  →',()=>navigate('appearance'),'sr-primary').dataset.configure = ''
   }
 
   function overview(parent: HTMLElement) {
@@ -225,7 +236,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
       item(title,'small',location)
       item(line,'strong','× '+count)
     }
-    row(t('Flex 主机','Flex instrument'), t('基础设备','Base system'),1)
+    row(finishName(), t('主机外观','Instrument finish'),1)
     for (const {part,positions} of rows)
       row(partName(part),positions.map(layerTitle).join(' · '),positions.length)
     const files = item(parent,'div','','sr-files')
@@ -321,13 +332,31 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     }
   }
 
+  function finishes(parent: HTMLElement) {
+    const cards = item(parent,'div','','sr-finishes')
+    for (const id of Object.keys(appearances) as AppearanceId[]) {
+      const active = id === (s.appearance ?? 'flex')
+      const card = button(cards,'',()=>actions.setAppearance(id))
+      card.dataset.appearance = id
+      card.setAttribute('aria-pressed',String(active))
+      const img = item(card,'img')
+      img.alt = ''
+      img.src = new URL(`./finishes/${id}.webp`,import.meta.url).href
+      item(card,'strong',appearances[id])
+      item(card,'small',id === 'flex' ? t('石墨黑 · 银灰','Graphite · Silver') : t('瓷白 · 海蓝','Porcelain · Blue'))
+    }
+    item(parent,'p',t('涂装随配置保存。甲板和耗材保持原色。','The finish is saved with your layout. Deck and labware retain their original colors.'),'sr-finish-note')
+    if (s.appearance === 'aaw' && Object.values(s.state).some(entry=>entry?.part.startsWith('head')))
+      item(parent,'p',t('96 通道移液器保留 Flex 原色。','The 96-channel pipette retains its Flex finish.'),'sr-finish-note')
+  }
+
   function configure() {
     const panel = item(content,'section','','sr-panel')
     panel.ariaLabel = t('产品配置','Product configuration')
     const tip = item(content,'div',t('拖动查看，松开复位','Drag to inspect · Release to reset'),'sr-drag-tip')
     tip.ariaHidden = 'true'
     const header = item(panel,'header')
-    item(header,'strong',t('配置 Flex','Configure Flex'))
+    item(header,'strong',t('配置设备','Configure'))
     const files = item(header,'select')
     files.ariaLabel = t('载入方案','Load layout')
     const entries = [['',t('载入方案','Load layout')],['load',t('浏览器存档','Saved layout')],
@@ -341,14 +370,15 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
       else actions.preset(id as Preset)
     }
     const tabs = item(panel,'nav')
-    const labels = {tools:t('工具','Instruments'),deck:t('甲板','Deck'),summary:t('清单','Summary')}
+    const labels = {appearance:t('外观','Finish'),tools:t('工具','Tools'),deck:t('甲板','Deck'),summary:t('清单','Summary')}
     for (const key of Object.keys(labels) as Step[]) {
       const b = button(tabs,labels[key],()=>navigate(key))
       b.dataset.step = key
       b.setAttribute('aria-pressed', String(step()===key))
     }
     const body = item(panel,'div','','sr-body')
-    if (summary) overview(body)
+    if (choosing) finishes(body)
+    else if (summary) overview(body)
     else {
       positions(body,s.selected!,step()==='tools')
       catalogue(body,s.selected!)
@@ -356,7 +386,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     const footer = item(panel,'footer')
     button(footer,t('撤销','Undo'),()=>actions.history('undo')).disabled = !s.canUndo
     button(footer,t('重做','Redo'),()=>actions.history('redo')).disabled = !s.canRedo
-    if (!summary) button(footer,t('下一步','Next')+' →',()=>navigate(step()==='tools'?'deck':'summary'))
+    if (!summary) button(footer,t('下一步','Next')+' →',()=>navigate(choosing?'tools':step()==='tools'?'deck':'summary'))
     button(footer,t('完成','Done'),finish,'sr-primary').dataset.done = ''
   }
 
@@ -371,7 +401,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     notice.hidden = !message
     content.inert = saving || s.busy
     root.classList.toggle('sr-editing',!!s.selected)
-    const current = [locale(),s.deckCamera?.active(),s.selected,summary,s.group,s.index,s.canUndo,s.canRedo,inFullscreen()].join('|')
+    const current = [locale(),s.deckCamera?.active(),s.selected,choosing,s.appearance,summary,s.group,s.index,s.canUndo,s.canRedo,inFullscreen()].join('|')
     if (last===current && s.state===assembly) return
     const previous = content.querySelector('.sr-body')
     const top = lastStep === step() ? previous?.scrollTop ?? 0 : 0
@@ -430,7 +460,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     }
     if (s.selected) {
       if (key==='escape' || key==='c') finish()
-    } else if (key==='c') navigate('tools')
+    } else if (key==='c') navigate('appearance')
     else if(key==='5')s.deckCamera?.enter()
     else if (/^[1-4]$/.test(key)) actions.camera(Number(key)-1)
     else if (key==='h') actions.hide()

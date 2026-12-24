@@ -340,6 +340,7 @@ export function buildMachine(
             file.scene.userData.mouldCaster = true
           }
           file.scene.animations = file.animations
+          file.scene.userData.assetKey = key
           file.scene.name = key
           return file.scene
         })

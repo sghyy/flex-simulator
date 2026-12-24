@@ -1,3 +1,4 @@
+import { appearances, type AppearanceId } from '../appearance/catalog'
 import { deckAspect } from '../flex/visual/deckPreview.ts'
 import type { Assembly } from '../flex/runtime/assembly.ts'
 import { t } from '../i18n.ts'
@@ -32,14 +33,14 @@ function wrap(c:Context, value:string, width:number) {
   return lines
 }
 
-function configurationSheet(photo:HTMLCanvasElement, state:Assembly) {
+function configurationSheet(photo:HTMLCanvasElement, state:Assembly, finish:AppearanceId) {
   const image = document.createElement('canvas')
   const c = image.getContext('2d', {alpha:false})!
   const width = 1440, margin = 66
   const rows = configurationRows(state).map(({part,positions})=>({
     name:partName(part), location:positions.map(layerTitle).join('  ·  '), count:positions.length,
   }))
-  rows.unshift({name:t('Flex 主机','Flex instrument'), location:t('基础设备','Base system'), count:1})
+  rows.unshift({name:t('Flex 主机','Flex instrument'), location:appearances[finish], count:1})
   const items = rows.map(row=>{
     c.font = font(600,42)
     const names = wrap(c,row.name,776)
@@ -67,7 +68,7 @@ function configurationSheet(photo:HTMLCanvasElement, state:Assembly) {
     c.roundRect(margin+i%3*24,47+Math.floor(i/3)*24,19,19,5)
     c.fill()
   }
-  label('Opentrons Flex',margin+98,83,56,ink,700)
+  label(appearances[finish],margin+98,83,56,ink,700)
   label(t('配置清单','Configuration'),width-margin,64,36,teal,650,true)
   const count = rows.reduce((n,row)=>n+row.count,0)
   label(t('共 '+count+' 件',count+(count===1?' item':' items')),width-margin,110,27,muted,500,true)
@@ -96,7 +97,7 @@ function configurationSheet(photo:HTMLCanvasElement, state:Assembly) {
 
 // Read the scene synchronously before the next WebGL draw. The preview
 // reuses these exact pixels when switching between photo and configuration.
-export function showroomPhoto(scene:HTMLCanvasElement,state:Assembly,kind:'photo'|'onboard'|'sheet') {
+export function showroomPhoto(scene:HTMLCanvasElement,state:Assembly,kind:'photo'|'onboard'|'sheet', finish:AppearanceId='flex') {
   const photo = document.createElement('canvas')
   const onboard = kind==='onboard'
   const w = scene.width, h = scene.height
@@ -106,5 +107,5 @@ export function showroomPhoto(scene:HTMLCanvasElement,state:Assembly,kind:'photo
   photo.getContext('2d',{alpha:false})!.drawImage(scene,
     Math.floor((w-photo.width)/2),Math.floor((h-photo.height)/2),photo.width,photo.height,
     0,0,photo.width,photo.height)
-  previewPhoto(photo,kind,onboard ? undefined : ()=>configurationSheet(photo,state))
+  previewPhoto(photo,kind,onboard ? undefined : ()=>configurationSheet(photo,state,finish))
 }

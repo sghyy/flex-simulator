@@ -262,3 +262,23 @@ dialog.sr-preview {
   .sr-preview header strong { font-size:14px; line-height:1.2 }
   .sr-preview .sr-preview-tools button { padding-inline:8px; white-space:nowrap }
 }
+
+.sr-finishes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+#showroom .sr-finishes button {
+  position:relative; display:grid; grid-template-rows:auto 1fr auto; text-align:left;
+  padding:4px 4px 12px; gap:5px; border:1px solid var(--rule); background:#142b3c
+}
+#showroom .sr-finishes button:hover { border-color:#90b5ca; background:#1b394c }
+#showroom .sr-finishes button[aria-pressed=true] { border-color:var(--aqua); background:#123b44 }
+.sr-finishes button[aria-pressed=true]::after {
+  content:'✓'; position:absolute; top:10px; right:10px; width:21px; line-height:21px;
+  background:var(--aqua); color:#082833; border-radius:50%; font-weight:bold; text-align:center
+}
+.sr-finishes img { display:block; width:100%; aspect-ratio:5/4; border-radius:6px; margin-bottom:5px }
+.sr-finishes :is(strong,small) { margin-inline:6px; white-space:normal }
+.sr-finishes strong { font-size:14px; font-weight:600 }
+.sr-finish-note { color:var(--muted); font-size:13px; line-height:1.55; margin:14px 2px }
+@media(max-width:430px), (max-height:530px) {
+  .sr-panel nav button::before { display:none }
+  .sr-finishes img { max-height:104px; object-fit:contain; background:#091624 }
+}
