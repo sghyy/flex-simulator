@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { splitFixture } from '../runtime/sharedFixtures.ts'
 import { doorHinges } from './door.ts'
 import { fitTemperatureCaddy } from './temperatureCaddy.ts'
 import { fitShakerCaddy } from './shakerMotion.ts'
@@ -57,9 +58,13 @@ function openCycler(model: T.Group) {
 }
 
 export function buildModule(part: string, slot: string, files: Map<string, T.Group>): T.Group {
+  return buildPieces(moduleFiles(part, slot), slot, files)
+}
+
+function buildPieces(keys: string[], slot: string, files: Map<string, T.Group>) {
   const group = new T.Group()
   const anchor = origin(mounts[slot === 'roof' ? 'D1' : slot])
-  for (const file of moduleFiles(part, slot)) {
+  for (const file of keys) {
     const source = files.get(file)!
     if (file === 'mod-sideCover') {
       for (const row of 'DCBA') {
@@ -110,6 +115,24 @@ export function buildModule(part: string, slot: string, files: Map<string, T.Gro
     })
   }
   return group
+}
+
+// A plate swap must not disturb the tower rig, its moving shuttle, or
+// inventory. Only prepare the new pieces. Touch the live tree at commit.
+export function prepareRefit(group: T.Group, part: string, slot: string, files: Map<string, T.Group>) {
+  const outer = splitFixture(slot, group.name).outer
+  if (!outer || outer !== splitFixture(slot, part).outer) return
+  const before = moduleFiles(group.name, slot)
+  const after = moduleFiles(part, slot)
+  const removed = group.children.filter(child => before.includes(child.name) && !after.includes(child.name))
+  const added = buildPieces(after.filter(file => !before.includes(file)), slot, files)
+  return {
+    added,
+    commit() {
+      for (const child of removed) group.remove(child)
+      for (const child of [...added.children]) group.add(child)
+    },
+  }
 }
 
 export function updateFixtures(

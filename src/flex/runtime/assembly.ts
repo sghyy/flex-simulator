@@ -189,6 +189,14 @@ export function primary(slot: string, p: string) {
   if (slot === 'B3' && p.startsWith('vacuum')) return 'A3'
   return slot
 }
+// All addresses resolving to the same owner form a single footprint.
+// A vertical seat is never a neighbouring deck position.
+export function occupiedSlots(slot: Slot, part: Part) {
+  if (!slots.includes(slot)) return [slot]
+  const owner = primary(slot, part)
+  return slots.filter((key) => primary(key, part) === owner)
+}
+
 export function support(s: Assembly, slot: string): string | undefined {
   const parent = parentOf(slot)
   if (!parent) return deck.includes(slot) ? 'deck' : undefined
@@ -277,7 +285,7 @@ export function carrier(part: Part) {
 // Count real owners, not empty cells reserved by a neighbouring device.
 // Only the new primary seat can preserve an existing rack or fourth column.
 export function hardwareImpact(s: Assembly, slot: Slot, part: Part) {
-  const footprint = part === 'cycler' ? ['A1', 'B1'] : part.startsWith('vacuum') ? ['A3', 'B3'] : [slot]
+  const footprint = occupiedSlots(slot, part)
   const roots = new Set(footprint.map((k) => reservedBy(s, k) ?? k))
   const removed: Slot[] = []
   const retained: Slot[] = []

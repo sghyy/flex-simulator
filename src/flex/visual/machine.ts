@@ -25,7 +25,7 @@ import type { Screen } from '../display/screen.ts'
 import hw from '../data/hardware.ts'
 import geometry from '../../../data/kinematics/anchors.json' with { type: 'json' }
 import registration from '../../../data/visual/registration.json' with { type: 'json' }
-import { buildModule, moduleFiles, updateFixtures, updateHalfPanel } from './modules'
+import { buildModule, moduleFiles, prepareRefit, updateFixtures, updateHalfPanel } from './modules'
 import { manualAction } from './manualAction'
 import { doorPoses } from './door'
 import { createLampProjection } from './lampProjection.ts'
@@ -580,7 +580,7 @@ export function buildMachine(
     }
   }
   const hoppers = new WeakMap<T.Group, { key:string; rig:ReturnType<typeof stackerRig>; project?:(progress:number)=>void }>()
-  async function prepareAssembly(next: Assembly) {
+  async function prepareAssembly(next: Assembly, refit = false) {
     const id = ++request
     const order = Object.keys(next).sort((a, b) => a.length - b.length || a.localeCompare(b))
     const needed = new Set(order.flatMap(slot => {
@@ -597,6 +597,7 @@ export function buildMachine(
       throw error
     }
     if (id !== request) return false
+    const refits: NonNullable<ReturnType<typeof prepareRefit>>[] = []
     const projected = new Map<string, T.Group>()
     const keep = new Set<T.Group>()
     const pieces: Record<string, string> = {}
@@ -617,10 +618,12 @@ export function buildMachine(
       const old = installed.get(item.id)
       const stock = item.inventory
       const key = stock ? stock.part+'@'+stock.version+'x'+stock.count : ''
-      const g =
-        old && (hoppers.get(old)?.key ?? '') === key && old.name === item.part && (!isModule(item.part) || old.userData.slot === slot)
-          ? old
-          : assemble(item.part, slot, files)
+      const sameMount = old && (hoppers.get(old)?.key ?? '') === key &&
+        (!isModule(item.part) || old.userData.slot === slot)
+      const patch = refit && sameMount && old.name !== item.part
+        ? prepareRefit(old, item.part, slot, files) : undefined
+      if (patch) refits.push(patch)
+      const g = sameMount && (old.name === item.part || patch) ? old : assemble(item.part, slot, files)
       if (g !== old && item.part.startsWith('stacker')) {
         const rig = stackerRig(g)
         let project
@@ -644,6 +647,7 @@ export function buildMachine(
     if (prepare) {
       const candidate = new T.Group()
       for (const g of projected.values()) if (!g.parent) candidate.add(g)
+      for (const patch of refits) if (patch.added.children.length) candidate.add(patch.added)
       if (candidate.children.length) {
         try {
           await prepare(candidate)
@@ -669,6 +673,7 @@ export function buildMachine(
             if (o instanceof T.InstancedMesh) o.dispose()
           })
       installed.clear()
+      for (const patch of refits) patch.commit()
       for (const [slot, g] of projected) {
         const item = next[slot]!
         g.name = item.part

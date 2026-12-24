@@ -25,10 +25,14 @@ for (const row of rows) {
   }
 }
 
+export function sharedCarrier(slot: string, inner: string, outer: string) {
+  return pairs.find((p) => p.slot === slot && p.inner === inner && p.outer === outer)?.combined
+}
+
 export function combineFixture(slot: string, inner: string, outer: string) {
-  const pair = pairs.find((p) => p.slot === slot && p.inner === inner && p.outer === outer)
-  if (!pair) throw new Error(slot + ' 与 ' + slot[0] + '4 的部件不能组合')
-  return pair.combined
+  const part = sharedCarrier(slot, inner, outer)
+  if (!part) throw new Error(slot + ' 与 ' + slot[0] + '4 的部件不能组合')
+  return part
 }
 
 /** A single physical carrier may address one or both displayed positions. */
