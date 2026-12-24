@@ -1,5 +1,7 @@
 import * as T from 'three'
 
+const chuteFrame = ['LOWER_CUTOUT_CHASSIS_MESH', 'LEFT_CHUTE_GUIDE_WALL_MESH', 'RIGHT_CHUTE_GUIDE_WALL_MESH']
+
 // Use the owning asset and the source node. A multi-primitive glTF node
 // becomes a Group, and its individual meshes gain exporter-specific suffixes.
 const frames = new Map<string, string[]>([
@@ -19,6 +21,9 @@ const frames = new Map<string, string[]>([
     ...[1, 2, 3, 4].map((i) => 'SHUTTLE_CORNER_GUIDE_' + i + '_MESH'),
   ]],
   ['mod-stackPlate', ['LOWER_CUTOUT_CHASSIS_MESH']],
+  ['mod-chutePlate', chuteFrame],
+  ['mod-stackChutePlate', chuteFrame],
+  ['mod-stagingChutePlate', [...chuteFrame, 'RAISED_RIGHT_STAGING_CHASSIS_MESH']],
 ])
 
 // Run once on each source mesh after its ordinary finish, before AO binding.

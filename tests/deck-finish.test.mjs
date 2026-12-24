@@ -14,6 +14,11 @@ test('only the named silver deck and Caddy panels share the calibrated frame fin
     'mod-cycler': 2,
     'mod-reader': 1,
     'mod-stackPlate': 1,
+    'mod-chutePlate': 3,
+    'mod-stackChutePlate': 3,
+    'mod-stagingChutePlate': 4,
+    'mod-chute': 0,
+    'mod-chuteCover': 0,
     'mod-tower': 7,
     'mod-staging': 2,
     'mod-trash': 1,
@@ -47,7 +52,7 @@ test('only the named silver deck and Caddy panels share the calibrated frame fin
         count++
         assert.match(
           node.name,
-          /^(STANDARD_CHASSIS|CADDY_(DECK_FRAME|TOP_FRAME|U_FRAME|SPAN|BASE_TRAY|LOWER_TRAY)|LOWER_CUTOUT_CHASSIS|SHUTTLE_ANODIZED_PALLET|SHUTTLE_CORNER_GUIDE_[1-4]|LIFT_PLATEN|TRACK_LOWER_BEAM)_MESH$|^(TRASH_FRAME_DECK_RING|FLEX_STAGING_CONTINUOUS_CARRIER)$/,
+          /^(STANDARD_CHASSIS|CADDY_(DECK_FRAME|TOP_FRAME|U_FRAME|SPAN|BASE_TRAY|LOWER_TRAY)|LOWER_CUTOUT_CHASSIS|(?:LEFT|RIGHT)_CHUTE_GUIDE_WALL|RAISED_RIGHT_STAGING_CHASSIS|SHUTTLE_ANODIZED_PALLET|SHUTTLE_CORNER_GUIDE_[1-4]|LIFT_PLATEN|TRACK_LOWER_BEAM)_MESH$|^(TRASH_FRAME_DECK_RING|FLEX_STAGING_CONTINUOUS_CARRIER)$/,
         )
         assert.match(base.name, /^(MAT_FLEX_PAINT_SILVER|R124_HARDWARE_DECK)$/)
         assert.equal(mesh.material.color.getHex(), 0xb6bcbe)
@@ -87,4 +92,25 @@ test('shared cases, handles, hardware and brushed inserts keep their original ma
   assert.equal(apply('col2', 'STANDARD_CENTER_INSERT_MESH', insert), insert)
   assert.equal(apply('col2', 'STANDARD_CHASSIS_MESH', insert), insert)
   assert.equal(silver.color.getHex(), 0xbec1c3)
+})
+
+test('the external waste chute uses the two Flex shell paints, including the entire cover', () => {
+  function model(key) {
+    const bytes = readFileSync('public/models/local/' + key + '.glb')
+    return JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)))
+  }
+  const device = model('device')
+  const [silver, black] = ['SILVER', 'BLACK'].map(colour =>
+    device.materials.find(m => m.name === 'MAT_FLEX_PAINT_' + colour))
+  const chute = model('mod-chute')
+  const cover = model('mod-chuteCover')
+  assert.deepEqual(chute.materials, [silver, black])
+  assert.deepEqual(cover.materials, [black])
+  assert.equal(cover.meshes.length, 5)
+  for (const node of chute.nodes) {
+    if (node.mesh === undefined) continue
+    const paints = chute.meshes[node.mesh].primitives.map(p => chute.materials[p.material])
+    if (node.name === 'FRONT_DOWNSPOUT_WALL_MESH') assert.deepEqual(new Set(paints), new Set([silver, black]))
+    if (node.name === 'OUTLET_SIDE_TAB_MESH') assert.deepEqual(paints, [black])
+  }
 })

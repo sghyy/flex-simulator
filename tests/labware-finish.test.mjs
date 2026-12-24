@@ -221,3 +221,18 @@ test('rack lids use ordinary transparency and shafts retain the original bore da
     }
   }
 })
+
+test('all catalogue adapter bodies share satin aluminium and retain independent hardware', async () => {
+  for (const [file, id] of Object.entries(library.files)) {
+    if (!/adapter|aluminum|base-block-|deck_riser/.test(id) || file === 'adapter') continue
+    const root = await open(id, file)
+    applyLabwareFinish(root, id)
+    const body = meshes(root).filter(m => m.material.name === 'Flex mould / silver')
+    assert.ok(body.length, id)
+    for (const mesh of body) {
+      assert.doesNotMatch(mesh.name, /FASTENER|SCREW|CONTACT|INSULATOR|LABEL/)
+      const m = mesh.material
+      assert.deepEqual([m.color.getHex(), m.roughness, m.metalness], [0xc0bfbd, .435, .70], id)
+    }
+  }
+})

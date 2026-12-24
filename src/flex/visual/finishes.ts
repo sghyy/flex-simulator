@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { deckFrameFinish } from './deckFinish.ts'
-import { machinedAlloy, seatFinish } from './machinedAlloy.ts'
+import { adapterAlloy, machinedAlloy, seatFinish } from './machinedAlloy.ts'
 import { softenDirectHighlights } from './directHighlights.ts'
 import { finishTipRack } from './mouldGloss.ts'
 import { texture } from '../../world/assets'
@@ -210,7 +210,12 @@ function recipe(m: T.MeshStandardMaterial, key: string): Surface | undefined {
     return
   }
   if (/^MAT_FLEX_PAINT_SILVER(\.\d+)?$|^MAT_FLEX_BASE_UNDERSIDE_SILVER$/.test(n)) {
-    const deck = /^col[123]$/.test(key) || key === 'adapter' || n.endsWith('.002')
+    if (key === 'adapter') {
+      adapterAlloy(m)
+      if (m instanceof T.MeshPhysicalMaterial) m.clearcoat = 0
+      return machined
+    }
+    const deck = /^col[123]$/.test(key) || n.endsWith('.002')
     if (!m.map) m.color.set(deck ? 0xb0b6b7 : 0xbec1c3)
     m.roughness = deck ? 0.39 : 0.36
     m.metalness = deck ? 0.72 : 0.48

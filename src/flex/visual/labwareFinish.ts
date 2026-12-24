@@ -1,7 +1,7 @@
 import {
   BufferGeometry, Color, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Vector4, type Object3D,
 } from 'three'
-import { machinedAlloy, thermalAdapter } from './machinedAlloy.ts'
+import { adapterAlloy, adapterBody } from './machinedAlloy.ts'
 import { coatPlastic, type PolymerDetail } from '../geometry/polymerFinish.ts'
 import { tipExterior } from '../geometry/tipExterior.ts'
 import { amberFrame, type mouldSurfaces } from './mouldSurfaces.ts'
@@ -128,10 +128,10 @@ function finishFor(id: string, node: string, source: string): Finish {
   if (id.startsWith('vial-')) return 'satin'
   if (id === 'ev-cone') return 'vial'
   if (id.startsWith('strip-')) return node.startsWith('Strip') ? 'skirt' : 'optical'
-  if (id.includes('adapter') || id.includes('aluminum') || id.startsWith('base-') ||
-      id.includes('vacuum') || id.includes('deck_riser') || id.includes('lid_absorbance')) {
+  if (adapterBody(id) || id.startsWith('base-') ||
+      id.includes('vacuum') || id.includes('lid_absorbance')) {
     if (/LABEL|INSULATOR|COVER|Cover|Seam/.test(node)) return 'inset'
-    if (/Fastener|Drive|SCREW|CONTACT/.test(node)) return 'steel'
+    if (/Fastener|FASTENER|Drive|SCREW|CONTACT/.test(node)) return 'steel'
     return 'silver'
   }
   // GLTFLoader replaces spaces on Object3D names. The raw name is also
@@ -272,7 +272,7 @@ export function applyLabwareFinish(
     if (!paint) {
       const rackBase = role === 'graphite' && !id.startsWith('base-rack-')
       paint = finish(role, typeof detail === 'object' ? detail : undefined, rackBase)
-      if (role === 'silver' && thermalAdapter(id)) machinedAlloy(paint)
+      if (role === 'silver' && adapterBody(id)) adapterAlloy(paint)
       paint.name = 'Flex mould / ' + role
       finishes.set(role, paint)
     }

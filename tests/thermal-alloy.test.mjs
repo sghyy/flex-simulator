@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, Mesh, MeshStandardMaterial, ShaderLib, Texture } from 'three'
-import { machinedAlloy, seatFinish, thermalAdapter } from '../src/flex/visual/machinedAlloy.ts'
+import { machinedAlloy, seatFinish, adapterBody } from '../src/flex/visual/machinedAlloy.ts'
 import { createDeckLight } from '../src/flex/visual/mouldProjection.ts'
 import { applyLabwareFinish } from '../src/flex/visual/labwareFinish.ts'
 
@@ -33,18 +33,20 @@ test('TC10 preserves maps and seat relief and shares a live light projection wit
   }
 })
 
-test('removable thermal adapters use the alloy, preserving steel and nonthermal adapters',()=>{
+test('removable thermal adapters use neutral satin alloy and preserve steel',()=>{
   for(const id of ['opentrons_96_pcr_adapter','opentrons_96_flat_bottom_adapter',
     'opentrons_96_deep_well_temp_mod_adapter','opentrons_96_well_aluminum_block',
     'opentrons_universal_flat_adapter_type_b','base-block-24','opentrons_4_well_aluminumblock_tough_72ml']){
-    assert.equal(thermalAdapter(id),true,id)
+    assert.equal(adapterBody(id),true,id)
     const assembly=new Group(), base=new Mesh(), steel=new Mesh()
     steel.name='SCREW'
     assembly.add(base,steel)
     applyLabwareFinish(assembly,id)
-    assert.equal(base.material.roughness,.455)
+    assert.equal(base.material.roughness,.435)
+    assert.equal(base.material.color.getHex(),0xc0bfbd)
+    assert.equal(base.material.metalness,.70)
     assert.equal(steel.material.name,'Flex mould / steel')
   }
-  for(const id of ['adapter','opentrons_calibration_adapter_temperature_module','ev_resin_tips_flex_96_tiprack_adapter'])
-    assert.equal(thermalAdapter(id),false)
+  for(const id of ['opentrons_tough_universal_lid','opentrons_flex_96_tiprack_200ul','base-rack-24'])
+    assert.equal(adapterBody(id),false)
 })

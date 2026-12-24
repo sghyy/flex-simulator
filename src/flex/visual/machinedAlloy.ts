@@ -1,6 +1,15 @@
 import type { MeshStandardMaterial } from 'three'
 import { softenDirectHighlights } from './directHighlights.ts'
 
+// Neutral satin aluminium for removable parts. The fixed heat block keeps
+// its authored colour, roughness maps and three distinct contact surfaces.
+export function adapterAlloy(material: MeshStandardMaterial) {
+  material.color.set(0xc0bfbd)
+  material.roughness = .435
+  material.metalness = .70
+  softenGlint(material)
+}
+
 type Finish = 'base' | 'rim' | 'bore'
 const seat = new Map<string, Finish>([
   ['TC10_BRUSHED_ALUMINUM_HEAT_BLOCK_BASE', 'base'],
@@ -10,10 +19,10 @@ const seat = new Map<string, Finish>([
 
 export function seatFinish(name: string) { return seat.get(name) }
 
-// Restrict to removable thermal hardware. Calibration fixtures, tip-rack
-// adapters, insulators and stainless inserts have independent finishes.
-export function thermalAdapter(id: string) {
-  return /^(?:base-block-(?:24|40)|opentrons_(?:96_(?:deep_well_(?:temp_mod_)?adapter|flat_bottom_adapter|pcr_adapter|well_aluminum_block)|aluminum_flat_bottom_plate|universal_flat_adapter(?:_type_b)?|(?:1|4|12)_well_aluminumblock_tough_\d+ml))$/.test(id)
+// Classify the part separately from its surfaces. Only the silver body
+// receives this finish, leaving inserts, fasteners and insulators intact.
+export function adapterBody(id: string) {
+  return id.includes('adapter') || id.includes('aluminum') || id.startsWith('base-block-') || id.endsWith('_deck_riser')
 }
 
 /** Shared satin aluminium. TC10's green roughness channel averages 0.820.
@@ -22,6 +31,10 @@ export function machinedAlloy(material: MeshStandardMaterial, region: Finish = '
   const target = { base: .455, rim: .426, bore: .51 }[region]
   material.roughness = target / (material.roughnessMap ? .82 : 1)
   material.metalness = region === 'rim' ? .8 : .74
+  softenGlint(material)
+}
+
+function softenGlint(material: MeshStandardMaterial) {
   const compile = material.onBeforeCompile
   const key = material.customProgramCacheKey()
   material.customProgramCacheKey = () => key + '/thermal-alloy'
