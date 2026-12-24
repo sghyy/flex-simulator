@@ -25,7 +25,7 @@ export function showroomStackers(s: Menu, actions: Command, lookup: Projection, 
     draw()
   }
   function sync(editing:boolean) {
-    const current=editing && s.selected ? s.state[s.selected] : undefined
+    const current=editing && s.selected?.endsWith('4') ? s.state[s.selected[0]+'3'] : undefined
     const id=current?.part.startsWith('stacker') ? current.id : ''
     if (id!==active){
       if (active) target(active,false)
@@ -76,7 +76,7 @@ export function showroomStackers(s: Menu, actions: Command, lookup: Projection, 
     for(const [key,v] of all){
       const line=item(box,'div')
       toggle(line,v!.id,key[0]+'4')
-      button(line,t('查看','Inspect')+' ↗',()=>select(key)).dataset.inspect=key
+      button(line,t('查看','Inspect')+' ↗',()=>select(key[0]+'4')).dataset.inspect=key[0]+'4'
     }
     if (all.length){
       const line=item(box,'div')
@@ -88,10 +88,12 @@ export function showroomStackers(s: Menu, actions: Command, lookup: Projection, 
     }
   }
   function editor(parent:HTMLElement,slot:string,select:(slot:string)=>void){
-    const module=s.state[slot]
+    if(!slot.endsWith('4'))return
+    const mount=slot[0]+'3'
+    const module=s.state[mount]
     if(!module?.part.startsWith('stacker')) return
     const {inventory,id}=module
-    const shuttle=slot[0]+'4'
+    const shuttle=slot
     const profile=inventory ? hopperProfile(inventory) : hopperProfiles[1]
     const count=inventory?.count ?? 0
     const section=item(parent,'section','','sr-hopper')
@@ -104,7 +106,7 @@ export function showroomStackers(s: Menu, actions: Command, lookup: Projection, 
     item(choice,'option',t('空仓 · 选择耗材','Empty · Choose labware')).value=''
     for(const p of hopperProfiles) item(choice,'option',partName(p.part)+(p.covered?t(' · 带盖',' · Lid'):'')+' × '+p.max).value=p.part
     choice.value=inventory?.part ?? ''
-    const set=(n:number,p=profile)=>actions.inventory(slot,n?{part:p.part,version:p.version,count:n}:undefined)
+    const set=(n:number,p=profile)=>actions.inventory(mount,n?{part:p.part,version:p.version,count:n}:undefined)
     choice.onchange=()=>{
       const next=hopperProfiles.find(p=>p.part===choice.value)
       choice.value=inventory?.part ?? ''
@@ -130,7 +132,7 @@ export function showroomStackers(s: Menu, actions: Command, lookup: Projection, 
     }
     const commands=item(section,'div')
     const occupied=s.state[shuttle]
-    button(commands,t('托板','Shuttle')+' · '+(occupied?partName(occupied.part):t('空','Empty'))+' ↗',()=>select(shuttle))
+    button(commands,t('托板','Shuttle')+' · '+(occupied?partName(occupied.part):t('空','Empty'))+' ↗',()=>select(shuttle+'+'))
     const play=button(commands,demo?t('复位','Reset'):t('演示取放','Preview transfer'),()=>{
       const project=lookup(id)?.project
       if(demo)stop()

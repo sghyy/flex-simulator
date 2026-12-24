@@ -1,10 +1,11 @@
+import { changedPositions, planShowroomEdit, showroomOptions, showroomSeats } from './showroomSeats.ts'
 import { showroomStackers } from './showroomStacker.ts'
 import { appearances, type AppearanceId } from '../appearance/catalog'
 export { createAppearance } from '../flex/visual/appearance'
 import { inFullscreen, canFullscreen } from './fullscreen.ts'
 import { button, item, modal } from '../app/controls.ts'
 import {
-  base, category, deck, displaced, options, presets, reservedBy, tools, wares, type Preset,
+  base, category, deck, presets, reservedBy, tools, wares, type Preset,
 } from '../flex/runtime/assembly.ts'
 import { locale, t } from '../i18n.ts'
 import { assetURL } from '../world/assetURL.ts'
@@ -28,6 +29,8 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
   const root = item(document.body, 'main')
   root.id = 'showroom'
   const notice = item(root, 'div', '', 'sr-note')
+  const status = item(notice,'span')
+  const undo = button(notice,t('撤销','Undo'),()=>actions.history('undo'))
   const content = item(root, 'div')
   const stackers = showroomStackers(s,actions,inspection.hopper,()=>{last='';update()},redraw)
   let choosing = false
@@ -36,6 +39,9 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
   let saving = false
   let last = ''
   let assembly = s.state
+  let affected: string[] = []
+  let undoTarget: Menu['state'] | undefined
+  notice.setAttribute('role','status')
   let lastStep = ''
   let camera = -1
   let restoreTimer = 0
@@ -63,7 +69,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
 
   function area() {
     const current = step()
-    if(current==='deck' && s.selected && s.state[s.selected]?.part.startsWith('stacker'))
+    if(current==='deck' && s.selected?.endsWith('4') && s.state[s.selected[0]+'3']?.part.startsWith('stacker'))
       return ('hopper'+s.selected[0]) as 'hopperA'|'hopperB'|'hopperC'|'hopperD'
     if (current === 'appearance') return 'summary' as const
     return !summary && s.selected === 'roof' ? 'roof' as const : current
@@ -132,23 +138,37 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     actions.config(null)
     canvas.focus({preventScroll:true})
   }
-  function confirmChange(message:string, apply:()=>void) {
-    const dialog = modal(t('确认更改','Confirm change'),()=>{})
-    item(dialog,'p',message)
-    const foot = item(dialog,'div','','foot')
-    button(foot,t('取消','Cancel'),()=>dialog.close()).focus()
-    button(foot,t('继续','Continue'),()=>{dialog.close();apply()},'primary')
-  }
   function choose(part: string | null) {
     const slot = s.selected!
-    if (s.busy || (s.state[slot]?.part ?? null) === part) return
-    const next = () => { actions.stage(part); actions.accept() }
-    const removed = displaced(s.state,slot,part)
-    if (s.state[slot]?.inventory && !part?.startsWith('stacker'))
-      return confirmChange(t('移除此堆栈将同时移除仓内耗材。','Removing this stacker also removes its contents.'),next)
-    if (!removed.length) return next()
-    confirmChange(t('同时移除以下部件','These parts will also be removed') + ' · ' +
-      removed.map(key=>partName(s.state[key]!.part)).join(' / '),next)
+    if (s.busy) return
+    let plan
+    try {
+      plan = planShowroomEdit(s.state,slot,part)
+    } catch (error) {
+      actions.announce(error instanceof Error ? error.message : t('无法更新配置','Unable to update layout'))
+      return
+    }
+    if (!plan) return
+    const apply = () => {
+      if (s.state!==plan.initial || s.selected!==slot) return
+      undoTarget = plan.next
+      actions.editShowroom(plan)
+    }
+    if (!plan.removed.length) return apply()
+    const dialog = modal(t('确认更改','Confirm change'),()=>{})
+    dialog.classList.add('sr-impact')
+    dialog.querySelector('.eyebrow')!.textContent = layerTitle(slot)
+    item(dialog,'strong',part ? t('安装','Install')+' · '+partName(part) : t('移除当前部件','Remove selected part'))
+    item(dialog,'p',t('以下内容也会被移除','This will also remove'))
+    const list = item(dialog,'ul')
+    for (const {slot,part,count} of plan.removed) {
+      const row = item(list,'li')
+      item(row,'span',layerTitle(slot)+(count ? t(' · 仓内',' · Inventory') : ''))
+      item(row,'span',partName(part)+(count ? ' × '+count : ''))
+    }
+    const foot = item(dialog,'div','','foot')
+    button(foot,t('取消','Cancel'),()=>dialog.close()).focus()
+    button(foot,t('确认更改','Confirm change'),()=>{dialog.close();apply()},'primary')
   }
   function requestPhoto(sheet: boolean) {
     if (saving || s.busy) return
@@ -182,13 +202,13 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     finish.dataset.quick = 'appearance'
     item(item(finish,'span',t('外观','Finish')),'small',finishName())
     item(finish,'span','›')
+    const count = Object.keys(showroomSeats(s.state)).filter(id=>!tools.includes(id)).length
     for (const key of [...tools,'deck']) {
       const slot = s.state[key]
       const b = button(left,'',()=>key==='deck' ? navigate('deck') : select(key))
       b.dataset.quick = key
       const name = item(b,'span',key==='deck' ? t('甲板','Deck') : slotTitle(key))
       const owner = reservedBy(s.state,key)
-      const count = Object.keys(s.state).filter(id=>!tools.includes(id) && s.state[id]).length
       item(name,'small',key==='deck' ? t('已装 '+count+' 件',count+' installed') :
         owner ? t('联占','Shared mount') : slot ? partName(slot.part) : t('未选配','Empty'))
       item(b,'span',slot || key==='deck' || owner ? '›' : '+')
@@ -260,26 +280,26 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
   }
 
   function positions(parent: HTMLElement, slot: string, tool: boolean) {
+    const seats = showroomSeats(s.state)
     const grid = item(parent,'div','','sr-grid')
     for (const key of tool ? tools : deck) {
       const owner = reservedBy(s.state,key)
-      const part = s.state[owner ?? key]?.part
+      const part = seats[owner ?? key]
       const b = button(grid,slotTitle(key),()=>select(key))
       b.dataset.slot = key
-      b.disabled = !owner && !part && options(key,s.state).length === 0
-      b.setAttribute('aria-pressed', String((owner ?? key) === base(slot)))
-      const detail = owner ? t('联占','Shared') : part ? shortName(part) : b.disabled ? '—' : '＋'
+      b.setAttribute('aria-pressed', String(key === base(slot)))
+      const detail = owner ? t('联占','Shared')+' · '+slotTitle(owner) : part ? shortName(part) : '＋'
       item(b,'small',detail)
-      const stack = part && !tool ? stackLayers(s.state,key).filter(id=>s.state[id]) : []
+      const stack = part && !tool ? stackLayers(s.state,key,seats).filter(id=>seats[id]) : []
       if (stack.length > 1) {
         item(b,'span',String(stack.length),'sr-depth').ariaLabel =
           t(stack.length+' 层',stack.length+' layers')
       }
-      const fitted = stack.length ? stack.map(id=>partName(s.state[id]!.part)) : part ? [partName(part)] : []
+      const fitted = stack.length ? stack.map(id=>partName(seats[id])) : part ? [partName(part)] : []
       b.title = [slotTitle(key),...fitted].join(' · ')
     }
     if (tool) return
-    const layers = stackLayers(s.state, slot)
+    const layers = stackLayers(s.state, slot, seats)
     if (layers.length < 2) return
     const group = item(parent,'section','','sr-stack')
     const header = item(group,'div','','sr-stack-head')
@@ -291,48 +311,52 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
       grid.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({preventScroll:true})
     })
     for (const [index,key] of layers.entries()) {
-      const part = s.state[key]?.part
+      const part = seats[key]
+      const active = key===slot || key===reservedBy(s.state,slot)
       const b = button(group,'',()=>select(key))
       b.dataset.layer = key
-      b.setAttribute('aria-pressed',String(key===slot))
+      b.setAttribute('aria-pressed',String(active))
       item(b,'span',String(index+1),'sr-level')
       if (part) {
         item(b,'span',partCaption(part))
         b.title = partName(part)
       } else {
-        const groups = [...new Set(options(key,s.state).map(category))]
+        const groups = [...new Set(showroomOptions(s.state,key,seats).map(category))]
         const label = groups.length === 1 ? groupTitle(groups[0]) : t('兼容部件','compatible parts')
         item(b,'span',t('＋ 添加'+label,'＋ Add '+label.toLowerCase()))
         b.classList.add('sr-open-layer')
       }
-      item(b,'span',key===slot?'●':'›').ariaHidden = 'true'
+      item(b,'span',active?'●':'›').ariaHidden = 'true'
     }
   }
 
   function catalogue(parent: HTMLElement, slot: string) {
-    const part = s.state[slot]?.part
+    const seats = showroomSeats(s.state)
+    const part = seats[reservedBy(s.state,slot) ?? slot]
     const heading = item(parent,'div','','sr-heading')
-    const choices = options(slot,s.state)
+    const choices = showroomOptions(s.state,slot,seats)
     const upper = slot.endsWith('+')
-    const showAll = upper && choices.length <= 12
+    const showAll = slot.endsWith('4') || (upper && choices.length <= 12)
+    const groupFor = (key:string) => !upper && category(key)==='固定件' ? '模块' : category(key)
     const empty = upper ? t('选择兼容部件','Choose a compatible part') : t('未选配','Empty')
     item(heading,'strong',layerTitle(slot)+'  /  '+(part ? partName(part) : empty))
     if (part) button(heading,t('移除','Remove'),()=>choose(null)).dataset.remove = ''
-    const groups = Array.from(new Set(choices.map(category)))
+    const groups = Array.from(new Set(choices.map(groupFor)))
     const current = s.group && groups.includes(s.group) ? s.group :
-      part ? category(part) : groups.includes('模块') ? '模块' : groups[0]
+      part ? groupFor(part) : groups.includes('模块') ? '模块' : groups[0]
     if (!showAll && groups.length > 1) {
       const field = item(parent,'select')
       field.ariaLabel = t('类别','Category')
       for (const group of groups) {
-        const o = item(field,'option',groupTitle(group))
+        const o = item(field,'option',group==='模块' && choices.some(p=>category(p)==='固定件')
+          ? t('模块和固定件','Modules & fixtures') : groupTitle(group))
         o.value = group
         o.selected = group === current
       }
       field.onchange = () => actions.browse(field.value,0)
     }
     const cards = item(parent,'div','','sr-cards')
-    for (const key of choices.filter(k=>showAll || category(k)===current)) {
+    for (const key of choices.filter(k=>showAll || groupFor(k)===current)) {
       const b = button(cards,'',()=>choose(key))
       b.dataset.part = key
       b.setAttribute('aria-pressed', String(part===key))
@@ -412,7 +436,14 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     const message = saving ? t('正在生成图片…','Creating image…') : s.busy
       ? (s.pending ? t('载入中','Loading')+' · '+partName(s.pending) : t('正在更新配置…','Updating layout…'))
       : sceneMessage(s.message)
-    notice.textContent = message
+    const changed = s.state!==assembly && s.selected && !choosing && !summary
+    if (changed) affected = changedPositions(assembly,s.state)
+    else if (!s.message || !s.selected || s.busy) affected = []
+    const feedback = message && affected.length ? message+' · '+affected.map(slotTitle).join(' / ') : message
+    if (status.textContent!==feedback) status.textContent = feedback
+    if (!s.busy && (!message || s.state!==undoTarget)) undoTarget = undefined
+    undo.hidden = !affected.length || s.state!==undoTarget || !s.canUndo || s.busy
+    undo.textContent = t('撤销','Undo')
     notice.hidden = !message
     content.inert = saving || s.busy
     root.classList.toggle('sr-editing',!!s.selected)
@@ -433,6 +464,13 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     else observe()
     const body = content.querySelector<HTMLElement>('.sr-body')
     if (body) {
+      if (changed) {
+        const seats = showroomSeats(s.state)
+        for (const cell of body.querySelectorAll<HTMLElement>('[data-slot]')) {
+          const key = cell.dataset.slot!
+          if (affected.includes(key)) cell.dataset.change = seats[key] || reservedBy(s.state,key) ? 'fitted' : 'cleared'
+        }
+      }
       body.scrollTop = top
       const stack = body.querySelector<HTMLElement>('.sr-stack')
       if (stack && (previous?.querySelector('[data-layer][aria-pressed=true]') as HTMLElement | null)?.dataset.layer !== s.selected) {

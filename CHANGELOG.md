@@ -2,6 +2,9 @@
 
 ## 1.1.0
 
+- In the web showroom, choose a Stacker or staging area in column 4. Compatible column 3 accessories share the correct Caddy. Review other items that would be removed, see which slots changed and undo the entire edit. Inspect the updated Stacker, stock its hopper and preview a shuttle transfer.
+- 网页展厅支持在第 4 列安装堆栈或扩展板，第 3 列选配兼容附件时自动匹配底板。额外移除的内容会先列出供确认，变动位置短暂高亮，可整组撤销。堆栈外观已更新，可开门查看库存并演示托板取放。
+
 - Choose Flex or AAW in Showroom. The selection travels with your layout. The AAW visualization uses a satin white finish with separate instrument housings. Silver deck frames and module Caddies now match more closely, with the brushed inserts preserved.
 - 展厅可切换 Flex 和 AAW 外观，涂装选择随配置保存。AAW 采用细砂半哑光白漆，工具外壳单独处理。普通甲板与模块 Caddy 的银色框架亮度更接近，中央拉丝面保持原样。
 

@@ -1,4 +1,5 @@
-import { base, options, reservedBy, slots, type Assembly } from '../flex/runtime/assembly.ts'
+import { base, reservedBy, slots, type Assembly } from '../flex/runtime/assembly.ts'
+import { showroomOptions, showroomSeats } from './showroomSeats.ts'
 
 // The same physical rectangle drives the editor camera and CSS.
 export function showroomFrame(w: number, h: number) {
@@ -16,31 +17,31 @@ export function sideSpace(w: number, h: number) {
   return w >= 960 && h >= 560 && w >= 1.2 * h ? Math.min(272, Math.round(w * .203)) : 0
 }
 
-// Report actual installed instances only. Shared footprints don't add another
+// Report the user-facing components of each plate. Shared footprints don't add another
 // line, while repeated accessories retain all of their individual locations.
 export function configurationRows(state: Assembly) {
   const parts = new Map<string, string[]>()
-  const keys = Object.keys(state).sort((a,b) =>
+  const seats = showroomSeats(state)
+  const keys = Object.keys(seats).sort((a,b) =>
     slots.indexOf(base(a)) - slots.indexOf(base(b)) || a.length - b.length)
   for (const key of keys) {
-    const item = state[key]
-    if (!item) continue
-    const positions = parts.get(item.part) ?? []
+    const part = seats[key]
+    const positions = parts.get(part) ?? []
     positions.push(key)
-    parts.set(item.part, positions)
+    parts.set(part, positions)
   }
   return Array.from(parts, ([part, positions]) => ({ part, positions }))
 }
 
 // Keep column 4 separate from the adjacent shared fixture. Only '+' denotes
 // a vertical seat. Offer one open seat, never an unconnected upper layer.
-export function stackLayers(state: Assembly, slot: string) {
+export function stackLayers(state: Assembly, slot: string, seats = showroomSeats(state)) {
   const root = reservedBy(state,base(slot)) ?? base(slot)
   const layers = [root]
   let key = root
-  while (state[key]) {
+  while (seats[key]) {
     key += '+'
-    if (!state[key] && !options(key,state).length) break
+    if (!seats[key] && !showroomOptions(state,key,seats).length) break
     layers.push(key)
   }
   return layers

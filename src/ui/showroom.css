@@ -35,6 +35,10 @@
   position:absolute; left:50%; top:14%; transform:translateX(-50%); border-radius:10px;
   padding:10px 16px; text-align:center; width:max-content; max-width:85%; z-index:1;
 }
+#showroom .sr-note button {
+  margin:-6px -8px -6px 8px; padding:5px 9px; min-height:34px;
+  pointer-events:auto; color:var(--aqua); background:#82eddb16;
+}
 .sr-editing .sr-note { left:calc((100% - var(--panel)) / 2); max-width:calc(94% - var(--panel)); top:6% }
 .sr-panel {
   width:var(--panel); position:absolute; top:0; right:0; bottom:0; pointer-events:auto;
@@ -300,3 +304,20 @@ dialog.sr-preview {
   .sr-doors {left:calc(70px + env(safe-area-inset-left));right:auto}
   .sr-doors>div {left:0;right:auto;width:min(246px,74vw)}
 }
+
+/* Leave the selection border visible after the change indicator fades. */
+.sr-grid [data-change]::after {
+  content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit;
+  color:#8bf5df; box-shadow:inset 0 0 0 2px currentColor,inset 0 0 18px #6decd244;
+  animation:sr-change 1.6s ease-out forwards;
+}
+.sr-grid [data-change=cleared]::after { color:#ffca80; box-shadow:inset 0 0 0 2px currentColor,inset 0 0 18px #ffb85644 }
+@keyframes sr-change { 0%,35% { opacity:1 } 100% { opacity:0 } }
+@media (prefers-reduced-motion:reduce) { .sr-grid [data-change]::after { animation-timing-function:step-end } }
+dialog.flex-ui.sr-impact { width:min(92vw,420px); padding:20px; box-sizing:border-box; color:#edf7fb }
+.sr-impact h2 { font-size:23px; margin:6px 0 16px }
+.sr-impact p { margin:12px 0 4px; font-size:14px }
+.sr-impact ul { list-style:none; padding:0; margin:0 0 14px; max-height:34dvh; overflow:auto }
+.sr-impact li { display:flex; justify-content:space-between; gap:12px; padding:7px 0; font-size:14px }
+.sr-impact li span:first-child { color:#ffce90; flex:none }
+.sr-impact li span:last-child { text-align:right; overflow-wrap:anywhere }

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { showroomFrame, configurationRows, sideSpace, stackLayers } from '../src/ui/showroomLayout.ts'
+import { showroomSeats } from '../src/ui/showroomSeats.ts'
 import { change, openingAssembly, presets, serialize } from '../src/flex/runtime/assembly.ts'
 
 test('showroom editor and camera share the unobscured rectangle', () => {
@@ -24,9 +25,10 @@ test('showroom checklist lists every instance once, including stacked items and 
   for (const name of Object.keys(presets)) {
     const state = change({}, {kind:'preset',name})
     const rows = configurationRows(state)
+    const seats = showroomSeats(state)
     assert.equal(new Set(rows.map(r=>r.part)).size, rows.length)
-    assert.deepEqual(rows.flatMap(r=>r.positions).sort(), Object.keys(state).sort())
-    for (const {part,positions} of rows) for(const pos of positions) assert.equal(state[pos].part,part)
+    assert.deepEqual(rows.flatMap(r=>r.positions).sort(), Object.keys(seats).sort())
+    for (const {part,positions} of rows) for(const pos of positions) assert.equal(seats[pos],part)
   }
 })
 
@@ -52,7 +54,7 @@ test('showroom follows compatible layers and exports each fitted seat, without a
 test('shared footprints use the primary stack and separate extension seats',()=>{
   const state=change({},{kind:'preset',name:'full'})
   assert.deepEqual(stackLayers(state,'A1'),['B1','B1+'])
-  assert.deepEqual(stackLayers(state,'A4'),['A4','A4+'])
-  assert.deepEqual(stackLayers(state,'A3'),['A3','A3+'])
+  assert.deepEqual(stackLayers(state,'A4'),['A4','A4+','A4++'])
+  assert.deepEqual(stackLayers(state,'A3'),['A3'])
   assert.deepEqual(stackLayers(state,'D1'),['D1'])
 })

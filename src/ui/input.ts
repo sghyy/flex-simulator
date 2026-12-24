@@ -1,3 +1,4 @@
+import { showroomSelection, type ShowroomEdit } from './showroomSeats'
 import { appearanceId, appearances, type AppearanceId } from '../appearance/catalog'
 import { inFullscreen } from './fullscreen.ts'
 import { displayedAssembly, interaction } from './interaction.ts'
@@ -87,7 +88,10 @@ export function commands(
     s.moving = s.busy = false
     s.message = ''
   }
-  type RunLayout = { kind: 'runSetup'; initial: Assembly; next: Assembly } | { kind: 'resumeLab'; value: string }
+  type LayoutChange =
+    | ({ kind: 'showroom' } & ShowroomEdit)
+    | { kind: 'runSetup'; initial: Assembly; next: Assembly }
+    | { kind: 'resumeLab'; value: string }
   let priorSetup: Snapshot | undefined
   const history: Snapshot[] = []
   const future: Snapshot[] = []
@@ -113,7 +117,7 @@ export function commands(
     s.canUndo = !!history.length
     s.canRedo = !!future.length
   }
-  async function apply(command: PaintChange | Change | 'undo' | 'redo' | StockCommand | RunLayout, guided = false) {
+  async function apply(command: PaintChange | Change | 'undo' | 'redo' | StockCommand | LayoutChange, guided = false) {
     // A wizard may commit its own final edit through the same transaction as
     // undo, quick setup and stock changes. Nothing else bypasses its lock.
     if (s.busy || s.switching || s.playback?.active || device.busy || s.state !== device.assembly) return
@@ -139,7 +143,8 @@ export function commands(
       else if (command.kind === 'appearance') {
         if (s.mode !== 'show' || !paint) return
         result = { ...previous, appearance: appearanceId(command.id) }
-      } else if (command.kind === 'runSetup') {
+      } else if (command.kind === 'runSetup' || command.kind === 'showroom') {
+        if (command.kind === 'showroom' && s.mode !== 'show') return
         if (previous.state !== command.initial) return
         result = { ...previous, state: command.next }
       } else if (command.kind === 'restore' || command.kind === 'resumeLab') result = restoreSnapshot(command.value)
@@ -177,7 +182,7 @@ export function commands(
       prepared = await bench.prepare(result, s.environment)
       if (id !== ticket || s.playback?.active || device.busy || device.revision !== revision ||
           s.state !== previous.state || s.stock !== previous.stock) return
-      const projectModel = next !== previous.state ? await machine.prepareAssembly(next) : undefined
+      const projectModel = next !== previous.state ? await machine.prepareAssembly(next, s.mode === 'show') : undefined
       if (projectModel === false || id !== ticket || s.state !== previous.state || s.stock !== previous.stock) return
       edit.check()
       // The lease stays held across projection and rollback. Publish state
@@ -213,6 +218,7 @@ export function commands(
       machine.screen.refreshInstruments()
       let message = '配置已更新'
       if (typeof command === 'string') message = command === 'undo' ? '已撤销' : '已重做'
+      else if (command.kind === 'showroom') s.selected = command.selected
       else if (command.kind === 'move') {
         s.selected = primary(command.to, previous.state[command.from]!.part)
         message = '已移动到所选空位'
@@ -246,7 +252,8 @@ export function commands(
           return: '已退回部件库',
           first: '已调整交接顺序',
         }[command.kind]
-      if (s.selected) {
+      if (s.selected && s.mode === 'show') s.selected = showroomSelection(next, s.selected)
+      else if (s.selected) {
         while (parentOf(s.selected) && !options(s.selected, next).length) s.selected = parentOf(s.selected)!
         s.selected = reservedBy(next, s.selected) ?? s.selected
       }
@@ -495,9 +502,12 @@ export function commands(
         return
       }
       cancel()
-      s.selected = slot ? (reservedBy(s.state, slot) ?? slot) : null
+      s.selected = slot && s.mode !== 'show' ? (reservedBy(s.state, slot) ?? slot) : slot
       s.hidden = false
       update()
+    },
+    editShowroom(plan) {
+      void apply({ ...plan, kind: 'showroom' })
     },
     inventory(slot, inventory) {
       if (s.mode === 'show') void apply({ kind:'inventory', slot, inventory })
