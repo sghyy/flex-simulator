@@ -21,7 +21,12 @@ const poses: { focus: Position; delta: Position; portrait: number }[] = [
 ]
 
 // Composition depends on the product area rather than individual parts.
-const productViews: Record<'tools'|'deck'|'roof'|'summary', Pose & { index:number }> = {
+function hopperPose(z:number): Pose & {index:number} {
+  return {index:0,focus:[0.766,0.37,z],delta:[1.60,0.16,0.37]}
+}
+const productViews: Record<'tools'|'deck'|'roof'|'summary'|'hopperA'|'hopperB'|'hopperC'|'hopperD', Pose & { index:number }> = {
+  hopperA:hopperPose(-0.364), hopperB:hopperPose(-0.257),
+  hopperC:hopperPose(-0.150), hopperD:hopperPose(-0.043),
   tools: {index:1,focus:[0.232,0.24,-0.15],delta:[-0.18,0.12,1.42]},
   deck: {index:2,focus:[0.229,0.044,-0.204],delta:[0.04,0.53,0.89]},
   roof: {index:0,focus:[0.238,0.448,-0.209],delta:[-0.64,0.87,1.61]},

@@ -33,6 +33,15 @@ function wrap(c:Context, value:string, width:number) {
   return lines
 }
 
+export function inventoryRows(state:Assembly) {
+  return Object.entries(state).flatMap(([key,v])=>{
+    const stock=v?.inventory
+    if(!stock)return []
+    return [{name:partName(stock.part)+(/^(plain|filter)-/.test(stock.part)?t(' · 带盖',' · Lid'):''),
+      location:key[0]+'4 · '+t('仓内','Hopper'),count:stock.count}]
+  })
+}
+
 function configurationSheet(photo:HTMLCanvasElement, state:Assembly, finish:AppearanceId) {
   const image = document.createElement('canvas')
   const c = image.getContext('2d', {alpha:false})!
@@ -40,6 +49,7 @@ function configurationSheet(photo:HTMLCanvasElement, state:Assembly, finish:Appe
   const rows = configurationRows(state).map(({part,positions})=>({
     name:partName(part), location:positions.map(layerTitle).join('  ·  '), count:positions.length,
   }))
+  rows.push(...inventoryRows(state))
   rows.unshift({name:t('Flex 主机','Flex instrument'), location:appearances[finish], count:1})
   const items = rows.map(row=>{
     c.font = font(600,42)

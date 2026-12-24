@@ -27,7 +27,7 @@ async function fixture(movie) {
   for (const side of ['left','right','extension']) {
     const node = child(side==='extension' ? carriage : child(carriage))
     anchors.set(side,node)
-    if (side==='extension') {
+    if (side==='extension' && layout.assembly.extension) {
       const grip=child(node)
       grip.name='grip'
       for (const name of ['jawLeft','jawRight','zLift']) child(grip).name=name
@@ -36,7 +36,7 @@ async function fixture(movie) {
   }
   const files = new Map()
   const loader = new GLTFLoader().register(() => ({name:'NO_TEXTURES', loadTexture: async () => null}))
-  for (const slot of ['C3','D3']) {
+  for (const slot of layout.modules.values()) {
     for (const name of moduleFiles('stacker',slot)) {
       if (files.has(name)) continue
       const raw = await readFile(new URL('../public/models/local/' + name + '.glb',import.meta.url))
@@ -94,7 +94,7 @@ test('堆栈 GLB 先空行至料仓，送出带底座及盖的空件，夹爪跨
     assert.equal(item.parent,base)
     near(cover.position,new Vector3(0,0.016,0))
     near(item.position,new Vector3(0,0.008,0))
-    for (const node of [base,item,cover]) assert.equal(node.visible,ms>=out.start && ms<into.end)
+    for (const node of [base,item,cover]) assert.equal(node.visible,ms>=movie.cues[2].start)
     return world(base)
   }
   sample(0)
@@ -119,9 +119,54 @@ test('堆栈 GLB 先空行至料仓，送出带底座及盖的空件，夹爪跨
       near(point,frame<40 ? contact(owner) : platform(owner))
     }
   }
-  sample(into.end)
+  near(sample(into.end),contact(destination))
+  near(sample(movie.cues[2].start),contact(origin))
   near(platform(destination),world(destination.getObjectByName('SHUTTLE_HOME_DATUM_ANCHOR')))
   near(sample(out.start),contact(origin))
   sample(0)
+  view.dispose()
+})
+
+test('stored IDs follow the sill and the moving bottom plate across seeks, fill and empty',async()=>{
+  const moduleId='tower'
+  const step=(commandType,result={},params={moduleId})=>({commandType,result,params})
+  const unit=primaryLabwareId=>({primaryLabwareId})
+  const movie=makeRecording({commands:[
+    step('loadModule',{moduleId},{model:'flexStackerModuleV1',location:{slotName:'B3'}}),
+    step('flexStacker/setStoredLabware',{count:2,primaryLabwareDefinition:{
+      parameters:{loadName:'plate'}, dimensions:{xDimension:118,yDimension:82,zDimension:41},
+      stackingOffsetWithLabware:{plate:{x:0,y:0,z:2.75}}},storedLabware:[unit('p1'),unit('p2')]}),
+    step('flexStacker/retrieve',{labwareId:'p1'}),
+    step('flexStacker/store',unit('p1'),{moduleId,strategy:'automatic'}),
+    step('flexStacker/empty',{count:0,removedLabware:[unit('p1'),unit('p2')]}),
+    step('flexStacker/fill',{count:1,addedLabware:[unit('p3')]}),
+  ]})
+  const [,load,out,into,empty,fill]=movie.cues
+  assert.ok(fill,movie.cues.at(-1).issue)
+  const view=await fixture(movie)
+  const g=view.module('B3'),a=view.load('p1'),b=view.load('p2'),c=view.load('p3')
+  const sill=g.getObjectByName('HOPPER_CONTACT_DATUM_ANCHOR')
+  const home=g.getObjectByName('SHUTTLE_HOME_DATUM_ANCHOR')
+  for(const ms of [load.start,empty.start,fill.end,out.end,load.start,into.end-.1,out.start,fill.end]){
+    view.apply(ms)
+    assert.equal(c.visible,ms===fill.end)
+    if(ms>=empty.start) {
+      assert.equal(a.visible||b.visible,false)
+      if(c.visible)near(world(c),world(sill))
+    }else if(ms===out.end){
+      near(world(a),world(home))
+      near(world(b),world(sill))
+    }else{
+      near(world(a),world(sill))
+      near(world(b),world(sill).add(new Vector3(0,.03825,0)))
+    }
+  }
+  for(const cue of [out,into])for(let i=0;i<194;i++){
+    view.apply(cue.start+(cue.end-cue.start)*i/194)
+    assert.ok(a.visible && b.visible)
+    assert.ok(a.position.y>=.031-1e-6 && a.position.y<=.140+1e-6)
+    assert.ok(b.position.y>=.140-1e-6 && b.position.y-a.position.y>=.03825-1e-6)
+    if(a.position.x<.3549)assert.ok(a.position.y+.1065<.14)
+  }
   view.dispose()
 })

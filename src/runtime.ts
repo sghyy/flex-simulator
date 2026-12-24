@@ -212,6 +212,7 @@ async function start() {
       runtime.tick(t)
     }
     graphics.setInstalling(!!menu.installation)
+    showroom?.tick(t)
     if (view.animate(t, installation.suspendWalk)) invalidate()
     menu.director?.tick(t)
     displayZoom?.sync()
@@ -943,6 +944,7 @@ async function start() {
     displayZoom?.sync()
     canvas.focus({ preventScroll: true })
     if (gallery) showroom = gallery.mountShowroom(canvas, menu, actions, invalidate, {
+      hopper: machine.hopper,
       start: () => view.productDrag(),
       restore() {
         if (!configuring) return

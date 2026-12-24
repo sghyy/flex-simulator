@@ -82,6 +82,7 @@
     "test:showroom-appearance": "node tests/showroom-appearance-browser.mjs",
     "test:showroom-ui": "node tests/showroom-ui-browser.mjs",
     "test:photo-preview": "node tests/photo-preview-browser.mjs",
+    "test:showroom-hopper": "node tests/showroom-hopper-browser.mjs",
     "test:showroom-stack": "node tests/showroom-stack-browser.mjs",
     "test:delivery": "node tests/web-delivery-browser.mjs",
     "build:pages": "npm run build:base -- --base=/flex-simulator/ && node scripts/check-site.mjs pages",

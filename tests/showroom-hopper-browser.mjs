@@ -1,0 +1,80 @@
+import { createServer } from 'vite'
+import { chromium } from 'playwright-core'
+import assert from 'node:assert/strict'
+import { uiOnly } from './support/ui-only.mjs'
+
+const server = await createServer({
+  server: { host: '127.0.0.1', port: 4849, watch: null, hmr: false, open: false },
+})
+await server.listen()
+const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL ?? 'chrome' })
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(60000)
+  if(!process.env.STACK_RENDER) await uiOnly(page)
+  const errors = []
+  page.on('pageerror', (err) => {
+    errors.push(err.message)
+    console.error(err.message)
+  })
+  page.on('response', (r) => {
+    if (r.status() >= 400) errors.push(r.url())
+  })
+  await page.goto(server.resolvedUrls.local[0])
+  await page.locator('[data-mode=show]').click()
+  await page.locator('#session').waitFor()
+  const frame = page.frames()[1],
+    el = (selector) => frame.locator(selector)
+  const click = (selector) => el(selector).click()
+  const ready = () => frame.waitForFunction(() => !flexDebug.menu.busy && !flexDebug.view.transitioning)
+  const edit=async selector=>{await click(selector);await ready()}
+  await edit('[data-configure]')
+  await edit('[data-step=deck]')
+  await edit('[data-slot=D3]')
+  await edit('[data-part=stacker]')
+  const inventory=()=>frame.evaluate(()=>flexDebug.state.D3?.inventory)
+  assert.ok(await el('[data-hopper]').isVisible())
+  await el('[data-hopper]').selectOption('filter-200ul')
+  await ready()
+  assert.equal((await inventory()).count,1)
+  await edit('.sr-hopper button:has-text("Fill")')
+  assert.equal((await inventory()).count,6)
+  const snapshot=()=>frame.evaluate(()=>{
+    const {state,machine}=flexDebug, g=machine.installed.get(state.D3.id)
+    return {bottom:g.getObjectByName('hopper.bottom').position.toArray(),
+      instances:g.getObjectByName('hopper.remaining').children.map(c=>c.count),
+      open:g.getObjectByName('LOADING_DOOR_HINGE').quaternion.y}
+  })
+  const full=await snapshot()
+  assert.ok(full.instances.includes(5*96))
+  assert.ok(full.open>0.7)
+  assert.ok(Math.abs(full.bottom[1]-.14)<.0001)
+  if(process.env.STACK_RENDER)await page.screenshot({path:process.env.STACK_RENDER})
+  await click('[data-transfer]')
+  await frame.waitForFunction(()=>flexDebug.machine.installed.get(flexDebug.state.D3.id).getObjectByName('hopper.bottom').position.y<.08)
+  await frame.waitForFunction(()=>document.querySelector('[data-transfer]').textContent==='Preview transfer')
+  assert.equal(await el('[data-transfer]').innerText(),'Preview transfer')
+  assert.deepEqual(await snapshot(),full)
+  await edit('.sr-panel footer button:first-child')
+  assert.equal((await inventory()).count,1)
+  await edit('.sr-panel footer button:nth-child(2)')
+  assert.equal((await inventory()).count,6)
+  await edit('[data-done]')
+  await edit('[data-doors]')
+  await edit('[data-front-door]')
+  assert.equal(await frame.evaluate(()=>flexDebug.menu.open),true)
+  await edit('[data-hopper-door]')
+  assert.ok((await snapshot()).open>0.7)
+  await page.setViewportSize({width:390,height:844})
+  await edit('[data-inspect=D3]')
+  await el('[data-hopper]').selectOption('nest_96_wellplate_2ml_deep')
+  await ready()
+  await edit('.sr-hopper button:has-text("Fill")')
+  assert.equal((await inventory()).count,15)
+  assert.ok((await snapshot()).instances.includes(14))
+  assert.ok(await el('.sr-hopper').evaluate(e=>e.scrollWidth<=e.clientWidth+1))
+  await edit('.sr-hopper button:text-is("Empty")')
+  assert.equal(await inventory(),undefined)
+  assert.deepEqual(errors,[])
+  console.log('Stacker inventory, demo, undo/redo, doors and mobile layout passed')
+}finally{await browser.close();await server.close()}

@@ -1,3 +1,4 @@
+import { stackerRig } from '../visual/stacker.ts'
 import { AnimationClip, InterpolateLinear, Vector3, type Group } from 'three'
 import { moduleIndicators } from './moduleIndicators.ts'
 import { thermalDisplay } from './thermalDisplay.ts'
@@ -63,49 +64,39 @@ function shaker(group: Group, wares: Set<Group>) {
   return { apply, dispose() { payload.release(); platform.position.copy(rest) } }
 }
 
-function tower(group: Group, installed: PlaybackMachine['installed']) {
-  const model = group.getObjectByName('mod-tower')
-  const clip = model && AnimationClip.findByName(model.animations, 'Shuttle_transfer')
-  if (!clip?.tracks.length) throw Error('Missing stacker shuttle clip')
-  const tracks = clip.tracks.map(track => {
-    const [name, property] = track.name.split('.')
-    const node = model!.getObjectByName(name)
-    if (!node || property !== 'position' || track.getInterpolation() !== InterpolateLinear)
-      throw Error('Unexpected stacker shuttle track')
-    const curve = track.InterpolantFactoryMethodLinear()
-    return (at: number) => node.position.fromArray(curve.evaluate(at * clip.duration))
-  })
-  const anchor = (name: string) => {
-    const node = model!.getObjectByName(name)
-    if (!node) throw Error('Missing stacker anchor ' + name)
-    return (out = new Vector3()) => group.worldToLocal(node.getWorldPosition(out))
-  }
-  const contact = anchor('HOPPER_CONTACT_DATUM_ANCHOR')()
-  const home = anchor('SHUTTLE_HOME_DATUM_ANCHOR')()
-  const seat = anchor('LABWARE_PLACEMENT_ORIGIN_ANCHOR')
-  const lift = clip.tracks.find(t => t.name === 'SHUTTLE_Z_PLATFORM.position')
-  if (!lift) throw Error('Missing stacker lift track')
-  let peak = 0
-  for (let i = 1; i < lift.times.length; i++)
-    if (lift.values[3 * i + 1] > lift.values[3 * peak + 1]) peak = i
-  const pickup = lift.times[peak] / clip.duration
+function tower(group: Group, machine: PlaybackMachine) {
+  const installed = machine.installed
+  const rig = machine.hopper?.(group.userData.instance)?.rig ?? stackerRig(group)
   const payload = carriedOffset(group)
   const delta = new Vector3()
   return {
-    apply({ shuttle, carrier }: ModulePose) {
-      for (const project of tracks) project(shuttle)
+    apply({ shuttle, carrier, inventory, transferPitch }: ModulePose) {
+      const {point,rise} = rig.sample(shuttle,carrier ? (transferPitch ?? 0)/1000 : 0)
       if (carrier) {
         const node = installed.get(carrier)
         if (!node || node.parent !== group || !node.visible) throw Error('Missing stacker carrier at transfer')
         // The exported clip is a round trip. The empty platform first travels
         // beneath the hopper. Pick up at physical contact, not at clip start.
         // A store samples this same path in reverse, including the hand-off.
-        seat(delta)
-        if (shuttle < pickup && delta.y < contact.y) delta.copy(contact)
-        payload.apply(node, delta.sub(home))
+        payload.apply(node, delta.copy(point).sub(rig.home))
       } else payload.release()
+      // motion.apply has already restored visibility, parents, and all local
+      // lid/adapter offsets for this timestamp. Project only stored roots here.
+      let height=rise
+      for(const unit of inventory ?? []){
+        if(unit.root===carrier)continue
+        const root=installed.get(unit.root)
+        if(!root || root.parent!==group || root.visible)continue
+        for(const member of unit.members){
+          const child=installed.get(member)
+          if(child)child.visible=true
+        }
+        root.position.add(delta.copy(rig.contact).sub(rig.home))
+        root.position.y+=height
+        height+=unit.pitch/1000
+      }
     },
-    dispose() { payload.release(); for (const project of tracks) project(0) },
+    dispose() { payload.release(); rig.sample(0) },
   }
 }
 
@@ -144,7 +135,7 @@ export function createModuleView(machine: PlaybackMachine, layout: ReplayLayout,
       })
     }
     if (group.name === 'shaker') views.set(id, shaker(group, wares))
-    if (group.name.startsWith('stacker')) views.set(id, tower(group, machine.installed))
+    if (group.name.startsWith('stacker')) views.set(id, tower(group, machine))
     if (group.name === 'cycler')
       views.set(id, { apply(state) { projectJoint(group, 'lid', state.opening) } })
   }

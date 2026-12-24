@@ -282,3 +282,21 @@ dialog.sr-preview {
   .sr-panel nav button::before { display:none }
   .sr-finishes img { max-height:104px; object-fit:contain; background:#091624 }
 }
+
+.sr-doors {position:absolute;top:max(14px,env(safe-area-inset-top));right:calc(148px + env(safe-area-inset-right));pointer-events:auto;z-index:2}
+#showroom .sr-doors>button,.sr-doors>div,.sr-hopper {background:#102638f7;border:1px solid var(--rule);border-radius:11px}
+.sr-doors>div {position:absolute;right:0;top:46px;width:248px;padding:7px;max-height:55vh;overflow:auto;box-shadow:0 15px 36px #00152377}
+.sr-doors>div>div,.sr-hopper>div {display:flex;align-items:center;justify-content:space-between;gap:3px}
+.sr-doors>div>div {border-top:1px solid var(--rule)}
+#showroom .sr-doors button,#showroom .sr-hopper button {font-size:13px;padding-inline:9px}
+.sr-hopper {padding:10px;margin:12px 0;background:#112f40}
+.sr-hopper strong {font-variant-numeric:tabular-nums}
+.sr-hopper progress {width:100%;height:7px;accent-color:var(--aqua)}
+#showroom .sr-hopper select {margin:8px 0 4px;background:#091c2e;border:1px solid var(--rule);text-overflow:ellipsis;font-size:13px}
+#showroom .sr-hopper button:not(:disabled) {color:var(--aqua)}
+.sr-hopper>div:last-of-type {margin-top:8px;border-top:1px solid var(--rule);padding-top:4px}
+@media(max-width:540px){
+  #showroom .sr-brand {display:none}
+  .sr-doors {left:calc(70px + env(safe-area-inset-left));right:auto}
+  .sr-doors>div {left:0;right:auto;width:min(246px,74vw)}
+}

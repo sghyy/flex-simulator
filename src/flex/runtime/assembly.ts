@@ -1,12 +1,14 @@
+import { hopperProfile, type Inventory } from './hopper.ts'
 import hw from '../data/hardware.ts'
 import stock from '../data/wares.json' with { type: 'json' }
 
 export type Slot = string
 export type Part = string
-export type Instance = Readonly<{ id: string; part: Part; usbPort?: number; hubPinned?: true }>
+export type Instance = Readonly<{ id: string; part: Part; usbPort?: number; hubPinned?: true; inventory?: Inventory }>
 export type Assembly = Readonly<Record<Slot, Instance | undefined>>
 export type Layout = Record<string, string>
 export type Change =
+  | { kind: 'inventory'; slot: Slot; inventory?: Inventory }
   | { kind: 'set'; slot: Slot; part: Part | null; expected?: Assembly }
   | { kind: 'install'; slot: Slot; item: Instance; expected?: Assembly }
   | { kind: 'replace'; expected: Assembly; slot: Slot; item: Instance; removed: Slot[] }
@@ -396,6 +398,11 @@ export function validate(next: Record<Slot, Instance | undefined>, previous?: As
       throw new Error(slot + ' 与所选部件不兼容')
     if (typeof item.id !== 'string' || !item.id.trim() || item.id.length > 128 || ids.has(item.id))
       throw new Error('部件实例编号无效或重复')
+    if (item.inventory !== undefined) {
+      if (!item.part.startsWith('stacker')) throw Error('Inventory requires a stacker')
+      hopperProfile(item.inventory)
+      Object.freeze(item.inventory)
+    }
     ids.add(item.id)
   }
   connectModules(next, previous)
@@ -403,7 +410,7 @@ export function validate(next: Record<Slot, Instance | undefined>, previous?: As
 }
 function loadLayout(
   layout: Layout,
-  records: Record<string, Pick<Instance, 'id' | 'usbPort' | 'hubPinned'>> = {},
+  records: Record<string, Pick<Instance, 'id' | 'usbPort' | 'hubPinned' | 'inventory'>> = {},
 ) {
   if (
     !layout ||
@@ -428,13 +435,14 @@ function loadLayout(
     Object.fromEntries(
       Object.entries(layout).map(([slot, part]) => {
         if (!Object.hasOwn(records, slot)) return [slot, create(part)]
-        const { id, usbPort, hubPinned } = records[slot]
+        const { id, usbPort, hubPinned, inventory } = records[slot]
         return [
           slot,
           Object.freeze({
             id,
             part,
             ...(usbPort === undefined ? {} : { usbPort }),
+            ...(inventory === undefined ? {} : { inventory }),
             ...(hubPinned === undefined ? {} : { hubPinned }),
           }),
         ]
@@ -446,7 +454,7 @@ export function serialize(s: Assembly) {
   // The original positions map remains readable by older layout importers.
   const records = Object.entries(s)
     .filter(([, item]) => hardware.includes(item!.part))
-    .map(([slot, item]) => [slot, { id: item!.id, usbPort: usbPort(s, slot), hubPinned: item!.hubPinned }])
+    .map(([slot, item]) => [slot, { id: item!.id, usbPort: usbPort(s, slot), hubPinned: item!.hubPinned, inventory: item!.inventory }])
   return JSON.stringify({
     format: 'flex-static/1',
     software: hw.robotSoftware,
@@ -472,6 +480,15 @@ export function change(s: Assembly, command: Change | { kind: 'usb'; slot: Slot;
         throw new Error('配置文件版本不匹配')
       return loadLayout(file.positions, file.hardware)
     }
+    case 'inventory': {
+      const item = s[command.slot]
+      if (!item?.part.startsWith('stacker')) throw Error('Inventory requires a stacker')
+      const { inventory: previous, ...rest } = item
+      const inventory = command.inventory
+      if (inventory) hopperProfile(inventory)
+      if (previous?.part === inventory?.part && previous?.count === inventory?.count) return s
+      return validate({ ...s, [command.slot]: Object.freeze(inventory ? { ...rest, inventory } : rest) }, s)
+    }
     case 'usb': {
       const { slot, port } = command
       const item = s[slot]
@@ -490,7 +507,11 @@ export function change(s: Assembly, command: Change | { kind: 'usb'; slot: Slot;
       if (target !== slot && s[target]) throw new Error('主位置 ' + target + ' 已占用')
       delete next[slot]
       for (const key of displaced(s, slot, part)) delete next[key]
-      if (part) next[target] = create(part)
+      if (part) {
+        const old = s[slot]
+        next[target] = old?.part.startsWith('stacker') && part.startsWith('stacker')
+          ? Object.freeze({ ...old, part }) : create(part)
+      }
       return validate(next, command.expected ? undefined : s)
     }
     case 'replace':

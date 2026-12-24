@@ -144,6 +144,7 @@ export function commands(
         result = { ...previous, state: command.next }
       } else if (command.kind === 'restore' || command.kind === 'resumeLab') result = restoreSnapshot(command.value)
       else if (
+        command.kind === 'inventory' ||
         command.kind === 'set' ||
         command.kind === 'move' ||
         command.kind === 'preset' ||
@@ -227,7 +228,7 @@ export function commands(
           // Advance only after the projection and the assembly have committed.
           // A retained child is already fitted, so keep its support selected.
           const above = s.selected + '+'
-          if (!next[above] && options(above, next).length) s.selected = above
+          if (!command.part.startsWith('stacker') && !next[above] && options(above, next).length) s.selected = above
         }
       } else if (command.kind === 'restore' || command.kind === 'resumeLab') {
         const requested = JSON.parse(command.value).appearance
@@ -237,6 +238,7 @@ export function commands(
       } else if (command.kind === 'runSetup') s.selected = null
       else if (command.kind !== 'install' && command.kind !== 'set' && command.kind !== 'replace')
         message = {
+          inventory: t('已更新堆栈库存','Stacker inventory updated'),
           sample: '已载入工作台示例',
           supply: '已放到工作台',
           take: '已从工作台装入',
@@ -496,6 +498,9 @@ export function commands(
       s.selected = slot ? (reservedBy(s.state, slot) ?? slot) : null
       s.hidden = false
       update()
+    },
+    inventory(slot, inventory) {
+      if (s.mode === 'show') void apply({ kind:'inventory', slot, inventory })
     },
     door() {
       if (!s.playback?.active) handwork()?.door()

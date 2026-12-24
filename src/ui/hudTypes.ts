@@ -68,6 +68,7 @@ export type Command = BenchControls & {
   cancel: () => void
   hide: () => void
   inspect: () => void
+  inventory: (slot: string, stock?: import('../flex/runtime/hopper.ts').Inventory) => void
   door: () => void
 }
 

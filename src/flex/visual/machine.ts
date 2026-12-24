@@ -1,3 +1,5 @@
+import { fitInventory, stackerRig } from './stacker.ts'
+import { hopperProfile } from '../runtime/hopper.ts'
 import type { InstrumentPart } from '../runtime/instruments'
 import { detachPanels, mountPreview, type PreviewContext } from './previewDeck'
 import type { InstallPart } from '../runtime/install.ts'
@@ -577,10 +579,16 @@ export function buildMachine(
       },
     }
   }
+  const hoppers = new WeakMap<T.Group, { key:string; rig:ReturnType<typeof stackerRig>; project?:(progress:number)=>void }>()
   async function prepareAssembly(next: Assembly) {
     const id = ++request
     const order = Object.keys(next).sort((a, b) => a.length - b.length || a.localeCompare(b))
-    const needed = new Set(order.flatMap((slot) => filesFor(next[slot]!.part, slot)))
+    const needed = new Set(order.flatMap(slot => {
+      const {part,inventory} = next[slot]!
+      const list = filesFor(part,slot)
+      if (!inventory) return list
+      return [...list,...filesFor(inventory.part,slot),...(hopperProfile(inventory).covered ? ['lid'] : [])]
+    }))
     const files = new Map<string, T.Group>()
     try {
       await Promise.all([...needed].map(async (key) => files.set(key, await load(key))))
@@ -607,10 +615,26 @@ export function buildMachine(
         throw new Error('Invalid Flex position at ' + slot)
       placements.set(slot, { holder, position })
       const old = installed.get(item.id)
+      const stock = item.inventory
+      const key = stock ? stock.part+'@'+stock.version+'x'+stock.count : ''
       const g =
-        old && old.name === item.part && (!isModule(item.part) || old.userData.slot === slot)
+        old && (hoppers.get(old)?.key ?? '') === key && old.name === item.part && (!isModule(item.part) || old.userData.slot === slot)
           ? old
           : assemble(item.part, slot, files)
+      if (g !== old && item.part.startsWith('stacker')) {
+        const rig = stackerRig(g)
+        let project
+        if (stock) {
+          const unit = assemble(stock.part,slot,files)
+          if (hopperProfile(stock).covered) {
+            const lid = assemble('lid',slot,files)
+            lid.position.copy(mm(hw.lidMm))
+            unit.add(lid)
+          }
+          project = fitInventory(g,stock,unit,rig)
+        }
+        hoppers.set(g,{key,rig,project})
+      }
       if (!parentOf(slot)) pieces[slot] = item.part
       projected.set(slot, g)
       keep.add(g)
@@ -753,6 +777,10 @@ export function buildMachine(
     prewarm,
     hint,
     scheduleIdle,
+    hopper(id:string) {
+      const g = installed.get(id)
+      return g && hoppers.get(g)
+    },
     showroomPiece,
     piece,
     installPreview,

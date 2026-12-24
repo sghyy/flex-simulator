@@ -5,7 +5,11 @@ type Joint = Key & { motion: ReturnType<typeof jointMotion> }
 export type Orbit = Key & { turns: number; rpm: number; stop?: number }
 type Identification = Key & { color: string }
 type Shuttle = Key & { duration: number; reverse: boolean; instance: string }
+export type StoredUnit = { root:string; members:string[]; pitch:number }
 export type ModuleKey = Key & {
+  inventory?: readonly StoredUnit[]
+  overlap?: number
+  transferPitch?: number
   joint?: Joint
   orbit?: Orbit
   identify?: Identification

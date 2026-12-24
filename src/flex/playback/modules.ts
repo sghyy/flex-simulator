@@ -1,3 +1,4 @@
+import { recordedStock, recordedUnit } from './stored.ts'
 import { t } from '../../i18n.ts'
 import { interventionKind } from './semantics.ts'
 import type { ReplayLayout } from './layout.ts'
@@ -134,7 +135,12 @@ export function createModuleTrack(layout: ReplayLayout, initialRails = true) {
       case 'flexStacker/empty': {
         // Keep the pre-intervention count visible at the exact confirmation boundary.
         const count = result.count ?? (type === 'flexStacker/empty' ? 0 : p.count)
-        const duration = show(timing.inventory, { count }, '堆栈库存 · 仅状态', 'Stacker inventory · status only')
+        const overlap=type==='flexStacker/setStoredLabware' ? p.poolOverlapOverride : prev.overlap
+        const inventory=type==='flexStacker/empty' ? [] : recordedStock(layout,
+          result.storedLabware ?? result.addedLabware,
+          type==='flexStacker/fill' && !result.storedLabware ? prev.inventory ?? [] : [],overlap)
+        const duration = show(timing.inventory, { count, inventory, overlap, shuttle:undefined },
+          '堆栈库存','Stacker inventory')
         if (interventionKind(c)) seq[seq.length - 1].at = at + duration
         return duration
       }
@@ -142,7 +148,8 @@ export function createModuleTrack(layout: ReplayLayout, initialRails = true) {
         // The placement interval is owned by the scene track. This key
         // coincides with the handoff at its end and adds no second wait.
         const count=prev.count===undefined ? undefined : Math.max(0,prev.count-1)
-        seq.push({...prev,at,count,shuttle:undefined})
+        const root=layout.wares.get(shuttleCarrier(c))?.instance
+        seq.push({...prev,at,count,inventory:prev.inventory?.filter(u=>u.root!==root),shuttle:undefined})
         return 0
       }
       case 'flexStacker/store':
@@ -151,9 +158,12 @@ export function createModuleTrack(layout: ReplayLayout, initialRails = true) {
         const ware = layout.wares.get(shuttleCarrier(c))
         if (!ware) throw Error(t('缺少堆栈载具记录', 'Missing stacker carrier record'))
         const count = prev.count === undefined ? undefined : prev.count + (store ? 1 : -1)
+        const current=prev.inventory?.find(u=>u.root===ware.instance) ?? recordedUnit(layout,result,prev.overlap)
+        const remaining=(prev.inventory??[]).filter(u=>u.root!==ware.instance)
+        const inventory=store && current ? [current,...remaining] : remaining
         if (store && p.strategy === 'manual')
-          return show(timing.manual, { count }, '手动放入 · 仅更新位置', 'Manual placement · position only')
-        return show(shuttleMs, { count, shuttle: { at, duration: shuttleMs, reverse: store, instance: ware.instance } },
+          return show(timing.manual, { count, inventory, shuttle:undefined }, '手动放入 · 仅更新位置', 'Manual placement · position only')
+        return show(shuttleMs, { count, inventory, transferPitch:current?.pitch, shuttle: { at, duration: shuttleMs, reverse: store, instance: ware.instance } },
           store ? '收回载具' : '送出载具', store ? 'Store carrier' : 'Retrieve carrier')
       }
     }

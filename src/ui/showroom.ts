@@ -1,3 +1,4 @@
+import { showroomStackers } from './showroomStacker.ts'
 import { appearances, type AppearanceId } from '../appearance/catalog'
 export { createAppearance } from '../flex/visual/appearance'
 import { inFullscreen, canFullscreen } from './fullscreen.ts'
@@ -10,12 +11,13 @@ import { assetURL } from '../world/assetURL.ts'
 import type { Command, Menu } from './hudTypes.ts'
 import { groupTitle, layerTitle, partCaption, partName, presetTitle, sceneMessage, shortName, slotTitle } from './sceneText.ts'
 import { configurationRows, showroomFrame, sideSpace, stackLayers } from './showroomLayout.ts'
-import { showroomPhoto } from './showroomPhoto.ts'
+import { inventoryRows, showroomPhoto } from './showroomPhoto.ts'
 import css from './showroom.css?inline'
 
 type Step = 'appearance' | 'tools' | 'deck' | 'summary'
 
 type Inspection = {
+  hopper: Parameters<typeof showroomStackers>[2]
   start: () => ((dx:number,dy:number)=>void) | undefined
   restore: () => void
 }
@@ -27,6 +29,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
   root.id = 'showroom'
   const notice = item(root, 'div', '', 'sr-note')
   const content = item(root, 'div')
+  const stackers = showroomStackers(s,actions,inspection.hopper,()=>{last='';update()},redraw)
   let choosing = false
   let summary = false
   let capture: 'sheet' | 'photo' | 'onboard' | undefined
@@ -60,6 +63,8 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
 
   function area() {
     const current = step()
+    if(current==='deck' && s.selected && s.state[s.selected]?.part.startsWith('stacker'))
+      return ('hopper'+s.selected[0]) as 'hopperA'|'hopperB'|'hopperC'|'hopperD'
     if (current === 'appearance') return 'summary' as const
     return !summary && s.selected === 'roof' ? 'roof' as const : current
   }
@@ -139,6 +144,8 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     if (s.busy || (s.state[slot]?.part ?? null) === part) return
     const next = () => { actions.stage(part); actions.accept() }
     const removed = displaced(s.state,slot,part)
+    if (s.state[slot]?.inventory && !part?.startsWith('stacker'))
+      return confirmChange(t('移除此堆栈将同时移除仓内耗材。','Removing this stacker also removes its contents.'),next)
     if (!removed.length) return next()
     confirmChange(t('同时移除以下部件','These parts will also be removed') + ' · ' +
       removed.map(key=>partName(s.state[key]!.part)).join(' / '),next)
@@ -197,6 +204,11 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
       item(title,'small',positions.map(layerTitle).join(' · '))
       item(row,'strong','× '+positions.length)
     }
+    for(const entry of inventoryRows(s.state)){
+      const line=item(list,'div','','sr-line')
+      item(item(line,'div',entry.name),'small',entry.location)
+      item(line,'strong','× '+entry.count)
+    }
     button(right,t('查看清单与出图','Review & export')+'  →',()=>navigate('summary'),'sr-review')
   }
 
@@ -215,6 +227,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
       button(bar,t('拍照','Photo'),()=>requestPhoto(false),'sr-primary').dataset.photo='onboard'
       return
     }
+    stackers.controls(content,select)
     const views = item(bar,'div','','sr-views')
     const names = [t('整机','Overview'),t('舱内','Interior'),t('甲板','Deck'),t('屏幕','Display')]
     names.forEach((name,i)=>{
@@ -239,6 +252,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     row(finishName(), t('主机外观','Instrument finish'),1)
     for (const {part,positions} of rows)
       row(partName(part),positions.map(layerTitle).join(' · '),positions.length)
+    for(const entry of inventoryRows(s.state))row(entry.name,entry.location,entry.count)
     const files = item(parent,'div','','sr-files')
     button(files,t('保存到浏览器','Save layout'),()=>actions.file('save'))
     button(files,t('导出配置文件','Export JSON'),()=>actions.file('export'))
@@ -381,6 +395,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     else if (summary) overview(body)
     else {
       positions(body,s.selected!,step()==='tools')
+      stackers.editor(body,s.selected!,select)
       catalogue(body,s.selected!)
     }
     const footer = item(panel,'footer')
@@ -401,7 +416,8 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     notice.hidden = !message
     content.inert = saving || s.busy
     root.classList.toggle('sr-editing',!!s.selected)
-    const current = [locale(),s.deckCamera?.active(),s.selected,choosing,s.appearance,summary,s.group,s.index,s.canUndo,s.canRedo,inFullscreen()].join('|')
+    stackers.sync(step()==='deck')
+    const current = [locale(),s.open,s.deckCamera?.active(),s.selected,choosing,s.appearance,summary,s.group,s.index,s.canUndo,s.canRedo,inFullscreen()].join('|')
     if (last===current && s.state===assembly) return
     const previous = content.querySelector('.sr-body')
     const top = lastStep === step() ? previous?.scrollTop ?? 0 : 0
@@ -423,7 +439,7 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
         // Keep the selected layer and its choices in view even after a pick
         // far down the catalogue. The grid remains reachable above the stack.
         const active = stack.querySelector<HTMLElement>('[aria-pressed=true]')!
-        const first = body.querySelector<HTMLElement>('[data-part]')
+        const first = body.querySelector<HTMLElement>('.sr-hopper, [data-part]')
         const start = stack.getBoundingClientRect().top - 4
         const end = first?.getBoundingClientRect().bottom ?? start
         const limit = active.getBoundingClientRect().top - 4
@@ -466,6 +482,6 @@ export function mountShowroom(canvas: HTMLCanvasElement, s: Menu, actions: Comma
     else if (key==='h') actions.hide()
   })
   update()
-  return {update,afterRender,area,photoFailed,needsSheet:()=>capture==='sheet'}
+  return {update,afterRender,area,tick:stackers.tick,photoFailed,needsSheet:()=>capture==='sheet'}
 }
 export { showroomFrame, sideSpace }
