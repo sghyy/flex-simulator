@@ -308,6 +308,14 @@ test('四排堆栈侧板沿用原亚克力下窗的四周留缝与外表面深�
     }
     const face = bounds(module.getObjectByName('METAL_PANEL_OUTER_PANE_MESH'))
     near(face.max.x, window.max.x)
+    // The reinforcement belongs behind the outer sheet. Leave the outer
+    // screw heads exposed and seat every cover directly against the sheet.
+    near(panel.max.x, face.max.x)
+    assert.ok(bounds(module.getObjectByName('LOWER_OPAQUE_INTERFACE_MESH')).max.x < face.max.x)
+    for (const cover of 'ABCD') near(pos(module.getObjectByName('mod-cover-' + cover)).x, face.max.x)
+    const front = bounds(module.getObjectByName('mod-cover-D'))
+    const screw = bounds(module.getObjectByName('FRAME_FRONT_LOWER_SCREW_MESH'))
+    assert.ok(screw.min.z > front.max.z)
     assert.ok(upper.min.y - panel.max.y > 0.0015)
     for (const dir of [new Vector3(0, -1, 0), new Vector3(0, 0, 1), new Vector3(0, 0, -1)]) {
       const ray = new Raycaster(new Vector3(0.6662, 0.105, -0.225), dir)
