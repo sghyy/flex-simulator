@@ -109,14 +109,29 @@ test('a stacker result can identify moved items even without an earlier stock co
   assert.equal(read(movie.cues[2],20).count,2)
 })
 
-test('only a forward protocol gate or a positive, skippable timer requests the LCD',()=>{
+test('repeated short delays keep the view until a protocol pause',()=>{
+  const waits=Array.from({length:20},(_,i)=>cmd('waitForDuration',{seconds:1+i%2}))
+  const clock=new PlaybackClock(makeRecording({commands:[...waits,cmd('pause'),note]}))
+  clock.play()
+  for(let ms=0;ms<30000;ms+=250){
+    clock.tick(ms)
+    assert.equal(clock.prompt,undefined)
+    assert.ok(clock.canSkipWait)
+  }
+  clock.tick(30000)
+  assert.equal(clock.prompt,'confirm')
+  assert.equal(clock.playing,false)
+})
+
+test('only a forward confirmation requests the LCD, even when a long wait is paused or skipped',()=>{
   const movie=makeRecording({commands:[note,wait,pause,note,cmd('waitForDuration',{seconds:0})]})
   const clock=new PlaybackClock(movie)
   assert.equal(clock.prompt,undefined)
   clock.seek(movie.cues[1].start+100)
-  assert.equal(clock.prompt,'timer')
+  assert.ok(clock.canSkipWait)
+  assert.equal(clock.prompt,undefined)
   clock.play()
-  assert.equal(clock.prompt,'timer')
+  assert.equal(clock.prompt,undefined)
   clock.setReverse(true)
   assert.equal(clock.prompt,undefined)
   clock.setReverse(false)

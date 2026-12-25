@@ -275,7 +275,8 @@ export function filePlayback(host: Host) {
       clock.ended&&!clock.reversed?'completed':
       action.pause&&clock.time===action.startMs&&!clock.reversed?'waiting':'paused'
     const intervention=preview.intervention(status==='waiting'?clock.cue:undefined,performance.now())
-    const timed=screenPrompt()==='timer'
+    // Keep the countdown on the device without taking over the replay camera.
+    const timed=menu.mode==='replay' && !scrubbing && clock.canSkipWait && action.delay?.seconds!==0
     const wait=action.delay ?? (timed ? {seconds:(action.endMs-action.startMs)/1000,message:action.message} : undefined)
     const delay=wait && !issue && status!=='completed'
       ? {...wait,remainingMs:Math.max(0,action.endMs-clock.time),skippable:timed} : undefined

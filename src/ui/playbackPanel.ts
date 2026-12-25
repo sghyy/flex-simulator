@@ -274,8 +274,8 @@ const transport = new Map<string, SymbolName>([
 export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:number,h:number, p:Tools, prefs?:Preferences):SeekRegion|undefined {
   const {box,text,surfaceBox,add}=p
   const small=w<620
-  const btn = (title:string, caption:string, x:number, y:number, dw:number, act:()=>void, active=false) => {
-    const hot=add(title,x,y,dw,36,act)
+  const btn = (title:string, caption:string, x:number, y:number, dw:number, act:()=>void, active=false, pressKey?:object) => {
+    const hot=add(title,x,y,dw,36,act,pressKey)
     box(x,y,dw,36,9,active?aqua:hot?night.hot:night.tile)
     const symbol = transport.get(caption)
     const ink = active ? night.contrast : white
@@ -308,7 +308,7 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     const step=clock.index
     const label=t('跳过本次等待','Skip this wait')
     surfaceBox(w/2-69,top-50,138,42,14,true)
-    btn(label,label,w/2-66,top-47,132,()=>player.skipWait(step))
+    btn(label,label,w/2-66,top-47,132,()=>player.skipWait(step),false,clock.cue)
   }
   const ext=query.approximated
   const badge=ext?t('简模 × ','Approx. × ')+ext:''

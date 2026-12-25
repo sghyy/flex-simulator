@@ -155,14 +155,10 @@ try {
   await click('Play')
   await frame.waitForFunction(t=>flexDebug.playback.current.clock.time>t,step.time)
   if ((await state()).playing) await click('Pause replay')
-  // At 4× the pause can land in the first half-second protocol wait.
-  // Check both the temporary LCD and the selected feed after scrubbing away.
-  const timed=await frame.evaluate(()=>flexDebug.playback.current.clock.canSkipWait)
-  if(timed){
-    await frame.waitForFunction(()=>flexDebug.director.focused && flexDebug.camera.near===.007)
-    assert.equal((await state()).mode,'onboard')
-    assert.notDeepEqual((await state()).pose,lens)
-  }else assert.deepEqual((await state()).pose,lens)
+  // A transport pause, even inside a short delay, must preserve the selected feed.
+  assert.equal(await frame.evaluate(()=>flexDebug.director.focused),false)
+  assert.equal((await state()).mode,'onboard')
+  assert.deepEqual((await state()).pose,lens)
   const scrubY=await frame.evaluate(()=>{
     for(let y=innerHeight-40;y>0;y--)if(flexDebug.hud.scrubAt(innerWidth/2,y))return y-10
     throw Error('Missing timeline')

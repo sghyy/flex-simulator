@@ -689,6 +689,7 @@ export function listen(
     gesture?: Gesture
     drag: boolean
     button?: string
+    pressKey?: object
     port?: number
     screen: boolean
     scroll: boolean
@@ -807,7 +808,8 @@ export function listen(
         if (s.playback?.controlsVisible || hud.hit(e.clientX, e.clientY)) block(e)
         return
       }
-      const button = hud.hit(e.clientX, e.clientY)?.title
+      const targetButton = hud.hit(e.clientX, e.clientY)
+      const button = targetButton?.title
       const panel = button===undefined && panelAt(e)
       if (s.playback?.controlsVisible && button === undefined && !panel) return block(e)
       if ((s.playback?.catalog||s.playback?.toolsOpen) && button === undefined)return block(e)
@@ -827,6 +829,7 @@ export function listen(
         gesture: glassInput?.gesture,
         drag: false,
         button,
+        pressKey: targetButton?.pressKey,
         screen,
         scroll,
         travelling: view.transitioning,
@@ -921,7 +924,8 @@ export function listen(
       if (p.drag || s.switching) return
       const item = hud.hit(e.clientX, e.clientY)
       if (p.button !== undefined) {
-        if (item?.title === p.button) item.act()
+        // Adjacent waits share a label but a press belongs to just one cue.
+        if (item?.title === p.button && item.pressKey === p.pressKey) item.act()
         return
       }
       if (item || !interaction(s).scene) return

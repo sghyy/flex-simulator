@@ -43,7 +43,7 @@ import { playbackEntry, playbackOverlay, type SeekRegion } from './playbackPanel
 
 export type { Menu, Command } from './hudTypes'
 
-type Button = { x: number; y: number; w: number; h: number; title: string; act: () => void }
+type Button = { x: number; y: number; w: number; h: number; title: string; act: () => void; pressKey?: object }
 
 const drawings = [
   'M3 7L12 2L21 7L21 17L12 22L3 17ZM3 7L12 12L21 7M12 12V22',
@@ -181,8 +181,8 @@ export function makeHud(
     ctx.stroke(drawings[i])
     ctx.restore()
   }
-  function add(title: string, x: number, y: number, w: number, h: number, act: () => void) {
-    areas.push({ x, y, w, h, title, act })
+  function add(title: string, x: number, y: number, w: number, h: number, act: () => void, pressKey?: object) {
+    areas.push({ x, y, w, h, title, act, pressKey })
     return title === hover
   }
   function button(

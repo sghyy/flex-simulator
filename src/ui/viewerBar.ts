@@ -65,9 +65,8 @@ export function viewerBar(s: Menu, w: number, p: PlaybackTools, title: string, b
     x += width
   }
   if (player.prompt) {
-    const timer=player.prompt==='timer'
     x=end-iconSize*(1+Number(full))
-    const label=timer?t('定时等待','Timed wait'):t('等待确认','Waiting for confirmation')
+    const label=t('等待确认','Waiting for confirmation')
     const left=start>96?start:24
     text(label,left,34,14,accent,650,'left',x-left-6)
     if(full)tool(inFullscreen()?t('退出全屏','Exit full screen'):t('全屏','Full screen'),inFullscreen()?'leave':'enter',fullscreen,inFullscreen())
