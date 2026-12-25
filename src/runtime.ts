@@ -236,7 +236,7 @@ async function start() {
       }
       if(!look || look.value.style==='original')machine.projectLabware(scene, renderer)
       const settings=display.preferences.data
-      const sensor=showLens || menu.director?.mode==='onboard'
+      const sensor=showLens || (menu.director?.mode==='onboard' && !menu.director.focused)
         ? {gains:imageGains(settings),aspect:deckAspect} : undefined
       if(showLens){
         // Keep the product orbit untouched. A single render replaces the
@@ -749,6 +749,8 @@ async function start() {
           const p=menu.playback
           return !p?.toolsOpen && !p?.report && !p?.current?.browser.open && !p?.current?.browser.optionsOpen
         },
+        screenPoint: viewer && machine.screenPoint,
+        compact: () => !!menu.playback?.compact,
         onboard: viewer && (() => deckPreviewCamera(machine.root)),
         onboardZoom: () => display.preferences.data.zoom,
         viewer: !!viewer,

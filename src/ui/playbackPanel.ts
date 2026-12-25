@@ -304,7 +304,7 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
   const warning=player.error||issue
   const english=locale()==='en-US'
   function waitingButton(top:number){
-    if(!clock.canSkipWait || warning || browser.open || player.report || browser.optionsOpen)return
+    if(player.prompt || !clock.canSkipWait || warning || browser.open || player.report || browser.optionsOpen)return
     const step=clock.index
     const label=t('跳过本次等待','Skip this wait')
     surfaceBox(w/2-69,top-50,138,42,14,true)
@@ -450,7 +450,7 @@ export function playbackOverlay(player:FilePlayback, s:Menu, actions:Command, w:
     x+railWidth-72-qualityWidth,at,qualityWidth-6,quality.open)
   btn(t('切换倍速','Playback speed'),(clock.reversed?'−':'')+clock.speed+'×',x+railWidth-72,at,62,player.speed)
   const showWarning=warning&&!fullList&&!player.report&&!browser.optionsOpen
-  if(handoff && !warning && !browser.open && !player.report && !browser.optionsOpen){
+  if(handoff && !player.prompt && !warning && !browser.open && !player.report && !browser.optionsOpen){
     const path=(english?handoff.en:handoff.label).split(' · ').pop()
     const hint=waiting?t('人工移交  '+path+'   ·   点 ▶ 继续','Manual  '+path+'   ·   Press ▶ to continue'):label
     surfaceBox(x,top-47,railWidth,38,12,true)

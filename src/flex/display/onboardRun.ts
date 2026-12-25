@@ -14,6 +14,7 @@ type RunNav = {
   slide(i: number): void
   stop(): void
   toggle(): void
+  skip?(): void
 }
 
 export function running(p: Painter, v: OnboardRun, a: RunNav, page: number) {
@@ -26,7 +27,7 @@ export function running(p: Painter, v: OnboardRun, a: RunNav, page: number) {
     const row = v.actionAt(step)
     const delay = step === v.step ? v.delay ?? row?.delay : row?.delay
     const pause = row?.kind === 'waitForResume' || row?.kind === 'pause'
-    // The recording defines the duration. There is no local countdown, skip or acknowledgement.
+    // The player owns the timer, including during a seek or a rate change.
     const text = delay
       ? t('Pausing for ' + delay.seconds + ' seconds. ', '暂停' + delay.seconds + 's。') + (delay.message ?? '')
       : pause ? row.message?.trim() || t('Pausing protocol', '暂停协议')
@@ -80,6 +81,29 @@ export function running(p: Painter, v: OnboardRun, a: RunNav, page: number) {
   }
   if (waiting && v.intervention) {
     intervention(p, v.intervention, clock(v.intervention.waitedMs), a.toggle, a.stop)
+  } else if (v.delay?.skippable && a.skip) {
+    const { remainingMs, seconds, message } = v.delay
+    const fraction = Math.max(0, Math.min(1, 1 - remainingMs / 1000 / seconds))
+    p.dim(() => {}, 32, 44, 960, 512)
+    box(32, 44, 960, 100, BLUE, 12)
+    box(32, 132, 960, 12, BLUE, 0)
+    pauseIcon(p, 80, 94, WHITE, BLUE)
+    label(t('Timed wait', '定时等待'), 112, 94, 28, WHITE, 700)
+    label(t('Step ', '步骤 ') + v.step + ' / ' + v.total, 952, 94, 23, WHITE, 600, 360, 'right')
+    label(active ? t('Time remaining', '剩余时间') : t('Countdown paused', '倒计时已暂停'),
+      512, 191, 24, MUTED, 600, 820, 'center')
+    label(clock(Math.ceil(remainingMs / 1000) * 1000), 512, 255, 60, INK, 700, 820, 'center')
+    box(142, 310, 740, 10, PANEL, 5)
+    if (fraction > 0) box(142, 310, 740 * fraction, 10, BLUE, 5)
+    const note = message?.trim() || (active
+      ? t('Playback will resume automatically.', '倒计时结束后自动继续回放。')
+      : t('Resume the countdown or skip this wait.', '可继续倒计时或跳过本次等待。'))
+    const lines = p.lines(note.slice(0, 600), 824, 24, 400, 24)
+    p.list(346, 96, lines.length * 32, y => {
+      lines.forEach((line, i) => label(line, 512, y + 16 + i * 32, 24, INK, 400, 824, 'center'))
+    }, 948)
+    p.button(active ? t('Pause', '暂停倒计时') : t('Resume', '继续倒计时'), 64, 464, 306, 60, a.toggle, PALE, INK)
+    p.button(t('Skip wait', '跳过本次等待'), 386, 464, 574, 60, a.skip, BLUE, WHITE)
   }
 }
 

@@ -2,6 +2,7 @@ import type {ReplayQuery} from './query.ts'
 
 export type FrameReason='snapshot'|'mount'|'play'|'pause'|'tick'|'rate'|'seek'|'refresh'|'error'|'exit'
 type Host = {
+  readonly prompt?:boolean
   query:ReplayQuery
   clock:{readonly time:number;readonly playing:boolean;readonly speed:number
     readonly reversed?:boolean;readonly loop?:Readonly<{start:number;end:number}>;readonly previewEnd?:number}
@@ -9,6 +10,7 @@ type Host = {
   locate(id:string,well?:string):Readonly<{x:number;y:number;z:number}>|undefined
 }
 export type PresentationFrame=Readonly<{
+  prompt?:boolean
   reason:FrameReason
   timeMs:number
   playing:boolean
@@ -34,7 +36,7 @@ export function replayPresentation(current:()=>Host|undefined,redraw:()=>void,
     const source=current()
     if(!source)return
     const {clock,query}=source,timeMs=clock.time
-    const frame=Object.freeze({reason,timeMs,playing:clock.playing,speed:clock.speed,query,
+    const frame=Object.freeze({reason,timeMs,prompt:source.prompt,playing:clock.playing,speed:clock.speed,query,
       reversed:clock.reversed,loop:clock.loop,previewEnd:clock.previewEnd,
       action:query.getCurrentAction(timeMs),phase:query.getCurrentPhase(timeMs),
       events:reason==='tick'&&fromMs!==undefined&&timeMs>fromMs?query.eventsBetween(fromMs,timeMs):empty})

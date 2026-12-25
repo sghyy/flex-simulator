@@ -83,6 +83,12 @@ export class PlaybackClock {
     this.stop = this.pauses[lastAt(this.pauses, this.position, at => at)+1] ?? this.duration
     if (this.atLimit) this.running = false
   }
+  /** A protocol stop is distinct from a transport pause or an inspection seek. */
+  get prompt() {
+    if(this.reversed || this.ended || this.cue.issue)return
+    if(this.cue.pause && !this.playing && this.time===this.cue.start)return 'confirm'
+    if(this.canSkipWait && this.cue.end>this.cue.start && this.cue.command.params?.seconds!==0)return 'timer'
+  }
   get canSkipWait(){
     const cue=this.cue
     const wait=cue?.command?.commandType==='waitForDuration'||(cue?.command?.commandType==='waitForTasks'&&

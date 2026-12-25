@@ -30,6 +30,7 @@ type Host = StageHost & {
 type Catalog = {tab:'all'|'recent'|'builtin'|'mine';page:number;id?:string;remove?:boolean;busy?:boolean;message?:string}
 type Strategy = 'verify'|'simulate'
 type Preview = {
+  readonly prompt:boolean
   id:string
   report?: ReplayReport
   intervention:ReturnType<typeof interventionReader>
@@ -96,7 +97,11 @@ export function filePlayback(host: Host) {
     host.refresh()
   }
 
+  function screenPrompt(){
+    if(menu.mode==='replay' && !error && !scrubbing)return preview?.clock.prompt
+  }
   function showControls(show:boolean){
+    if(!show && screenPrompt())return
     if (menu.mode === 'lab') return
     if(!preview||loading||host.switching?.()||show===controlsVisible)return
     controlsVisible=show
@@ -239,7 +244,7 @@ export function filePlayback(host: Host) {
       const {entry,movie}=await load()
       const clock=new PlaybackClock(movie),browser=timelineBrowser(movie)
       const projection=await stage.mount(movie)
-      preview={id:entry.id,movie,clock,browser,intervention:interventionReader(movie),...projection,query:replayQuery(movie,()=>clock.time,browser.index)}
+      preview={get prompt(){return !!screenPrompt()},id:entry.id,movie,clock,browser,intervention:interventionReader(movie),...projection,query:replayQuery(movie,()=>clock.time,browser.index)}
       if(autoplay && !clock.cue.issue && !clock.cue.pause)clock.play()
       readout()
       host.redraw()
@@ -270,8 +275,10 @@ export function filePlayback(host: Host) {
       clock.ended&&!clock.reversed?'completed':
       action.pause&&clock.time===action.startMs&&!clock.reversed?'waiting':'paused'
     const intervention=preview.intervention(status==='waiting'?clock.cue:undefined,performance.now())
-    const delay=action.delay && !issue && status!=='completed'
-      ? {...action.delay,remainingMs:Math.max(0,action.endMs-clock.time)} : undefined
+    const timed=screenPrompt()==='timer'
+    const wait=action.delay ?? (timed ? {seconds:(action.endMs-action.startMs)/1000,message:action.message} : undefined)
+    const delay=wait && !issue && status!=='completed'
+      ? {...wait,remainingMs:Math.max(0,action.endMs-clock.time),skippable:timed} : undefined
     return {id,title:query.title,status,step:action.step,total:query.totalSteps,issue,intervention,delay,
       elapsedMs:clock.time,percent:Math.floor(clock.time/query.durationMs*100),actionAt:query.getAction}
   }
@@ -290,7 +297,7 @@ export function filePlayback(host: Host) {
       return entry ? {entry,check:library.check(id,menu.state),strategy:strategy(),details:library.detail(id)} : undefined
     },
     start:(id)=>previewEntry(id,strategy(),true),
-    run,toggle,cancel:close,exit:close,importFile:()=>inputs.pick(),
+    run,toggle,skipWait:step=>skipWait(step-1),cancel:close,exit:close,importFile:()=>inputs.pick(),
   }
 
   // Both rooms project the same application, including during a timed wait.
@@ -328,6 +335,11 @@ export function filePlayback(host: Host) {
       clock.pause()
       error = '#' + (clock.index + 1) + ' · ' + explain(e)
     }
+    if(screenPrompt() && reason==='tick' && preview.clock.index!==clock.indexAt(fromMs??clock.time)) {
+      toolsOpen=reporting=false
+      preview.browser.close()
+      inputs.blur()
+    }
     readout(reason!=='tick'||preview.clock.index!==preview.clock.indexAt(fromMs??preview.clock.time))
     presentation.publish(error?'error':reason,fromMs)
     host.redraw()
@@ -356,7 +368,7 @@ export function filePlayback(host: Host) {
     host.repaint()
   }
   function suspendForScrub() {
-    if (!preview?.clock.playing || loading || error) return
+    if (!preview || loading || error) return
     scrubbing = true
     preview.clock.pause()
     presentation.publish('pause')
@@ -369,11 +381,12 @@ export function filePlayback(host: Host) {
     else {
       operatorPause = !resume
       readout()
+      presentation.publish('seek')
       host.repaint()
     }
   }
   function skipWait(step:number) {
-    if(!preview || !controlsVisible || loading || error || preview.clock.index!==step)return
+    if(!preview || (!controlsVisible && !screenPrompt()) || loading || error || preview.clock.index!==step)return
     if(!preview.clock.skipWait())return
     tooltip=undefined
     paint('seek')
@@ -498,6 +511,8 @@ export function filePlayback(host: Host) {
       clock.setLoop()
       pointA=which==='A'?clock.time:undefined
     }
+    readout()
+    presentation.publish('rate')
     host.repaint()
   }
   function windowMs(){
@@ -536,7 +551,8 @@ export function filePlayback(host: Host) {
     collapse(){compact=!compact;toolsOpen=false;host.repaint()},
     get catalog(){return catalog},
     get observation(){return preview&&(controlsVisible||menu.mode==='replay')?'director':menu.environment==='show'?'orbit':'operator'},
-    get controlsVisible(){return controlsVisible || !!catalog},
+    get prompt(){return screenPrompt()},
+    get controlsVisible(){return controlsVisible || !!catalog || !!screenPrompt() || (scrubbing && menu.mode==='replay')},
     showControls,
     get active() { return !!preview || loading || stage.occupied },
     get loading() { return loading },

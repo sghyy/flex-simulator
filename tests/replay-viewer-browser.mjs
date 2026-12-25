@@ -155,7 +155,14 @@ try {
   await click('Play')
   await frame.waitForFunction(t=>flexDebug.playback.current.clock.time>t,step.time)
   if ((await state()).playing) await click('Pause replay')
-  assert.deepEqual((await state()).pose,lens)
+  // At 4× the pause can land in the first half-second protocol wait.
+  // Check both the temporary LCD and the selected feed after scrubbing away.
+  const timed=await frame.evaluate(()=>flexDebug.playback.current.clock.canSkipWait)
+  if(timed){
+    await frame.waitForFunction(()=>flexDebug.director.focused && flexDebug.camera.near===.007)
+    assert.equal((await state()).mode,'onboard')
+    assert.notDeepEqual((await state()).pose,lens)
+  }else assert.deepEqual((await state()).pose,lens)
   const scrubY=await frame.evaluate(()=>{
     for(let y=innerHeight-40;y>0;y--)if(flexDebug.hud.scrubAt(innerWidth/2,y))return y-10
     throw Error('Missing timeline')
@@ -164,6 +171,7 @@ try {
   await page.mouse.down()
   await page.mouse.move(460,scrubY,{steps:3})
   await page.mouse.up()
+  await frame.waitForFunction(()=>!flexDebug.director.focused && flexDebug.camera.near===.009)
   const sought=await state()
   assert.ok(sought.time>step.time && !sought.playing)
   assert.deepEqual(sought.pose,lens)

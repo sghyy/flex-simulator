@@ -572,7 +572,7 @@ export function listen(
   let scrub: {id:number; fraction:(x:number)=>number; resume:boolean} | undefined
   function endScrub() {
     s.playback?.hint()
-    if (scrub?.resume) s.playback?.finishScrub(!document.hidden)
+    if (scrub) s.playback?.finishScrub(scrub.resume && !document.hidden)
     scrub = undefined
   }
   const spot = (e: MouseEvent) =>
@@ -663,6 +663,22 @@ export function listen(
       swipe: (dx) => { if (readable) machine.screen.swipe(dx) },
     })
     return { readable, gesture }
+  }
+  function panelAt(e:MouseEvent){
+    const player=s.playback
+    if(!player?.prompt || player.toolsOpen || player.report || player.current?.browser.open ||
+       player.current?.browser.optionsOpen || s.settingsPage)return
+    return s.director?.screenAt(e.clientX,e.clientY)
+  }
+  function beginPanel(hit:NonNullable<ReturnType<typeof panelAt>>,e:PointerEvent) {
+    const lcd=machine.screen, key=lcd.pressKey
+    const gesture=glassGesture({
+      x:e.clientX,y:e.clientY,width:hit.width,height:hit.height,canHold:false,
+      current:()=>!!panelAt(e) && key===lcd.pressKey,
+      tap:()=>{lcd.tap(hit.x,hit.y,false,key);update()},
+      scroll:dy=>lcd.scroll(dy),swipe:()=>{},
+    })
+    return {readable:true,gesture}
   }
   type Gesture = ReturnType<typeof glassGesture>
   let press: {
@@ -775,7 +791,7 @@ export function listen(
           block(e)
           const resume = !!s.playback.current?.clock.playing
           scrub = { id:e.pointerId, fraction, resume }
-          if (resume) s.playback.suspendForScrub()
+          if (resume || s.mode==='replay') s.playback.suspendForScrub()
           s.playback.seek(fraction(e.clientX),true)
           canvas.setPointerCapture(e.pointerId)
           return
@@ -792,12 +808,13 @@ export function listen(
         return
       }
       const button = hud.hit(e.clientX, e.clientY)?.title
-      if (s.playback?.controlsVisible && button === undefined) return block(e)
+      const panel = button===undefined && panelAt(e)
+      if (s.playback?.controlsVisible && button === undefined && !panel) return block(e)
       if ((s.playback?.catalog||s.playback?.toolsOpen) && button === undefined)return block(e)
       const port = button === undefined && !view.transitioning ? portAt(e) : undefined
       const hit = button === undefined && !port && glassActive() && !work.inspecting && !objectAt(e)
         ? pick(e) : undefined
-      const glassInput = hit?.screen ? beginGlass(hit, e.clientX, e.clientY) : undefined
+      const glassInput = panel ? beginPanel(panel,e) : hit?.screen ? beginGlass(hit, e.clientX, e.clientY) : undefined
       const screen = !!glassInput
       // While the device is distant, a drag starting on its glass still
       // turns the camera. At reading distance the list owns the gesture.
@@ -842,7 +859,7 @@ export function listen(
           hud.setHover(item?.title ?? '')
           const fraction=hud.scrubAt(e.clientX,e.clientY)
           if (e.pointerType==='mouse') s.playback.hint(fraction?.(e.clientX))
-          canvas.style.cursor = fraction ? 'ew-resize' : item?.title ? 'pointer' : 'grab'
+          canvas.style.cursor = fraction ? 'ew-resize' : item?.title || panelAt(e) ? 'pointer' : 'grab'
           return
         }
         hud.setHover(item?.title ?? '')
@@ -995,6 +1012,8 @@ export function listen(
       }
       if(s.switching||s.playback?.catalog||s.playback?.toolsOpen)return block(e)
       if (s.playback?.active && s.playback.controlsVisible) {
+        const panel=panelAt(e)
+        if(panel)machine.screen.scroll(e.deltaY*(e.deltaMode===0?600/panel.height:28))
         const height=hud.timelineRowAt(e.clientX,e.clientY)
         if (height && e.deltaY) {
           const amount=e.deltaMode===0?e.deltaY/height:e.deltaY
@@ -1216,7 +1235,7 @@ export function listen(
   return () => {
     const id=scrub?.id??press?.id
     cancelPress()
-    if (scrub?.resume) s.playback?.finishScrub(false)
+    if (scrub) s.playback?.finishScrub(false)
     scrub=undefined
     if(id!==undefined && canvas.hasPointerCapture(id))canvas.releasePointerCapture(id)
     hud.walking.reset()

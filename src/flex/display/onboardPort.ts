@@ -14,7 +14,7 @@ export type OnboardRun = Readonly<{
   percent: number
   issue?: string
   intervention?: RunIntervention
-  delay?: Readonly<{seconds: number; remainingMs: number; message?: string}>
+  delay?: Readonly<{seconds: number; remainingMs: number; message?: string; skippable?: boolean}>
   actionAt(step: number): Readonly<{ label: string; en: string; kind?: string; message?: string; delay?: Readonly<{seconds:number;message?:string}> }> | undefined
 }>
 
@@ -27,6 +27,7 @@ export type OnboardPlayback = {
   start(id: string): Promise<boolean>
   run(): OnboardRun | undefined
   toggle(): void
+  skipWait?(step:number): void
   cancel(): Promise<boolean>
   exit(): Promise<boolean>
   importFile(): void

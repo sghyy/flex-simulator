@@ -1,6 +1,7 @@
 import { MathUtils, Vector3, type Scene, type Box3, type PerspectiveCamera, type WebGLRenderer } from 'three'
 import type { ReplayPresentation, PresentationFrame } from '../flex/playback/observers.ts'
 import type { viewController } from './camera.ts'
+import { frameScreen } from './replayScreen.ts'
 import { corner, detailView, type DetailFrame } from './replayDetail.ts'
 import { anchor, framing } from './replayFraming.ts'
 import { replayLabel, describeLabel } from './replayLabel.ts'
@@ -12,6 +13,8 @@ type Host = {
   view: Pick<ReturnType<typeof viewController>, 'bookmark' | 'halt' | 'controls'>
   canvas: Pick<HTMLCanvasElement, 'clientWidth' | 'clientHeight'>
   camera: PerspectiveCamera
+  screenPoint?(x:number,y:number):Vector3
+  compact?():boolean
   onboard?(): PerspectiveCamera
   onboardZoom?(): number
   viewer?:boolean
@@ -64,6 +67,8 @@ export function replayDirector(host: Host) {
   let marked: string | undefined, disposed = false
   let restore: (() => void) | undefined
   let lens: PerspectiveCamera | undefined
+  let screenHit: ReturnType<typeof frameScreen> | undefined
+  const focused = () => !!(restore && frame?.prompt && host.screenPoint)
   let detail:ReturnType<typeof detailView>|undefined, inset:DetailFrame|undefined
   let alert:{step:number;id:string;since:number}|undefined
   function resetDetail() {
@@ -118,6 +123,7 @@ export function replayDirector(host: Host) {
     restore = undefined
     resetDetail()
     planner = plan = undefined
+    screenHit = undefined
     lens = undefined
     transition = target = context = undefined
     info = highlight = fallback = false
@@ -141,7 +147,7 @@ export function replayDirector(host: Host) {
   })
 
   function choose(next: DirectorMode) {
-    if (next === mode || !available(next)) return
+    if (focused() || next === mode || !available(next)) return
     // Cut when the near plane or up direction changes. Blending opposite
     // views would take the eye through the center of the machine.
     if (next === 'onboard' || mode === 'onboard' || section(next) || section(mode)) {
@@ -412,9 +418,21 @@ export function replayDirector(host: Host) {
     // Center the optical axis in the unobstructed area. Keep the camera's
     // actual look-at point on the recorded object, including after a resize.
     const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight)
+    if (frame.prompt && host.screenPoint) {
+      if (!screenHit) {
+        resetDetail()
+        planner = plan = target = transition = undefined
+        label?.hide()
+        mark()
+        cut = true
+      }
+      screenHit=frameScreen(camera,view.controls.target,host.screenPoint,w,h,!!host.compact?.())
+      return
+    }
+    screenHit=undefined
     const shift = mode === 'onboard' || (section(mode) && host.unobstructed?.()) ? 0 : Math.min((timelinePx - toolbarPx) / 2, h * .14)
     const window = camera.view
-    if (!window?.enabled || window.fullWidth !== w || window.fullHeight !== h || window.offsetY !== shift)
+    if (!window?.enabled || window.fullWidth !== w || window.fullHeight !== h || window.offsetX !== 0 || window.offsetY !== shift)
       camera.setViewOffset(w, h, 0, shift, w, h)
     if (!info && !highlight && (mode === 'robot' || mode === 'deck' || mode === 'onboard' || section(mode))) {
       target = undefined
@@ -435,7 +453,10 @@ export function replayDirector(host: Host) {
     get shot(){return plan ? planner?.shot : undefined},
     get angle() { return planner?.angle ?? 'front' },
     get mode() { return mode }, get active() { return !!restore },
+    get focused(){return focused()},
+    screenAt(x:number,y:number){return focused() ? screenHit?.(x,y) : undefined},
     get sectionNear() {
+      if (focused()) return .007
       const plane = section(mode)
       return plane ? distanceToSection-plane.depth : undefined
     },

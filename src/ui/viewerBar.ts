@@ -64,6 +64,16 @@ export function viewerBar(s: Menu, w: number, p: PlaybackTools, title: string, b
     if (caption) text(caption,x+(width>95?34:8),34,12.5,color,650,'left',width-(width>95?42:16))
     x += width
   }
+  if (player.prompt) {
+    const timer=player.prompt==='timer'
+    x=end-iconSize*(1+Number(full))
+    const label=timer?t('定时等待','Timed wait'):t('等待确认','Waiting for confirmation')
+    const left=start>96?start:24
+    text(label,left,34,14,accent,650,'left',x-left-6)
+    if(full)tool(inFullscreen()?t('退出全屏','Exit full screen'):t('全屏','Full screen'),inFullscreen()?'leave':'enter',fullscreen,inFullscreen())
+    tool(t('退出回放','Exit replay'),'close',()=>void player.close())
+    return
+  }
   const source = director.mode==='auto' && !narrow && director.shot ?
     t('自动 · ','Auto · ')+shotTitle(director) : cameras().find(([id])=>id===director.mode)![1]
   tool(t('播放控制台','Playback controls'),'camera',()=>player.showTools(true),false,

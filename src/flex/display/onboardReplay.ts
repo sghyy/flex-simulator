@@ -9,6 +9,7 @@ type Page = 'list' | 'detail' | 'setup'
 
 // A new request can replace a previous one without the run status ever changing.
 function requestKey(run?: OnboardRun) {
+  if (run?.delay?.skippable) return run.step + '/timer'
   const req = run?.intervention
   return req && run?.status === 'waiting' ? req.step + '/' + req.kind : undefined
 }
@@ -201,6 +202,7 @@ export function createOnboardReplay(
     } else {
       running(p, live, {
         slide: selectSlide,
+        skip: port.skipWait && (() => { if (stillDisplayed()) port.skipWait?.(live.step) }),
         toggle: () => { if (stillDisplayed()) port.toggle() },
         stop: () => {
           if (!stillDisplayed()) return

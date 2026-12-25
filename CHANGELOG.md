@@ -2,6 +2,9 @@
 
 ## 1.1.0
 
+- In web Protocol Replay, the camera focuses on the touchscreen for confirmations and timed waits. Resume or skip a wait on the screen, or drag the timeline to return to your chosen view.
+- 网页协议回放遇到人工确认或可跳过的定时等待时，镜头自动对准机载屏。可在屏幕上继续或跳过等待，拖动时间轴离开提示后恢复原机位。
+
 - Web replay retracts the inactive mount before switching sides and shows a separate return home after normal completion. Background waits account for overlap. Pauses and display-only intervals stay separate from estimated device time. Timing is approximate where the recording lacks duration data.
 - 网页回放切换移液器前会收回仍处于低位的另一侧，正常结束时单独展示归位。后台等待计入重叠时间，人工暂停和展示占位与设备估时分开。缺少时长依据的片段保留估算提示。
 

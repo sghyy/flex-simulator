@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "test:lab-guide": "node tests/lab-guide-browser.mjs",
-    "test:viewer": "node tests/replay-viewer-browser.mjs",
+    "test:viewer": "node tests/replay-viewer-browser.mjs && node tests/replay-screen-browser.mjs",
     "test:replay-library": "node tests/protocol-import-browser.mjs",
     "test:replay-cache": "node tests/replay-cache-browser.mjs",
     "assets:replay-styles": "node scripts/render-replay-styles.mjs",
