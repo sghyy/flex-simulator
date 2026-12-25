@@ -163,8 +163,8 @@ test('instanced shell seating, ejector and vacancies rewind together without rep
     at(95,85,120),step('dropTipInPlace',{pipetteId:'p',homeAfter:true}),
     step('home',{skipIfMountPositionOk:'left'}),step('home')]).cues
   assert.notEqual(post[2].end.pose.left,0)
-  assert.deepEqual(post[3].end.pose,post[2].end.pose)
-  assert.deepEqual(post[4].end.pose,post[2].end.pose)
+  assert.deepEqual(post[3].end.pose,{...post[2].end.pose,left:0})
+  assert.deepEqual(post[4].end.pose,post[3].end.pose)
   assert.deepEqual(post[5].end.pose,home)
   const machine=fixture(layout)
   const owner=machine.installed.get(layout.assembly.left.id)

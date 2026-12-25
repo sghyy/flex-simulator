@@ -59,6 +59,8 @@ export function createActions(layout: MotionLayout) {
   }
   const keys:Part[]=[]
   let frame=first, origin=0, elapsed=0
+  // A location is only a path-planning hint. Layout, manual and partial-axis
+  // commands may invalidate it without retracting the previous mount.
   let current: {side:Tool; id?:string; ware?:string; well?:string; anchor?:PositionReference; point?:Point} | undefined
 
   let parts:MotionClip<ScenePose>[]=[]
@@ -118,10 +120,10 @@ export function createActions(layout: MotionLayout) {
   }
   function park(name:'home'|'retract'|'front'|'front96', selection?:string[]) {
     const selected=selection?.filter(visibleAxis)
+    current=undefined
     if (selection?.length && !selected?.length) return
     const path=axisMotion(frame.pose,name,linked,linked,selected)
     if(path.duration)append(path.duration,(_,ms)=>({pose:path.sample(ms)}),path.segments[0])
-    current=undefined
   }
   function jaw(width:number) {
     if(!layout.assembly.extension) throw Error(t('缺少夹爪模型','Missing gripper mesh'))
@@ -171,7 +173,12 @@ export function createActions(layout: MotionLayout) {
     return z
   }
   function select(side:Tool) {
-    if(current && current.side!==side) move({[current.side]:0})
+    // Use the actual sparse pose, including moves made by axis rather than
+    // by pipette ID. The two visible Zs of a bridge are one physical load.
+    for (const other of ['left','right','extension'] as const) {
+      if (other===side || (linked && (other==='right' || side==='right' && other==='left'))) continue
+      if (frame.pose[other]<0) move({[other]:0})
+    }
   }
   function reference(side:Tool,origin:PositionReference='primary'):Point {
     if (side==='extension') return jawCenterMm(home)
@@ -382,8 +389,6 @@ export function createActions(layout: MotionLayout) {
       },caption('fall','脱落','Release'))
       set({tips:tipless,tipReference:referenceAfter},caption('detach','枪头脱离','Tips detached'))
     }
-    // The homeAfter flag refers to the hidden plunger. Keep the current mount
-    // in view until the next segment requests a lift or switches tools.
     current={side}
   }
 
@@ -420,5 +425,5 @@ export function createActions(layout: MotionLayout) {
   }
   return {sample,begin,introduce,finish,checkpoint,hold,touch,probe,trackStroke,positionOf,annotate,manualRetrieve,objects:()=>frame.objects,
     translate,byAxis,transfer,pickup,drop,reader,shuttle,park,
-    jaw,sideOf,configure,vacancies,refreshPlacement,open,closed}
+    forgetLocation:()=>{current=undefined},jaw,sideOf,configure,vacancies,refreshPlacement,open,closed}
 }

@@ -2,6 +2,9 @@
 
 ## 1.1.0
 
+- Web replay retracts the inactive mount before switching sides and shows a separate return home after normal completion. Background waits account for overlap. Pauses and display-only intervals stay separate from estimated device time. Timing is approximate where the recording lacks duration data.
+- 网页回放切换移液器前会收回仍处于低位的另一侧，正常结束时单独展示归位。后台等待计入重叠时间，人工暂停和展示占位与设备估时分开。缺少时长依据的片段保留估算提示。
+
 - The waste chute now matches the Flex housing, with a black cover and a silver deck frame in all three layouts. Removable adapters have a lighter satin aluminium finish in the showroom and original-style playback.
 - 外置废料槽沿用 Flex 主机黑漆和银漆，罩盖改为黑色，三款底板与甲板银漆统一。展厅和原色回放中的适配器改为稍亮的细哑光铝色。
 

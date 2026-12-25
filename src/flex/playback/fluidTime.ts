@@ -10,7 +10,7 @@ const labels = {
 }
 const types = new Map([
   ['aspirate',labels.aspirate],['aspirateInPlace',labels.aspirate],['aspirateWhileTracking',labels.aspirate],
-  ['dispense',labels.dispense],['dispenseInPlace',labels.dispense],['dispenseWhileTracking',labels.dispense],
+  ['dispense',labels.dispense],['pressureDispense',labels.dispense],['dispenseInPlace',labels.dispense],['dispenseWhileTracking',labels.dispense],
   ['airGapInPlace',labels.air],['blowout',labels.blowout],['blowOutInPlace',labels.blowout],
   ['unsafe/blowOutInPlace',labels.blowout],
 ])

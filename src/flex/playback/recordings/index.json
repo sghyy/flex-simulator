@@ -7,7 +7,7 @@
     "title": "Flex · Universal Lab Demo",
     "createdAt": "2025-10-21T14:38:42.924570Z",
     "steps": 826,
-    "durationMs": 1731906.414717052,
+    "durationMs": 1653867.414717052,
     "hasParameters": false,
     "liquids": [
       {
@@ -978,7 +978,7 @@
     "title": "KAPA · Library Quantification",
     "createdAt": "2025-10-21T14:38:41.045714Z",
     "steps": 672,
-    "durationMs": 1036000.0389037596,
+    "durationMs": 1006597.4179988472,
     "hasParameters": false,
     "liquids": [
       {
@@ -1111,7 +1111,7 @@
     "title": "Pierce · BCA Protein Assay",
     "createdAt": "2025-10-21T14:37:59.013819Z",
     "steps": 1189,
-    "durationMs": 4542302.472867643,
+    "durationMs": 4589287.1279246425,
     "hasParameters": false,
     "liquids": [
       {
@@ -1288,7 +1288,7 @@
     "title": "Flex · Partial Tip Pickup",
     "createdAt": "2025-10-21T14:37:52.163661Z",
     "steps": 41,
-    "durationMs": 111381.50304671602,
+    "durationMs": 114073.00590483335,
     "hasParameters": false,
     "hardware": [
       {
@@ -1323,7 +1323,7 @@
     "title": "Flex · Plate Reader Demo",
     "createdAt": "2025-10-21T14:38:25.090850Z",
     "steps": 21,
-    "durationMs": 108642.79896016403,
+    "durationMs": 110869.12038873546,
     "hasParameters": false,
     "hardware": [
       {

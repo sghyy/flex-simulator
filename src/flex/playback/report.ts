@@ -40,7 +40,7 @@ export function replayReport(movie:Recording, index:ReturnType<typeof navigation
   }
   return {
     format:'flex-replay-report/1',robotSoftware:baseline.robotSoftwareVersion,sourceCommit:baseline.sourceCommit,
-    title:movie.title, durationMs:movie.duration,steps:movie.count,playable,
+    title:movie.title, durationMs:movie.duration,estimate:movie.estimate,finish:movie.finish,steps:movie.count,playable,
     unvisited:movie.count-playable-Number(!!stop),stop,pauses,markers,timing,liquids,
     types:[...counts].map(([type,count])=>({type,mode:routeOf(type),count})),
     segments:index.segments.length,events:index.events.length,differences,

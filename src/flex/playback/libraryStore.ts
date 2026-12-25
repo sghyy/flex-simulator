@@ -60,7 +60,8 @@ export async function openLibraryStore(){
         lookup.onsuccess=()=>{
           const saved=lookup.result
           if(!saved)return
-          const refreshed=saved.stop && !entry.stop && saved.importedAt===entry.importedAt
+          const refreshed=saved.importedAt===entry.importedAt &&
+            (saved.durationMs!==entry.durationMs || saved.stop?.step!==entry.stop?.step || saved.stop?.issue!==entry.stop?.issue)
           entries.put(refreshed ? entry : {...saved,lastUsed:entry.lastUsed},entry.id)
         }
       }),

@@ -25,7 +25,7 @@
     "slug": "AMPure-XP-48x",
     "number": 0,
     "steps": 600,
-    "durationMs": 1472122,
+    "durationMs": 1574569,
     "wareCount": 6,
     "approximate": 2
   },
@@ -35,7 +35,7 @@
     "slug": "Magmax_RNA_Flex_96-Cells",
     "number": 0,
     "steps": 1201,
-    "durationMs": 5271500,
+    "durationMs": 5384852,
     "wareCount": 15,
     "approximate": 1
   },
@@ -45,7 +45,7 @@
     "slug": "bca_peptide_assay",
     "number": 0,
     "steps": 1228,
-    "durationMs": 3214852,
+    "durationMs": 3319388,
     "wareCount": 10,
     "approximate": 4
   },
@@ -55,7 +55,7 @@
     "slug": "bca_protein_assay",
     "number": 0,
     "steps": 1224,
-    "durationMs": 4105937,
+    "durationMs": 4211036,
     "wareCount": 10,
     "approximate": 4
   },
@@ -65,7 +65,7 @@
     "slug": "bca_ms",
     "number": 0,
     "steps": 1189,
-    "durationMs": 4442066,
+    "durationMs": 4592582,
     "wareCount": 13,
     "approximate": 4
   },
@@ -75,7 +75,7 @@
     "slug": "bradford_protein_assay",
     "number": 0,
     "steps": 1033,
-    "durationMs": 2370781,
+    "durationMs": 2465061,
     "wareCount": 8,
     "approximate": 3
   },
@@ -85,7 +85,7 @@
     "slug": "flex-custom-parameters-cherrypicking",
     "number": 0,
     "steps": 25,
-    "durationMs": 56609,
+    "durationMs": 58403,
     "wareCount": 11,
     "approximate": 5
   },
@@ -95,7 +95,7 @@
     "slug": "cherry",
     "number": 0,
     "steps": 85,
-    "durationMs": 257325,
+    "durationMs": 259563,
     "wareCount": 10,
     "approximate": 4
   },
@@ -105,7 +105,7 @@
     "slug": "customizable_serial_dilution_flex",
     "number": 0,
     "steps": 1461,
-    "durationMs": 1244655,
+    "durationMs": 1720452,
     "wareCount": 4,
     "approximate": 2
   },
@@ -115,7 +115,7 @@
     "slug": "peptide_cleanup_lcms",
     "number": 0,
     "steps": 1281,
-    "durationMs": 3273444,
+    "durationMs": 3474039,
     "wareCount": 12,
     "approximate": 2
   },
@@ -125,7 +125,7 @@
     "slug": "immunoprecipitation-by-dynabeads-on-flex",
     "number": 0,
     "steps": 1152,
-    "durationMs": 3372427,
+    "durationMs": 3431814,
     "wareCount": 11,
     "approximate": 3
   },
@@ -135,7 +135,7 @@
     "slug": "immunoprecipitation-by-dynabeads-on-flex-reagents-in-15-ml-tubes",
     "number": 0,
     "steps": 1585,
-    "durationMs": 4479587,
+    "durationMs": 4697593,
     "wareCount": 11,
     "approximate": 3
   },
@@ -145,7 +145,7 @@
     "slug": "evercode-whole-transcriptomeWT-kit-Parse-Biosciences-protocol1",
     "number": 0,
     "steps": 2538,
-    "durationMs": 4128483,
+    "durationMs": 4896652,
     "wareCount": 16,
     "approximate": 3
   },
@@ -155,7 +155,7 @@
     "slug": "evercode-whole-transcriptomeWT-kit-Parse-Biosciences-protocol3",
     "number": 0,
     "steps": 3698,
-    "durationMs": 12933738,
+    "durationMs": 13660537,
     "wareCount": 11,
     "approximate": 1
   },
@@ -165,7 +165,7 @@
     "slug": "evercode-whole-transcriptomeWT-kit-Parse-Biosciences-protocol2",
     "number": 0,
     "steps": 868,
-    "durationMs": 8704530,
+    "durationMs": 8856756,
     "wareCount": 11,
     "approximate": 2
   },
@@ -175,7 +175,7 @@
     "slug": "flexflowratevolumetestprotocol_v3_csv",
     "number": 0,
     "steps": 75,
-    "durationMs": 82782,
+    "durationMs": 84928,
     "wareCount": 3,
     "approximate": 0
   },
@@ -185,7 +185,7 @@
     "slug": "IDT-xGen-EZ-48x",
     "number": 0,
     "steps": 3635,
-    "durationMs": 1815638,
+    "durationMs": 2264474,
     "wareCount": 17,
     "approximate": 1,
     "stopStep": 1365
@@ -196,7 +196,7 @@
     "slug": "Illumina-DNA-Prep-PCR-Free",
     "number": 0,
     "steps": 718,
-    "durationMs": 3569379,
+    "durationMs": 3556263,
     "wareCount": 8,
     "approximate": 1
   },
@@ -206,7 +206,7 @@
     "slug": "Illumina-DNA-Prep-48x",
     "number": 0,
     "steps": 1409,
-    "durationMs": 4555078,
+    "durationMs": 4634211,
     "wareCount": 11,
     "approximate": 2
   },
@@ -216,7 +216,7 @@
     "slug": "Illumina-DNA-Prep-96x",
     "number": 0,
     "steps": 4072,
-    "durationMs": 9887518,
+    "durationMs": 10211272,
     "wareCount": 16,
     "approximate": 1
   },
@@ -226,7 +226,7 @@
     "slug": "Illumina-Stranded_total_RNA_Ribo-Zero",
     "number": 0,
     "steps": 1520,
-    "durationMs": 5827128,
+    "durationMs": 6277509,
     "wareCount": 13,
     "approximate": 2
   },
@@ -236,7 +236,7 @@
     "slug": "imac-by-ni-nta-magnetic-agarose-beads-on-flex",
     "number": 0,
     "steps": 1660,
-    "durationMs": 4616873,
+    "durationMs": 4573254,
     "wareCount": 10,
     "approximate": 2
   },
@@ -246,7 +246,7 @@
     "slug": "imac-by-ni-nta-magnetic-agarose-beads-on-flex-plate-preparation",
     "number": 0,
     "steps": 336,
-    "durationMs": 625816,
+    "durationMs": 697556,
     "wareCount": 10,
     "approximate": 3
   },
@@ -256,7 +256,7 @@
     "slug": "immunoprecipitation-by-dynabeads-on-flex-96ch",
     "number": 0,
     "steps": 562,
-    "durationMs": 5910845,
+    "durationMs": 5967844,
     "wareCount": 11,
     "approximate": 3
   },
@@ -266,7 +266,7 @@
     "slug": "invitrogen_elisa_captureabcoating",
     "number": 0,
     "steps": 72,
-    "durationMs": 102538,
+    "durationMs": 121552,
     "wareCount": 5,
     "approximate": 2
   },
@@ -276,7 +276,7 @@
     "slug": "invitrogen_elisa_targetcapture",
     "number": 0,
     "steps": 679,
-    "durationMs": 5232800,
+    "durationMs": 5256101,
     "wareCount": 10,
     "approximate": 4
   },
@@ -286,7 +286,7 @@
     "slug": "invitrogen_elisa_signaldevelopment",
     "number": 0,
     "steps": 1318,
-    "durationMs": 9370411,
+    "durationMs": 9438193,
     "wareCount": 9,
     "approximate": 3
   },
@@ -296,7 +296,7 @@
     "slug": "kapahyperplus",
     "number": 0,
     "steps": 751,
-    "durationMs": 2766579,
+    "durationMs": 2797853,
     "wareCount": 8,
     "approximate": 1
   },
@@ -306,7 +306,7 @@
     "slug": "learn-python-flex",
     "number": 0,
     "steps": 794,
-    "durationMs": 1391088,
+    "durationMs": 1629395,
     "wareCount": 4,
     "approximate": 0
   },
@@ -316,7 +316,7 @@
     "slug": "learn-python-pd-flex",
     "number": 0,
     "steps": 1496,
-    "durationMs": 1615483,
+    "durationMs": 1740005,
     "wareCount": 4,
     "approximate": 0
   },
@@ -326,7 +326,7 @@
     "slug": "MN_RNA_Flex_Multi",
     "number": 0,
     "steps": 484,
-    "durationMs": 6055222,
+    "durationMs": 6090493,
     "wareCount": 11,
     "approximate": 3
   },
@@ -336,7 +336,7 @@
     "slug": "MN_DNA_Flex_Multi-Cells",
     "number": 0,
     "steps": 1111,
-    "durationMs": 9246639,
+    "durationMs": 9406657,
     "wareCount": 12,
     "approximate": 3
   },
@@ -346,7 +346,7 @@
     "slug": "MN_DNA_Flex_96-Cells",
     "number": 0,
     "steps": 1081,
-    "durationMs": 7554690,
+    "durationMs": 7677627,
     "wareCount": 14,
     "approximate": 2
   },
@@ -356,7 +356,7 @@
     "slug": "neoSwitch_96-channel_Ni-NTA_protein_purification",
     "number": 0,
     "steps": 590,
-    "durationMs": 2349906,
+    "durationMs": 2354865,
     "wareCount": 11,
     "approximate": 4
   },
@@ -366,7 +366,7 @@
     "slug": "HDQ_DNA_Flex_96-Bacteria",
     "number": 0,
     "steps": 1357,
-    "durationMs": 5915993,
+    "durationMs": 6318503,
     "wareCount": 14,
     "approximate": 1
   },
@@ -376,7 +376,7 @@
     "slug": "HDQ_DNA_Flex_96-Cells",
     "number": 0,
     "steps": 1091,
-    "durationMs": 4900566,
+    "durationMs": 5039377,
     "wareCount": 13,
     "approximate": 2
   },
@@ -386,7 +386,7 @@
     "slug": "ligseq",
     "number": 0,
     "steps": 522,
-    "durationMs": 4328001,
+    "durationMs": 4343836,
     "wareCount": 8,
     "approximate": 2
   },
@@ -396,7 +396,7 @@
     "slug": "pacbio-hifi-prep",
     "number": 0,
     "steps": 1196,
-    "durationMs": 8655087,
+    "durationMs": 9248524,
     "wareCount": 11,
     "approximate": 2
   },
@@ -406,7 +406,7 @@
     "slug": "protein_quant_normal",
     "number": 0,
     "steps": 481,
-    "durationMs": 2741756,
+    "durationMs": 2786696,
     "wareCount": 13,
     "approximate": 3
   },
@@ -416,7 +416,7 @@
     "slug": "protein_normal",
     "number": 0,
     "steps": 91,
-    "durationMs": 16750,
+    "durationMs": 12350,
     "wareCount": 6,
     "approximate": 2
   },
@@ -426,7 +426,7 @@
     "slug": "qiacuitynanoplateprep",
     "number": 0,
     "steps": 2386,
-    "durationMs": 2536515,
+    "durationMs": 2522818,
     "wareCount": 18,
     "approximate": 1
   },
@@ -436,7 +436,7 @@
     "slug": "QIAseq-FX-48x",
     "number": 0,
     "steps": 1927,
-    "durationMs": 6242342,
+    "durationMs": 6419409,
     "wareCount": 14,
     "approximate": 2
   },
@@ -446,7 +446,7 @@
     "slug": "QIAseq-FX-Normalizer-Workflow-B-48x",
     "number": 0,
     "steps": 2232,
-    "durationMs": 8117815,
+    "durationMs": 8335195,
     "wareCount": 13,
     "approximate": 1
   },
@@ -456,7 +456,7 @@
     "slug": "QIAseq-miRNA-48x",
     "number": 0,
     "steps": 1722,
-    "durationMs": 5378007,
+    "durationMs": 5526096,
     "wareCount": 12,
     "approximate": 1
   },
@@ -466,7 +466,7 @@
     "slug": "QIAseq-Normalizer-Workflow-A-48x",
     "number": 0,
     "steps": 1195,
-    "durationMs": 3553908,
+    "durationMs": 3655107,
     "wareCount": 13,
     "approximate": 2
   },
@@ -476,7 +476,7 @@
     "slug": "QIAseq-Targeted-DNA-Pro-48x",
     "number": 0,
     "steps": 1210,
-    "durationMs": 2946778,
+    "durationMs": 3221007,
     "wareCount": 11,
     "approximate": 1
   },
@@ -486,7 +486,7 @@
     "slug": "QIAseq-Targeted-DNA-Pro-8x",
     "number": 0,
     "steps": 2699,
-    "durationMs": 3794572,
+    "durationMs": 4850134,
     "wareCount": 8,
     "approximate": 1
   },
@@ -496,7 +496,7 @@
     "slug": "quickr_1",
     "number": 0,
     "steps": 396,
-    "durationMs": 443247,
+    "durationMs": 545924,
     "wareCount": 4,
     "approximate": 1
   },
@@ -506,7 +506,7 @@
     "slug": "quickr_2",
     "number": 0,
     "steps": 364,
-    "durationMs": 444163,
+    "durationMs": 431709,
     "wareCount": 16,
     "approximate": 1
   },
@@ -516,7 +516,7 @@
     "slug": "evotips_96ch_2",
     "number": 0,
     "steps": 66,
-    "durationMs": 166782,
+    "durationMs": 171018,
     "wareCount": 11,
     "approximate": 2
   },
@@ -526,7 +526,7 @@
     "slug": "easypep_cleanup",
     "number": 0,
     "steps": 595,
-    "durationMs": 5532409,
+    "durationMs": 5668285,
     "wareCount": 9,
     "approximate": 4
   },
@@ -536,7 +536,7 @@
     "slug": "easypep_digest_tmt",
     "number": 0,
     "steps": 1275,
-    "durationMs": 16254687,
+    "durationMs": 16427839,
     "wareCount": 11,
     "approximate": 1
   },
@@ -546,7 +546,7 @@
     "slug": "seqwell-expressplex-library-prep",
     "number": 0,
     "steps": 322,
-    "durationMs": 245010,
+    "durationMs": 217800,
     "wareCount": 8,
     "approximate": 1
   },
@@ -556,7 +556,7 @@
     "slug": "seqwell-expressplex-pooling",
     "number": 0,
     "steps": 1008,
-    "durationMs": 3138623,
+    "durationMs": 3099220,
     "wareCount": 12,
     "approximate": 2
   },
@@ -566,7 +566,7 @@
     "slug": "protein_digest_lcms",
     "number": 0,
     "steps": 2065,
-    "durationMs": 8151568,
+    "durationMs": 8293951,
     "wareCount": 8,
     "approximate": 1
   },
@@ -576,7 +576,7 @@
     "slug": "Twist-EF-2_0",
     "number": 0,
     "steps": 708,
-    "durationMs": 2856094,
+    "durationMs": 3116896,
     "wareCount": 8,
     "approximate": 2
   },
@@ -586,7 +586,7 @@
     "slug": "Zymo_Quick-RNA_Flex_96-Cells",
     "number": 0,
     "steps": 1541,
-    "durationMs": 8072167,
+    "durationMs": 8353793,
     "wareCount": 15,
     "approximate": 1
   },
@@ -596,7 +596,7 @@
     "slug": "Zymo_Magbead_DNA_Flex_Multi-Cells",
     "number": 0,
     "steps": 365,
-    "durationMs": 5589866,
+    "durationMs": 5610346,
     "wareCount": 10,
     "approximate": 3
   },
@@ -606,7 +606,7 @@
     "slug": "Zymo_Magbead_DNA_Flex_96-Cells",
     "number": 0,
     "steps": 1253,
-    "durationMs": 6315438,
+    "durationMs": 6414679,
     "wareCount": 14,
     "approximate": 1
   }

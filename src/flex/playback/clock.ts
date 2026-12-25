@@ -12,6 +12,8 @@ export class PlaybackClock {
   private cursor = 0
   private position = 0
   private rate = 1
+  private waitRate = 1
+  private waits: {start:number;end:number;wall:number;until:number}[]=[]
   private running = false
   private backwards = false
   private section?: Readonly<{start:number;end:number}>
@@ -30,6 +32,33 @@ export class PlaybackClock {
   }
   get time() { return this.position }
   get speed() { return this.rate }
+  get waitSpeed() { return this.waitRate }
+  // Map only resolved waits onto a faster viewing clock. Both directions
+  // use the same monotone transform, including frames spanning several waits.
+  setWaitSpeed(rate:number) {
+    if(!Number.isFinite(rate)||rate<1||rate===this.waitRate)return
+    this.waitRate=rate
+    this.anchor=undefined
+    this.waits=[]
+    if(rate===1)return
+    let saved=0
+    for(const {command,start,end,issue,wait,pause} of this.cues){
+      if(issue||pause||!(command.commandType==='waitForDuration'||wait && !wait.unknown && wait.ms>0))continue
+      const wall=start-saved,until=wall+(end-start)/rate
+      this.waits.push({start,end,wall,until})
+      saved=end-until
+    }
+  }
+  private viewed(t:number){
+    if(!this.waits.length)return t
+    const span=this.waits[lastAt(this.waits,t,w=>w.start)]
+    return !span?t:t<span.end?span.wall+(t-span.start)/this.waitRate:span.until+(t-span.end)
+  }
+  private recorded(t:number){
+    if(!this.waits.length)return t
+    const span=this.waits[lastAt(this.waits,t,w=>w.wall)]
+    return !span?t:t<span.until?span.start+(t-span.wall)*this.waitRate:span.end+(t-span.until)
+  }
   get index() { return this.cursor }
   get cue() { return this.cues[this.cursor] }
   get reversed(){return this.backwards}
@@ -55,13 +84,15 @@ export class PlaybackClock {
     if (this.atLimit) this.running = false
   }
   get canSkipWait(){
-    return !this.reversed && this.cue?.command?.commandType==='waitForDuration' &&
-      !this.cue.issue && this.time<this.cue.end
+    const cue=this.cue
+    const wait=cue?.command?.commandType==='waitForDuration'||(cue?.command?.commandType==='waitForTasks'&&
+      cue.wait&&!cue.wait.unknown&&cue.wait.ms>0)
+    return !!wait&&!this.reversed&&!cue.issue&&this.time<Math.min(cue.end,this.section?.end??Infinity)
   }
   skipWait(){
     if(!this.canSkipWait)return false
     this.previewEnd=undefined
-    this.seek(this.cue.end)
+    this.seek(Math.min(this.cue.end,this.section?.end??Infinity))
     if(this.cue.pause || this.cue.issue || this.ended)this.pause()
     return true
   }
@@ -106,12 +137,13 @@ export class PlaybackClock {
     }
     if (this.anchor === undefined) {
       this.anchor = now
-      this.anchorTime = this.position
+      this.anchorTime = this.viewed(this.position)
     }
     const elapsed=Math.max(0,now-this.anchor)*this.rate
+    const target=elapsed===0?this.position:this.recorded(this.anchorTime+(this.backwards?-elapsed:elapsed))
     if(this.backwards){
       const start=this.section?.start??0
-      this.place(Math.max(start,this.anchorTime-elapsed))
+      this.place(Math.max(start,target))
       if(this.time<=start){
         if(this.section)this.wrapping=true
         else this.pause()
@@ -120,7 +152,7 @@ export class PlaybackClock {
     }
     const stop=Math.min(this.stop,this.previewEnd!=null&&this.previewEnd>=this.position?this.previewEnd:Infinity)
     const end=this.section?.end??this.duration
-    this.place(Math.min(stop,end,this.anchorTime+elapsed))
+    this.place(Math.min(stop,end,target))
     // Show the boundary frame once before wrapping. A required confirmation
     // at B takes precedence over automatic repetition.
     if(this.time>=stop && (this.time<this.duration || !this.section))this.pause()

@@ -120,8 +120,11 @@ export function createLibrary(changed: () => void = () => {}) {
       const movie = makeRecording(await source(entry), entry.filename)
       // Older entries may still describe a truncated movie. Refresh on open,
       // keeping desktop variant names and never parsing the whole list at startup.
-      if (entry.stop && !movie.cues.at(-1)?.issue && get(id) === entry) {
-        rows.set(id, Object.freeze({ ...entry, ...requirements(movie), stop: undefined,
+      const last=movie.cues.at(-1)!
+      const stop=last.issue ? {step:last.command.index+1,issue:last.issue} : undefined
+      if (get(id)===entry && (entry.durationMs!==movie.duration || entry.stop?.step!==stop?.step ||
+          entry.stop?.issue!==stop?.issue)) {
+        rows.set(id, Object.freeze({ ...entry, ...requirements(movie), stop,
           steps: movie.count, durationMs: movie.duration }))
         changed()
       }

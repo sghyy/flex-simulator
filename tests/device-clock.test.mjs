@@ -6,7 +6,9 @@ import {replayQuery} from '../src/flex/playback/query.ts'
 import {replayPresentation} from '../src/flex/playback/observers.ts'
 
 function setup(){
-  const movie=makeRecording({commands:['comment','waitForResume','comment','comment'].map(commandType=>({commandType,result:{},params:{}}))})
+  // Loop coverage needs real time on both sides of the intervention.
+  const delay={commandType:'waitForDuration',params:{seconds:0.65},result:{}}
+  const movie=makeRecording({commands:[delay,{commandType:'waitForResume',params:{},result:{}},delay,delay]})
   const clock=new PlaybackClock(movie)
   const query=replayQuery(movie,()=>clock.time)
   return {movie,clock,query}

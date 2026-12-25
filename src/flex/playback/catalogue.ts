@@ -7,7 +7,7 @@ const routes = {
   scene: ['loadLiquid','configureNozzleLayout','setTipState','reloadLabware','unsafe/flexStacker/manualRetrieve'],
   motion: [
     'home','retractAxis','moveRelative','moveToWell','moveToCoordinates','moveToAddressableArea',
-    'moveToAddressableAreaForDropTip','aspirate','dispense','blowout','robot/moveTo','robot/moveAxesTo',
+    'moveToAddressableAreaForDropTip','aspirate','dispense','pressureDispense','blowout','robot/moveTo','robot/moveAxesTo',
     'robot/moveAxesRelative','robot/openGripperJaw','robot/closeGripperJaw','pickUpTip','dropTip',
     'dropTipInPlace','unsafe/dropTipInPlace','moveLabware','aspirateInPlace','dispenseInPlace',
     'blowOutInPlace','airGapInPlace','unsafe/blowOutInPlace','touchTip',
@@ -32,7 +32,7 @@ const routes = {
   ],
   annotation: [
     'comment','savePosition','configureForVolume','captureImage','getNextTip','getTipPresence','verifyTipPresence',
-    'prepareToAspirate','createCSV','csvWriteRow','pressureDispense','unsafe/engageAxes','unsafe/updatePositionEstimators',
+    'prepareToAspirate','createCSV','csvWriteRow','unsafe/engageAxes','unsafe/updatePositionEstimators',
   ],
   clock: ['waitForDuration','createTimer','waitForTasks','pause','waitForResume'],
   marker: [

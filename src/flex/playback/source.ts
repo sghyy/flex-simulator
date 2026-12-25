@@ -18,9 +18,15 @@ export function readRecording(source: unknown, filename = '') {
     result: c?.result ?? {},
     error: c?.error,
     key: c?.key,
+    // Analysis timestamps are provenance only. They may describe virtual time.
+    ...(typeof c?.startedAt==='string' && {startedAt:c.startedAt}),
+    ...(typeof c?.completedAt==='string' && {completedAt:c.completedAt}),
   }))
   const title = String(data.metadata?.protocolName || data.files?.[0]?.name || filename || 'Flex')
-  return { data, commands, title }
+  const outer=source as Record<string,any>
+  // A successful analysis may be embedded in a cancelled or failed run.
+  const lifecycle=outer===data?[data]:[data,outer]
+  return { data, commands, title, lifecycle }
 }
 
 function blockingReason(c:AnalysisCommand) {

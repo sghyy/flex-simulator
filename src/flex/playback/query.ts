@@ -1,3 +1,4 @@
+import {elapsedInCue} from './estimate.ts'
 import {lastAt,navigationIndex,type Entry} from '../timeline/navigation.ts'
 import {commandMessage,describeCommand,recordedDelay} from './semantics.ts'
 import {routeOf} from './catalogue.ts'
@@ -32,6 +33,7 @@ export function replayQuery(movie:Recording,now:()=>number,index=navigationIndex
       step:i+1,id:c.id,kind:row.kind,route:routeOf(row.kind),label:row.label,en:row.en,
       subject:ids[0] as string|undefined,actor:operator,objects:Object.freeze(ids),well,via,
       startMs:cue.start,endMs:cue.end,issue:cue.issue,pause:cue.pause,conditional,timing:cue.timing,
+      cost:cue.cost&&Object.freeze({...cue.cost}),preparation:cue.preparation,
       message:commandMessage(c),delay:recordedDelay(c),stroke:cue.stroke&&Object.freeze({...cue.stroke}),
       handoff:manual&&Object.freeze({label:manual.label,en:manual.en}),
     })
@@ -68,6 +70,14 @@ export function replayQuery(movie:Recording,now:()=>number,index=navigationIndex
     return Object.freeze(rows.flatMap(e=>(e.differences??[]).filter(d=>at<(d.untilMs??cues[e.source].end))
       .map(d=>Object.freeze({...d,step:e.source+1,startMs:e.at}))))
   }
+  function deviceTimeAt(ms=now()){
+    const at=limit(ms)
+    const {finish,estimate}=movie
+    if(at>=duration)return estimate.duration
+    if(finish&&at>=finish.start)return estimate.commandMs+(at-finish.start)
+    const cue=cues[stepAt(at)]
+    return cue?.cost?elapsedInCue(cue,at):estimate.commandMs
+  }
   function getCurrentState(ms=now()){
     const timeMs=limit(ms)
     const {pose,jawWidthMm,ejector}=movie.motion.sample(timeMs)
@@ -88,13 +98,13 @@ export function replayQuery(movie:Recording,now:()=>number,index=navigationIndex
     return layers&&Object.freeze(layers.map(l=>l.kind==='liquid'?
       Object.freeze({...l,components:Object.freeze({...l.components})}):Object.freeze({...l})))
   }
-  return Object.freeze({title:movie.title,durationMs:duration,totalSteps:movie.count,recordedSteps:cues.length,
+  return Object.freeze({title:movie.title,durationMs:duration,estimate:movie.estimate,totalSteps:movie.count,recordedSteps:cues.length,
     approximated:movie.layout.approximated.length,
     moduleIds:Object.freeze([...movie.layout.modules?.keys()??[]]),
     getHardwareId:movie.hardwareId,
     getHardwarePart:(slot:string)=>hardware.get(slot),
     getAction:(step:number)=>Number.isInteger(step)&&step>=1&&step<=cues.length?actionAt(step-1):undefined,
-    getCurrentAction,getCurrentPhase,getCurrentState,getUpcomingEvents,eventsBetween,getDiagnostics,
+    deviceTimeAt,getCurrentAction,getCurrentPhase,getCurrentState,getUpcomingEvents,eventsBetween,getDiagnostics,
     getActiveObjects:(ms=now())=>getCurrentAction(ms).objects,
     spaceAt:(ms=now())=>movie.spaceAt(limit(ms)),getModule,getLiquid,getTipLayers,
     moduleSummary:(english=false,ms=now())=>movie.modules.summary(limit(ms),english)})

@@ -8,7 +8,7 @@ import type { AnalysisCommand } from './types.ts'
 const isId=(value:unknown):value is string=>typeof value==='string' && !!value.trim()
 const isObject=(value:unknown):value is Record<string,any>=>
   !!value && typeof value==='object' && !Array.isArray(value)
-const namedTargets=new Set(['moveToWell','pickUpTip','dropTip','aspirate','dispense','blowout',
+const namedTargets=new Set(['moveToWell','pickUpTip','dropTip','aspirate','dispense','pressureDispense','blowout',
   'liquidProbe','tryLiquidProbe','touchTip','aspirateWhileTracking','dispenseWhileTracking'])
 
 // Check only information consumed by this display. Optional outcome traces

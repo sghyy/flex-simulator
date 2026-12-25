@@ -10,9 +10,9 @@
 |---|---:|
 | 模块动作 | 11 |
 | 模块状态或提示 | 26 |
-| 三维动作 | 30 |
+| 三维动作 | 31 |
 | 仅事件，无轨迹 | 7 |
-| 记录标记 | 13 |
+| 记录标记 | 12 |
 | 实例状态 | 5 |
 | 时间或暂停 | 5 |
 | 未支持 | 5 |
@@ -86,7 +86,7 @@
 | [pause](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L451) | WaitForResume | 时间或暂停 |
 | [pickUpTip](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L455) | PickUpTip | 三维动作 |
 | [prepareToAspirate](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L450) | PrepareToAspirate | 记录标记 |
-| [pressureDispense](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L467) | PressureDispense | 记录标记 |
+| [pressureDispense](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L467) | PressureDispense | 三维动作 |
 | [reloadLabware](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L436) | ReloadLabware | 实例状态 |
 | [retractAxis](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L434) | RetractAxis | 三维动作 |
 | [robot/closeGripperJaw](https://github.com/Opentrons/opentrons/blob/cb3227a0901b52ef7c737ffb530ec492110332c5/api/src/opentrons/protocol_engine/commands/command_unions.py#L529) | robot.CloseGripperJaw | 三维动作 |

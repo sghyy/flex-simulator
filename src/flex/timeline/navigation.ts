@@ -113,7 +113,8 @@ function indexCue(cue:Cue, source:number): Entry {
   }
 }
 
-export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:number}) {
+export function navigationIndex({cues,duration,finish}:{cues:readonly Cue[];duration:number;
+  finish?:{start:number;end:number}}) {
   const commands = cues.map(indexCue)
   const segments: Entry[] = []
   const events: Entry[] = []
@@ -148,6 +149,12 @@ export function navigationIndex({cues,duration}:{cues:readonly Cue[];duration:nu
       events.push({...row,lane:'events',end:row.at})
     }
   })
+  if(finish && finish.end>finish.start){
+    const phase:Entry={lane:'segments',source:cues.length-1,at:finish.start,end:finish.end,
+      kind:'finishHome',label:'运行收尾 · 归位',en:'Run cleanup · Home',priority:'normal'}
+    segments.push(phase)
+    events.push({...phase,lane:'events',end:phase.at})
+  }
   segments.sort((a,b)=>a.at-b.at)
   events.sort((a,b)=>a.at-b.at)
   const differences:Entry[]=[], flags:number[]=[]

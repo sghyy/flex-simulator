@@ -11,7 +11,7 @@ import fit from '../data/visual/tip-fit.json' with { type: 'json' }
 // labels at opposite corners, the source record and the registration data.
 const addressed = new Set(['moveToAddressableArea','moveToAddressableAreaForDropTip'])
 const wells = new Set(['moveToWell',
-  'aspirate','dispense','touchTip','liquidProbe','tryLiquidProbe','blowout',
+  'aspirate','dispense','pressureDispense','touchTip','liquidProbe','tryLiquidProbe','blowout',
   'aspirateWhileTracking','dispenseWhileTracking'])
 const located = new Set([...addressed,...wells,'moveToCoordinates','moveRelative'])
 const resets = new Set(['configureNozzleLayout','retractAxis','pickUpTip','dropTip',
@@ -89,8 +89,31 @@ const encode = obj => JSON.stringify(obj, (_,value) => {
 function sampler(movie) {
   const inventoryDigest=new WeakMap()
   const plateDigest=new WeakMap()
+  const objectDigest=new WeakMap()
+  const definitionDigest=new WeakMap()
+  // Each compile allocates new scene UUIDs. Check each against its own
+  // registration, then compare the stable source identity across compiles.
+  const ids=new Map()
+  for(const [id,ware] of movie.layout.wares){
+    if(ids.has(ware.instance))throw Error('Duplicate runtime instance')
+    ids.set(ware.instance,id)
+  }
+  function objectState(objects){
+    if(!objectDigest.has(objects)){
+      const rows=Array.from(objects,([id,{instance,definition,...state}])=>{
+        // Initial catalogue entries include a UUID, later Placement values
+        // carry only their stable map key, position and parent.
+        if(!movie.layout.wares.has(id)||instance!==undefined&&ids.get(instance)!==id)
+          throw Error('Mismatched runtime instance '+id)
+        if(definition&&!definitionDigest.has(definition))definitionDigest.set(definition,hash(encode(definition)))
+        return [id,instance!==undefined,state,definitionDigest.get(definition)]
+      })
+      objectDigest.set(objects,hash(encode(rows)))
+    }
+    return objectDigest.get(objects)
+  }
   return ms => {
-    const {inventory,...frame}=movie.motion.sample(ms)
+    const {inventory,objects,...frame}=movie.motion.sample(ms)
     if (inventory && !inventoryDigest.has(inventory))
       inventoryDigest.set(inventory,hash(encode(inventory)))
     const {wells,tips,differences}=movie.liquidAt(ms)
@@ -98,7 +121,7 @@ function sampler(movie) {
       if(!plateDigest.has(plate))plateDigest.set(plate,hash(encode(plate)))
       return [id,plateDigest.get(plate)]
     })
-    return hash(encode([frame, inventoryDigest.get(inventory), movie.modules.sample(ms),plates,tips,differences]))
+    return hash(encode([frame,objectState(objects),inventoryDigest.get(inventory), movie.modules.sample(ms),plates,tips,differences]))
   }
 }
 function shuffled(times) {
@@ -130,12 +153,12 @@ const displays = {
 // Independent display contract (ms). These are neither measured durations
 // nor estimates of real operations. Deliberately do not import player timing.
 const metadataMs = new Map([
-  ['comment',650],['createCSV',170],['csvWriteRow',170],
-  ['loadLiquidClass',90],
+  ['comment',1],['createCSV',170],['csvWriteRow',170],
+  ['loadLiquidClass',1],
 ])
 const statusLabels = new Set(['configureForVolume','prepareToAspirate','captureImage'])
 const strokes = new Map([
-  ['aspirate','aspirate'],['dispense','dispense'],['aspirateInPlace','aspirate'],
+  ['aspirate','aspirate'],['dispense','dispense'],['pressureDispense','dispense'],['aspirateInPlace','aspirate'],
   ['dispenseInPlace','dispense'],['airGapInPlace','air'],['blowout','blowout'],
   ['blowOutInPlace','blowout'],['unsafe/blowOutInPlace','blowout'],
   ['aspirateWhileTracking','aspirate'],['dispenseWhileTracking','dispense'],
@@ -237,7 +260,7 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
     times.add(Math.min(duration,t+delta))
   }
   const clock=new PlaybackClock(movie)
-  const readers=new Map(),timers=new Map()
+  const readers=new Map(),timers=new Map(),producers=new Map()
   const configurations=new Map(),lengths=new Map()
   const wellModes=new Map(),stackerModes=new Map()
   const layouts=visibleLayouts(cues)
@@ -248,6 +271,8 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
     const raw=commands[i], type=raw.commandType
     const p=raw.params??{}, r=raw.result??{}, id=p.moduleId
     const {start,events,segments}=cue
+    const task=r.taskId??r.task_id??p.taskId??p.task_id
+    if(task && type!=='waitForTasks')producers.set(task,i)
     same(cue.command.id,String(raw.id??i),'记录 ID')
     same(cue.command.index,i,'原始序号')
     same(cue.command.commandType,type,'记录类型')
@@ -258,7 +283,7 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
       same(cue.end,start,'停止时刻')
       same(events.length+segments.length,0,'失败片段泄漏')
       const prefix=makeRecording(structuredClone({...recording,commands:commands.slice(0,i)}))
-      same(sampler(movie)(duration),sampler(prefix)(prefix.duration),'失败后状态回滚')
+      same(sampler(movie)(duration),sampler(prefix)(prefix.cues.at(-1).end),'失败后状态回滚')
       stats.stop={step,type,reason:cue.issue}
       break
     }
@@ -363,7 +388,7 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
     }else same(cue.stroke,undefined,'无额外吸排进度')
     if(type==='configureNozzleLayout'){
       configurations.set(p.pipetteId,p.configurationParams)
-      interval('state',40)
+      interval('state',1)
       unchanged()
       const at=layouts.get(cue)
       if(at!==undefined){
@@ -375,7 +400,7 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
         evidence='display'
       }else reason='在可观察的挂载之前已被替换或记录结束'
     }else if(type==='loadLiquid'){
-      interval('state',90)
+      interval('state',1)
       same(encode(cue.command.params),encode(p),'元数据保留')
       same(encode(cue.command.result),encode(r),'元数据结果保留')
       unchanged()
@@ -409,11 +434,19 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
       unchanged()
       evidence='timing'
     }else if(statusLabels.has(type)){
-      interval('state',170)
+      interval('state',cue.preparation==='already-ready'?1:170)
       unchanged()
       evidence='timing'
     }else if(markerMs.has(type)){
-      interval('estimated',markerMs.get(type))
+      if(cue.wait){
+        const rows=p.profileElements??p.profile
+        if(Array.isArray(rows)){
+          const holds=rows.reduce((total,row)=>total+(row.steps?
+            row.repetitions*row.steps.reduce((sum,item)=>sum+item.holdSeconds,0):row.holdSeconds),0)
+          check(end-start+absTolerance>=holds*1000,'程序至少包含记录的保持时间',holds*1000,end-start)
+        }else if(cue.wait.unknown && !cue.wait.ms)interval('estimated',1500)
+        if(cue.wait.unknown)same(cue.cost?.unknown,true,'未知完成时刻必须保留')
+      }else interval('estimated',markerMs.get(type))
       same(events.find(e=>e.kind==='module')?.at,start,'模块标记开始')
       same(segments.find(s=>s.kind==='module')?.end,end,'模块标记结束')
       same(Boolean(pose),true,'模块标记所属对象')
@@ -676,11 +709,31 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
         same(item?.slot?.replace(/\++$/,''),area,'记录目标区域')
       else reason='无固定落点可核查'
     }else if(type==='waitForDuration'||type==='waitForTasks'||type==='createTimer'){
-      if(type==='createTimer')timers.set(r.task_id,start+1000*(r.time??p.time))
-      const until=type==='waitForDuration'?start+1000*p.seconds:
-        type==='createTimer'?start:Math.max(start,...(p.task_ids??[]).map(key=>timers.get(key)??start))
-      const expected=Math.max(start+40,until)
-      check(Math.abs(end-expected)<=1e-6,'等待结束时间',expected,end)
+      if(type==='createTimer'){
+        same(cue.cost.end,cue.cost.start,'计时器提交不占设备时间')
+        timers.set(task,cue.cost.start+1000*(r.time??p.time))
+      }else if(type==='waitForDuration'){
+        const expected=1000*p.seconds
+        check(Math.abs(cue.cost.end-cue.cost.start-expected)<=1e-6,'明确等待时长',expected,cue.cost)
+        interval('recorded',expected||1)
+      }else{
+        const keys=[...new Set(p.task_ids??p.taskIds)]
+        const sources=keys.map(key=>producers.get(key)).filter(i=>i!==undefined)
+        same(encode(cue.wait?.producers),encode(sources),'任务生产者')
+        if(keys.every(key=>timers.has(key))){
+          const expected=keys.reduce((at,key)=>Math.max(at,timers.get(key)),cue.cost.start)
+          check(Math.abs(cue.cost.end-expected)<=1e-6,'计时器完成时间',expected,cue.cost.end)
+          const prev=cues[i-1]
+          const marker=prev?.command.commandType==='createTimer' && sources.includes(i-1)?prev.end-prev.start:0
+          const visual=expected-cue.cost.start-marker
+          check(Math.abs(end-start-(visual>0?visual:1))<=1e-6,'等待结束时间',expected,cue.cost)
+        }else{
+          for(const key of keys)if(!producers.has(key))
+            check(cue.wait.unresolved.includes(key),'缺失任务不应静默完成',key,cue.wait)
+          if(cue.wait.unknown)same(cue.cost.unknown,true,'未决任务保留未知时长')
+          reason='模块或缺失任务无独立完成时间'
+        }
+      }
     }else if(!manual)reason='未设置独立专项断言'
     if(reason){
       stats.unresolved.push({step,type,reason})
@@ -688,7 +741,14 @@ export function inspectTimeline(data, spec={}, movie=makeRecording(structuredClo
     }else count(stats.verified,type)
     count(stats.evidence[evidence],type)
   }
-  same(end,duration,'总时长')
+  if(movie.finish){
+    same(movie.finish.start,end,'收尾起点')
+    same(movie.finish.end,duration,'收尾终点')
+    check(!stats.stop,'失败后不能归位',false,stats.stop)
+    for(const [axis,value] of Object.entries(motion.sample(duration).pose))same(value,0,'末帧归位 '+axis)
+    around(end)
+    times.add((end+duration)/2)
+  }else same(end,duration,'总时长')
   if(spec.carrySteps) same(encode(stats.carries),encode(spec.carrySteps),'历史搬运步骤')
   if(spec.expectedUnresolved){
     const actual=stats.unresolved.map(item=>item.step)

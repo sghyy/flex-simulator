@@ -26,9 +26,9 @@ export function createModuleTrack(layout: ReplayLayout, initialRails = true) {
   }
   const lights: (Key & { on: boolean })[] = []
   const strip: (Key & { status: Status })[] = []
-  const notes: Note[] = []
+  const notes: (Note & {visualOnly:boolean})[] = []
 
-  function decode(c: AnalysisCommand, at: number): number | undefined {
+  function decode(c: AnalysisCommand, at: number, waitMs?:number): number | undefined {
     const { commandType: type, params: p, result } = c
     if (type === 'setRailLights') {
       const action=lighting(p.on)
@@ -55,10 +55,10 @@ export function createModuleTrack(layout: ReplayLayout, initialRails = true) {
     const slot = layout.modules.get(id)
     if (!seq || !slot) throw Error(t('未找到记录中的模块', 'Unknown module in recording'))
     const prev = seq[seq.length - 1]
-    const show = (duration: number, changes: Partial<ModuleKey>, zh: string, en: string) => {
+    const show = (duration: number, changes: Partial<ModuleKey>, zh: string, en: string, visualOnly=false) => {
       seq.push({ ...prev, ...changes, at })
       const address = layout.assembly[slot]?.part.startsWith('stacker') ? slot[0] + '4' : slot
-      notes.push({ at, end: at + duration, zh: address + ' · ' + zh, en: address + ' · ' + en })
+      notes.push({ at, visualOnly, end: at + duration, zh: address + ' · ' + zh, en: address + ' · ' + en })
       return duration
     }
     switch (type) {
@@ -72,7 +72,7 @@ export function createModuleTrack(layout: ReplayLayout, initialRails = true) {
         // Same presentation timings as the corresponding installed Flex joints.
         const motion=jointMotion(latch,from,to)
         return show(motion.duration, { joint: { at, motion } },
-          (latch ? '锁扣' : '盖体') + (to ? '打开' : '闭合'), (to ? 'Open ' : 'Close ') + (latch ? 'latch' : 'lid'))
+          (latch ? '锁扣' : '盖体') + (to ? '打开' : '闭合'), (to ? 'Open ' : 'Close ') + (latch ? 'latch' : 'lid'),from===to)
       }
       case 'absorbanceReader/openLid':
       case 'absorbanceReader/closeLid':
@@ -87,7 +87,7 @@ export function createModuleTrack(layout: ReplayLayout, initialRails = true) {
         const prior = orbitAt(prev.orbit, at)
         const orbit: Orbit = rpm ? { at, rpm, turns: prior.turns }
           : { at, rpm: prior.rpm, turns: prior.turns, stop: spinDelay }
-        return show(spinDelay, { orbit }, rpm ? '振荡 ' + rpm + ' rpm' : '停止振荡', rpm ? 'Shake ' + rpm + ' rpm' : 'Stop shaking')
+        return show(spinDelay, { orbit }, rpm ? '振荡 ' + rpm + ' rpm' : '停止振荡', rpm ? 'Shake ' + rpm + ' rpm' : 'Stop shaking',true)
       }
       case 'temperatureModule/setTargetTemperature':
       case 'heaterShaker/setTargetTemperature':
@@ -110,11 +110,11 @@ export function createModuleTrack(layout: ReplayLayout, initialRails = true) {
       case 'heaterShaker/waitForTemperature':
       case 'thermocycler/waitForBlockTemperature':
       case 'thermocycler/waitForLidTemperature':
-        return show(timing.thermalWait, {}, '温度等待 · 示意时长', 'Temperature wait · display time')
+        return show(waitMs??timing.thermalWait, {}, '温度等待 · 示意时长', 'Temperature wait · display time')
       case 'thermocycler/runProfile':
       case 'thermocycler/runExtendedProfile':
       case 'thermocycler/startRunExtendedProfile':
-        return show(type.includes('/start') ? timing.status : timing.thermalWait, {}, '温控程序 · 仅标记', 'Temperature profile · marker only')
+        return show(type.includes('/start') ? timing.status : waitMs??timing.thermalWait, {}, '温控程序 · 仅标记', 'Temperature profile · marker only')
       case 'absorbanceReader/initialize':
       case 'absorbanceReader/read':
         return show(timing.reader, {}, '读板仪状态 · 仅标记', 'Reader status · marker only')
@@ -134,9 +134,11 @@ export function createModuleTrack(layout: ReplayLayout, initialRails = true) {
       case 'flexStacker/fill':
       case 'flexStacker/empty': {
         // Keep the pre-intervention count visible at the exact confirmation boundary.
-        const count = result.count ?? (type === 'flexStacker/empty' ? 0 : p.count)
+        const empty=type==='flexStacker/empty'
+        const count = result.count ?? (empty ? Math.min(p.count??0,prev.count??Infinity) : p.count)
         const overlap=type==='flexStacker/setStoredLabware' ? p.poolOverlapOverride : prev.overlap
-        const inventory=type==='flexStacker/empty' ? [] : recordedStock(layout,
+        const inventory=empty && !Array.isArray(result.storedLabware)
+          ? (prev.inventory??[]).slice(0,count) : recordedStock(layout,
           result.storedLabware ?? result.addedLabware,
           type==='flexStacker/fill' && !result.storedLabware ? prev.inventory ?? [] : [],overlap)
         const duration = show(timing.inventory, { count, inventory, overlap, shuttle:undefined },
@@ -206,7 +208,11 @@ export function createModuleTrack(layout: ReplayLayout, initialRails = true) {
   }
   // Read-only visual history for deterministic numerical display interpolation.
   function history(id: string): readonly ModuleKey[] { return keys.get(id) ?? [] }
-  return { decode, sample, summary, checkpoint, history }
+  function visualOnly(at:number){
+    const note=notes.at(-1)
+    return note?.at===at && note.visualOnly
+  }
+  return { decode, sample, summary, checkpoint, history, visualOnly }
 }
 
 export type ModuleTrack = ReturnType<typeof createModuleTrack>

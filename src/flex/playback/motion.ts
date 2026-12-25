@@ -1,3 +1,4 @@
+import type { Preparation } from './preparation.ts'
 import { transferStrategy } from './semantics.ts'
 import { createActions, type Transfer, type WellTarget } from '../motion/actions.ts'
 import { t } from '../../i18n.ts'
@@ -11,7 +12,7 @@ import { note, recordedPoint, resolveLocation } from './locations.ts'
 import { caption } from '../timeline/clip.ts'
 
 // In-place strokes occupy time but must never trigger a second alignment.
-const wells = new Set(['moveToWell','aspirate','dispense','blowout'])
+const wells = new Set(['moveToWell','aspirate','dispense','pressureDispense','blowout'])
 const positions = new Set([...wells,'robot/moveTo','moveToCoordinates','moveToAddressableArea',
   'moveToAddressableAreaForDropTip','moveRelative'])
 
@@ -119,7 +120,7 @@ export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
     else if(type==='home'){
       // Conditional home does not record a branch outcome. For a continuous
       // display with known axis positions, keep the existing pose.
-      if (p.skipIfMountPositionOk) return true
+      if (p.skipIfMountPositionOk) { actions.forgetLocation(); return true }
       park('home',p.axes)
       if(p.axes?.includes('extensionJaw') && layout.assembly.extension)jaw(open)
     } else if(type==='retractAxis')park('retract',[p.axis])
@@ -141,9 +142,11 @@ export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
       const {style,primaryNozzle,end,backLeftNozzle,frontRightNozzle}=p.configurationParams??{}
       configure(sideOf({pipetteId:p.pipetteId}),{style,primaryNozzle,end,backLeftNozzle,frontRightNozzle})
     } else if(type==='pickUpTip')pickup(target(p))
-    else if(type==='dropTip'||type==='dropTipInPlace'||type==='unsafe/dropTipInPlace')
+    else if(type==='dropTip'||type==='dropTipInPlace'||type==='unsafe/dropTipInPlace'){
       drop(target(p),type!=='dropTip',recordedPoint(r.position))
-    else if(type==='setTipState'){
+      // OT3API.tip_drop_moves uses Axis.by_mount (Z), default false.
+      if(p.homeAfter===true && !type.startsWith('unsafe/')) park('home',[sideOf(target(p))+'Z'])
+    } else if(type==='setTipState'){
       vacancies(p.labwareId,p.wellNames,p.tipWellState,c.index??ordinal-1)
     } else if(type==='reloadLabware'){
       refreshPlacement(p.labwareId,r.offsetId)
@@ -159,7 +162,7 @@ export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
     const previous=ordinal, restore=actions.checkpoint()
     return ()=>{ordinal=previous;restore()}
   }
-  function decode(c:AnalysisCommand,start:number) {
+  function decode(c:AnalysisCommand,start:number, preparation?:Preparation) {
     const undo=checkpoint()
     try {
       actions.begin(start)
@@ -178,11 +181,28 @@ export function createMotionTrack(layout:ReplayLayout,liquids?:LiquidTrack) {
         tracking(c,stroke)
         return actions.finish()?.duration??0
       }
+      if(preparation==='implicit'){
+        const top=resolve(c,{origin:'top'})
+        if(top){
+          const p=target(c.params)
+          translate({...p,forceDirect:false},sideOf(p),top.point,undefined,'well')
+        }
+      }
+      // The hardware duration isn't in analysis data. Preserve an event
+      // at the actual boundary without inventing a plunger velocity.
+      if(preparation==='explicit'||preparation==='implicit')
+        actions.annotate(caption('prepare','活塞准备','Plunger preparation'))
       const moved=compile(c)
+      if(preparation==='pickup')actions.annotate(caption('prepare','活塞准备','Plunger preparation'))
       if(c.commandType==='moveLabware')checkDestination(c,layout,actions.objects())
       if(stroke) actions.hold(stroke.duration,stroke.caption)
       return moved||stroke?actions.finish()?.duration??0:undefined
     }catch(error){undo();throw error}
   }
-  return {decode, sample:actions.sample, checkpoint, clip:actions.finish}
+  function finishRun(start:number) {
+    actions.begin(start)
+    park('home')
+    return actions.finish()?.duration??0
+  }
+  return {finishRun,decode, sample:actions.sample, checkpoint, clip:actions.finish}
 }

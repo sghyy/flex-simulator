@@ -8,4 +8,6 @@ export type AnalysisCommand = {
   result: Record<string, any>
   error?: Record<string, any>
   key?: string
+  startedAt?: string
+  completedAt?: string
 }

@@ -205,7 +205,9 @@ export function observe(data){
   }
   const last=movie.cues.at(-1)
   const outcome=last.issue?last.command.index+1:'complete'
-  if(!Number.isFinite(movie.duration)||movie.duration!==last.end||
+  if(movie.finish && (last.issue||movie.finish.start!==last.end||movie.finish.end<last.end||
+    Object.values(movie.motion.sample(movie.duration).pose).some(x=>x!==0)))fail('Invalid post-run home')
+  if(!Number.isFinite(movie.duration)||movie.duration!==(movie.finish?.end??last.end)||
     (last.issue && (last.start!==last.end||last.events?.length||last.segments?.length))||
     movie.cues.length!==(last.issue?outcome:data.commands.length))fail('Invalid prefix boundary')
   const clock=new PlaybackClock(movie)

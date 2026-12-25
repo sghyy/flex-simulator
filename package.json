@@ -44,6 +44,7 @@
     "audit:coordinates": "node --experimental-strip-types --test tests/playback-coordinates.test.mjs tests/playback-motion.test.mjs tests/audit-reference.test.mjs",
     "audit:modules": "node --experimental-strip-types --test tests/playback-modules.test.mjs tests/playback-stacker.test.mjs tests/shaker-motion.test.mjs tests/reader-motion.test.mjs tests/cycler-motion.test.mjs tests/fixture-motion.test.mjs",
     "audit:timeline": "node --experimental-strip-types --test tests/timeline-navigation.test.mjs tests/timeline-differences.test.mjs tests/playback.test.mjs tests/playback-lifecycle.test.mjs tests/playback-catalogue.test.mjs tests/playback-prefix.test.mjs tests/playback-report.test.mjs",
+    "audit:replay-time": "node --experimental-strip-types scripts/audit-replay-time.mjs",
     "audit:batch": "node --experimental-strip-types scripts/audit-batch.mjs",
     "audit:transfers": "node --experimental-strip-types scripts/audit-transfers.mjs",
     "audit:meshes": "node --experimental-strip-types tests/transfer-continuity-browser.mjs",
