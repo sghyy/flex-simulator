@@ -35,19 +35,31 @@ def candidate(sha, channel, api=github):
     require(run['head_sha'] == sha and run['event'] == event and run['head_branch'] == 'develop'
             and run['status'] == 'completed' and run['conclusion'] == 'success', 'Unverified candidate')
     jobs = api('actions/runs/' + str(run['id']) + '/jobs')['jobs']
-    passed = {job['name']: {s['name'] for s in job['steps'] if s['conclusion'] == 'success'}
-              for job in jobs if job['conclusion'] == 'success'}
-    checks = passed.get('checks', set())
-    require('Test desktop update UI' in checks, 'Missing desktop compatibility checks')
+    def verified_steps(name, required):
+        matched = [job for job in jobs if job['name'] == name]
+        require(len(matched) == 1 and matched[0]['conclusion'] == 'success', 'Unverified job ' + name)
+        passed = {s['name'] for s in matched[0]['steps'] if s['conclusion'] == 'success'}
+        require(required <= passed, 'Missing checks in ' + name + ' ' + str(sorted(required - passed)))
+
+    common = {'Run npm test', 'Run python3 -B app-shell/check_release.py',
+              'Run python3 -B app-shell/test_distribution.py', 'Run python3 -B app-shell/test_promotion.py',
+              'Test desktop update UI'}
     if desktop:
-        require('Verify desktop baseline and cumulative notes' in checks and
-                {'Verify localized wizard controls', 'Exercise interactive MSI error cancellation',
-                 'Check previous releases, blocked upgrade and rollback', 'Install, compare, launch and uninstall'}
-                <= passed.get('windows', set()), 'Missing Windows validation')
+        verified_steps('checks', common | {'Verify desktop baseline and cumulative notes'})
+        verified_steps('windows', {
+            'Run npm run build:desktop', 'Verify packaged versions, API ceiling and local attachments',
+            'Test the staged Windows app', 'Verify staged desktop files and licenses',
+            'Build the per-user MSI with WiX', 'Verify localized wizard controls',
+            'Exercise interactive MSI error cancellation', 'Check previous releases, blocked upgrade and rollback',
+            'Install, compare, launch and uninstall'})
+        require(all(j['conclusion'] == 'skipped' for j in jobs if j['name'] == 'publish'),
+                'Manual validation cannot publish')
     else:
         require(channel in ('pages', 'cloudbase'), 'Unknown channel')
-        require({'Exercise English site', 'Exercise Chinese site', 'Record candidate website fingerprints'} <= checks,
-                'Incomplete web checks')
+        verified_steps('web-candidate', common | {
+            'Check replay coverage and controls', 'Run npm run build:pages', 'Run npm run build:cloudbase',
+            'Exercise English site', 'Exercise Chinese site', 'Record candidate website fingerprints'})
+        require(not any(j['name'] in ('windows', 'publish') for j in jobs), 'Unexpected release job')
         require(api('commits/main')['sha'] == sha, 'Web deployment must use the verified main commit')
     return run['id']
 

@@ -1,0 +1,8 @@
+# Flex Simulator contributor rules
+
+- Work on `develop` in this repository. Check the repository root, branch, origin, local changes and remote tips first. For a fresh checkout on `main`, switch to the existing `develop` tracking branch if clean. Preserve other work. Stop on divergence or an unexpected checkout. Do not create extra branches, worktrees, forks, tags or pull requests by default. Never force-push, rewrite shared history or delete refs.
+- Keep this public tree independently buildable. Exclude private work logs, review captures, source artwork, credentials, caches and generated packages. Scope commits to this request. Check the outgoing history for private material and distribution rights.
+- A feature request covers development and testing. Push only within the authorized scope. Run `npm test` and checks relevant to the change. A push to `develop` validates both sites and desktop compatibility. It publishes nothing.
+- Release only the named channel when authorized. Verify the current commit is clean and the exact SHA passed its candidate workflow. For Pages, fast-forward `main` to that verified `develop` SHA. No direct commits, merge commits, squash or rebase onto `main`. Check CloudBase separately before upload. Web fixes may keep the version.
+- Windows requires a higher version, pinned previous installer and cumulative notes, manual validation on `develop`, then a **new** matching tag on that SHA. Preview tags also publish externally. Never move or replace a release. See [release checks](app-shell/README.md).
+- Stop on failed or missing checks. Verify the live artifact and report the commit, workflow, limits and rollback point. Never change a check, hook or protection to bypass a failure.

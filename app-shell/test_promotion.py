@@ -28,16 +28,23 @@ class Promotion(unittest.TestCase):
             path = '.github/workflows/' + ('desktop.yml' if desktop else 'web.yml')
             run.update(event=event, path=path)
             main = 'b'*40 if desktop else sha
-            jobs = [job('checks', 'Test desktop update UI')]
+            common = ['Run npm test', 'Run python3 -B app-shell/check_release.py',
+                      'Run python3 -B app-shell/test_distribution.py', 'Run python3 -B app-shell/test_promotion.py',
+                      'Test desktop update UI']
+            jobs = [job('checks', *common)]
             if desktop:
-                jobs[0] = job('checks', 'Test desktop update UI', 'Verify desktop baseline and cumulative notes')
+                jobs[0] = job('checks', *common, 'Verify desktop baseline and cumulative notes')
                 with self.assertRaises(ValueError):
                     candidate(sha, channel, api)
-                jobs.append(job('windows', 'Exercise interactive MSI error cancellation',
+                jobs.append(job('windows', 'Run npm run build:desktop',
+                                'Verify packaged versions, API ceiling and local attachments',
+                                'Test the staged Windows app', 'Verify staged desktop files and licenses',
+                                'Build the per-user MSI with WiX', 'Exercise interactive MSI error cancellation',
                                 'Check previous releases, blocked upgrade and rollback',
                                 'Verify localized wizard controls', 'Install, compare, launch and uninstall'))
             else:
-                jobs[0] = job('checks', 'Test desktop update UI', 'Exercise English site',
+                jobs[0] = job('web-candidate', *common, 'Check replay coverage and controls',
+                              'Run npm run build:pages', 'Run npm run build:cloudbase', 'Exercise English site',
                               'Exercise Chinese site', 'Record candidate website fingerprints')
             self.assertEqual(candidate(sha, channel, api), 1)
             for key, value in [('event','schedule'), ('head_sha','c'*40), ('head_branch','main'),
@@ -47,10 +54,17 @@ class Promotion(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     candidate(sha, channel, api)
                 run[key] = old
-            jobs[-1]['steps'][-1]['conclusion'] = 'skipped'
-            with self.assertRaises(ValueError):
-                candidate(sha, channel, api)
-            jobs[-1]['steps'][-1]['conclusion'] = 'success'
+            for entry in jobs:
+                for step in entry['steps']:
+                    step['conclusion'] = 'skipped'
+                    with self.assertRaises(ValueError):
+                        candidate(sha, channel, api)
+                    step['conclusion'] = 'success'
+            for extra in (jobs[0], job('publish')):
+                jobs.append(extra)
+                with self.assertRaises(ValueError):
+                    candidate(sha, channel, api)
+                jobs.pop()
             if not desktop:
                 main = 'c'*40
                 with self.assertRaises(ValueError):
